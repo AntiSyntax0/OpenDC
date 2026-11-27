@@ -1,0 +1,132 @@
+//! Draws every sprite of the base game. The results are committed under
+//! `mods/base`, so players and modders see ordinary PNG files.
+
+mod equipment;
+mod paint;
+mod props;
+mod terrain;
+mod walls;
+
+use std::fmt::Write;
+
+use opendc_render::Image;
+use opendc_render::iso::Axis;
+use opendc_render::rack::Side;
+
+use crate::paint::Drawing;
+
+const SHEET_WIDTH: u32 = 512;
+
+pub struct Sheet {
+    /// Also the ID of its image entry.
+    pub name: &'static str,
+    pub image: Image,
+}
+
+pub struct Output {
+    pub sheets: Vec<Sheet>,
+    /// The data file that describes the sheets.
+    pub data: String,
+}
+
+fn terrain_drawings() -> Vec<(String, Drawing)> {
+    let mut list: Vec<(String, Drawing)> = (0..3)
+        .map(|v| (format!("grass_{v}"), terrain::grass(v)))
+        .collect();
+    list.push(("concrete".into(), terrain::concrete()));
+    list.push(("asphalt".into(), terrain::asphalt()));
+    list.push(("floor".into(), terrain::floor()));
+    list.push(("highlight".into(), terrain::highlight()));
+    list
+}
+
+fn wall_drawings() -> Vec<(String, Drawing)> {
+    let mut list = Vec::new();
+    for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
+        for (height, height_name) in [(walls::FULL_HEIGHT, "full"), (walls::LOW_HEIGHT, "low")] {
+            for (door, door_name) in [(false, "wall"), (true, "door")] {
+                list.push((
+                    format!("{door_name}_{axis_name}_{height_name}"),
+                    walls::wall(axis, height, door),
+                ));
+            }
+        }
+    }
+    list
+}
+
+fn prop_drawings() -> Vec<(String, Drawing)> {
+    vec![
+        ("tree_broadleaf".into(), props::broadleaf()),
+        ("tree_conifer".into(), props::conifer()),
+        ("lamp_post".into(), props::lamp_post()),
+        ("lamp_light".into(), props::lamp_light()),
+        ("lamp_glow".into(), props::lamp_glow()),
+    ]
+}
+
+fn equipment_drawings() -> Vec<(String, Drawing)> {
+    let mut list: Vec<(String, Drawing)> = (0..4)
+        .map(|f| (format!("rack_{f}"), equipment::cabinet(f)))
+        .collect();
+    for unit in equipment::UNITS {
+        for &height in unit.heights() {
+            for (side, side_name) in [(Side::Left, "l"), (Side::Right, "r")] {
+                list.push((
+                    format!("unit_{}_{height}u_{side_name}", unit.name()),
+                    equipment::unit(unit, height, side),
+                ));
+            }
+        }
+    }
+    list.push(("led".into(), equipment::led()));
+    list
+}
+
+/// Packs drawings left to right in rows, with a pixel between them, and writes
+/// their entries.
+fn sheet(name: &'static str, drawings: Vec<(String, Drawing)>, data: &mut String) -> Sheet {
+    let mut places = Vec::new();
+    let (mut x, mut y, mut row) = (0, 0, 0);
+    for (_, drawing) in &drawings {
+        let (w, h) = (drawing.image.width(), drawing.image.height());
+        if x + w > SHEET_WIDTH {
+            (x, y, row) = (0, y + row + 1, 0);
+        }
+        places.push((x, y));
+        x += w + 1;
+        row = row.max(h);
+    }
+    let mut image = Image::new(SHEET_WIDTH, y + row);
+    let _ = write!(
+        data,
+        "\n[[image]]\nid = \"{name}\"\nfile = \"sprites/{name}.png\"\n"
+    );
+    for ((id, drawing), (x, y)) in drawings.into_iter().zip(places) {
+        image.blit(&drawing.image, x, y);
+        let _ = write!(
+            data,
+            "\n[[sprite]]\nid = \"{id}\"\nimage = \"base:image/{name}\"\nx = {x}\ny = {y}\n\
+             width = {}\nheight = {}\nanchor = [{}, {}]\n",
+            drawing.image.width(),
+            drawing.image.height(),
+            drawing.anchor[0],
+            drawing.anchor[1],
+        );
+    }
+    Sheet { name, image }
+}
+
+pub fn generate() -> Output {
+    let mut data = String::from(
+        "# Written by `cargo run -p spritegen`; edit tools/spritegen instead.\n\
+         # Other mods can repaint a sheet by replacing its image entry.\n",
+    );
+    let sheets = vec![
+        sheet("terrain", terrain_drawings(), &mut data),
+        sheet("walls", wall_drawings(), &mut data),
+        sheet("props", prop_drawings(), &mut data),
+        sheet("equipment", equipment_drawings(), &mut data),
+    ];
+    Output { sheets, data }
+}

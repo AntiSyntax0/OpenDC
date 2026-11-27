@@ -2,11 +2,11 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use opendc_render::iso::Camera;
-use opendc_render::{SpriteRenderer, wgpu};
+use opendc_render::{Atlas, SpriteRenderer, wgpu};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -14,10 +14,15 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
-use crate::art::{self, Sprites};
+use crate::art::Sprites;
 use crate::cli::Options;
-use crate::scene::{self, MAP};
+use crate::clock::Clock;
+use crate::daylight;
+use crate::demo::Lot;
+use crate::scene::{self, MAP, View, WallMode};
 
+/// How often blinking lights are redrawn.
+const ANIMATION_STEP: Duration = Duration::from_millis(100);
 /// Keyboard panning speed in logical pixels per second.
 const PAN_SPEED: f32 = 600.0;
 /// Trackpad scroll distance, in logical pixels, for one zoom step.
@@ -34,7 +39,12 @@ struct Graphics {
 }
 
 impl Graphics {
-    fn new(event_loop: &ActiveEventLoop, window: Arc<Window>) -> Result<Self> {
+    fn new(
+        event_loop: &ActiveEventLoop,
+        window: Arc<Window>,
+        atlas: Atlas,
+        sprites: Sprites,
+    ) -> Result<Self> {
         let display = Box::new(event_loop.owned_display_handle());
         let instance = wgpu::Instance::new(
             wgpu::InstanceDescriptor::new_with_display_handle_from_env(display),
@@ -63,7 +73,6 @@ impl Graphics {
         config.present_mode = wgpu::PresentMode::AutoVsync;
         surface.configure(&device, &config);
 
-        let (atlas, sprites) = art::build()?;
         let renderer = SpriteRenderer::new(&device, &queue, config.format, atlas);
         Ok(Self {
             window,
@@ -89,7 +98,7 @@ impl Graphics {
     }
 
     /// Draws a frame. Returns false if it was skipped.
-    fn draw(&mut self, camera: &Camera, hover: Option<(i32, i32)>) -> Result<bool> {
+    fn draw(&mut self, lot: &Lot, camera: &Camera, view: View) -> Result<bool> {
         use wgpu::CurrentSurfaceTexture as Current;
         let (surface_texture, reconfigure) = match self.surface.get_current_texture() {
             Current::Success(texture) => (texture, false),
@@ -106,12 +115,12 @@ impl Graphics {
             }
             Current::Validation => anyhow::bail!("the window surface failed validation"),
         };
-        let view = surface_texture
+        let target = surface_texture
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        let frame = scene::build_frame(&self.sprites, camera, self.viewport(), hover);
+        let frame = scene::build_frame(&self.sprites, lot, camera, self.viewport(), view);
         self.renderer
-            .render(&self.device, &self.queue, &view, self.viewport(), &frame);
+            .render(&self.device, &self.queue, &target, self.viewport(), &frame);
         self.window.pre_present_notify();
         self.queue.present(surface_texture);
         if reconfigure {
@@ -131,6 +140,14 @@ struct App {
     last_pan: Option<Instant>,
     scroll: f64,
     title: String,
+    /// Taken when the window is created.
+    art: Option<(Atlas, Sprites)>,
+    lot: Lot,
+    clock: Clock,
+    walls: WallMode,
+    day_night: bool,
+    started: Instant,
+    next_animation: Instant,
     frames: u32,
     error: Option<anyhow::Error>,
 }
@@ -155,10 +172,12 @@ impl App {
             .hover()
             .map_or_else(String::new, |(x, y)| format!(" | tile {x},{y}"));
         let title = format!(
-            "OpenDC {} | zoom {}x | rotation {}{tile}",
+            "OpenDC {} | {} | zoom {}x | rotation {} | walls {}{tile}",
             env!("CARGO_PKG_VERSION"),
+            self.clock.label(),
             self.camera.zoom,
             u32::from(self.camera.rotation.quarter_turns()) * 90,
+            self.walls.name(),
         );
         if title != self.title {
             if let Some(graphics) = &self.graphics {
@@ -222,6 +241,8 @@ impl App {
             KeyCode::KeyE => self.camera.rotation = self.camera.rotation.clockwise(),
             KeyCode::Equal | KeyCode::NumpadAdd => self.zoom_by(1),
             KeyCode::Minus | KeyCode::NumpadSubtract => self.zoom_by(-1),
+            KeyCode::KeyC => self.walls = self.walls.next(),
+            KeyCode::KeyN => self.day_night = !self.day_night,
             KeyCode::Home => {
                 self.camera = scene::default_camera(self.camera.zoom);
             }
@@ -244,7 +265,10 @@ impl ApplicationHandler for App {
         let result = event_loop
             .create_window(attributes)
             .context("could not create a window")
-            .and_then(|window| Graphics::new(event_loop, Arc::new(window)));
+            .and_then(|window| {
+                let (atlas, sprites) = self.art.take().context("the art was already used")?;
+                Graphics::new(event_loop, Arc::new(window), atlas, sprites)
+            });
         match result {
             Ok(graphics) => {
                 // Match the display density, so art is not tiny on Retina screens.
@@ -328,11 +352,20 @@ impl ApplicationHandler for App {
             }
             WindowEvent::RedrawRequested => {
                 self.update_title();
-                let hover = self.hover();
+                let view = View {
+                    walls: self.walls,
+                    light: if self.day_night {
+                        daylight::at(self.clock.minute_of_day())
+                    } else {
+                        daylight::NOON
+                    },
+                    animation_ms: self.started.elapsed().as_millis() as u64,
+                    hover: self.hover(),
+                };
                 let Some(graphics) = &mut self.graphics else {
                     return;
                 };
-                match graphics.draw(&self.camera, hover) {
+                match graphics.draw(&self.lot, &self.camera, view) {
                     Ok(true) => {
                         self.frames += 1;
                         if let Some(limit) = self.options.exit_after {
@@ -357,20 +390,35 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.pan_from_keys();
-        // Sleep unless a key is moving the view.
+        let now = Instant::now();
+        if now >= self.next_animation {
+            self.clock.advance(now);
+            self.next_animation = now + ANIMATION_STEP;
+            self.redraw_soon();
+        }
+        // Sleep until the lights next change, unless a key is moving the view.
         event_loop.set_control_flow(if self.last_pan.is_some() {
             ControlFlow::Poll
         } else {
-            ControlFlow::Wait
+            ControlFlow::WaitUntil(self.next_animation)
         });
     }
 }
 
 pub fn run(options: Options) -> Result<()> {
+    let (registry, atlas, sprites) = crate::load_art()?;
+    let clock = Clock::new(&registry, options.time.unwrap_or(8 * 60))?;
     let event_loop = EventLoop::new().context("could not start the window system")?;
     let mut camera = scene::default_camera(options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     let mut app = App {
+        art: Some((atlas, sprites)),
+        lot: Lot::new(),
+        clock,
+        walls: options.walls,
+        day_night: options.day_night,
+        started: Instant::now(),
+        next_animation: Instant::now(),
         options,
         graphics: None,
         camera,

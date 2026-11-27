@@ -252,3 +252,17 @@ spec! {
         pub loan_rate_bps: u32,
     }
 }
+
+spec! {
+    /// A rectangle of an image, used to draw one thing.
+    pub struct Sprite {
+        pub image: Id,
+        pub x: u32,
+        pub y: u32,
+        pub width: u32,
+        pub height: u32,
+        /// The pixel of the rectangle that is placed on the drawing position.
+        #[serde(default)]
+        pub anchor: [i32; 2],
+    }
+}

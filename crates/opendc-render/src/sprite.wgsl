@@ -11,11 +11,13 @@ struct Instance {
     @location(0) position: vec2<f32>,
     @location(1) size: vec2<f32>,
     @location(2) origin: vec2<f32>,
+    @location(3) tint: vec4<f32>,
 }
 
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
     @location(0) texel: vec2<f32>,
+    @location(1) @interpolate(flat) tint: vec4<f32>,
 }
 
 @vertex
@@ -26,6 +28,7 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
     var out: VertexOut;
     out.position = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
     out.texel = instance.origin + corner * instance.size;
+    out.tint = instance.tint;
     return out;
 }
 
@@ -36,5 +39,5 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if color.a == 0.0 {
         discard;
     }
-    return color;
+    return color * in.tint;
 }

@@ -1,0 +1,74 @@
+//! Ground tiles and the selection marker.
+
+use opendc_render::Rgba;
+
+use crate::paint::{Canvas, Drawing, noise, rgb};
+
+const TILE: (f32, f32, f32, f32) = (0.0, 1.0, 0.0, 1.0);
+
+fn tile(color: impl Fn(i32, i32, f32, f32) -> Rgba) -> Drawing {
+    let mut canvas = Canvas::new();
+    canvas.floor(TILE, |x, y, u, v| Some(color(x, y, u, v)));
+    canvas.finish()
+}
+
+fn speckled(seed: u32, base: Rgba, spots: [(u32, Rgba); 2]) -> impl Fn(i32, i32) -> Rgba {
+    move |x, y| {
+        let roll = noise(x, y, seed) % 100;
+        if roll < spots[0].0 {
+            spots[0].1
+        } else if roll < spots[0].0 + spots[1].0 {
+            spots[1].1
+        } else {
+            base
+        }
+    }
+}
+
+pub fn grass(variant: u32) -> Drawing {
+    let color = speckled(
+        variant,
+        rgb(0x4c8c34),
+        [(14, rgb(0x5c9c3c)), (10, rgb(0x40782c))],
+    );
+    tile(|x, y, _, _| color(x, y))
+}
+
+pub fn concrete() -> Drawing {
+    let color = speckled(11, rgb(0xa4a49c), [(8, rgb(0xb0b0a8)), (6, rgb(0x94948c))]);
+    tile(|x, y, u, v| {
+        if u < 1.0 / 32.0 || v < 1.0 / 32.0 {
+            rgb(0x848480)
+        } else {
+            color(x, y)
+        }
+    })
+}
+
+pub fn asphalt() -> Drawing {
+    let color = speckled(23, rgb(0x54585c), [(10, rgb(0x606468)), (8, rgb(0x484c50))]);
+    tile(|x, y, _, _| color(x, y))
+}
+
+/// Raised floor panels indoors.
+pub fn floor() -> Drawing {
+    let color = speckled(31, rgb(0xc8ccd0), [(3, rgb(0xd4d8dc)), (3, rgb(0xbcc0c4))]);
+    tile(|x, y, u, v| {
+        if u < 1.0 / 32.0 || v < 1.0 / 32.0 {
+            rgb(0x8c9298)
+        } else if u > 1.0 - 1.0 / 20.0 || v > 1.0 - 1.0 / 20.0 {
+            rgb(0xb0b4b8)
+        } else {
+            color(x, y)
+        }
+    })
+}
+
+pub fn highlight() -> Drawing {
+    let mut canvas = Canvas::new();
+    let inner = 0.07..0.93;
+    canvas.floor(TILE, |_, _, u, v| {
+        (!inner.contains(&u) || !inner.contains(&v)).then_some(rgb(0xfcfc64))
+    });
+    canvas.finish()
+}

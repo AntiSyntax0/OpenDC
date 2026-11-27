@@ -33,6 +33,34 @@ impl Rotation {
     }
 }
 
+/// The line between two tiles, named after the tile on its larger side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Edge {
+    pub x: i32,
+    pub y: i32,
+    pub axis: Axis,
+}
+
+/// The direction an [`Edge`] runs in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Axis {
+    /// From `(x, y)` to `(x + 1, y)`, between tiles `(x, y - 1)` and `(x, y)`.
+    X,
+    /// From `(x, y)` to `(x, y + 1)`, between tiles `(x - 1, y)` and `(x, y)`.
+    Y,
+}
+
+impl Edge {
+    /// The tiles on the smaller and larger side.
+    pub fn tiles(self) -> [(i32, i32); 2] {
+        let before = match self.axis {
+            Axis::X => (self.x, self.y - 1),
+            Axis::Y => (self.x - 1, self.y),
+        };
+        [before, (self.x, self.y)]
+    }
+}
+
 /// Size of a map in tiles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MapSize {
@@ -64,6 +92,36 @@ impl MapSize {
             1 => (v, h - u),
             2 => (w - u, h - v),
             _ => (w - v, u),
+        }
+    }
+
+    /// The size of the map as seen at a rotation.
+    pub fn rotated(self, rotation: Rotation) -> MapSize {
+        if rotation.quarter_turns().is_multiple_of(2) {
+            self
+        } else {
+            MapSize {
+                width: self.height,
+                height: self.width,
+            }
+        }
+    }
+
+    /// The view-space edge occupied by a world edge.
+    pub fn rotate_edge(self, rotation: Rotation, edge: Edge) -> Edge {
+        let end = match edge.axis {
+            Axis::X => (edge.x + 1, edge.y),
+            Axis::Y => (edge.x, edge.y + 1),
+        };
+        let corner = |(x, y): (i32, i32)| {
+            let (u, v) = self.rotate(rotation, (x as f32, y as f32));
+            (u.round() as i32, v.round() as i32)
+        };
+        let (a, b) = (corner((edge.x, edge.y)), corner(end));
+        Edge {
+            x: a.0.min(b.0),
+            y: a.1.min(b.1),
+            axis: if a.1 == b.1 { Axis::X } else { Axis::Y },
         }
     }
 
@@ -198,6 +256,20 @@ mod tests {
                     };
                     assert!((0..w).contains(&u) && (0..h).contains(&v));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn rotating_an_edge_keeps_it_between_the_same_tiles() {
+        for rotation in rotations() {
+            for axis in [Axis::X, Axis::Y] {
+                let edge = Edge { x: 3, y: 2, axis };
+                let mut expected = edge.tiles().map(|t| MAP.rotate_tile(rotation, t));
+                expected.sort_unstable();
+                let mut actual = MAP.rotate_edge(rotation, edge).tiles();
+                actual.sort_unstable();
+                assert_eq!(actual, expected, "{rotation:?} {axis:?}");
             }
         }
     }

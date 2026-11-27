@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::picture::PictureCache;
 use crate::validate::validate;
 use crate::{BASE_MOD, Id, Manifest, ModSource, Registry};
 
@@ -305,7 +306,10 @@ impl Merge {
 }
 
 /// Merges and checks the given mods, or says which one is at fault.
-fn build(order: &[&Candidate]) -> Result<(Registry, Vec<Conflict>), Vec<Failure>> {
+fn build(
+    order: &[&Candidate],
+    pictures: &mut PictureCache,
+) -> Result<(Registry, Vec<Conflict>), Vec<Failure>> {
     let mut merge = Merge::default();
     for mod_ in order {
         merge.apply(mod_).map_err(|reason| {
@@ -320,8 +324,21 @@ fn build(order: &[&Candidate]) -> Result<(Registry, Vec<Conflict>), Vec<Failure>
         ..Registry::default()
     };
     let mut failures = Vec::new();
+    let mut pixels = 0;
     for (id, raw) in &merge.entries {
-        if let Err(reason) = registry.insert(id.clone(), raw.table.clone()) {
+        let added = if id.kind() == "image" {
+            // The file belongs to the mod that last wrote the entry.
+            let writer = order.iter().find(|c| c.manifest.id == raw.last_writer);
+            let source = &writer.expect("writers are loaded mods").source;
+            pictures
+                .load(source, &raw.last_writer, &raw.table, &mut pixels)
+                .map(|picture| {
+                    registry.image.insert(id.clone(), picture);
+                })
+        } else {
+            registry.insert(id.clone(), raw.table.clone())
+        };
+        if let Err(reason) = added {
             failures.push(Failure {
                 mod_id: raw.last_writer.clone(),
                 reason: format!("{id}: {reason}"),
@@ -476,6 +493,7 @@ pub fn load(sources: Vec<ModSource>, enabled: Option<&[String]>) -> Result<LoadO
         ),
     }
 
+    let mut pictures = PictureCache::default();
     // Mods whose content turned out to be faulty.
     let mut faulty = BTreeSet::new();
     // Each failed attempt removes at least one mod, so this ends.
@@ -488,7 +506,7 @@ pub fn load(sources: Vec<ModSource>, enabled: Option<&[String]>) -> Result<LoadO
                 "the base game cannot load first; check its dependencies".into(),
             ));
         }
-        match build(&order) {
+        match build(&order, &mut pictures) {
             Ok((registry, conflicts)) => {
                 let loaded = order.iter().map(|c| c.manifest.clone()).collect();
                 let report = Report {

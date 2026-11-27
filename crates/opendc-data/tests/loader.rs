@@ -280,3 +280,91 @@ fn fingerprints_follow_content() {
             .fingerprint()
     );
 }
+
+fn png_bytes(width: u32, height: u32, color: png::ColorType) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+    encoder.set_color(color);
+    encoder.set_depth(png::BitDepth::Eight);
+    let channels = color.samples();
+    let mut writer = encoder.write_header().unwrap();
+    writer
+        .write_image_data(&vec![200; width as usize * height as usize * channels])
+        .unwrap();
+    writer.finish().unwrap();
+    bytes
+}
+
+const SPRITE_DATA: &str = r#"
+[[image]]
+id = "sheet"
+file = "sprites/sheet.png"
+
+[[sprite]]
+id = "dot"
+image = "art:image/sheet"
+x = 4
+y = 0
+width = 4
+height = 8
+anchor = [2, 0]
+"#;
+
+fn art(width: u32) -> ModSource {
+    mod_with("art", "", SPRITE_DATA).with_image(
+        "sprites/sheet.png",
+        png_bytes(width, 8, png::ColorType::Rgba),
+    )
+}
+
+#[test]
+fn sprites_load_and_do_not_change_the_fingerprint() {
+    let outcome = run(vec![art(8)]);
+    assert!(outcome.report.disabled.is_empty(), "{:?}", outcome.report);
+    assert_eq!(outcome.registry.sprite.len(), 1);
+    let picture = &outcome.registry.image[&"art:image/sheet".parse().unwrap()];
+    assert_eq!((picture.width(), picture.rgba().len()), (8, 8 * 8 * 4));
+    assert_eq!(
+        outcome.registry.fingerprint(),
+        run(vec![]).registry.fingerprint()
+    );
+}
+
+#[test]
+fn another_mod_can_repaint_an_image() {
+    let repaint = mod_with(
+        "repaint",
+        "dependencies = { art = \"*\" }",
+        "[[replace]]\ntarget = \"art:image/sheet\"\nvalue = { file = \"sprites/new.png\" }",
+    )
+    .with_image(
+        "sprites/new.png",
+        png_bytes(16, 8, png::ColorType::Grayscale),
+    );
+    let outcome = run(vec![art(8), repaint]);
+    assert!(outcome.report.disabled.is_empty(), "{:?}", outcome.report);
+    let picture = &outcome.registry.image[&"art:image/sheet".parse().unwrap()];
+    // Grayscale files are expanded to RGBA.
+    assert_eq!(picture.width(), 16);
+    assert_eq!(picture.rgba()[..4], [200, 200, 200, 255]);
+}
+
+#[test]
+fn bad_images_and_sprites_disable_their_mod() {
+    let missing = mod_with("art", "", SPRITE_DATA);
+    let garbage = mod_with("art", "", SPRITE_DATA).with_image("sprites/sheet.png", vec![1, 2, 3]);
+    let huge = mod_with("art", "", SPRITE_DATA).with_image(
+        "sprites/sheet.png",
+        png_bytes(4096, 1, png::ColorType::Rgba),
+    );
+    for (source, expected) in [
+        (missing, "no file"),
+        (garbage, "not a usable PNG"),
+        (huge, "larger than"),
+        (art(7), "outside its image"),
+    ] {
+        let outcome = run(vec![source]);
+        assert!(reason(&outcome, "art").contains(expected), "{expected}");
+        assert!(outcome.registry.image.is_empty());
+    }
+}

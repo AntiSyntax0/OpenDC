@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use opendc_render::iso::{Camera, Rotation};
 
+use crate::scene::WallMode;
+
 pub const HELP: &str = "\
 OpenDC - an open source data center building game
 
@@ -16,6 +18,10 @@ Usage: opendc [OPTIONS]
   --zoom <1-8>            starting zoom
   --rotation <0-3>        starting view rotation in quarter turns
   --hover <X,Y>           highlight a tile in the screenshot
+  --time <HH:MM>          time of day in the screenshot, or when the window
+                          opens [default: 12:00 and 08:00]
+  --walls <MODE>          cutaway, full or hidden [default: cutaway]
+  --no-day-night          keep daylight around the clock
   --exit-after <FRAMES>   close the window after this many frames (smoke tests)
   --check-mods            load all mods, print a report and exit; fails if any
                           mod could not be loaded
@@ -44,6 +50,10 @@ pub struct Options {
     pub hover: Option<(i32, i32)>,
     pub exit_after: Option<u32>,
     pub mod_dirs: Vec<PathBuf>,
+    /// Minutes after midnight.
+    pub time: Option<u32>,
+    pub walls: WallMode,
+    pub day_night: bool,
 }
 
 fn pair<T: std::str::FromStr>(text: &str, separator: char) -> Option<(T, T)> {
@@ -60,6 +70,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         hover: None,
         exit_after: None,
         mod_dirs: Vec::new(),
+        time: None,
+        walls: WallMode::default(),
+        day_night: true,
     };
     let mut check_mods = false;
     let mut headless = false;
@@ -107,6 +120,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             "--hover" => {
                 options.hover = Some(pair(&value()?, ',').context("--hover expects X,Y")?);
             }
+            "--time" => {
+                let (hour, minute) = pair::<u32>(&value()?, ':').context("--time expects HH:MM")?;
+                if hour > 23 || minute > 59 {
+                    bail!("--time expects HH:MM");
+                }
+                options.time = Some(hour * 60 + minute);
+            }
+            "--walls" => {
+                let name = value()?;
+                options.walls = [WallMode::Cutaway, WallMode::Full, WallMode::Hidden]
+                    .into_iter()
+                    .find(|mode| mode.name() == name)
+                    .context("--walls expects cutaway, full or hidden")?;
+            }
+            "--no-day-night" => options.day_night = false,
             "--exit-after" => {
                 options.exit_after =
                     Some(value()?.parse().context("--exit-after expects a number")?);
@@ -155,6 +183,13 @@ mod tests {
     }
 
     #[test]
+    fn parses_view_settings() {
+        let o = run("--time 21:30 --walls hidden --no-day-night").unwrap();
+        assert_eq!(o.time, Some(21 * 60 + 30));
+        assert_eq!((o.walls, o.day_night), (WallMode::Hidden, false));
+    }
+
+    #[test]
     fn parses_a_mod_check() {
         let o = run("--check-mods --mods-dir a --mods-dir b").unwrap();
         assert_eq!(o.action, Action::CheckMods);
@@ -173,6 +208,9 @@ mod tests {
             "--hover 3",
             "--zoom",
             "--nope",
+            "--time 24:00",
+            "--time 9",
+            "--walls low",
             "--mods-dir a",
             "--check-mods --headless --screenshot a.png",
         ] {

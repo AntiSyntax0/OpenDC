@@ -7,6 +7,7 @@ use crate::{Id, Registry};
 /// arithmetic far from overflow.
 const MAX_MONEY: i64 = 1_000_000_000_000;
 const MAX_LOAN_RATE_BPS: u32 = 100_000;
+const MAX_SPRITE_SIDE: u32 = 256;
 
 pub(crate) struct Problem {
     /// Entry that is wrong.
@@ -224,6 +225,35 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.socket(s);
         }
     });
+    for (id, s) in &registry.sprite {
+        let mut check = Checker {
+            registry,
+            entry: id,
+            problems: &mut problems,
+        };
+        let sides = 1..=MAX_SPRITE_SIDE;
+        check.require(
+            sides.contains(&s.width) && sides.contains(&s.height),
+            "sprite sides must be 1 to 256 pixels",
+        );
+        check.require(
+            s.anchor
+                .iter()
+                .all(|a| a.unsigned_abs() <= 4 * MAX_SPRITE_SIDE),
+            "'anchor' is out of range",
+        );
+        let image = registry.image.get(&s.image);
+        check.reference(&s.image, "image", image.is_some());
+        if let Some(image) = image {
+            let fits = |at: u32, size: u32, limit: u32| {
+                at.checked_add(size).is_some_and(|end| end <= limit)
+            };
+            check.require(
+                fits(s.x, s.width, image.width()) && fits(s.y, s.height, image.height()),
+                "reaches outside its image",
+            );
+        }
+    }
     for (id, value) in &registry.start {
         let mut check = Checker {
             registry,

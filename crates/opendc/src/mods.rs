@@ -90,6 +90,20 @@ fn describe(outcome: &LoadOutcome) -> String {
     printable(&out)
 }
 
+/// Loads the mods that ship with the game, for playing.
+pub fn load_bundled() -> Result<LoadOutcome> {
+    let (sources, errors) = discover(&bundled_dir()?, Limits::default());
+    for error in errors {
+        log::warn!("{}", printable(&format!("cannot read {error}")));
+    }
+    let outcome = load(sources, None)?;
+    for disabled in &outcome.report.disabled {
+        let message = format!("mod {} not loaded: {}", disabled.id, disabled.reason);
+        log::warn!("{}", printable(&message));
+    }
+    Ok(outcome)
+}
+
 /// Loads the bundled mods and any in `extra`, and prints what happened.
 pub fn check(extra: &[PathBuf]) -> Result<()> {
     let bundled = bundled_dir()?;

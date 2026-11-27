@@ -8,13 +8,21 @@ struct Instance {
     position: [f32; 2],
     size: [f32; 2],
     origin: [f32; 2],
+    tint: [u8; 4],
+}
+
+pub const WHITE: Rgba = [255; 4];
+
+/// Multiplies two colors channel by channel.
+pub fn modulate(a: Rgba, b: Rgba) -> Rgba {
+    std::array::from_fn(|i| ((u16::from(a[i]) * u16::from(b[i]) + 127) / 255) as u8)
 }
 
 /// Sprites to draw, back to front, in viewport art pixels.
 pub struct Frame {
     pub clear: Rgba,
     pub zoom: u32,
-    sprites: Vec<(SpriteId, i32, i32)>,
+    sprites: Vec<(SpriteId, i32, i32, Rgba)>,
 }
 
 impl Frame {
@@ -26,9 +34,10 @@ impl Frame {
         }
     }
 
-    /// Draws a sprite with its top-left corner at `(x, y)`.
-    pub fn draw(&mut self, sprite: SpriteId, x: i32, y: i32) {
-        self.sprites.push((sprite, x, y));
+    /// Draws a sprite with its top-left corner at `(x, y)`. Each of its pixels
+    /// is multiplied by `tint`.
+    pub fn draw(&mut self, sprite: SpriteId, x: i32, y: i32, tint: Rgba) {
+        self.sprites.push((sprite, x, y, tint));
     }
 
     pub fn len(&self) -> usize {
@@ -158,7 +167,9 @@ impl SpriteRenderer {
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: size_of::<Instance>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x2],
+                    attributes: &wgpu::vertex_attr_array![
+                        0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Unorm8x4
+                    ],
                 })],
             },
             primitive: wgpu::PrimitiveState {
@@ -207,12 +218,13 @@ impl SpriteRenderer {
         let instances: Vec<Instance> = frame
             .sprites
             .iter()
-            .map(|&(sprite, x, y)| {
+            .map(|&(sprite, x, y, tint)| {
                 let region = self.atlas.region(sprite);
                 Instance {
                     position: [x as f32, y as f32],
                     size: [region.width as f32, region.height as f32],
                     origin: [region.x as f32, region.y as f32],
+                    tint,
                 }
             })
             .collect();

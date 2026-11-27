@@ -42,17 +42,24 @@ impl fmt::Display for SourceError {
 
 impl std::error::Error for SourceError {}
 
-/// The text files of one mod, keyed by `/`-separated relative path.
+/// The files of one mod, keyed by `/`-separated relative path.
 #[derive(Clone, Debug)]
 pub struct ModSource {
     pub origin: String,
     pub(crate) files: BTreeMap<String, String>,
+    /// PNG files, not yet decoded.
+    pub(crate) images: BTreeMap<String, Vec<u8>>,
 }
 
 /// Whether the loader reads this file. Other files are left for later use.
 fn is_wanted(path: &str) -> bool {
     path == "mod.toml"
         || (path.ends_with(".toml") && (path.starts_with("data/") || path.starts_with("lang/")))
+        || is_image(path)
+}
+
+fn is_image(path: &str) -> bool {
+    path.starts_with("sprites/") && path.ends_with(".png")
 }
 
 struct Collector {
@@ -60,6 +67,7 @@ struct Collector {
     total: u64,
     entries: usize,
     files: BTreeMap<String, String>,
+    images: BTreeMap<String, Vec<u8>>,
 }
 
 impl Collector {
@@ -69,6 +77,7 @@ impl Collector {
             total: 0,
             entries: 0,
             files: BTreeMap::new(),
+            images: BTreeMap::new(),
         }
     }
 
@@ -98,8 +107,13 @@ impl Collector {
             return Err(format!("{path} exceeds the size limit for mod files"));
         }
         self.total += bytes.len() as u64;
-        let text = String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8 text"))?;
-        if self.files.insert(path.clone(), text).is_some() {
+        let repeated = if is_image(&path) {
+            self.images.insert(path.clone(), bytes).is_some()
+        } else {
+            let text = String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8 text"))?;
+            self.files.insert(path.clone(), text).is_some()
+        };
+        if repeated {
             return Err(format!("{path} appears more than once"));
         }
         Ok(())
@@ -150,10 +164,7 @@ fn is_safe_path(path: &str) -> bool {
         && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
-fn read_archive(
-    reader: impl Read + Seek,
-    limits: Limits,
-) -> Result<BTreeMap<String, String>, String> {
+fn read_archive(reader: impl Read + Seek, limits: Limits) -> Result<Collector, String> {
     let mut archive = zip::ZipArchive::new(reader).map_err(|e| format!("not a usable zip: {e}"))?;
     if archive.len() > limits.entries {
         return Err(format!("has more than {} entries", limits.entries));
@@ -195,7 +206,7 @@ fn read_archive(
             collector.read(path, file)?;
         }
     }
-    Ok(collector.files)
+    Ok(collector)
 }
 
 impl ModSource {
@@ -210,6 +221,22 @@ impl ModSource {
                 .into_iter()
                 .map(|(p, t)| (p.into(), t.into()))
                 .collect(),
+            images: BTreeMap::new(),
+        }
+    }
+
+    /// Adds a PNG file to a mod held in memory.
+    #[must_use]
+    pub fn with_image(mut self, path: impl Into<String>, bytes: Vec<u8>) -> Self {
+        self.images.insert(path.into(), bytes);
+        self
+    }
+
+    fn collected(origin: String, collector: Collector) -> Self {
+        Self {
+            origin,
+            files: collector.files,
+            images: collector.images,
         }
     }
 
@@ -220,7 +247,7 @@ impl ModSource {
     ) -> Result<Self, SourceError> {
         let origin = origin.into();
         match read_archive(reader, limits) {
-            Ok(files) => Ok(Self { origin, files }),
+            Ok(collector) => Ok(Self::collected(origin, collector)),
             Err(message) => Err(SourceError { origin, message }),
         }
     }
@@ -235,10 +262,7 @@ impl ModSource {
         if path.is_dir() {
             let mut collector = Collector::new(limits);
             collector.walk(path, "", 0).map_err(fail)?;
-            Ok(Self {
-                origin,
-                files: collector.files,
-            })
+            Ok(Self::collected(origin, collector))
         } else {
             let file = File::open(path).map_err(|e| fail(e.to_string()))?;
             Self::from_zip_reader(origin, file, limits)

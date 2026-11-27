@@ -14,7 +14,8 @@ and a downloadable build to play-test.
 ## M1: Playable vertical slice
 
 1. [x] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
-2. [ ] Renderer and sprite generator
+2. [x] Renderer and sprite generator: generated PNG art that mods can repaint,
+       walls with cutaway, racks with live contents, day and night
 3. [ ] Interface: windows, toolbar, status bar, tooltips, date and speed controls
 4. [ ] Campus construction: land, flooring, walls, doors, utility and network entry
        points, cable trays. One floor level; the data model leaves room for more.

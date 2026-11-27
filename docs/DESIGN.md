@@ -49,7 +49,7 @@ facilities; an online mod browser.
 | `crates/opendc-data` | Mod discovery, schemas, validation, content registry | exists |
 | `crates/opendc-script` | Luau sandbox and mod API | M1 |
 | `crates/opendc-ui` | Pixel window toolkit and bitmap font | M1 |
-| `tools/spritegen` | Generates base sprites and font | M1 |
+| `tools/spritegen` | Generates base sprites (the font follows with the interface) | exists |
 | `mods/base` | Base game content | exists |
 
 ## Simulation time
@@ -57,6 +57,23 @@ facilities; an online mod browser.
 One tick is one game minute. At normal speed there are 12 ticks per second, so a
 game day lasts about two minutes. Pause and speed belong to the game binary, not
 the simulation. Commands apply between ticks, including while paused.
+
+## Look
+
+- Bright, in the manner of OpenTTD: sunny grass, light buildings and saturated
+  accents.
+- Day and night are a gentle tint that can be turned off. Lamps and status lights
+  show more after dark.
+- Walls stand on the lines between tiles, so they take no floor space. By default
+  walls that would hide the inside of a room are cut down; a key switches between
+  cutaway, full height and hidden.
+- Racks show their real contents: each unit at its height and size, with front or
+  rear detail and blinking activity, warning and fault lights. One rack unit is
+  one art pixel.
+
+Sprites carry no logic, so repainting them never changes how the game plays.
+Equipment art and status lights share one rack geometry
+(`crates/opendc-render/src/rack.rs`).
 
 ## Setting
 

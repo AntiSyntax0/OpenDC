@@ -1,0 +1,603 @@
+# Written by `cargo run -p spritegen`; edit tools/spritegen instead.
+# Other mods can repaint a sheet by replacing its image entry.
+
+[[image]]
+id = "terrain"
+file = "sprites/terrain.png"
+
+[[sprite]]
+id = "grass_0"
+image = "base:image/terrain"
+x = 0
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[sprite]]
+id = "grass_1"
+image = "base:image/terrain"
+x = 63
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[sprite]]
+id = "grass_2"
+image = "base:image/terrain"
+x = 126
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[sprite]]
+id = "concrete"
+image = "base:image/terrain"
+x = 189
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[sprite]]
+id = "asphalt"
+image = "base:image/terrain"
+x = 252
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[sprite]]
+id = "floor"
+image = "base:image/terrain"
+x = 315
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[sprite]]
+id = "highlight"
+image = "base:image/terrain"
+x = 378
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[image]]
+id = "walls"
+file = "sprites/walls.png"
+
+[[sprite]]
+id = "wall_x_full"
+image = "base:image/walls"
+x = 0
+y = 0
+width = 38
+height = 78
+anchor = [3, 60]
+
+[[sprite]]
+id = "door_x_full"
+image = "base:image/walls"
+x = 39
+y = 0
+width = 38
+height = 78
+anchor = [3, 60]
+
+[[sprite]]
+id = "wall_x_low"
+image = "base:image/walls"
+x = 78
+y = 0
+width = 38
+height = 26
+anchor = [3, 8]
+
+[[sprite]]
+id = "door_x_low"
+image = "base:image/walls"
+x = 117
+y = 0
+width = 38
+height = 26
+anchor = [3, 8]
+
+[[sprite]]
+id = "wall_y_full"
+image = "base:image/walls"
+x = 156
+y = 0
+width = 38
+height = 78
+anchor = [35, 60]
+
+[[sprite]]
+id = "door_y_full"
+image = "base:image/walls"
+x = 195
+y = 0
+width = 38
+height = 78
+anchor = [35, 60]
+
+[[sprite]]
+id = "wall_y_low"
+image = "base:image/walls"
+x = 234
+y = 0
+width = 38
+height = 26
+anchor = [35, 8]
+
+[[sprite]]
+id = "door_y_low"
+image = "base:image/walls"
+x = 273
+y = 0
+width = 38
+height = 26
+anchor = [35, 8]
+
+[[image]]
+id = "props"
+file = "sprites/props.png"
+
+[[sprite]]
+id = "tree_broadleaf"
+image = "base:image/props"
+x = 0
+y = 0
+width = 29
+height = 42
+anchor = [14, 19]
+
+[[sprite]]
+id = "tree_conifer"
+image = "base:image/props"
+x = 30
+y = 0
+width = 23
+height = 42
+anchor = [11, 20]
+
+[[sprite]]
+id = "lamp_post"
+image = "base:image/props"
+x = 54
+y = 0
+width = 11
+height = 50
+anchor = [5, 31]
+
+[[sprite]]
+id = "lamp_light"
+image = "base:image/props"
+x = 66
+y = 0
+width = 6
+height = 6
+anchor = [3, 28]
+
+[[sprite]]
+id = "lamp_glow"
+image = "base:image/props"
+x = 73
+y = 0
+width = 113
+height = 57
+anchor = [56, 12]
+
+[[image]]
+id = "equipment"
+file = "sprites/equipment.png"
+
+[[sprite]]
+id = "rack_0"
+image = "base:image/equipment"
+x = 0
+y = 0
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "rack_1"
+image = "base:image/equipment"
+x = 43
+y = 0
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "rack_2"
+image = "base:image/equipment"
+x = 86
+y = 0
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "rack_3"
+image = "base:image/equipment"
+x = 129
+y = 0
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "unit_front_lff_1u_l"
+image = "base:image/equipment"
+x = 172
+y = 0
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_front_lff_1u_r"
+image = "base:image/equipment"
+x = 190
+y = 0
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_front_lff_2u_l"
+image = "base:image/equipment"
+x = 208
+y = 0
+width = 17
+height = 10
+anchor = [19, -13]
+
+[[sprite]]
+id = "unit_front_lff_2u_r"
+image = "base:image/equipment"
+x = 226
+y = 0
+width = 17
+height = 10
+anchor = [-2, -13]
+
+[[sprite]]
+id = "unit_front_lff_4u_l"
+image = "base:image/equipment"
+x = 244
+y = 0
+width = 17
+height = 12
+anchor = [19, -11]
+
+[[sprite]]
+id = "unit_front_lff_4u_r"
+image = "base:image/equipment"
+x = 262
+y = 0
+width = 17
+height = 12
+anchor = [-2, -11]
+
+[[sprite]]
+id = "unit_front_sff_1u_l"
+image = "base:image/equipment"
+x = 280
+y = 0
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_front_sff_1u_r"
+image = "base:image/equipment"
+x = 298
+y = 0
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_front_sff_2u_l"
+image = "base:image/equipment"
+x = 316
+y = 0
+width = 17
+height = 10
+anchor = [19, -13]
+
+[[sprite]]
+id = "unit_front_sff_2u_r"
+image = "base:image/equipment"
+x = 334
+y = 0
+width = 17
+height = 10
+anchor = [-2, -13]
+
+[[sprite]]
+id = "unit_front_sff_4u_l"
+image = "base:image/equipment"
+x = 352
+y = 0
+width = 17
+height = 12
+anchor = [19, -11]
+
+[[sprite]]
+id = "unit_front_sff_4u_r"
+image = "base:image/equipment"
+x = 370
+y = 0
+width = 17
+height = 12
+anchor = [-2, -11]
+
+[[sprite]]
+id = "unit_front_nvme_1u_l"
+image = "base:image/equipment"
+x = 388
+y = 0
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_front_nvme_1u_r"
+image = "base:image/equipment"
+x = 406
+y = 0
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_front_nvme_2u_l"
+image = "base:image/equipment"
+x = 424
+y = 0
+width = 17
+height = 10
+anchor = [19, -13]
+
+[[sprite]]
+id = "unit_front_nvme_2u_r"
+image = "base:image/equipment"
+x = 442
+y = 0
+width = 17
+height = 10
+anchor = [-2, -13]
+
+[[sprite]]
+id = "unit_front_nvme_4u_l"
+image = "base:image/equipment"
+x = 460
+y = 0
+width = 17
+height = 12
+anchor = [19, -11]
+
+[[sprite]]
+id = "unit_front_nvme_4u_r"
+image = "base:image/equipment"
+x = 478
+y = 0
+width = 17
+height = 12
+anchor = [-2, -11]
+
+[[sprite]]
+id = "unit_front_gpu_1u_l"
+image = "base:image/equipment"
+x = 0
+y = 71
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_front_gpu_1u_r"
+image = "base:image/equipment"
+x = 18
+y = 71
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_front_gpu_2u_l"
+image = "base:image/equipment"
+x = 36
+y = 71
+width = 17
+height = 10
+anchor = [19, -13]
+
+[[sprite]]
+id = "unit_front_gpu_2u_r"
+image = "base:image/equipment"
+x = 54
+y = 71
+width = 17
+height = 10
+anchor = [-2, -13]
+
+[[sprite]]
+id = "unit_front_gpu_4u_l"
+image = "base:image/equipment"
+x = 72
+y = 71
+width = 17
+height = 12
+anchor = [19, -11]
+
+[[sprite]]
+id = "unit_front_gpu_4u_r"
+image = "base:image/equipment"
+x = 90
+y = 71
+width = 17
+height = 12
+anchor = [-2, -11]
+
+[[sprite]]
+id = "unit_front_switch_1u_l"
+image = "base:image/equipment"
+x = 108
+y = 71
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_front_switch_1u_r"
+image = "base:image/equipment"
+x = 126
+y = 71
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_front_patch_1u_l"
+image = "base:image/equipment"
+x = 144
+y = 71
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_front_patch_1u_r"
+image = "base:image/equipment"
+x = 162
+y = 71
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_front_blank_1u_l"
+image = "base:image/equipment"
+x = 180
+y = 71
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_front_blank_1u_r"
+image = "base:image/equipment"
+x = 198
+y = 71
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_rear_server_1u_l"
+image = "base:image/equipment"
+x = 216
+y = 71
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_rear_server_1u_r"
+image = "base:image/equipment"
+x = 234
+y = 71
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_rear_server_2u_l"
+image = "base:image/equipment"
+x = 252
+y = 71
+width = 17
+height = 10
+anchor = [19, -13]
+
+[[sprite]]
+id = "unit_rear_server_2u_r"
+image = "base:image/equipment"
+x = 270
+y = 71
+width = 17
+height = 10
+anchor = [-2, -13]
+
+[[sprite]]
+id = "unit_rear_server_4u_l"
+image = "base:image/equipment"
+x = 288
+y = 71
+width = 17
+height = 12
+anchor = [19, -11]
+
+[[sprite]]
+id = "unit_rear_server_4u_r"
+image = "base:image/equipment"
+x = 306
+y = 71
+width = 17
+height = 12
+anchor = [-2, -11]
+
+[[sprite]]
+id = "unit_rear_switch_1u_l"
+image = "base:image/equipment"
+x = 324
+y = 71
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_rear_switch_1u_r"
+image = "base:image/equipment"
+x = 342
+y = 71
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "unit_rear_patch_1u_l"
+image = "base:image/equipment"
+x = 360
+y = 71
+width = 17
+height = 9
+anchor = [19, -14]
+
+[[sprite]]
+id = "unit_rear_patch_1u_r"
+image = "base:image/equipment"
+x = 378
+y = 71
+width = 17
+height = 9
+anchor = [-2, -14]
+
+[[sprite]]
+id = "led"
+image = "base:image/equipment"
+x = 396
+y = 71
+width = 1
+height = 1
+anchor = [0, 0]

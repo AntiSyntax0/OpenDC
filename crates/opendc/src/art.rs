@@ -1,221 +1,256 @@
-//! Placeholder sprites for the foundation milestone, drawn in code. The M1
-//! sprite generator will replace these with PNG files in the base mod.
+//! Turns the sprites of the loaded mods into a texture atlas.
 
-use opendc_render::iso::{TILE_H, TILE_W};
-use opendc_render::{Atlas, AtlasBuilder, Image, Rgba, SpriteId};
+use std::collections::BTreeMap;
 
-const fn rgb(hex: u32) -> Rgba {
-    [(hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255]
+use anyhow::Result;
+use opendc_data::{Id, Registry};
+use opendc_render::iso::Axis;
+use opendc_render::rack::Side;
+use opendc_render::{Atlas, AtlasBuilder, Frame, Image, Rgba, SpriteId};
+
+pub const BACKGROUND: Rgba = [0x1c, 0x30, 0x1c, 255];
+
+/// A sprite and the pixel of it that goes on the drawing position.
+#[derive(Clone, Copy, Debug)]
+pub struct Placed {
+    id: SpriteId,
+    anchor: [i32; 2],
 }
 
-pub const BACKGROUND: Rgba = rgb(0x10141c);
+impl Placed {
+    /// Draws relative to the top corner of a tile at `(x, y)`.
+    pub fn draw(self, frame: &mut Frame, (x, y): (i32, i32), tint: Rgba) {
+        frame.draw(self.id, x - self.anchor[0], y - self.anchor[1], tint);
+    }
+}
 
-const GRASS: [Rgba; 3] = [rgb(0x4a7c30), rgb(0x528634), rgb(0x3f6d2a)];
-const CONCRETE: [Rgba; 3] = [rgb(0x8c8c84), rgb(0x94948c), rgb(0x6c6c66)];
-const FLOOR: [Rgba; 3] = [rgb(0xb4b8bc), rgb(0xbcc0c4), rgb(0x7c8288)];
-const HIGHLIGHT: Rgba = rgb(0xfcfc80);
+/// What is installed in a rack, as far as looks go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum UnitKind {
+    ServerLff,
+    ServerSff,
+    ServerNvme,
+    ServerGpu,
+    Switch,
+    Patch,
+    Blank,
+}
 
-const RACK_TOP: Rgba = rgb(0x5c6470);
-const RACK_LEFT: Rgba = rgb(0x343a44);
-const RACK_RIGHT: Rgba = rgb(0x242830);
-const RACK_EDGE: Rgba = rgb(0x101216);
-const BEZEL: Rgba = rgb(0x6c7684);
-const LED_GREEN: Rgba = rgb(0x50f070);
-const LED_AMBER: Rgba = rgb(0xf8b030);
-const CABLE_BLUE: Rgba = rgb(0x3878e0);
-const CABLE_YELLOW: Rgba = rgb(0xe8d040);
+impl UnitKind {
+    pub const ALL: [Self; 7] = [
+        Self::ServerLff,
+        Self::ServerSff,
+        Self::ServerNvme,
+        Self::ServerGpu,
+        Self::Switch,
+        Self::Patch,
+        Self::Blank,
+    ];
 
-/// Height of a rack sprite above its floor tile, in art pixels.
-pub const RACK_HEIGHT: i32 = 44;
-/// How far a rack is inset from the tile edges, in tiles.
-const INSET: f32 = 0.15;
+    pub fn is_server(self) -> bool {
+        matches!(
+            self,
+            Self::ServerLff | Self::ServerSff | Self::ServerNvme | Self::ServerGpu
+        )
+    }
+
+    /// Heights in rack units that have art.
+    pub fn heights(self) -> &'static [u8] {
+        if self.is_server() { &[1, 2, 4] } else { &[1] }
+    }
+
+    fn sprite_name(self, rear: bool) -> &'static str {
+        match (self, rear) {
+            (Self::ServerLff, false) => "front_lff",
+            (Self::ServerSff, false) => "front_sff",
+            (Self::ServerNvme, false) => "front_nvme",
+            (Self::ServerGpu, false) => "front_gpu",
+            (Self::Switch, false) => "front_switch",
+            (Self::Patch, false) => "front_patch",
+            // A blanking panel looks the same from both sides.
+            (Self::Blank, _) => "front_blank",
+            (Self::Switch, true) => "rear_switch",
+            (Self::Patch, true) => "rear_patch",
+            (_, true) => "rear_server",
+        }
+    }
+}
+
+/// Which wall sprite to use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WallLook {
+    pub axis: Axis,
+    pub low: bool,
+    pub door: bool,
+}
+
+type UnitKey = (UnitKind, bool, u8, bool);
 
 pub struct Sprites {
-    pub grass: SpriteId,
-    pub concrete: SpriteId,
-    pub floor: SpriteId,
-    pub highlight: SpriteId,
-    /// Indexed by the rack's facing after view rotation.
-    pub racks: [SpriteId; 4],
+    pub grass: [Placed; 3],
+    pub concrete: Placed,
+    pub asphalt: Placed,
+    pub floor: Placed,
+    pub highlight: Placed,
+    /// Indexed by axis, low and door.
+    walls: [Placed; 8],
+    pub trees: [Placed; 2],
+    pub lamp_post: Placed,
+    pub lamp_light: Placed,
+    pub lamp_glow: Placed,
+    /// Indexed by view-space facing.
+    pub racks: [Placed; 4],
+    units: BTreeMap<UnitKey, Placed>,
+    pub led: Placed,
 }
 
-/// Tile-local coordinates of a pixel center, for a tile whose top corner is at
-/// `(TILE_W / 2, 0)`.
-fn tile_uv(x: u32, y: f32) -> (f32, f32) {
-    let sx = x as f32 + 0.5 - (TILE_W / 2) as f32;
-    opendc_render::iso::unproject((sx, y + 0.5))
+fn wall_index(look: WallLook) -> usize {
+    usize::from(look.axis == Axis::Y) * 4 + usize::from(look.low) * 2 + usize::from(look.door)
 }
 
-fn inside(u: f32, v: f32, inset: f32) -> bool {
-    (inset..1.0 - inset).contains(&u) && (inset..1.0 - inset).contains(&v)
-}
-
-/// A flat diamond tile. `colors` are the two speckle shades and the edge.
-fn ground(colors: [Rgba; 3], speckle: u32) -> Image {
-    let mut image = Image::new(TILE_W as u32, TILE_H as u32);
-    for y in 0..TILE_H as u32 {
-        for x in 0..TILE_W as u32 {
-            let (u, v) = tile_uv(x, y as f32);
-            if !inside(u, v, 0.0) {
-                continue;
-            }
-            let noise = (x * 7 + y * 13 + x * y * 3) % speckle;
-            let color = if u < 1.0 / 32.0 || v < 1.0 / 32.0 {
-                colors[2]
-            } else if noise == 0 {
-                colors[1]
-            } else {
-                colors[0]
-            };
-            image.put(x, y, color);
-        }
+impl Sprites {
+    pub fn wall(&self, look: WallLook) -> Placed {
+        self.walls[wall_index(look)]
     }
-    image
-}
 
-fn highlight() -> Image {
-    let mut image = Image::new(TILE_W as u32, TILE_H as u32);
-    for y in 0..TILE_H as u32 {
-        for x in 0..TILE_W as u32 {
-            let (u, v) = tile_uv(x, y as f32);
-            if inside(u, v, 0.0) && !inside(u, v, 0.07) {
-                image.put(x, y, HIGHLIGHT);
-            }
-        }
-    }
-    image
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Face {
-    Front,
-    Back,
-    Side,
-}
-
-/// Color of a rack face. `across` runs 0..1 along the face and `down` counts
-/// pixels from its top edge.
-fn face_color(face: Face, base: Rgba, across: f32, down: i32) -> Rgba {
-    if !(0.06..0.94).contains(&across) || !(2..RACK_HEIGHT - 2).contains(&down) {
-        return RACK_EDGE;
-    }
-    let slot = down / 4;
-    let line = down % 4;
-    match face {
-        Face::Side => base,
-        // Server bezels with status lights.
-        Face::Front if line == 0 => RACK_EDGE,
-        Face::Front if line == 2 && (0.14..0.20).contains(&across) => {
-            if slot % 5 == 3 {
-                LED_AMBER
-            } else {
-                LED_GREEN
-            }
-        }
-        Face::Front if line == 2 && (0.30..0.84).contains(&across) => BEZEL,
-        Face::Front => base,
-        // Cable runs.
-        Face::Back if (0.18..0.26).contains(&across) => CABLE_BLUE,
-        Face::Back if (0.72..0.80).contains(&across) => CABLE_YELLOW,
-        Face::Back if line == 1 && (0.34..0.64).contains(&across) => BEZEL,
-        Face::Back => base,
+    /// Equipment seen from the front or rear on one side of a rack. `height`
+    /// must be one of [`UnitKind::heights`].
+    pub fn unit(&self, kind: UnitKind, rear: bool, height: u8, side: Side) -> Placed {
+        self.units[&(kind, rear, height, side == Side::Right)]
     }
 }
 
-/// A rack whose front points in view direction `facing`: 0 is down-right, 1 is
-/// down-left, and 2 and 3 are hidden.
-fn rack(facing: u8) -> Image {
-    let face = |direction: u8| {
-        if facing == direction {
-            Face::Front
-        } else if facing == (direction + 2) % 4 {
-            Face::Back
-        } else {
-            Face::Side
+/// Collects the sprites to be packed.
+struct Loader<'a> {
+    registry: &'a Registry,
+    images: Vec<Image>,
+    anchors: Vec<[i32; 2]>,
+    found: BTreeMap<String, usize>,
+    missing: Vec<String>,
+}
+
+impl Loader<'_> {
+    /// The index of a base sprite. A mod may have removed it, which must not
+    /// stop the game, so it then becomes a magenta marker.
+    fn get(&mut self, name: &str) -> usize {
+        if let Some(&index) = self.found.get(name) {
+            return index;
         }
-    };
-    let (right, left) = (face(0), face(1));
-    let mut image = Image::new(TILE_W as u32, (TILE_H + RACK_HEIGHT) as u32);
-    for x in 0..TILE_W as u32 {
-        for y in 0..(TILE_H + RACK_HEIGHT) as u32 {
-            // The top is the footprint diamond raised by the rack height.
-            let (u, v) = tile_uv(x, y as f32);
-            if inside(u, v, INSET) {
-                let rim = !inside(u, v, INSET + 0.04);
-                image.put(x, y, if rim { RACK_EDGE } else { RACK_TOP });
-                continue;
-            }
-            // Otherwise find the highest point of a side face on this pixel:
-            // the footprint pixel `down` rows further up the column.
-            for down in 1..=RACK_HEIGHT {
-                let base_y = y as f32 - down as f32;
-                let (u, v) = tile_uv(x, base_y);
-                if !inside(u, v, INSET) {
-                    continue;
+        let sprite = format!("base:sprite/{name}")
+            .parse::<Id>()
+            .ok()
+            .and_then(|id| self.registry.sprite.get(&id));
+        let entry = sprite.and_then(|s| {
+            let picture = self.registry.image.get(&s.image)?;
+            let sheet =
+                Image::from_bytes(picture.width(), picture.height(), picture.rgba().to_vec());
+            Some((sheet.crop(s.x, s.y, s.width, s.height), s.anchor))
+        });
+        let (image, anchor) = entry.unwrap_or_else(|| {
+            self.missing.push(name.to_owned());
+            let mut marker = Image::new(8, 8);
+            for y in 0..8 {
+                for x in 0..8 {
+                    marker.put(x, y, [255, 0, 255, 255]);
                 }
-                let span = 1.0 - 2.0 * INSET;
-                let color = if (x as i32) < TILE_W / 2 {
-                    face_color(left, RACK_LEFT, (u - INSET) / span, down - 1)
-                } else {
-                    face_color(right, RACK_RIGHT, (v - INSET) / span, down - 1)
-                };
-                image.put(x, y, color);
-                break;
+            }
+            (marker, [4, 0])
+        });
+        self.images.push(image);
+        self.anchors.push(anchor);
+        self.found.insert(name.to_owned(), self.images.len() - 1);
+        self.images.len() - 1
+    }
+}
+
+/// Builds the atlas. Also returns the names of any base sprites that are missing.
+pub fn build(registry: &Registry) -> Result<(Atlas, Sprites, Vec<String>)> {
+    let mut loader = Loader {
+        registry,
+        images: Vec::new(),
+        anchors: Vec::new(),
+        found: BTreeMap::new(),
+        missing: Vec::new(),
+    };
+    let mut get = |name: &str| loader.get(name);
+
+    let grass = [get("grass_0"), get("grass_1"), get("grass_2")];
+    let [concrete, asphalt, floor, highlight] =
+        ["concrete", "asphalt", "floor", "highlight"].map(&mut get);
+    let walls: [usize; 8] = std::array::from_fn(|i| {
+        let axis = if i & 4 == 0 { "x" } else { "y" };
+        let height = if i & 2 == 0 { "full" } else { "low" };
+        let kind = if i & 1 == 0 { "wall" } else { "door" };
+        get(&format!("{kind}_{axis}_{height}"))
+    });
+    let trees = [get("tree_broadleaf"), get("tree_conifer")];
+    let [lamp_post, lamp_light, lamp_glow, led] =
+        ["lamp_post", "lamp_light", "lamp_glow", "led"].map(&mut get);
+    let racks: [usize; 4] = std::array::from_fn(|i| get(&format!("rack_{i}")));
+    let mut units = Vec::new();
+    for kind in UnitKind::ALL {
+        for rear in [false, true] {
+            for &height in kind.heights() {
+                for (right, side) in [(false, "l"), (true, "r")] {
+                    let name = format!("unit_{}_{height}u_{side}", kind.sprite_name(rear));
+                    units.push(((kind, rear, height, right), get(&name)));
+                }
             }
         }
     }
-    image
-}
 
-pub fn build() -> anyhow::Result<(Atlas, Sprites)> {
-    let mut atlas = AtlasBuilder::default();
-    let sprites = Sprites {
-        grass: atlas.add(ground(GRASS, 11)),
-        concrete: atlas.add(ground(CONCRETE, 17)),
-        floor: atlas.add(ground(FLOOR, 29)),
-        highlight: atlas.add(highlight()),
-        racks: std::array::from_fn(|facing| atlas.add(rack(facing as u8))),
+    // Use the smallest atlas that holds everything.
+    let mut size = 256;
+    let (atlas, ids) = loop {
+        let mut builder = AtlasBuilder::default();
+        let ids: Vec<SpriteId> = loader
+            .images
+            .iter()
+            .map(|image| builder.add(image.clone()))
+            .collect();
+        match builder.build(size) {
+            Ok(atlas) => break (atlas, ids),
+            Err(error) if size >= 4096 => return Err(error),
+            Err(_) => size *= 2,
+        }
     };
-    Ok((atlas.build(512)?, sprites))
+    let placed = |index: usize| Placed {
+        id: ids[index],
+        anchor: loader.anchors[index],
+    };
+    let sprites = Sprites {
+        grass: grass.map(placed),
+        concrete: placed(concrete),
+        asphalt: placed(asphalt),
+        floor: placed(floor),
+        highlight: placed(highlight),
+        walls: walls.map(placed),
+        trees: trees.map(placed),
+        lamp_post: placed(lamp_post),
+        lamp_light: placed(lamp_light),
+        lamp_glow: placed(lamp_glow),
+        racks: racks.map(placed),
+        units: units.into_iter().map(|(k, i)| (k, placed(i))).collect(),
+        led: placed(led),
+    };
+    Ok((atlas, sprites, loader.missing))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mods;
 
     #[test]
-    fn ground_tiles_tessellate_without_gaps_or_overlap() {
-        let tile = ground(GRASS, 11);
-        // Neighbors on the isometric lattice are offset by half a tile.
-        let origins = [(0, 0), (32, 16), (-32, 16), (0, 32)];
-        for y in 16..48 {
-            for x in 16..48 {
-                let covering = origins
-                    .iter()
-                    .filter(|&&(ox, oy)| {
-                        let (lx, ly) = (x - ox, y - oy);
-                        (0..TILE_W).contains(&lx)
-                            && (0..TILE_H).contains(&ly)
-                            && tile.get(lx as u32, ly as u32)[3] != 0
-                    })
-                    .count();
-                assert_eq!(covering, 1, "pixel {x},{y}");
-            }
-        }
+    fn the_base_mod_has_every_sprite_the_game_draws() {
+        let registry = mods::load_bundled().unwrap().registry;
+        let (_, _, missing) = build(&registry).unwrap();
+        assert_eq!(missing, Vec::<String>::new());
     }
 
     #[test]
-    fn every_visible_rack_facing_looks_different() {
-        let images: Vec<_> = (0..4).map(rack).collect();
-        for a in 0..4 {
-            for b in a + 1..4 {
-                assert_ne!(images[a], images[b], "{a} and {b}");
-            }
-        }
-    }
-
-    #[test]
-    fn all_sprites_fit_the_atlas() {
-        assert!(build().is_ok());
+    fn missing_sprites_do_not_stop_the_game() {
+        let (_, _, missing) = build(&Registry::default()).unwrap();
+        assert!(missing.contains(&"floor".to_owned()));
     }
 }

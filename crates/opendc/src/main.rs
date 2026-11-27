@@ -1,6 +1,9 @@
 mod app;
 mod art;
 mod cli;
+mod clock;
+mod daylight;
+mod demo;
 mod mods;
 mod scene;
 
@@ -9,7 +12,8 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use opendc_render::{Image, render_offscreen};
+use opendc_data::Registry;
+use opendc_render::{Atlas, Image, render_offscreen};
 
 use crate::cli::{Action, Options};
 
@@ -26,11 +30,33 @@ fn write_png(path: &Path, image: &Image) -> Result<()> {
     Ok(())
 }
 
+/// Loads the mods and turns their sprites into an atlas.
+pub fn load_art() -> Result<(Registry, Atlas, art::Sprites)> {
+    let registry = mods::load_bundled()?.registry;
+    let (atlas, sprites, missing) = art::build(&registry)?;
+    if !missing.is_empty() {
+        log::warn!("sprites missing from the mods: {}", missing.join(", "));
+    }
+    Ok((registry, atlas, sprites))
+}
+
 fn screenshot(options: &Options, path: &Path) -> Result<()> {
-    let (atlas, sprites) = art::build()?;
+    let (_, atlas, sprites) = load_art()?;
     let mut camera = scene::default_camera(options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
-    let frame = scene::build_frame(&sprites, &camera, options.size, options.hover);
+    let light = if options.day_night {
+        daylight::at(options.time.unwrap_or(12 * 60))
+    } else {
+        daylight::NOON
+    };
+    let view = scene::View {
+        walls: options.walls,
+        light,
+        animation_ms: 0,
+        hover: options.hover,
+    };
+    let lot = demo::Lot::new();
+    let frame = scene::build_frame(&sprites, &lot, &camera, options.size, view);
     write_png(path, &render_offscreen(atlas, options.size, &frame)?)
 }
 

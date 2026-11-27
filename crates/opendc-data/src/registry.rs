@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::{Date, Id, defs, fnv1a64};
+use crate::{Date, Id, Picture, defs, fnv1a64};
 
 /// A named piece of content.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -93,11 +93,17 @@ macro_rules! registry {
             /// Text by language code, then key.
             #[serde(skip)]
             pub lang: BTreeMap<String, BTreeMap<String, String>>,
+            /// Decoded sprite sheets.
+            #[serde(skip)]
+            pub image: BTreeMap<Id, Picture>,
+            #[serde(skip)]
+            pub sprite: BTreeMap<Id, defs::Sprite>,
         }
 
         impl Registry {
             /// The table names that data files may use to add content.
-            pub const KINDS: &[&str] = &[$(stringify!($plain),)* $(stringify!($part),)*];
+            pub const KINDS: &[&str] =
+                &["image", "sprite", $(stringify!($plain),)* $(stringify!($part),)*];
 
             pub(crate) fn insert(
                 &mut self,
@@ -113,6 +119,9 @@ macro_rules! registry {
                         let value = entry(table, part)?;
                         self.$part.insert(id, value);
                     })*
+                    "sprite" => {
+                        self.sprite.insert(id, typed(table)?);
+                    }
                     other => return Err(format!("unknown kind of content '{other}'")),
                 }
                 Ok(())
@@ -123,6 +132,8 @@ macro_rules! registry {
                 vec![
                     $((stringify!($plain), self.$plain.len()),)*
                     $((stringify!($part), self.$part.len()),)*
+                    ("image", self.image.len()),
+                    ("sprite", self.sprite.len()),
                 ]
             }
 
@@ -157,7 +168,7 @@ registry! {
 
 impl Registry {
     /// Identifies this content, so saves and replays can tell whether they are
-    /// being loaded with the same data. Language files do not count.
+    /// being loaded with the same data. Art and language files do not count.
     pub fn fingerprint(&self) -> u64 {
         let bytes = postcard::to_stdvec(self).expect("content is always serializable");
         fnv1a64(&bytes)

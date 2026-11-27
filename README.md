@@ -8,9 +8,9 @@ it powered and cooled, and take on client contracts. The whole game is meant to
 be moddable.
 
 > **Status: early foundations.** There is no gameplay yet. The current build
-> shows a demonstration lot that you can pan, zoom and rotate. The simulation
-> core, the mod loader and a first hardware catalog exist, but the window does
-> not use them yet. See the [roadmap](docs/ROADMAP.md) and
+> shows a demonstration building with racks, which you can pan, zoom and rotate
+> while the day passes. The hardware catalog exists but cannot be used in the
+> game yet. See the [roadmap](docs/ROADMAP.md) and
 > [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -24,6 +24,8 @@ the game *Dead Sector*, which is one of its inspirations.
 | Right or middle drag, `WASD`, arrow keys | Pan |
 | Mouse wheel, trackpad scroll, `+` / `-` | Zoom |
 | `Q` / `E` | Rotate the view |
+| `C` | Walls: cutaway, full height, hidden |
+| `N` | Day and night tint on or off |
 | `Home` | Reset the view |
 | `Esc` | Quit |
 
@@ -48,8 +50,9 @@ Keep the `mods` folder where it is; the game needs it.
 ## Mods
 
 The base game is itself a mod, in [`mods/base`](mods/base). You can write mods
-that add or change content and check them with `--check-mods`; see the
-[modding guide](docs/MODDING.md). The game itself does not load extra mods yet.
+that add or change content or repaint the art, and check them with
+`--check-mods`; see the [modding guide](docs/MODDING.md). There is no user mods
+folder or mod manager yet.
 
 ## Build from source
 
@@ -69,6 +72,7 @@ Then:
 cargo run --release
 cargo run --release -- --headless --screenshot shot.png
 cargo run --release -- --check-mods
+cargo run -p spritegen   # redraw the base sprites
 cargo test --workspace
 ```
 

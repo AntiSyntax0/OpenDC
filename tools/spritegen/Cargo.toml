@@ -1,0 +1,20 @@
+[package]
+name = "spritegen"
+description = "Draws the base game's sprites"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+opendc-render.workspace = true
+png.workspace = true
+
+[dev-dependencies]
+opendc-data.workspace = true
+
+[lints]
+workspace = true

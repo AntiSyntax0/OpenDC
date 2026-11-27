@@ -3,10 +3,11 @@
 This describes mod API **1**. It is young and may still change before the first
 release.
 
-What works today: data mods that add, change and remove content, plus language
-files. They can be checked with `--check-mods`, but the game window does not use
-mod content yet. Sprites, scripts, a user mods folder and the in-game mod manager
-are planned for M1 (see the [roadmap](ROADMAP.md)).
+What works today: mods that add, change and remove content, repaint sprites and
+add language files. Check them with `--check-mods`. The window loads every mod in
+the game's own `mods` folder, but so far it only shows their sprites. Scripts, a
+user mods folder and the in-game mod manager are planned for M1 (see the
+[roadmap](ROADMAP.md)).
 
 The base game in [`mods/base`](../mods/base) is an ordinary mod and the best
 example.
@@ -20,6 +21,7 @@ my_mod/
   mod.toml
   data/       any number of .toml files, in any subfolders
   lang/       en.toml and other languages
+  sprites/    .png images
 ```
 
 Check it like this, where `path/to/mods` contains `my_mod`:
@@ -108,7 +110,7 @@ socket that boards still use disables the mod that removed it.
 
 ## Content kinds
 
-Every entry has `name` and optionally `description`.
+Every entry except images and sprites has `name` and optionally `description`.
 
 Parts for sale also have `price` (whole currency units) and may have
 `available_from` and `available_until` (`YYYY-MM-DD`) and `reputation` (needed to
@@ -122,6 +124,8 @@ basis points (hundredths of a percent).
 
 | Kind | Fields (`?` marks optional ones) |
 |---|---|
+| `image` | `file` only (no `name`) |
+| `sprite` | `image`, `x`, `y`, `width`, `height`, `anchor?` (no `name`) |
 | `socket` | none |
 | `memory_type` | none |
 | `form_factor` | `applies_to`: `board` or `psu` |
@@ -143,6 +147,55 @@ A port group is `{ count = 2, speed_mbps = 10000, port = "sfp_plus" }`, where
 Racks, switches, cables, power equipment and contracts will be added as their
 game systems arrive.
 
+## Sprites
+
+An `image` is a PNG file under `sprites/`. A `sprite` is a rectangle of an image
+plus an `anchor`: the pixel of that rectangle that is placed on the drawing
+position. For things standing on a tile, the drawing position is the top corner
+of the tile's 64x32 diamond.
+
+The base art is in [`mods/base/sprites`](../mods/base/sprites), and
+[`sprites.toml`](../mods/base/data/sprites.toml) lists every rectangle.
+
+To repaint a whole sheet, copy its PNG into your mod, edit it without moving
+anything, and point the base image at your file. Your mod must list `base` in
+`dependencies`:
+
+```toml
+[[replace]]
+target = "base:image/terrain"
+value = { file = "sprites/terrain.png" }
+```
+
+To change a single sprite, add your own image and patch the sprite to use it.
+This expects a `sprites/floor.png` of 64x32 pixels:
+
+```toml
+[[image]]
+id = "floor"
+file = "sprites/floor.png"
+
+[[patch]]
+target = "base:sprite/floor"
+set = { image = "my_mod:image/floor", x = 0, y = 0, width = 64, height = 32, anchor = [32, 0] }
+```
+
+Notes:
+
+- Pixels are drawn as they are, without smoothing. The game tints them in the
+  evening; status lights and lamps stay bright.
+- Equipment sprites must fit the rack outline exactly. The geometry is in
+  [`rack.rs`](../crates/opendc-render/src/rack.rs). `base:sprite/led` is a white
+  pixel that the game colors.
+- A PNG may be up to 2048x2048 pixels, all images together up to 16.7 million
+  pixels, and a sprite up to 256x256.
+- Repainting does not change the content fingerprint, which saves and replays use
+  to detect different game data.
+- Adding new sprites is possible, but nothing can refer to them yet.
+
+The base sprites are drawn by [`tools/spritegen`](../tools/spritegen). To change
+them in the game itself, edit the generator and run `cargo run -p spritegen`.
+
 ## Language files
 
 `lang/en.toml` maps keys to text. Later mods override earlier ones, and other
@@ -157,7 +210,7 @@ Translating them by key will come with the interface.
 
 ## Limits
 
-Mods are treated as untrusted. Only `mod.toml` and `.toml` files under `data/`
-and `lang/` are read for now. One mod may have at most 4096 files and folders,
+Mods are treated as untrusted. Only `mod.toml`, `.toml` files under `data/` and
+`lang/`, and `.png` files under `sprites/` are read for now. One mod may have at most 4096 files and folders,
 4 MiB per file read and 32 MiB read in total. Folder mods may not contain
 symbolic links. Zip files with paths that point outside the mod are rejected.
