@@ -108,8 +108,20 @@ placeholders until the balance work in M1 step 7 and M5.
   trenching is priced by the distance to a road, and the plan sets the supply
   limit or bandwidth. Uptime starts to matter with outages (M2), and energy is
   billed from M1 step 7.
-- Building is instant, even while paused. Construction time may arrive with staff
-  (M6). Only utility installation takes time.
+- Building takes game time: a crew drives in and builds piece by piece, and
+  nothing can be used until it is finished. Orders can be placed while paused.
+  Jobs take game hours, which is seconds to a minute or two at normal speed.
+- A utility wait starts as paperwork. Near the end the provider's crew drives in,
+  digs the trench, fits the wall cabinet, backfills and leaves, so express orders
+  bring them sooner.
+- Crews are animated: a truck for each of the builders, power and internet
+  companies, workers with tools, cones, spoil heaps, dust and a mini excavator.
+- One builder crew works through a single queue in the order jobs were given.
+  Everything is paid for up front. Cancelling unfinished work and removing
+  finished work are instant, as is buying land. Planning rules count unfinished
+  pieces as there, so a whole extension can be ordered at once.
+- The animations only show what the simulation says. Walking workers do not
+  avoid walls, and trucks do not avoid each other.
 - Removing something refunds exactly what was paid for it, so what came with the
   start returns nothing. The land owned at the start cannot be sold, and a sale
   may not split the owned land or leave walls stranded.

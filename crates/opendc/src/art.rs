@@ -100,7 +100,26 @@ fn glyph_sprites(registry: &Registry) -> BTreeMap<char, Id> {
     found
 }
 
+/// The crews' sprites. Those that face a way are listed as the arms of a tray
+/// are: toward +x on screen, then +y, -x and -y.
+pub struct CrewSprites {
+    /// By trade: builders, power, data.
+    pub trucks: [[Placed; 4]; 3],
+    /// By trade, then two poses walking and two working.
+    pub workers: [[Placed; 4]; 3],
+    /// With the arm raised, then digging.
+    pub excavators: [[Placed; 2]; 4],
+    pub cone: Placed,
+    pub stake: Placed,
+    pub spoil: Placed,
+    pub pallet: Placed,
+    pub dust: [Placed; 3],
+    /// An open trench, in pieces like a tray.
+    pub dug: TrayLook,
+}
+
 pub struct Sprites {
+    pub crew: CrewSprites,
     pub grass: [Placed; 3],
     pub asphalt: Placed,
     pub highlight: Placed,
@@ -238,6 +257,15 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
     let entries = ["power", "internet"]
         .map(|service| ["x", "y"].map(|axis| get(&format!("entry_{service}_{axis}"))));
+    let trades = ["builders", "power", "data"];
+    let trucks = trades.map(|t| [0, 1, 2, 3].map(|d| get(&format!("truck_{t}_{d}"))));
+    let workers = trades
+        .map(|t| ["walk_0", "walk_1", "work_0", "work_1"].map(|p| get(&format!("worker_{t}_{p}"))));
+    let excavators = [0, 1, 2, 3].map(|d| [0, 1].map(|p| get(&format!("excavator_{d}_{p}"))));
+    let [cone, stake, spoil, pallet] = ["cone", "stake", "spoil", "pallet"].map(&mut get);
+    let dust = [0, 1, 2].map(|f| get(&format!("dust_{f}")));
+    let dug_hub = get("dug_hub");
+    let dug_arms = [0, 1, 2, 3].map(|a| get(&format!("dug_arm_{a}")));
     let trees = [get("tree_broadleaf"), get("tree_conifer")];
     let [lamp_post, lamp_light, lamp_glow] = ["lamp_post", "lamp_light", "lamp_glow"].map(&mut get);
     // A name that no sprite has, which yields the marker without a warning.
@@ -311,6 +339,20 @@ pub fn build(registry: &Registry) -> Result<Art> {
         asphalt: placed(asphalt),
         highlight: placed(highlight),
         trench: placed(trench),
+        crew: CrewSprites {
+            trucks: trucks.map(|t| t.map(placed)),
+            workers: workers.map(|t| t.map(placed)),
+            excavators: excavators.map(|d| d.map(placed)),
+            cone: placed(cone),
+            stake: placed(stake),
+            spoil: placed(spoil),
+            pallet: placed(pallet),
+            dust: dust.map(placed),
+            dug: TrayLook {
+                hub: placed(dug_hub),
+                arms: dug_arms.map(placed),
+            },
+        },
         boundaries: boundaries.map(placed),
         entries: entries.map(|pair| pair.map(placed)),
         floors: floors.into_iter().map(|(id, i)| (id, placed(i))).collect(),

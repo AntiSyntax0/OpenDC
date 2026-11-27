@@ -24,10 +24,13 @@ use crate::clock::{Clock, Speed};
 use crate::daylight;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
 use crate::scene::{self, View, WallMode};
+use crate::site_life::{self, Look};
 use crate::tools::{self, Drag, Preview, Tool};
 
 /// How often blinking lights are redrawn.
 const ANIMATION_STEP: Duration = Duration::from_millis(100);
+/// The same while crews are moving about.
+const CREW_STEP: Duration = Duration::from_millis(33);
 /// Keyboard panning speed in logical pixels per second.
 const PAN_SPEED: f32 = 600.0;
 /// How long the reason for a refusal stays on show.
@@ -158,6 +161,8 @@ struct App {
     day_night: bool,
     started: Instant,
     next_animation: Instant,
+    /// Whether the last frame had crews that are on the move.
+    crews_moving: bool,
     quitting: bool,
     frames: u32,
     error: Option<anyhow::Error>,
@@ -389,6 +394,16 @@ impl App {
         let preview = self.preview();
         // A tool shows its own marks in place of the plain highlight.
         let hover = self.hover().filter(|_| preview.is_none());
+        let game = self.clock.game();
+        let life = site_life::observe(
+            &self.registry,
+            game.campus(),
+            game.tick(),
+            self.clock.fraction(),
+        );
+        // Survey stakes stand still, sometimes for days.
+        self.crews_moving = self.clock.speed() != Speed::Paused
+            && life.actors.iter().any(|a| a.look != Look::Stake);
         let view = View {
             walls: self.walls,
             light: if self.day_night {
@@ -398,6 +413,7 @@ impl App {
             },
             hover,
             marks: preview.as_ref().map_or(&[], |p| &p.marks),
+            life: &life,
         };
         let campus = self.clock.game().campus();
         let mut frame = scene::build_frame(&self.sprites, campus, &self.camera, viewport, view);
@@ -692,7 +708,12 @@ impl ApplicationHandler for App {
         let now = Instant::now();
         if now >= self.next_animation {
             self.clock.advance(now);
-            self.next_animation = now + ANIMATION_STEP;
+            let step = if self.crews_moving {
+                CREW_STEP
+            } else {
+                ANIMATION_STEP
+            };
+            self.next_animation = now + step;
             self.redraw_soon();
         }
         // Sleep until the lights next change, unless a key is moving the view.
@@ -729,6 +750,7 @@ pub fn run(options: Options) -> Result<()> {
         day_night: options.day_night,
         started: Instant::now(),
         next_animation: Instant::now(),
+        crews_moving: false,
         options,
         graphics: None,
         camera,

@@ -1,12 +1,13 @@
 # Flooring, walls and cable trays. Prices are per tile (walls and doors: per
 # tile edge) in whole currency units, and are placeholders until the economy is
-# balanced.
+# balanced. `build_minutes` is game time.
 
 [[flooring]]
 id = "concrete"
 name = "Sealed concrete"
 description = "A cheap, solid indoor floor. Cable trays can only go overhead."
 price = 40
+build_minutes = 6
 raised = false
 sprite = "base:sprite/concrete"
 
@@ -15,6 +16,7 @@ id = "raised"
 name = "Raised floor"
 description = "Removable panels on pedestals, leaving room for cable trays below."
 price = 180
+build_minutes = 5
 raised = true
 sprite = "base:sprite/floor"
 
@@ -22,6 +24,7 @@ sprite = "base:sprite/floor"
 id = "block"
 name = "Block wall"
 price = 60
+build_minutes = 10
 door = false
 sprite = "base:sprite/wall"
 
@@ -29,6 +32,7 @@ sprite = "base:sprite/wall"
 id = "door"
 name = "Steel door"
 price = 450
+build_minutes = 30
 door = true
 sprite = "base:sprite/door"
 
@@ -37,6 +41,7 @@ id = "power_overhead"
 name = "Overhead power tray"
 description = "A steel ladder tray hung above the racks, for power cables."
 price = 55
+build_minutes = 5
 carries = "power"
 mount = "overhead"
 capacity = 24
@@ -47,6 +52,7 @@ id = "data_overhead"
 name = "Overhead data tray"
 description = "A wire basket tray hung above the racks, for network cables."
 price = 45
+build_minutes = 4
 carries = "data"
 mount = "overhead"
 capacity = 96
@@ -57,6 +63,7 @@ id = "power_underfloor"
 name = "Under-floor power tray"
 description = "Keeps power cables out of sight. Needs a raised floor."
 price = 35
+build_minutes = 4
 carries = "power"
 mount = "underfloor"
 capacity = 24
@@ -67,6 +74,7 @@ id = "data_underfloor"
 name = "Under-floor data tray"
 description = "Keeps network cables out of sight. Needs a raised floor."
 price = 30
+build_minutes = 3
 carries = "data"
 mount = "underfloor"
 capacity = 96

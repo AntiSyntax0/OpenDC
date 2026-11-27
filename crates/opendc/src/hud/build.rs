@@ -6,6 +6,7 @@ use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{Action, Hud, Info, Screen, World, text_area, wrapped};
 use crate::catalog::money;
+use crate::clock::Speed;
 use crate::strings::Strings;
 use crate::tools::Tool;
 
@@ -117,6 +118,29 @@ impl Hud {
             area.bottom() - list.bottom() - 3,
         );
         let mut rows = Vec::new();
+        let campus = world.game.campus();
+        let jobs = campus.queue().len();
+        if jobs > 0 {
+            let minutes = campus.minutes_of_building();
+            let (hours, rest) = (minutes / 60, minutes % 60);
+            let time = if hours == 0 {
+                strings.with("ui.build.minutes", &rest.to_string())
+            } else {
+                strings.with("ui.build.hours", &hours.to_string()).replacen(
+                    "{}",
+                    &rest.to_string(),
+                    1,
+                )
+            };
+            let status = strings
+                .with("ui.build.jobs", &jobs.to_string())
+                .replacen("{}", &time, 1);
+            wrapped(pass, about, &status, theme::HEADING, &mut rows);
+            if info.speed == Speed::Paused {
+                let waiting = strings.get("ui.build.jobs_paused");
+                wrapped(pass, about, &waiting, theme::TEXT, &mut rows);
+            }
+        }
         match selected.map(|i| &self.build_items[i]) {
             Some(item) => {
                 if !item.description.is_empty() {

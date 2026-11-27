@@ -113,7 +113,8 @@ socket that boards still use disables the mod that removed it.
 
 `--commands file.toml` applies building commands to a new game, which is handy for
 testing a mod's content. See
-[the example](examples/campus.toml). This is a developer tool, not the mod
+[the example](examples/campus.toml). Add `--advance 90` to let 90 game minutes
+pass afterwards, for example to see the builders at work. This is a developer tool, not the mod
 scripting API.
 
 ## Content kinds
@@ -152,11 +153,14 @@ basis points (hundredths of a percent).
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
 | `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps` |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `plot` (a rectangle), `building?` |
-| `flooring` | `price`, `raised`, `sprite` |
-| `wall` | `price`, `door`, `sprite` (a name prefix) |
-| `tray` | `price`, `carries` (`power`, `data`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `sprite` (a name prefix) |
+| `flooring` | `price`, `raised`, `build_minutes`, `sprite` |
+| `wall` | `price`, `door`, `build_minutes`, `sprite` (a name prefix) |
+| `tray` | `price`, `carries` (`power`, `data`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
 | `provider` | none |
 | `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit) |
+
+`build_minutes` is how long the builders take over one tile or tile edge, in game
+minutes up to a week (10080). With 0 it is built at once.
 
 A port group is `{ count = 2, speed_mbps = 10000, port = "sfp_plus" }`, where
 `port` is `rj45`, `sfp_plus`, `sfp28`, `qsfp28`, `qsfp56` or `qsfp112`.
@@ -233,6 +237,11 @@ tall, with capitals in the top 7 rows, and may have any width. Draw them white;
 the game colors them. Add a letter the base font lacks by defining a sprite with
 such a name in your own mod. Text with no glyph shows as `?`. To change a base
 letter, patch or replace the base sprite.
+
+The construction crews can be repainted too. Their sprites are `truck_`, `worker_`
+and `excavator_` ones, `cone`, `stake`, `spoil`, `pallet`, `dust_0` to `dust_2`,
+and the open trench's `dug_hub` and `dug_arm_0` to `dug_arm_3`; see
+[`sprites.toml`](../mods/base/data/sprites.toml) for the full names.
 
 Toolbar icons are the 12x12 sprites named `base:sprite/icon_...`.
 

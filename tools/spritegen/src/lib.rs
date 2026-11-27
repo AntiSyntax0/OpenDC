@@ -1,6 +1,7 @@
 //! Draws every sprite of the base game. The results are committed under
 //! `mods/base`, so players and modders see ordinary PNG files.
 
+mod crew;
 mod equipment;
 mod font;
 mod icons;
@@ -114,6 +115,44 @@ fn site_drawings() -> Vec<(String, Drawing)> {
     list
 }
 
+fn crew_drawings() -> Vec<(String, Drawing)> {
+    let mut list = Vec::new();
+    for (trade, trade_name) in crew::TRADES {
+        for direction in 0..4 {
+            list.push((
+                format!("truck_{trade_name}_{direction}"),
+                crew::truck(trade, direction),
+            ));
+        }
+        for (pose, pose_name) in crew::WORKER_POSES.iter().enumerate() {
+            list.push((
+                format!("worker_{trade_name}_{pose_name}"),
+                crew::worker(trade, pose),
+            ));
+        }
+    }
+    for direction in 0..4 {
+        for (digging, pose) in [(false, 0), (true, 1)] {
+            list.push((
+                format!("excavator_{direction}_{pose}"),
+                crew::excavator(direction, digging),
+            ));
+        }
+    }
+    list.push(("cone".into(), crew::cone()));
+    list.push(("stake".into(), crew::stake()));
+    list.push(("spoil".into(), crew::spoil()));
+    list.push(("pallet".into(), crew::pallet()));
+    for frame in 0..3 {
+        list.push((format!("dust_{frame}"), crew::dust(frame)));
+    }
+    list.push(("dug_hub".into(), crew::dug(None)));
+    for arm in 0..4 {
+        list.push((format!("dug_arm_{arm}"), crew::dug(Some(arm))));
+    }
+    list
+}
+
 /// Packs drawings left to right in rows, with a pixel between them, and writes
 /// their entries.
 fn sheet(name: &'static str, drawings: Vec<(String, Drawing)>, data: &mut String) -> Sheet {
@@ -159,6 +198,7 @@ pub fn generate() -> Output {
         sheet("props", prop_drawings(), &mut data),
         sheet("equipment", equipment_drawings(), &mut data),
         sheet("site", site_drawings(), &mut data),
+        sheet("crew", crew_drawings(), &mut data),
         sheet("font", font::drawings(), &mut data),
         sheet("icons", icons::drawings(), &mut data),
     ];

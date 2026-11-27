@@ -21,6 +21,7 @@ Usage: opendc [OPTIONS]
   --center <X,Y>          start with the view centered on this point, in tiles
   --start <ID>            begin this start at once, without the new game window
   --commands <FILE>       carry out the building commands in a TOML file
+  --advance <MINUTES>     then let this much game time pass
   --hover <X,Y>           highlight a tile in the screenshot
   --time <HH:MM>          time of day in the screenshot, or when the window
                           opens [default: 12:00 and 08:00]
@@ -44,6 +45,8 @@ Usage: opendc [OPTIONS]
   -V, --version           show the version";
 
 const MAX_SIDE: u32 = 8192;
+/// A year of game time.
+const MAX_ADVANCE: u32 = 365 * 24 * 60;
 
 #[derive(Debug, PartialEq)]
 pub enum Action {
@@ -74,6 +77,8 @@ pub struct Options {
     pub center: Option<(f32, f32)>,
     pub start: Option<String>,
     pub commands: Option<PathBuf>,
+    /// Game minutes to simulate after the commands.
+    pub advance: u32,
     pub tool: Option<String>,
     pub remove: bool,
     /// From and to, in tiles.
@@ -103,6 +108,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         center: None,
         start: None,
         commands: None,
+        advance: 0,
         tool: None,
         remove: false,
         drag: None,
@@ -191,6 +197,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             }
             "--start" => options.start = Some(value()?),
             "--commands" => options.commands = Some(PathBuf::from(value()?)),
+            "--advance" => {
+                let minutes: u32 = value()?.parse().context("--advance expects a number")?;
+                if minutes > MAX_ADVANCE {
+                    bail!("--advance can be at most {MAX_ADVANCE} minutes");
+                }
+                options.advance = minutes;
+            }
             "--tool" => options.tool = Some(value()?),
             "--remove" => options.remove = true,
             "--drag" => {
@@ -263,13 +276,14 @@ mod tests {
 
     #[test]
     fn parses_building_options() {
-        let o = run("--start a:start/b --commands c.toml --tool land --remove --drag 1,2,3.5,4 --center 5,6")
+        let o = run("--start a:start/b --commands c.toml --tool land --remove --drag 1,2,3.5,4 --center 5,6 --advance 90")
             .unwrap();
         assert_eq!(o.start.as_deref(), Some("a:start/b"));
         assert_eq!(o.commands, Some("c.toml".into()));
         assert_eq!((o.tool.as_deref(), o.remove), (Some("land"), true));
         assert_eq!(o.drag, Some([1.0, 2.0, 3.5, 4.0]));
         assert_eq!(o.center, Some((5.0, 6.0)));
+        assert_eq!(o.advance, 90);
     }
 
     #[test]
@@ -299,6 +313,8 @@ mod tests {
             "--pointer 3",
             "--drag 1,2,3",
             "--center 1",
+            "--advance soon",
+            "--advance 999999999",
             "--mods-dir a",
             "--check-mods --headless --screenshot a.png",
         ] {

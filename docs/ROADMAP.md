@@ -20,6 +20,7 @@ and a downloadable build to play-test.
        with a parts catalog, settings and mods report
 4. [x] Campus construction: land, flooring, walls, doors, utility and network entry
        points, cable trays. One floor level; the data model leaves room for more.
+       Building takes game time, with animated construction crews.
 5. [ ] Server builder with compatibility rules that explain each rejection, and
        saved designs
 6. [ ] Racks and cabling: front and rear views, panel, breakers, PDUs, overload

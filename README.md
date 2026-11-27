@@ -34,6 +34,15 @@ with a large loan. The game starts paused; you can build while paused.
   Installation takes game days, and express costs more where it is offered. The
   Connections tab changes plans, cancels orders and disconnects.
 
+Building takes game time. Your builders drive up and work through the jobs one
+by one, so a big extension takes a while; unfinished work looks see-through and
+the Build window shows what is left. You can place orders while paused, and the
+work happens once time runs. Cancelling or removing is instant.
+
+For a connection, survey stakes mark the trench during the wait. Near the end the
+provider's crew arrives, digs from the street, fits the cabinet and fills the
+trench in. A connection waits until its wall and the floor behind it are built.
+
 Floored tiles count as indoors. Trays only go indoors, and under-floor trays need
 a raised floor.
 

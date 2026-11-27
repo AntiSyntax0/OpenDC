@@ -88,6 +88,18 @@ impl Clock {
         }
     }
 
+    /// How far through the current minute the game is, from 0 up to 1.
+    pub fn fraction(&self) -> f32 {
+        self.pending.clamp(0.0, 1.0) as f32
+    }
+
+    /// Simulates some game minutes at once.
+    pub fn skip(&mut self, minutes: u32) {
+        for _ in 0..minutes {
+            self.game.step();
+        }
+    }
+
     pub fn speed(&self) -> Speed {
         self.speed
     }

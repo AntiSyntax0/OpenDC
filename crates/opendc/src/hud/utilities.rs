@@ -410,7 +410,7 @@ impl Hud {
                 capacity(current.service, u64::from(current.capacity)),
             ),
             line("ui.utilities.monthly_fee", money(current.monthly_fee)),
-            line("ui.utilities.trench", hookup.trench.to_string()),
+            line("ui.utilities.trench", hookup.trench().to_string()),
         ];
         if let (Some(_), Some(order)) = (&hookup.active, &hookup.pending) {
             let next = names(registry, &order.subscription.plan);

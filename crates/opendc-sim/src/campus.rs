@@ -12,6 +12,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{CommandError as E, Money, Rng, TICKS_PER_DAY};
 
+mod work;
+
+pub use work::{
+    CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Crew, CrewPhase, Piece,
+    UTILITY_WORK_MINUTES,
+};
+
 /// The most walls or trays that one command can place or remove.
 pub const MAX_PIECES: usize = 1024;
 /// Kinds of tree that the countryside is planted with.
@@ -31,6 +38,10 @@ pub struct Floor {
     pub kind: Id,
     pub raised: bool,
     pub paid: Money,
+    /// Minutes of work the builders still owe it. Zero once it is built.
+    pub todo: u16,
+    /// What stands here until this has been built.
+    pub replaces: Option<Id>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +49,8 @@ pub struct Wall {
     pub kind: Id,
     pub door: bool,
     pub paid: Money,
+    pub todo: u16,
+    pub replaces: Option<Id>,
 }
 
 /// A tile has room for one tray of each sort.
@@ -52,6 +65,7 @@ pub struct TraySlot {
 pub struct Tray {
     pub kind: Id,
     pub paid: Money,
+    pub todo: u16,
 }
 
 /// A plan that is in service.
@@ -68,7 +82,8 @@ pub struct Subscription {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Order {
     pub subscription: Subscription,
-    /// The tick at which it goes into service.
+    /// The tick at which it goes into service. It waits longer if the wall it
+    /// enters through has not been built.
     pub ready_tick: u64,
     /// Paid for this order, and returned if it is cancelled. Negative when
     /// moving to a cheaper plan returned money.
@@ -79,8 +94,11 @@ pub struct Order {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hookup {
     pub edge: Edge,
-    /// Tiles of trench between the wall and the street.
-    pub trench: u32,
+    /// The tiles the trench crosses, from the wall to the last one before
+    /// the street.
+    pub route: Vec<Tile>,
+    /// When the provider's crew last finished here and set off.
+    pub finished_tick: Option<u64>,
     /// At least one of `active` and `pending` is present.
     pub active: Option<Subscription>,
     pub pending: Option<Order>,
@@ -101,6 +119,11 @@ impl Hookup {
     pub fn service(&self) -> Service {
         self.subscription().service
     }
+
+    /// Tiles of trench between the wall and the street.
+    pub fn trench(&self) -> u32 {
+        self.route.len() as u32
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +140,9 @@ pub struct Campus {
     trays: BTreeMap<TraySlot, Tray>,
     hookups: BTreeMap<u32, Hookup>,
     next_hookup: u32,
+    /// What the builders have yet to finish, first job first.
+    queue: VecDeque<Piece>,
+    crew: Option<Crew>,
 }
 
 fn require(ok: bool, error: E) -> Result<(), E> {
@@ -181,6 +207,8 @@ impl Campus {
             trays: BTreeMap::new(),
             hookups: BTreeMap::new(),
             next_hookup: 1,
+            queue: VecDeque::new(),
+            crew: None,
         };
         for tile in site.plot.tiles() {
             campus.set_land(tile, Land::Granted);
@@ -208,6 +236,8 @@ impl Campus {
                         kind: building.floor.clone(),
                         raised,
                         paid: Money::ZERO,
+                        todo: 0,
+                        replaces: None,
                     },
                 );
             }
@@ -221,6 +251,8 @@ impl Campus {
                         kind: kind.clone(),
                         door,
                         paid: Money::ZERO,
+                        todo: 0,
+                        replaces: None,
                     },
                 );
             }
@@ -230,7 +262,6 @@ impl Campus {
                 };
                 let edge = Edge::new(hookup.x, hookup.y, hookup.axis);
                 let route = campus.trench_route(edge).unwrap_or_default();
-                let trench = route.len() as u32;
                 for tile in &route {
                     campus.trees.remove(tile);
                 }
@@ -240,7 +271,8 @@ impl Campus {
                     id,
                     Hookup {
                         edge,
-                        trench,
+                        route,
+                        finished_tick: None,
                         active: Some(subscription(&hookup.plan, plan)),
                         pending: None,
                         paid: Money::ZERO,
@@ -503,6 +535,12 @@ impl Campus {
                 continue;
             }
             let refund = old.map_or(Money::ZERO, |f| f.paid);
+            // Until the work is done, what was last finished stays.
+            let replaces = old.and_then(|f| match f.todo {
+                0 => Some(f.kind.clone()),
+                _ => f.replaces.clone(),
+            });
+            let todo = flooring.build_minutes;
             let price = units(flooring.price);
             cost = cost.plus(price).minus(refund);
             let underfloor = self
@@ -516,8 +554,11 @@ impl Campus {
                     kind: kind.clone(),
                     raised: flooring.raised,
                     paid: price,
+                    todo,
+                    replaces: replaces.filter(|_| todo > 0),
                 },
             );
+            self.schedule(Piece::Floor(tile), todo);
             self.trees.remove(&tile);
             changed = true;
         }
@@ -532,6 +573,7 @@ impl Campus {
         let mut changed = false;
         for tile in area.tiles() {
             if let Some(floor) = self.floors.remove(&tile) {
+                self.unschedule(Piece::Floor(tile));
                 require(!self.trays.keys().any(|s| s.tile == tile), E::TraysInTheWay)?;
                 refund = refund.plus(floor.paid);
                 changed = true;
@@ -564,6 +606,11 @@ impl Campus {
                 continue;
             }
             let refund = old.map_or(Money::ZERO, |w| w.paid);
+            let replaces = old.and_then(|w| match w.todo {
+                0 => Some(w.kind.clone()),
+                _ => w.replaces.clone(),
+            });
+            let todo = spec.build_minutes;
             let price = units(spec.price);
             cost = cost.plus(price).minus(refund);
             self.walls.insert(
@@ -572,8 +619,11 @@ impl Campus {
                     kind: kind.clone(),
                     door: spec.door,
                     paid: price,
+                    todo,
+                    replaces: replaces.filter(|_| todo > 0),
                 },
             );
+            self.schedule(Piece::Wall(edge), todo);
             changed = true;
         }
         require(changed, E::NothingToDo)?;
@@ -587,6 +637,7 @@ impl Campus {
         let mut changed = false;
         for edge in edges {
             if let Some(wall) = self.walls.remove(edge) {
+                self.unschedule(Piece::Wall(*edge));
                 refund = refund.plus(wall.paid);
                 changed = true;
             }
@@ -630,8 +681,10 @@ impl Campus {
                 Tray {
                     kind: kind.clone(),
                     paid: price,
+                    todo: spec.build_minutes,
                 },
             );
+            self.schedule(Piece::Tray(slot), spec.build_minutes);
             changed = true;
         }
         require(changed, E::NothingToDo)?;
@@ -654,6 +707,7 @@ impl Campus {
                 carries,
             };
             if let Some(tray) = self.trays.remove(&slot) {
+                self.unschedule(Piece::Tray(slot));
                 refund = refund.plus(tray.paid);
                 changed = true;
             }
@@ -687,7 +741,8 @@ impl Campus {
             number,
             Hookup {
                 edge,
-                trench,
+                route,
+                finished_tick: None,
                 active: None,
                 pending: Some(Order {
                     subscription: subscription(id, plan),
@@ -723,8 +778,8 @@ impl Campus {
             E::OtherProvider,
         )?;
         let (hurry, days) = speed(plan, express)?;
-        let difference = connection_fee(plan, hookup.trench)
-            .minus(connection_fee(old, hookup.trench))
+        let difference = connection_fee(plan, hookup.trench())
+            .minus(connection_fee(old, hookup.trench()))
             .plus(hurry);
         let paid = hookup.paid.plus(difference).max(Money::ZERO);
         let charge = paid.minus(hookup.paid);
@@ -750,14 +805,5 @@ impl Campus {
     pub(crate) fn remove_hookup(&mut self, number: u32) -> Result<Money, E> {
         let hookup = self.hookups.remove(&number).ok_or(E::UnknownHookup)?;
         Ok(Money::ZERO.minus(hookup.paid))
-    }
-
-    /// Puts finished orders into service.
-    pub(crate) fn finish_orders(&mut self, now: u64) {
-        for hookup in self.hookups.values_mut() {
-            if hookup.pending.as_ref().is_some_and(|o| o.ready_tick <= now) {
-                hookup.active = hookup.pending.take().map(|o| o.subscription);
-            }
-        }
     }
 }

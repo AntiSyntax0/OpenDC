@@ -1,5 +1,8 @@
 //! Drawing the campus: ground, walls, trays, connections and scenery.
 
+use std::collections::BTreeMap;
+
+use opendc_data::Id;
 use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_render::iso::{self, Camera, MapSize, Rotation, TILE_H, TILE_W, project};
 use opendc_render::{Frame, Rgba, WHITE, modulate};
@@ -7,6 +10,7 @@ use opendc_sim::campus::{Campus, TraySlot};
 
 use crate::art::{self, Placed, Sprites};
 use crate::daylight::Light;
+use crate::site_life::{Actor, Look, SiteLife, Trade};
 
 /// Pixels that anything on a tile may reach above it or beside it.
 const REACH_UP: i32 = 72;
@@ -15,6 +19,8 @@ const REACH_SIDE: i32 = 32;
 const LAMP_SPACING: i32 = 8;
 /// How solid a connection looks while it is being installed.
 const PENDING_ALPHA: u8 = 140;
+/// How solid something looks before the builders have finished it.
+const GHOST_ALPHA: u8 = 90;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WallMode {
@@ -60,6 +66,8 @@ pub struct View<'a> {
     /// The tile under the pointer, when no tool is showing something else.
     pub hover: Option<Tile>,
     pub marks: &'a [Mark],
+    /// What the construction crews are doing.
+    pub life: &'a SiteLife,
 }
 
 pub fn map_size(campus: &Campus) -> MapSize {
@@ -150,6 +158,14 @@ fn arm_steps(rotation: Rotation) -> [Tile; 4] {
     std::array::from_fn(|arm| STEPS[(arm + 4 - turns) % 4])
 }
 
+/// Someone or something of a crew, ready to be drawn.
+struct Placing {
+    /// Larger is nearer the viewer.
+    depth: f32,
+    at: (i32, i32),
+    actor: Actor,
+}
+
 struct Painter<'a> {
     sprites: &'a Sprites,
     campus: &'a Campus,
@@ -161,6 +177,49 @@ struct Painter<'a> {
 impl Painter<'_> {
     fn lit(&mut self, sprite: Placed, at: (i32, i32)) {
         sprite.draw(&mut self.frame, at, self.view.light.ambient);
+    }
+
+    /// The daylight's tint, made see-through.
+    fn faded(&self, alpha: u8) -> Rgba {
+        let [r, g, b, _] = self.view.light.ambient;
+        [r, g, b, alpha]
+    }
+
+    fn actor(&mut self, at: (i32, i32), actor: Actor) {
+        let steps = arm_steps(self.rotation);
+        let facing = |heading: Tile| steps.iter().position(|&s| s == heading).unwrap_or(0);
+        let trade = |trade| match trade {
+            Trade::Builders => 0,
+            Trade::Power => 1,
+            Trade::Data => 2,
+        };
+        let crew = &self.sprites.crew;
+        let sprite = match actor.look {
+            Look::Truck(t, heading) => crew.trucks[trade(t)][facing(heading)],
+            Look::Worker(t, pose) => crew.workers[trade(t)][pose],
+            Look::Excavator(heading, digging) => {
+                crew.excavators[facing(heading)][usize::from(digging)]
+            }
+            Look::Cone => crew.cone,
+            Look::Stake => crew.stake,
+            Look::Spoil => crew.spoil,
+            Look::Pallet => crew.pallet,
+            Look::Dust(frame) => crew.dust[frame],
+        };
+        self.lit(sprite, at);
+    }
+
+    /// Draws an open trench on a tile, joined toward the ways it leads.
+    fn trench(&mut self, at: (i32, i32), tile: Tile) {
+        let Some(ways) = self.view.life.trench.get(&tile) else {
+            return;
+        };
+        let joined = arm_steps(self.rotation).map(|step| ways.contains(&step));
+        let look = &self.sprites.crew.dug;
+        self.lit(look.hub, at);
+        for (arm, _) in joined.iter().enumerate().filter(|(_, j)| **j) {
+            self.lit(look.arms[arm], at);
+        }
     }
 
     /// Draws the trays of one tile that are mounted above or below.
@@ -180,7 +239,7 @@ impl Painter<'_> {
             let Some(tray) = self.campus.tray(slot) else {
                 continue;
             };
-            let look = self.sprites.tray(&tray.kind);
+            let finished = tray.todo == 0;
             let joined = arm_steps(self.rotation).map(|(dx, dy)| {
                 self.campus
                     .tray(TraySlot {
@@ -189,17 +248,27 @@ impl Painter<'_> {
                     })
                     .is_some()
             });
-            // Far arms, the middle, then near arms.
-            for arm in [2, 3] {
-                if joined[arm] {
-                    self.lit(look.arms[arm], at);
-                }
+            let tint = if finished {
+                self.view.light.ambient
+            } else {
+                self.faded(GHOST_ALPHA)
+            };
+            self.tray_look(at, &tray.kind, joined, tint);
+        }
+    }
+
+    fn tray_look(&mut self, at: (i32, i32), kind: &Id, joined: [bool; 4], tint: Rgba) {
+        let look = self.sprites.tray(kind);
+        // Far arms, the middle, then near arms.
+        for arm in [2, 3] {
+            if joined[arm] {
+                look.arms[arm].draw(&mut self.frame, at, tint);
             }
-            self.lit(look.hub, at);
-            for arm in [0, 1] {
-                if joined[arm] {
-                    self.lit(look.arms[arm], at);
-                }
+        }
+        look.hub.draw(&mut self.frame, at, tint);
+        for arm in [0, 1] {
+            if joined[arm] {
+                look.arms[arm].draw(&mut self.frame, at, tint);
             }
         }
     }
@@ -279,12 +348,35 @@ pub fn build_frame(
         })
         .collect();
     marked.sort_unstable();
-    let trenches: std::collections::BTreeSet<Tile> = campus
-        .hookups()
-        .filter(|(_, h)| h.active.is_none())
-        .filter_map(|(_, h)| campus.trench_route(h.edge))
-        .flatten()
-        .collect();
+    // Whoever is on site, by the tile they are drawn with, farthest first.
+    let mut crowd: BTreeMap<Tile, Vec<Placing>> = BTreeMap::new();
+    for &actor in &view.life.actors {
+        let (u, v) = map.rotate(rotation, actor.at);
+        // A truck covers more than its tile, so it goes with its nearest part.
+        let (mut near_u, mut near_v) = (u, v);
+        if let Look::Truck(_, heading) = actor.look {
+            let (hu, hv) = map.rotate(
+                rotation,
+                (actor.at.0 + heading.0 as f32, actor.at.1 + heading.1 as f32),
+            );
+            near_u += (hu - u).abs() * 0.6;
+            near_v += (hv - v).abs() * 0.6;
+        }
+        let spot = (
+            (near_u.floor() as i32).clamp(0, size.width - 1),
+            (near_v.floor() as i32).clamp(0, size.height - 1),
+        );
+        let (sx, sy) = project((u - 0.5, v - 0.5));
+        let at = (sx.round() as i32 + ox, sy.round() as i32 + oy);
+        crowd.entry(spot).or_default().push(Placing {
+            depth: u + v,
+            at,
+            actor,
+        });
+    }
+    for group in crowd.values_mut() {
+        group.sort_by(|a, b| a.depth.total_cmp(&b.depth));
+    }
 
     // Far tiles first. There is one extra row and column for the walls along
     // the near edges of the map.
@@ -299,14 +391,25 @@ pub fn build_frame(
         if let Some(tile) = tile_at(spot)
             && visible(at)
         {
-            let sprite = match campus.floor(tile) {
-                Some(floor) => sprites.floor(&floor.kind),
-                None if campus.is_road(tile) => sprites.asphalt,
-                None => sprites.grass[grass_variant(tile)],
+            let ground = if campus.is_road(tile) {
+                sprites.asphalt
+            } else {
+                sprites.grass[grass_variant(tile)]
             };
-            painter.lit(sprite, at);
-            if trenches.contains(&tile) && !campus.is_road(tile) {
-                painter.lit(sprites.trench, at);
+            match campus.floor(tile) {
+                Some(floor) if floor.todo == 0 => painter.lit(sprites.floor(&floor.kind), at),
+                Some(floor) => {
+                    let old = floor.replaces.as_ref().map(|old| sprites.floor(old));
+                    painter.lit(old.unwrap_or(ground), at);
+                    let tint = painter.faded(GHOST_ALPHA);
+                    sprites
+                        .floor(&floor.kind)
+                        .draw(&mut painter.frame, at, tint);
+                }
+                None => painter.lit(ground, at),
+            }
+            if !campus.is_road(tile) {
+                painter.trench(at, tile);
             }
         }
     }
@@ -349,12 +452,24 @@ pub fn build_frame(
                 if view.walls != WallMode::Hidden
                     && let Some(wall) = campus.wall(edge)
                 {
-                    painter.lit(sprites.wall(&wall.kind, axis, low), at);
+                    if wall.todo == 0 {
+                        painter.lit(sprites.wall(&wall.kind, axis, low), at);
+                    } else {
+                        if view.life.rising == Some(edge) {
+                            painter.lit(sprites.wall(&wall.kind, axis, true), at);
+                        } else if let Some(old) = &wall.replaces {
+                            painter.lit(sprites.wall(old, axis, low), at);
+                        }
+                        let tint = painter.faded(GHOST_ALPHA);
+                        sprites
+                            .wall(&wall.kind, axis, low)
+                            .draw(&mut painter.frame, at, tint);
+                    }
                 }
                 // Connections show even when walls are hidden.
-                if let Some((_, hookup)) = campus.hookup_at(edge) {
+                if let Some((number, hookup)) = campus.hookup_at(edge) {
                     let mut tint = view.light.ambient;
-                    if hookup.active.is_none() {
+                    if hookup.active.is_none() && !view.life.fitted.contains(&number) {
                         tint[3] = PENDING_ALPHA;
                     }
                     sprites
@@ -375,6 +490,7 @@ pub fn build_frame(
         let Some(tile) = tile_at(spot) else {
             continue;
         };
+        let here = crowd.get(&spot).map_or(&[][..], Vec::as_slice);
         painter.trays(at, tile, false);
         // Markers lie on the floor, so things in front cover them.
         if view.hover == Some(tile) {
@@ -390,6 +506,9 @@ pub fn build_frame(
                     .lamp_light
                     .draw(&mut painter.frame, at, [255, 255, 255, view.light.lamps]);
             }
+        }
+        for placing in here {
+            painter.actor(placing.at, placing.actor);
         }
         painter.trays(at, tile, true);
     }

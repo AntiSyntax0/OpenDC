@@ -8,6 +8,7 @@ mod hud;
 mod mods;
 mod scene;
 mod script;
+mod site_life;
 mod strings;
 mod tools;
 
@@ -70,6 +71,7 @@ pub fn new_clock(registry: &Registry, options: &Options, minute: u32) -> Result<
     if let Some(path) = &options.commands {
         script::run(registry, &mut clock, path)?;
     }
+    clock.skip(options.advance);
     Ok(clock)
 }
 
@@ -93,7 +95,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
     let light = if options.day_night {
-        daylight::at(time)
+        daylight::at(clock.minute_of_day())
     } else {
         daylight::NOON
     };
@@ -106,11 +108,13 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         let command = tools::command(registry, tool, options.remove, drag)?;
         Some(tools::preview(clock.game(), registry, &command))
     });
+    let life = site_life::observe(registry, campus, clock.game().tick(), 0.0);
     let view = scene::View {
         walls: options.walls,
         light,
         hover: options.hover,
         marks: preview.as_ref().map_or(&[], |p| &p.marks),
+        life: &life,
     };
     let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
 

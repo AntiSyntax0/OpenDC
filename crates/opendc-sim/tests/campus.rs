@@ -5,7 +5,9 @@ use std::path::Path;
 use opendc_data::defs::{Service, TrayCarries, TrayMount};
 use opendc_data::geom::{Axis, Edge, Rect};
 use opendc_data::{Id, Limits, Registry, discover, load};
-use opendc_sim::campus::{Land, TraySlot};
+use opendc_sim::campus::{
+    CREW_ARRIVAL_MINUTES, CREW_LEAVING_MINUTES, CrewPhase, Land, Piece, TraySlot,
+};
 use opendc_sim::{Command, CommandError as E, GameState, Money, NewGame, Session, TICKS_PER_DAY};
 
 fn registry() -> Registry {
@@ -103,7 +105,7 @@ fn the_starter_room_is_built_and_connected() {
     assert_eq!(campus.owned_tiles(), 256);
     assert_eq!(campus.capacity(Service::Power), 17);
     assert_eq!(campus.capacity(Service::Internet), 1000);
-    assert!(campus.hookups().all(|(_, h)| h.trench > 0));
+    assert!(campus.hookups().all(|(_, h)| h.trench() > 0));
 }
 
 #[test]
@@ -524,4 +526,154 @@ fn construction_replays_exactly() {
     let bytes = postcard::to_stdvec(session.state()).unwrap();
     let restored: GameState = postcard::from_bytes(&bytes).unwrap();
     assert_eq!(&restored, session.state());
+}
+
+fn minutes(state: &mut GameState, count: u64) {
+    for _ in 0..count {
+        state.step();
+    }
+}
+
+#[test]
+fn the_builders_drive_up_build_in_turn_and_leave() {
+    let r = registry();
+    let mut state = game(&r, "empty_land");
+    let area = Rect::new(24, 44, 2, 1);
+    pay(
+        &mut state,
+        &r,
+        Command::LayFloor {
+            area,
+            kind: id(CONCRETE),
+        },
+    );
+    let each = u64::from(r.flooring[&id(CONCRETE)].spec.build_minutes);
+    let (first, second) = (Piece::Floor((24, 44)), Piece::Floor((25, 44)));
+    // Ordering takes no time, so nobody has turned up.
+    assert!(state.campus().crew().is_none());
+    assert_eq!(state.campus().queue().collect::<Vec<_>>(), [first, second]);
+    let arrival = u64::from(CREW_ARRIVAL_MINUTES);
+    assert_eq!(state.campus().minutes_of_building(), arrival + 2 * each);
+
+    minutes(&mut state, arrival - 1);
+    let crew = *state.campus().crew().unwrap();
+    assert_eq!(crew.phase, CrewPhase::Arriving);
+    assert!(state.campus().is_road(crew.parked));
+    minutes(&mut state, 1);
+    assert_eq!(state.campus().crew().unwrap().phase, CrewPhase::Working);
+    assert_eq!(u64::from(state.campus().todo(first)), each);
+
+    minutes(&mut state, each);
+    assert_eq!(state.campus().todo(first), 0);
+    assert_eq!(u64::from(state.campus().todo(second)), each);
+    assert_eq!(state.campus().minutes_of_building(), each);
+
+    minutes(&mut state, each);
+    assert_eq!(state.campus().queue().len(), 0);
+    minutes(&mut state, 1);
+    assert_eq!(state.campus().crew().unwrap().phase, CrewPhase::Leaving);
+    minutes(&mut state, u64::from(CREW_LEAVING_MINUTES));
+    assert!(state.campus().crew().is_none());
+}
+
+#[test]
+fn cancelling_work_refunds_it_and_sends_the_crew_home() {
+    let r = registry();
+    let mut state = game(&r, "empty_land");
+    let cash = state.company().cash;
+    build_room(&mut state, &r);
+    minutes(&mut state, 10);
+    pay(
+        &mut state,
+        &r,
+        Command::RemoveWalls {
+            edges: ROOM.perimeter().collect(),
+        },
+    );
+    pay(&mut state, &r, Command::RemoveFloor { area: ROOM });
+    assert_eq!(state.company().cash, cash);
+    assert_eq!(state.campus().queue().len(), 0);
+    // It turns back from as far as it had come.
+    minutes(&mut state, 1);
+    let crew = *state.campus().crew().unwrap();
+    assert_eq!(crew.phase, CrewPhase::Leaving);
+    assert_eq!(crew.minutes, CREW_ARRIVAL_MINUTES - 10 + 1);
+    minutes(&mut state, 10);
+    assert!(state.campus().crew().is_none());
+}
+
+#[test]
+fn a_replaced_wall_stands_until_the_new_one_is_built() {
+    let r = registry();
+    let mut state = game(&r, "starter_room");
+    let edge = Edge::new(21, 37, Axis::X);
+    let build = |kind: &str| Command::BuildWalls {
+        edges: vec![edge],
+        kind: id(kind),
+    };
+    pay(&mut state, &r, build(DOOR));
+    let wall = state.campus().wall(edge).unwrap();
+    assert_eq!(wall.replaces, Some(id(BLOCK)));
+    // Changing your mind before it is built keeps what really stands there.
+    pay(&mut state, &r, build(BLOCK));
+    pay(&mut state, &r, build(DOOR));
+    assert_eq!(state.campus().wall(edge).unwrap().replaces, Some(id(BLOCK)));
+    assert_eq!(state.campus().queue().len(), 1);
+    minutes(&mut state, u64::from(TICKS_PER_DAY));
+    let wall = state.campus().wall(edge).unwrap();
+    assert_eq!((wall.todo, wall.replaces.clone()), (0, None));
+}
+
+#[test]
+fn a_connection_waits_for_its_wall_to_be_built() {
+    let r = registry();
+    let mut state = game(&r, "empty_land");
+    // Plenty of slow work ahead of the room in the queue.
+    pay(
+        &mut state,
+        &r,
+        Command::LayFloor {
+            area: Rect::new(20, 32, 23, 10),
+            kind: id(RAISED),
+        },
+    );
+    build_room(&mut state, &r);
+    let plan = "base:utility_plan/hedgerow_1g";
+    pay(
+        &mut state,
+        &r,
+        Command::OrderHookup {
+            plan: id(plan),
+            edge: front(26),
+            express: false,
+        },
+    );
+    let wait = u64::from(r.utility_plan[&id(plan)].spec.install_days) * u64::from(TICKS_PER_DAY);
+    assert!(state.campus().minutes_of_building() < wait);
+    minutes(&mut state, wait);
+    let (_, hookup) = state.campus().hookups().next().unwrap();
+    assert!(hookup.pending.is_none());
+    assert_eq!(hookup.finished_tick, Some(wait));
+
+    // The same order with a wall that is still waiting its turn.
+    let mut slow = r.clone();
+    slow.wall.get_mut(&id(BLOCK)).unwrap().spec.build_minutes = 1000;
+    let mut state = game(&slow, "empty_land");
+    build_room(&mut state, &slow);
+    pay(
+        &mut state,
+        &slow,
+        Command::OrderHookup {
+            plan: id(plan),
+            edge: front(29),
+            express: false,
+        },
+    );
+    minutes(&mut state, wait);
+    let (_, hookup) = state.campus().hookups().next().unwrap();
+    assert!(hookup.active.is_none(), "its wall is not built");
+    let left = state.campus().minutes_of_building();
+    minutes(&mut state, left);
+    let (_, hookup) = state.campus().hookups().next().unwrap();
+    assert!(hookup.active.is_some());
 }

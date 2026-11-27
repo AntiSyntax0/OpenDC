@@ -148,7 +148,7 @@ impl GameState {
         if self.minute_of_day() == 0 {
             self.end_day();
         }
-        self.campus.finish_orders(self.tick);
+        self.campus.step(self.tick);
     }
 
     fn end_day(&mut self) {

@@ -256,6 +256,8 @@ spec! {
         /// Leaves room below for cable trays.
         pub raised: bool,
         pub sprite: Id,
+        /// How long the builders take over one tile. Zero is at once.
+        pub build_minutes: u16,
     }
 }
 
@@ -268,6 +270,8 @@ spec! {
         /// The start of four sprite names, which end in `_x_full`, `_y_full`,
         /// `_x_low` and `_y_low`.
         pub sprite: Id,
+        /// How long the builders take over one tile edge. Zero is at once.
+        pub build_minutes: u16,
     }
 }
 
@@ -283,6 +287,8 @@ spec! {
         /// `_arm_3`. Arm 0 points toward +x as the view is rotated, then +y, -x
         /// and -y.
         pub sprite: Id,
+        /// How long the builders take over one tile. Zero is at once.
+        pub build_minutes: u16,
     }
 }
 

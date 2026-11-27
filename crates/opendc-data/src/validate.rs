@@ -12,6 +12,8 @@ const MAX_SPRITE_SIDE: u32 = 256;
 const SITE_SIDES: std::ops::RangeInclusive<u16> = 16..=128;
 /// Longest wait for a utility installation, in days.
 const MAX_INSTALL_DAYS: u16 = 3650;
+/// Longest time one wall, floor tile or tray may take to build: a week.
+const MAX_BUILD_MINUTES: u16 = 7 * 24 * 60;
 const MAX_KWH_PRICE_MILLS: u32 = 1_000_000;
 
 /// The ends of the sprite names that make up a wall or door.
@@ -87,6 +89,13 @@ impl Checker<'_> {
             }
             found => self.reference(id, "form_factor", found.is_some()),
         }
+    }
+
+    fn build_time(&mut self, minutes: u16) {
+        self.require(
+            minutes <= MAX_BUILD_MINUTES,
+            "'build_minutes' is out of range",
+        );
     }
 
     fn money(&mut self, amounts: &[i64]) {
@@ -371,14 +380,17 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
     }
     plain!(flooring, |check, f| {
         check.money(&[f.price]);
+        check.build_time(f.build_minutes);
         check.reference(&f.sprite, "sprite", registry.sprite.contains_key(&f.sprite));
     });
     plain!(wall, |check, w| {
         check.money(&[w.price]);
+        check.build_time(w.build_minutes);
         check.sprite_set(&w.sprite, &WALL_SPRITES);
     });
     plain!(tray, |check, t| {
         check.money(&[t.price]);
+        check.build_time(t.build_minutes);
         check.positive(&[("capacity", t.capacity.into())]);
         check.sprite_set(&t.sprite, &TRAY_SPRITES);
     });

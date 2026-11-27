@@ -387,7 +387,7 @@ fn utility_plans_and_trays_are_checked() {
     assert_eq!(loaded(&good), ["base", "net"]);
 
     let tray = "[[tray]]\nid = \"t\"\nname = \"T\"\nprice = 1\ncarries = \"data\"\n\
-                mount = \"overhead\"\ncapacity = 1\nsprite = \"net:sprite/none\"";
+                mount = \"overhead\"\ncapacity = 1\nbuild_minutes = 1\nsprite = \"net:sprite/none\"";
     let cases = [
         (plan("express_fee = 5"), "go together"),
         (plan("express_fee = 5\nexpress_days = 5"), "must be faster"),

@@ -45,6 +45,10 @@
 "ui.build.hint_wall" = "Click a tile side, or drag a line or a room."
 "ui.build.hint_door" = "Click a tile side."
 "ui.build.hint_tray" = "Drag to lay a path. Trays go indoors."
+"ui.build.jobs" = "Jobs left: {}. About {}."
+"ui.build.jobs_paused" = "Builders work once time runs."
+"ui.build.minutes" = "{} min"
+"ui.build.hours" = "{} h {} min"
 
 "ui.cost.pay" = "Cost {}"
 "ui.cost.refund" = "Refund {}"
