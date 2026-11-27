@@ -1,6 +1,7 @@
 //! Checks that need the whole registry: references and sensible values.
 
-use crate::defs::{FormFactorUse, Media, NetPorts};
+use crate::defs::{FormFactorUse, Media, NetPorts, Service, Site};
+use crate::geom::Edge;
 use crate::{Id, Registry};
 
 /// Upper bound for money amounts, in whole currency units. It keeps all
@@ -8,6 +9,15 @@ use crate::{Id, Registry};
 const MAX_MONEY: i64 = 1_000_000_000_000;
 const MAX_LOAN_RATE_BPS: u32 = 100_000;
 const MAX_SPRITE_SIDE: u32 = 256;
+const SITE_SIDES: std::ops::RangeInclusive<u16> = 16..=128;
+/// Longest wait for a utility installation, in days.
+const MAX_INSTALL_DAYS: u16 = 3650;
+const MAX_KWH_PRICE_MILLS: u32 = 1_000_000;
+
+/// The ends of the sprite names that make up a wall or door.
+pub const WALL_SPRITES: [&str; 4] = ["_x_full", "_y_full", "_x_low", "_y_low"];
+/// The ends of the sprite names that make up a cable tray.
+pub const TRAY_SPRITES: [&str; 5] = ["_hub", "_arm_0", "_arm_1", "_arm_2", "_arm_3"];
 
 pub(crate) struct Problem {
     /// Entry that is wrong.
@@ -76,6 +86,98 @@ impl Checker<'_> {
                 ));
             }
             found => self.reference(id, "form_factor", found.is_some()),
+        }
+    }
+
+    fn money(&mut self, amounts: &[i64]) {
+        self.require(
+            amounts.iter().all(|m| (0..=MAX_MONEY).contains(m)),
+            "money amounts are out of range",
+        );
+    }
+
+    /// Checks the sprites whose names are `prefix` and one of `endings`.
+    fn sprite_set(&mut self, prefix: &Id, endings: &[&str]) {
+        for ending in endings {
+            match format!("{prefix}{ending}").parse::<Id>() {
+                Ok(id) => {
+                    let exists = self.registry.sprite.contains_key(&id);
+                    self.reference(&id, "sprite", exists);
+                }
+                Err(error) => self.fail(error),
+            }
+        }
+    }
+
+    fn wall(&mut self, id: &Id, door: bool) {
+        match self.registry.wall.get(id) {
+            Some(w) if w.spec.door != door => {
+                let wanted = if door { "a door" } else { "a plain wall" };
+                self.fail(format!("'{id}' is not {wanted}"));
+            }
+            found => self.reference(id, "wall", found.is_some()),
+        }
+    }
+
+    fn site(&mut self, site: &Site) {
+        let sides = SITE_SIDES.contains(&site.width) && SITE_SIDES.contains(&site.height);
+        self.require(sides, "site sides must be 16 to 128 tiles");
+        if !sides {
+            return;
+        }
+        let (width, height) = (i32::from(site.width), i32::from(site.height));
+        self.money(&[site.land_price]);
+        self.require(site.tree_percent <= 100, "'tree_percent' is above 100");
+        self.require(!site.roads.is_empty(), "needs a road");
+        self.require(
+            site.roads.iter().all(|r| r.fits(width, height)),
+            "has a road outside the site",
+        );
+        let plot = site.plot;
+        if !plot.fits(width, height) {
+            self.fail("'plot' is outside the site".into());
+            return;
+        }
+        self.require(
+            !plot
+                .tiles()
+                .any(|t| site.roads.iter().any(|r| r.contains(t))),
+            "'plot' covers a road",
+        );
+        let Some(building) = &site.building else {
+            return;
+        };
+        let area = building.area;
+        if !area.fits(width, height) || !area.tiles().all(|t| plot.contains(t)) {
+            self.fail("the building must lie on the plot".into());
+            return;
+        }
+        self.reference(
+            &building.floor,
+            "flooring",
+            self.registry.flooring.contains_key(&building.floor),
+        );
+        self.wall(&building.wall, false);
+        self.wall(&building.door, true);
+        let outside: Vec<Edge> = area.perimeter().collect();
+        self.require(
+            building.doors.iter().all(|d| outside.contains(d)),
+            "a door is not on the building's outside walls",
+        );
+        let mut taken = Vec::new();
+        for hookup in &building.hookups {
+            let edge = Edge::new(hookup.x, hookup.y, hookup.axis);
+            self.require(
+                outside.contains(&edge) && !building.doors.contains(&edge),
+                "a hookup is not on a plain outside wall",
+            );
+            self.require(!taken.contains(&edge), "two hookups share a wall");
+            taken.push(edge);
+            self.reference(
+                &hookup.plan,
+                "utility_plan",
+                self.registry.utility_plan.contains_key(&hookup.plan),
+            );
         }
     }
 
@@ -254,6 +356,66 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             );
         }
     }
+    macro_rules! plain {
+        ($table:ident, |$check:ident, $item:ident| $body:block) => {
+            for (id, value) in &registry.$table {
+                let mut $check = Checker {
+                    registry,
+                    entry: id,
+                    problems: &mut problems,
+                };
+                let $item = &value.spec;
+                $body
+            }
+        };
+    }
+    plain!(flooring, |check, f| {
+        check.money(&[f.price]);
+        check.reference(&f.sprite, "sprite", registry.sprite.contains_key(&f.sprite));
+    });
+    plain!(wall, |check, w| {
+        check.money(&[w.price]);
+        check.sprite_set(&w.sprite, &WALL_SPRITES);
+    });
+    plain!(tray, |check, t| {
+        check.money(&[t.price]);
+        check.positive(&[("capacity", t.capacity.into())]);
+        check.sprite_set(&t.sprite, &TRAY_SPRITES);
+    });
+    plain!(utility_plan, |check, p| {
+        check.reference(
+            &p.provider,
+            "provider",
+            registry.provider.contains_key(&p.provider),
+        );
+        check.positive(&[("capacity", p.capacity.into())]);
+        check.money(&[p.install_fee, p.trench_fee, p.monthly_fee]);
+        check.money(&[p.express_fee.unwrap_or(0)]);
+        check.require(
+            p.express_fee.is_some() == p.express_days.is_some(),
+            "'express_fee' and 'express_days' go together",
+        );
+        check.require(
+            p.install_days <= MAX_INSTALL_DAYS,
+            "'install_days' is out of range",
+        );
+        check.require(
+            p.express_days.is_none_or(|days| days < p.install_days),
+            "an express installation must be faster",
+        );
+        check.require(p.uptime_bps <= 10_000, "'uptime_bps' is above 100%");
+        check.require(
+            p.kwh_price_mills <= MAX_KWH_PRICE_MILLS,
+            "'kwh_price_mills' is out of range",
+        );
+        check.require(
+            p.service == Service::Power || p.kwh_price_mills == 0,
+            "only power plans have an energy price",
+        );
+    });
+    plain!(site, |check, s| {
+        check.site(s);
+    });
     for (id, value) in &registry.start {
         let mut check = Checker {
             registry,
@@ -261,12 +423,8 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             problems: &mut problems,
         };
         let s = &value.spec;
-        check.require(
-            [s.cash, s.loan, s.loan_limit]
-                .iter()
-                .all(|m| (0..=MAX_MONEY).contains(m)),
-            "money amounts are out of range",
-        );
+        check.reference(&s.site, "site", registry.site.contains_key(&s.site));
+        check.money(&[s.cash, s.loan, s.loan_limit]);
         check.require(s.loan <= s.loan_limit, "starts above its loan limit");
         check.require(
             s.loan_rate_bps <= MAX_LOAN_RATE_BPS,

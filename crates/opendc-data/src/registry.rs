@@ -195,6 +195,12 @@ registry! {
         memory_type: MemoryType,
         form_factor: FormFactor,
         start: Start,
+        flooring: Flooring,
+        wall: Wall,
+        tray: Tray,
+        provider: Provider,
+        utility_plan: UtilityPlan,
+        site: Site,
     }
     parts {
         chassis: Chassis,

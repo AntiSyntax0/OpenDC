@@ -1386,6 +1386,7 @@ dependencies = [
  "opendc-ui",
  "png",
  "pollster",
+ "serde",
  "toml",
  "winit",
 ]

@@ -1,0 +1,33 @@
+# Places to build. Positions are in tiles from the far corner. `plot` is the
+# land owned at the start.
+
+[[site]]
+id = "back_room"
+name = "Business park corner"
+width = 48
+height = 48
+land_price = 150
+tree_percent = 7
+roads = [{ x = 0, y = 42, width = 48, height = 2 }]
+plot = { x = 16, y = 26, width = 16, height = 16 }
+
+[site.building]
+area = { x = 19, y = 29, width = 10, height = 8 }
+floor = "base:flooring/concrete"
+wall = "base:wall/block"
+door = "base:wall/door"
+doors = [{ x = 23, y = 37, axis = "x" }]
+hookups = [
+    { plan = "base:utility_plan/brightwater_17", x = 20, y = 37, axis = "x" },
+    { plan = "base:utility_plan/hedgerow_1g", x = 26, y = 37, axis = "x" },
+]
+
+[[site]]
+id = "greenfield"
+name = "Edge of town"
+width = 64
+height = 64
+land_price = 90
+tree_percent = 9
+roads = [{ x = 0, y = 56, width = 64, height = 2 }]
+plot = { x = 20, y = 32, width = 24, height = 24 }

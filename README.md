@@ -7,15 +7,35 @@ Design servers part by part, build a campus, rack and cable your hardware, keep
 it powered and cooled, and take on client contracts. The whole game is meant to
 be moddable.
 
-> **Status: early foundations.** There is no gameplay yet. The current build
-> shows a demonstration building with racks, which you can pan, zoom and rotate
-> while the day passes. You can change the game speed and browse the hardware
-> catalog, but you cannot buy or build anything yet. See the [roadmap](docs/ROADMAP.md) and
-> [design](docs/DESIGN.md).
+> **Status: early development.** You can build a campus: buy land, lay floors,
+> put up walls and doors, run cable trays, and order power and internet
+> connections. There are no racks, servers or contracts yet, nothing earns money
+> and games cannot be saved. All prices are placeholders. See the
+> [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
 a datacenter research simulator with the same name. It is also not affiliated with
 the game *Dead Sector*, which is one of its inspirations.
+
+## Building
+
+When the game opens, pick how to begin: a small room with savings, or empty land
+with a large loan. The game starts paused; you can build while paused.
+
+- **Build** (`G`): choose land, flooring, a wall, a door or a cable tray, then
+  click or drag on the map. The cost, or the reason it cannot be done, shows
+  before you let go. Floors and land fill a rectangle. Walls follow a straight
+  drag or outline a rectangle, and a single click takes the nearest tile edge.
+  Trays follow an L-shaped path. On a tall wall, point at its base.
+- **Remove** (`X`): the same tools take things away and refund what you paid.
+  Things that came with your start were free, so removing them returns nothing.
+- **Utilities** (`U`): compare providers, choose a plan, then click a plain
+  outside wall where the line should come in. A trench is dug to the road.
+  Installation takes game days, and express costs more where it is offered. The
+  Connections tab changes plans, cancels orders and disconnects.
+
+Floored tiles count as indoors. Trays only go indoors, and under-floor trays need
+a raised floor.
 
 ## Controls
 
@@ -26,16 +46,20 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 |---|---|
 | `Space` | Pause or resume |
 | `1` / `2` / `3` | Normal, 3x or 10x speed |
+| Left click or drag on the map | Use the chosen tool |
+| `G` | Build window |
+| `U` | Utilities window |
+| `X` | Switch between building and removing |
 | `B` | Parts catalog |
 | `M` | Mods report |
 | `O` | Settings |
-| Right or middle drag, `WASD`, arrow keys | Pan |
+| Right or middle drag, `WASD`, arrow keys | Pan; a right click during a tool drag cancels it |
 | Mouse wheel, trackpad scroll, `+` / `-` | Zoom; over a list, the wheel scrolls it |
 | `Q` / `E` | Rotate the view |
 | `C` | Walls: cutaway, full height, hidden |
 | `N` | Day and night tint on or off |
 | `Home` | Reset the view |
-| `Esc` | Close the front window (quit from Settings or close the game window) |
+| `Esc` | Cancel a drag, else put the tool away, else close the front window (quit from Settings or close the game window) |
 
 ## Download a test build
 
@@ -79,6 +103,7 @@ Then:
 ```sh
 cargo run --release
 cargo run --release -- --headless --screenshot shot.png
+cargo run --release -- --start base:start/starter_room --commands docs/examples/campus.toml
 cargo run --release -- --check-mods
 cargo run -p spritegen   # redraw the base sprites
 cargo test --workspace

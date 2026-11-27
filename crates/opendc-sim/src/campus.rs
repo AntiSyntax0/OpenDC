@@ -1,0 +1,763 @@
+//! The land, what is built on it and its utility connections.
+//!
+//! Every thing remembers what was paid for it, and removing it returns exactly
+//! that. Whatever came with the start cost nothing, so it returns nothing.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use opendc_data::defs::{Service, Site, TrayCarries, TrayMount, UtilityPlan};
+use opendc_data::geom::{Axis, Edge, Rect, Tile};
+use opendc_data::{Id, Registry};
+use serde::{Deserialize, Serialize};
+
+use crate::{CommandError as E, Money, Rng, TICKS_PER_DAY};
+
+/// The most walls or trays that one command can place or remove.
+pub const MAX_PIECES: usize = 1024;
+/// Kinds of tree that the countryside is planted with.
+pub const TREE_VARIANTS: u32 = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Land {
+    /// Not yours.
+    Wild,
+    /// Yours from the start.
+    Granted,
+    Bought,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Floor {
+    pub kind: Id,
+    pub raised: bool,
+    pub paid: Money,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wall {
+    pub kind: Id,
+    pub door: bool,
+    pub paid: Money,
+}
+
+/// A tile has room for one tray of each sort.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct TraySlot {
+    pub tile: Tile,
+    pub mount: TrayMount,
+    pub carries: TrayCarries,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tray {
+    pub kind: Id,
+    pub paid: Money,
+}
+
+/// A plan that is in service.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Subscription {
+    pub plan: Id,
+    pub service: Service,
+    /// Kilowatts for power, megabits per second for internet.
+    pub capacity: u32,
+    pub monthly_fee: Money,
+}
+
+/// Work that a provider has been paid for but not finished.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Order {
+    pub subscription: Subscription,
+    /// The tick at which it goes into service.
+    pub ready_tick: u64,
+    /// Paid for this order, and returned if it is cancelled. Negative when
+    /// moving to a cheaper plan returned money.
+    pub charge: Money,
+}
+
+/// A utility connection entering the building through a wall.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hookup {
+    pub edge: Edge,
+    /// Tiles of trench between the wall and the street.
+    pub trench: u32,
+    /// At least one of `active` and `pending` is present.
+    pub active: Option<Subscription>,
+    pub pending: Option<Order>,
+    /// Everything paid for this connection.
+    pub paid: Money,
+}
+
+impl Hookup {
+    /// The plan in service, or else the one being installed.
+    pub fn subscription(&self) -> &Subscription {
+        match (&self.active, &self.pending) {
+            (Some(active), _) => active,
+            (None, Some(order)) => &order.subscription,
+            (None, None) => unreachable!("a hookup always has a plan"),
+        }
+    }
+
+    pub fn service(&self) -> Service {
+        self.subscription().service
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Campus {
+    width: i32,
+    height: i32,
+    land_price: Money,
+    land: Vec<Land>,
+    roads: Vec<Rect>,
+    /// Trees and which kind each is.
+    trees: BTreeMap<Tile, u8>,
+    floors: BTreeMap<Tile, Floor>,
+    walls: BTreeMap<Edge, Wall>,
+    trays: BTreeMap<TraySlot, Tray>,
+    hookups: BTreeMap<u32, Hookup>,
+    next_hookup: u32,
+}
+
+fn require(ok: bool, error: E) -> Result<(), E> {
+    if ok { Ok(()) } else { Err(error) }
+}
+
+fn units(amount: i64) -> Money {
+    Money::from_units(amount)
+}
+
+fn times(amount: Money, count: u32) -> Money {
+    Money::from_cents(amount.cents().saturating_mul(i64::from(count)))
+}
+
+fn subscription(id: &Id, plan: &UtilityPlan) -> Subscription {
+    Subscription {
+        plan: id.clone(),
+        service: plan.service,
+        capacity: plan.capacity,
+        monthly_fee: units(plan.monthly_fee),
+    }
+}
+
+fn plan_of<'a>(registry: &'a Registry, id: &Id) -> Result<&'a UtilityPlan, E> {
+    let entry = registry.utility_plan.get(id).ok_or(E::UnknownItem)?;
+    Ok(&entry.spec)
+}
+
+/// What a plan charges to connect, apart from any hurry.
+fn connection_fee(plan: &UtilityPlan, trench: u32) -> Money {
+    units(plan.install_fee).plus(times(units(plan.trench_fee), trench))
+}
+
+/// The extra fee and the wait in days for one of a plan's two speeds.
+fn speed(plan: &UtilityPlan, express: bool) -> Result<(Money, u16), E> {
+    if !express {
+        return Ok((Money::ZERO, plan.install_days));
+    }
+    match (plan.express_fee, plan.express_days) {
+        (Some(fee), Some(days)) => Ok((units(fee), days)),
+        _ => Err(E::NoExpress),
+    }
+}
+
+fn ready_tick(now: u64, days: u16) -> u64 {
+    now.saturating_add(u64::from(days) * u64::from(TICKS_PER_DAY))
+}
+
+impl Campus {
+    /// Lays out a site. `rng` decides only where the trees grow.
+    pub(crate) fn new(registry: &Registry, site: &Site, rng: &mut Rng) -> Self {
+        let (width, height) = (i32::from(site.width), i32::from(site.height));
+        let mut campus = Self {
+            width,
+            height,
+            land_price: units(site.land_price),
+            land: vec![Land::Wild; (width * height) as usize],
+            roads: site.roads.clone(),
+            trees: BTreeMap::new(),
+            floors: BTreeMap::new(),
+            walls: BTreeMap::new(),
+            trays: BTreeMap::new(),
+            hookups: BTreeMap::new(),
+            next_hookup: 1,
+        };
+        for tile in site.plot.tiles() {
+            campus.set_land(tile, Land::Granted);
+        }
+        for tile in Rect::new(0, 0, width, height).tiles() {
+            let roll = rng.below(100);
+            let variant = rng.below(TREE_VARIANTS) as u8;
+            if roll < u32::from(site.tree_percent)
+                && !site.plot.contains(tile)
+                && !campus.is_road(tile)
+            {
+                campus.trees.insert(tile, variant);
+            }
+        }
+        // The site has been checked, so its references exist.
+        if let Some(building) = &site.building {
+            let raised = registry
+                .flooring
+                .get(&building.floor)
+                .is_some_and(|f| f.spec.raised);
+            for tile in building.area.tiles() {
+                campus.floors.insert(
+                    tile,
+                    Floor {
+                        kind: building.floor.clone(),
+                        raised,
+                        paid: Money::ZERO,
+                    },
+                );
+            }
+            let plain = building.area.perimeter().map(|e| (e, &building.wall));
+            let doors = building.doors.iter().map(|&e| (e, &building.door));
+            for (edge, kind) in plain.chain(doors) {
+                let door = registry.wall.get(kind).is_some_and(|w| w.spec.door);
+                campus.walls.insert(
+                    edge,
+                    Wall {
+                        kind: kind.clone(),
+                        door,
+                        paid: Money::ZERO,
+                    },
+                );
+            }
+            for hookup in &building.hookups {
+                let Ok(plan) = plan_of(registry, &hookup.plan) else {
+                    continue;
+                };
+                let edge = Edge::new(hookup.x, hookup.y, hookup.axis);
+                let route = campus.trench_route(edge).unwrap_or_default();
+                let trench = route.len() as u32;
+                for tile in &route {
+                    campus.trees.remove(tile);
+                }
+                let id = campus.next_hookup;
+                campus.next_hookup += 1;
+                campus.hookups.insert(
+                    id,
+                    Hookup {
+                        edge,
+                        trench,
+                        active: Some(subscription(&hookup.plan, plan)),
+                        pending: None,
+                        paid: Money::ZERO,
+                    },
+                );
+            }
+        }
+        campus
+    }
+
+    pub fn width(&self) -> i32 {
+        self.width
+    }
+
+    pub fn height(&self) -> i32 {
+        self.height
+    }
+
+    pub fn contains(&self, (x, y): Tile) -> bool {
+        (0..self.width).contains(&x) && (0..self.height).contains(&y)
+    }
+
+    pub fn is_road(&self, tile: Tile) -> bool {
+        self.roads.iter().any(|r| r.contains(tile))
+    }
+
+    pub fn roads(&self) -> &[Rect] {
+        &self.roads
+    }
+
+    fn index(&self, (x, y): Tile) -> Option<usize> {
+        self.contains((x, y)).then(|| (y * self.width + x) as usize)
+    }
+
+    pub fn land(&self, tile: Tile) -> Land {
+        self.index(tile).map_or(Land::Wild, |i| self.land[i])
+    }
+
+    fn set_land(&mut self, tile: Tile, land: Land) {
+        if let Some(i) = self.index(tile) {
+            self.land[i] = land;
+        }
+    }
+
+    pub fn owns(&self, tile: Tile) -> bool {
+        self.land(tile) != Land::Wild
+    }
+
+    pub fn owned_tiles(&self) -> usize {
+        self.land.iter().filter(|l| **l != Land::Wild).count()
+    }
+
+    pub fn land_price(&self) -> Money {
+        self.land_price
+    }
+
+    pub fn tree(&self, tile: Tile) -> Option<u8> {
+        self.trees.get(&tile).copied()
+    }
+
+    pub fn floor(&self, tile: Tile) -> Option<&Floor> {
+        self.floors.get(&tile)
+    }
+
+    pub fn indoor_tiles(&self) -> usize {
+        self.floors.len()
+    }
+
+    pub fn wall(&self, edge: Edge) -> Option<&Wall> {
+        self.walls.get(&edge)
+    }
+
+    pub fn walls(&self) -> impl Iterator<Item = (Edge, &Wall)> {
+        self.walls.iter().map(|(e, w)| (*e, w))
+    }
+
+    pub fn tray(&self, slot: TraySlot) -> Option<&Tray> {
+        self.trays.get(&slot)
+    }
+
+    pub fn trays(&self) -> impl Iterator<Item = (TraySlot, &Tray)> {
+        self.trays.iter().map(|(s, t)| (*s, t))
+    }
+
+    pub fn hookups(&self) -> impl Iterator<Item = (u32, &Hookup)> {
+        self.hookups.iter().map(|(id, h)| (*id, h))
+    }
+
+    pub fn hookup(&self, id: u32) -> Option<&Hookup> {
+        self.hookups.get(&id)
+    }
+
+    pub fn hookup_at(&self, edge: Edge) -> Option<(u32, &Hookup)> {
+        self.hookups().find(|(_, h)| h.edge == edge)
+    }
+
+    /// The total capacity in service: kilowatts or megabits per second.
+    pub fn capacity(&self, service: Service) -> u64 {
+        self.hookups
+            .values()
+            .filter_map(|h| h.active.as_ref())
+            .filter(|s| s.service == service)
+            .map(|s| u64::from(s.capacity))
+            .sum()
+    }
+
+    /// The monthly fees of everything in service.
+    pub fn monthly_fees(&self) -> Money {
+        self.hookups
+            .values()
+            .filter_map(|h| h.active.as_ref())
+            .fold(Money::ZERO, |sum, s| sum.plus(s.monthly_fee))
+    }
+
+    /// The side of a wall that faces the weather, if it divides inside from
+    /// outside and a connection can enter through it.
+    fn outer_side(&self, edge: Edge) -> Option<Tile> {
+        let wall = self.walls.get(&edge)?;
+        let [a, b] = edge.tiles();
+        let indoors = |t| self.floors.contains_key(&t);
+        let outside = match (indoors(a), indoors(b)) {
+            (true, false) => b,
+            (false, true) => a,
+            _ => return None,
+        };
+        (!wall.door && self.contains(outside)).then_some(outside)
+    }
+
+    /// The tiles that a trench from this wall to the nearest road would cross.
+    /// It goes around buildings and walls, so it may not exist.
+    pub fn trench_route(&self, edge: Edge) -> Option<Vec<Tile>> {
+        let start = self.outer_side(edge)?;
+        let mut came_from = BTreeMap::from([(start, start)]);
+        let mut queue = VecDeque::from([start]);
+        while let Some(tile) = queue.pop_front() {
+            if self.is_road(tile) {
+                let mut route = Vec::new();
+                let mut at = tile;
+                while at != start {
+                    at = came_from[&at];
+                    route.push(at);
+                }
+                route.reverse();
+                return Some(route);
+            }
+            let (x, y) = tile;
+            let steps = [
+                ((x, y + 1), Edge::new(x, y + 1, Axis::X)),
+                ((x + 1, y), Edge::new(x + 1, y, Axis::Y)),
+                ((x, y - 1), Edge::new(x, y, Axis::X)),
+                ((x - 1, y), Edge::new(x, y, Axis::Y)),
+            ];
+            for (next, between) in steps {
+                if self.contains(next)
+                    && !came_from.contains_key(&next)
+                    && !self.floors.contains_key(&next)
+                    && !self.walls.contains_key(&between)
+                {
+                    came_from.insert(next, tile);
+                    queue.push_back(next);
+                }
+            }
+        }
+        None
+    }
+
+    fn check_area(&self, area: Rect) -> Result<(), E> {
+        require(area.fits(self.width, self.height), E::OutsideSite)
+    }
+
+    fn check_count(&self, count: usize) -> Result<(), E> {
+        require(count > 0, E::NothingToDo)?;
+        require(count <= MAX_PIECES, E::TooMuchAtOnce)
+    }
+
+    fn check_hookups(&self) -> Result<(), E> {
+        let sound = |h: &Hookup| self.outer_side(h.edge).is_some();
+        require(self.hookups.values().all(sound), E::HookupInTheWay)
+    }
+
+    /// Returns what the purchase costs.
+    pub(crate) fn buy_land(&mut self, area: Rect) -> Result<Money, E> {
+        self.check_area(area)?;
+        let wanted: Vec<Tile> = area.tiles().filter(|&t| !self.owns(t)).collect();
+        require(!wanted.is_empty(), E::NothingToDo)?;
+        require(!wanted.iter().any(|&t| self.is_road(t)), E::OnRoad)?;
+        let touches = area.tiles().any(|(x, y)| {
+            [(x, y), (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+                .into_iter()
+                .any(|t| self.owns(t))
+        });
+        require(touches, E::NotNextToYourLand)?;
+        for &tile in &wanted {
+            self.set_land(tile, Land::Bought);
+        }
+        Ok(times(self.land_price, wanted.len() as u32))
+    }
+
+    pub(crate) fn sell_land(&mut self, area: Rect) -> Result<Money, E> {
+        self.check_area(area)?;
+        let sold: Vec<Tile> = area
+            .tiles()
+            .filter(|&t| self.land(t) == Land::Bought)
+            .collect();
+        if sold.is_empty() {
+            let granted = area.tiles().any(|t| self.owns(t));
+            return Err(if granted {
+                E::LandNotForSale
+            } else {
+                E::NothingToDo
+            });
+        }
+        for &tile in &sold {
+            require(!self.floors.contains_key(&tile), E::LandInUse)?;
+            self.set_land(tile, Land::Wild);
+        }
+        let stranded = self
+            .walls
+            .keys()
+            .any(|e| !e.tiles().iter().any(|&t| self.owns(t)));
+        require(!stranded, E::LandInUse)?;
+        require(self.is_in_one_piece(), E::WouldSplitLand)?;
+        Ok(Money::ZERO.minus(times(self.land_price, sold.len() as u32)))
+    }
+
+    fn is_in_one_piece(&self) -> bool {
+        let owned: Vec<Tile> = Rect::new(0, 0, self.width, self.height)
+            .tiles()
+            .filter(|&t| self.owns(t))
+            .collect();
+        let Some(&first) = owned.first() else {
+            return true;
+        };
+        let mut seen = BTreeSet::from([first]);
+        let mut queue = vec![first];
+        while let Some((x, y)) = queue.pop() {
+            for next in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                if self.owns(next) && seen.insert(next) {
+                    queue.push(next);
+                }
+            }
+        }
+        seen.len() == owned.len()
+    }
+
+    pub(crate) fn lay_floor(
+        &mut self,
+        registry: &Registry,
+        area: Rect,
+        kind: &Id,
+    ) -> Result<Money, E> {
+        let flooring = &registry.flooring.get(kind).ok_or(E::UnknownItem)?.spec;
+        self.check_area(area)?;
+        let mut cost = Money::ZERO;
+        let mut changed = false;
+        for tile in area.tiles() {
+            require(self.owns(tile), E::NotYourLand)?;
+            let old = self.floors.get(&tile);
+            if old.is_some_and(|f| f.kind == *kind) {
+                continue;
+            }
+            let refund = old.map_or(Money::ZERO, |f| f.paid);
+            let price = units(flooring.price);
+            cost = cost.plus(price).minus(refund);
+            let underfloor = self
+                .trays
+                .keys()
+                .any(|s| s.tile == tile && s.mount == TrayMount::Underfloor);
+            require(flooring.raised || !underfloor, E::TraysInTheWay)?;
+            self.floors.insert(
+                tile,
+                Floor {
+                    kind: kind.clone(),
+                    raised: flooring.raised,
+                    paid: price,
+                },
+            );
+            self.trees.remove(&tile);
+            changed = true;
+        }
+        require(changed, E::NothingToDo)?;
+        self.check_hookups()?;
+        Ok(cost)
+    }
+
+    pub(crate) fn remove_floor(&mut self, area: Rect) -> Result<Money, E> {
+        self.check_area(area)?;
+        let mut refund = Money::ZERO;
+        let mut changed = false;
+        for tile in area.tiles() {
+            if let Some(floor) = self.floors.remove(&tile) {
+                require(!self.trays.keys().any(|s| s.tile == tile), E::TraysInTheWay)?;
+                refund = refund.plus(floor.paid);
+                changed = true;
+            }
+        }
+        require(changed, E::NothingToDo)?;
+        self.check_hookups()?;
+        Ok(Money::ZERO.minus(refund))
+    }
+
+    /// Builds walls or doors, replacing any of another kind.
+    pub(crate) fn build_walls(
+        &mut self,
+        registry: &Registry,
+        edges: &[Edge],
+        kind: &Id,
+    ) -> Result<Money, E> {
+        let spec = &registry.wall.get(kind).ok_or(E::UnknownItem)?.spec;
+        self.check_count(edges.len())?;
+        let mut cost = Money::ZERO;
+        let mut changed = false;
+        for &edge in edges {
+            let tiles = edge.tiles();
+            let mut sides = tiles.iter().filter(|&&t| self.contains(t));
+            require(sides.clone().next().is_some(), E::OutsideSite)?;
+            require(!sides.clone().any(|&t| self.is_road(t)), E::OnRoad)?;
+            require(sides.any(|&t| self.owns(t)), E::NotYourLand)?;
+            let old = self.walls.get(&edge);
+            if old.is_some_and(|w| w.kind == *kind) {
+                continue;
+            }
+            let refund = old.map_or(Money::ZERO, |w| w.paid);
+            let price = units(spec.price);
+            cost = cost.plus(price).minus(refund);
+            self.walls.insert(
+                edge,
+                Wall {
+                    kind: kind.clone(),
+                    door: spec.door,
+                    paid: price,
+                },
+            );
+            changed = true;
+        }
+        require(changed, E::NothingToDo)?;
+        self.check_hookups()?;
+        Ok(cost)
+    }
+
+    pub(crate) fn remove_walls(&mut self, edges: &[Edge]) -> Result<Money, E> {
+        self.check_count(edges.len())?;
+        let mut refund = Money::ZERO;
+        let mut changed = false;
+        for edge in edges {
+            if let Some(wall) = self.walls.remove(edge) {
+                refund = refund.plus(wall.paid);
+                changed = true;
+            }
+        }
+        require(changed, E::NothingToDo)?;
+        self.check_hookups()?;
+        Ok(Money::ZERO.minus(refund))
+    }
+
+    pub(crate) fn lay_trays(
+        &mut self,
+        registry: &Registry,
+        tiles: &[Tile],
+        kind: &Id,
+    ) -> Result<Money, E> {
+        let spec = &registry.tray.get(kind).ok_or(E::UnknownItem)?.spec;
+        self.check_count(tiles.len())?;
+        let mut cost = Money::ZERO;
+        let mut changed = false;
+        for &tile in tiles {
+            require(self.contains(tile), E::OutsideSite)?;
+            let floor = self.floors.get(&tile).ok_or(E::NeedsFloor)?;
+            require(
+                floor.raised || spec.mount == TrayMount::Overhead,
+                E::NeedsRaisedFloor,
+            )?;
+            let slot = TraySlot {
+                tile,
+                mount: spec.mount,
+                carries: spec.carries,
+            };
+            let old = self.trays.get(&slot);
+            if old.is_some_and(|t| t.kind == *kind) {
+                continue;
+            }
+            let refund = old.map_or(Money::ZERO, |t| t.paid);
+            let price = units(spec.price);
+            cost = cost.plus(price).minus(refund);
+            self.trays.insert(
+                slot,
+                Tray {
+                    kind: kind.clone(),
+                    paid: price,
+                },
+            );
+            changed = true;
+        }
+        require(changed, E::NothingToDo)?;
+        Ok(cost)
+    }
+
+    pub(crate) fn remove_trays(
+        &mut self,
+        tiles: &[Tile],
+        mount: TrayMount,
+        carries: TrayCarries,
+    ) -> Result<Money, E> {
+        self.check_count(tiles.len())?;
+        let mut refund = Money::ZERO;
+        let mut changed = false;
+        for &tile in tiles {
+            let slot = TraySlot {
+                tile,
+                mount,
+                carries,
+            };
+            if let Some(tray) = self.trays.remove(&slot) {
+                refund = refund.plus(tray.paid);
+                changed = true;
+            }
+        }
+        require(changed, E::NothingToDo)?;
+        Ok(Money::ZERO.minus(refund))
+    }
+
+    pub(crate) fn order_hookup(
+        &mut self,
+        registry: &Registry,
+        now: u64,
+        id: &Id,
+        edge: Edge,
+        express: bool,
+    ) -> Result<Money, E> {
+        let plan = plan_of(registry, id)?;
+        require(self.hookup_at(edge).is_none(), E::HookupHere)?;
+        require(self.outer_side(edge).is_some(), E::NeedsOuterWall)?;
+        let route = self.trench_route(edge).ok_or(E::NoRouteToStreet)?;
+        let trench = route.len() as u32;
+        // Digging clears whatever grows in the way.
+        for tile in &route {
+            self.trees.remove(tile);
+        }
+        let (hurry, days) = speed(plan, express)?;
+        let cost = connection_fee(plan, trench).plus(hurry);
+        let number = self.next_hookup;
+        self.next_hookup = self.next_hookup.checked_add(1).ok_or(E::TooMuchAtOnce)?;
+        self.hookups.insert(
+            number,
+            Hookup {
+                edge,
+                trench,
+                active: None,
+                pending: Some(Order {
+                    subscription: subscription(id, plan),
+                    ready_tick: ready_tick(now, days),
+                    charge: cost,
+                }),
+                paid: cost,
+            },
+        );
+        Ok(cost)
+    }
+
+    /// Moves a connection to another plan of the same provider. The old plan
+    /// stays in service until the new one is ready. The player pays the
+    /// difference between the connection fees, or gets it back, but never more
+    /// than was paid.
+    pub(crate) fn change_hookup(
+        &mut self,
+        registry: &Registry,
+        now: u64,
+        number: u32,
+        id: &Id,
+        express: bool,
+    ) -> Result<Money, E> {
+        let plan = plan_of(registry, id)?;
+        let hookup = self.hookups.get_mut(&number).ok_or(E::UnknownHookup)?;
+        require(hookup.pending.is_none(), E::HookupBusy)?;
+        let current = hookup.active.as_ref().ok_or(E::HookupBusy)?;
+        require(current.plan != *id, E::SamePlan)?;
+        let old = plan_of(registry, &current.plan)?;
+        require(
+            old.provider == plan.provider && old.service == plan.service,
+            E::OtherProvider,
+        )?;
+        let (hurry, days) = speed(plan, express)?;
+        let difference = connection_fee(plan, hookup.trench)
+            .minus(connection_fee(old, hookup.trench))
+            .plus(hurry);
+        let paid = hookup.paid.plus(difference).max(Money::ZERO);
+        let charge = paid.minus(hookup.paid);
+        hookup.paid = paid;
+        hookup.pending = Some(Order {
+            subscription: subscription(id, plan),
+            ready_tick: ready_tick(now, days),
+            charge,
+        });
+        Ok(charge)
+    }
+
+    /// Cancels a change of plan. A connection that is not yet in service is
+    /// removed instead.
+    pub(crate) fn cancel_change(&mut self, number: u32) -> Result<Money, E> {
+        let hookup = self.hookups.get_mut(&number).ok_or(E::UnknownHookup)?;
+        require(hookup.active.is_some(), E::HookupBusy)?;
+        let order = hookup.pending.take().ok_or(E::NothingToDo)?;
+        hookup.paid = hookup.paid.minus(order.charge);
+        Ok(Money::ZERO.minus(order.charge))
+    }
+
+    pub(crate) fn remove_hookup(&mut self, number: u32) -> Result<Money, E> {
+        let hookup = self.hookups.remove(&number).ok_or(E::UnknownHookup)?;
+        Ok(Money::ZERO.minus(hookup.paid))
+    }
+
+    /// Puts finished orders into service.
+    pub(crate) fn finish_orders(&mut self, now: u64) {
+        for hookup in self.hookups.values_mut() {
+            if hookup.pending.as_ref().is_some_and(|o| o.ready_tick <= now) {
+                hookup.active = hookup.pending.take().map(|o| o.subscription);
+            }
+        }
+    }
+}

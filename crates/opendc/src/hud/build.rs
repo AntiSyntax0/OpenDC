@@ -1,0 +1,145 @@
+//! The build window: what to build, or take away.
+
+use opendc_data::Registry;
+use opendc_sim::Money;
+use opendc_ui::{Pass, Rect, WidgetId, theme};
+
+use super::{Action, Hud, Info, Screen, World, text_area, wrapped};
+use crate::catalog::money;
+use crate::strings::Strings;
+use crate::tools::Tool;
+
+const ITEMS: WidgetId = WidgetId("build.items", 0);
+const ROW: i32 = 12;
+
+/// Something the window offers. Land has no price here, because it depends on
+/// the site.
+pub struct BuildItem {
+    pub tool: Tool,
+    name: String,
+    description: String,
+    price: Option<Money>,
+}
+
+/// Land, then floorings, walls, doors and trays, each cheapest first.
+pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
+    let mut items = vec![BuildItem {
+        tool: Tool::Land,
+        name: strings.get("ui.build.land"),
+        description: strings.get("ui.build.land_about"),
+        price: None,
+    }];
+    macro_rules! add {
+        ($kind:ident, $tool:ident, $group:expr) => {{
+            let mut found: Vec<_> = registry.$kind.iter().collect();
+            let group = $group;
+            found.sort_by_key(|(id, e)| (group(&e.spec), e.spec.price, (*id).clone()));
+            for (id, entry) in found {
+                items.push(BuildItem {
+                    tool: Tool::$tool(id.clone()),
+                    name: entry.name.clone(),
+                    description: entry.description.clone(),
+                    price: Some(Money::from_units(entry.spec.price)),
+                });
+            }
+        }};
+    }
+    add!(flooring, Floor, |_: &_| false);
+    add!(wall, Wall, |w: &opendc_data::defs::Wall| w.door);
+    add!(tray, Tray, |_: &_| false);
+    items
+}
+
+impl Hud {
+    pub(super) fn build_window(
+        &self,
+        pass: &mut Pass<'_>,
+        info: &Info,
+        world: &World<'_>,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let title = strings.get("ui.window.build");
+        let area = pass.window(Screen::Build.id(), &title, theme::TITLE_BROWN);
+
+        let half = area.w / 2;
+        let modes = [
+            (false, "ui.build.build", "ui.build.build_tip"),
+            (true, "ui.build.remove", "ui.build.remove_tip"),
+        ];
+        for (i, (remove, label, tip)) in modes.into_iter().enumerate() {
+            let rect = Rect::new(area.x + i as i32 * half, area.y, half - 1, 16);
+            let id = WidgetId("build.mode", i as u32);
+            let (label, tip) = (strings.get(label), strings.get(tip));
+            if pass.button(id, rect, &label, info.remove == remove, &tip) {
+                actions.push(Action::SetRemove(remove));
+            }
+        }
+
+        let list = Rect::new(area.x, area.y + 19, area.w, 9 * ROW + 2);
+        let selected = self
+            .build_items
+            .iter()
+            .position(|item| Some(&item.tool) == info.tool.as_ref());
+        let land_price = world.game.campus().land_price();
+        let clicked = pass.list(
+            ITEMS,
+            list,
+            ROW,
+            self.build_items.len(),
+            // The list highlights the row under the pointer only when it has
+            // a selection, even one that is out of range.
+            Some(selected.unwrap_or(usize::MAX)),
+            |pass, i, row, _| {
+                let item = &self.build_items[i];
+                let color = if selected == Some(i) {
+                    theme::TEXT_LIGHT
+                } else {
+                    theme::TEXT
+                };
+                let price = money(item.price.unwrap_or(land_price));
+                let price_width = pass.font().width(&price);
+                let name = pass.font().fit(&item.name, row.w - price_width - 12);
+                pass.text(row.x + 3, row.y + 3, &name, color);
+                pass.text(row.right() - price_width - 3, row.y + 3, &price, color);
+            },
+        );
+        if let Some(index) = clicked {
+            // Clicking the chosen tool again puts it down.
+            let tool = (selected != Some(index)).then(|| self.build_items[index].tool.clone());
+            actions.push(Action::PickTool(tool));
+        }
+
+        let about = Rect::new(
+            area.x,
+            list.bottom() + 3,
+            area.w,
+            area.bottom() - list.bottom() - 3,
+        );
+        let mut rows = Vec::new();
+        match selected.map(|i| &self.build_items[i]) {
+            Some(item) => {
+                if !item.description.is_empty() {
+                    wrapped(pass, about, &item.description, theme::TEXT_SOFT, &mut rows);
+                }
+                let hint = match &item.tool {
+                    Tool::Land | Tool::Floor(_) => "ui.build.hint_area",
+                    Tool::Wall(id) if world.registry.wall.get(id).is_some_and(|w| w.spec.door) => {
+                        "ui.build.hint_door"
+                    }
+                    Tool::Wall(_) => "ui.build.hint_wall",
+                    Tool::Tray(_) | Tool::Hookup { .. } => "ui.build.hint_tray",
+                };
+                wrapped(pass, about, &strings.get(hint), theme::HEADING, &mut rows);
+            }
+            None => wrapped(
+                pass,
+                about,
+                &strings.get("ui.build.choose"),
+                theme::TEXT_SOFT,
+                &mut rows,
+            ),
+        }
+        text_area(pass, WidgetId("build.about", 0), about, &rows);
+    }
+}

@@ -78,6 +78,18 @@ const ICONS: &[(&str, [&str; 12])] = &[
         "....kkkk....", "..kkyybbkk..", ".kyyyybbbbk.", ".kyyyybbwbk.",
         "kyyyyybbbbbk", "kyyyyybbbbbk", "kyyyyybbbwbk", "kyyyyybbbbbk",
         ".kyyyybwbbk.", ".kyyyybbbbk.", "..kkyybbkk..", "....kkkk...."]),
+    ("build", [
+        "............", "...kkkkk....", "..kSSSSSkk..", ".kSSSSSSSSk.",
+        ".kSkkSSkkSk.", ".kk..nnk.kk.", ".....nnk....", ".....nnk....",
+        ".....nnk....", ".....nnk....", ".....nnk....", ".....kkk...."]),
+    ("utilities", [
+        "............", "...kk..kk...", "...kS..Sk...", "...kS..Sk...",
+        ".kkkkkkkkkk.", ".kyyyyyyyyk.", ".kyyyyyyyyk.", "..kyyyyyyk..",
+        "...kyyyyk...", "....kkkk....", ".....bb.....", ".....bb....."]),
+    ("new_game", [
+        "..kk........", "..kkGGk.....", "..kkGGGGGk..", "..kkGGGGGGGk",
+        "..kkGGGGGk..", "..kkGGk.....", "..kk........", "..kk........",
+        "..kk........", "..kk........", ".kkkk.......", "kkkkkk......"]),
 ];
 
 pub fn drawings() -> Vec<(String, Drawing)> {

@@ -603,6 +603,253 @@ height = 1
 anchor = [0, 0]
 
 [[image]]
+id = "site"
+file = "sprites/site.png"
+
+[[sprite]]
+id = "tray_power_overhead_hub"
+image = "base:image/site"
+x = 0
+y = 0
+width = 12
+height = 8
+anchor = [6, 40]
+
+[[sprite]]
+id = "tray_power_overhead_arm_0"
+image = "base:image/site"
+x = 13
+y = 0
+width = 23
+height = 14
+anchor = [0, 37]
+
+[[sprite]]
+id = "tray_power_overhead_arm_1"
+image = "base:image/site"
+x = 37
+y = 0
+width = 23
+height = 14
+anchor = [23, 37]
+
+[[sprite]]
+id = "tray_power_overhead_arm_2"
+image = "base:image/site"
+x = 61
+y = 0
+width = 14
+height = 10
+anchor = [14, 45]
+
+[[sprite]]
+id = "tray_power_overhead_arm_3"
+image = "base:image/site"
+x = 76
+y = 0
+width = 14
+height = 10
+anchor = [0, 45]
+
+[[sprite]]
+id = "tray_power_underfloor_hub"
+image = "base:image/site"
+x = 91
+y = 0
+width = 12
+height = 5
+anchor = [6, -8]
+
+[[sprite]]
+id = "tray_power_underfloor_arm_0"
+image = "base:image/site"
+x = 104
+y = 0
+width = 23
+height = 11
+anchor = [0, -11]
+
+[[sprite]]
+id = "tray_power_underfloor_arm_1"
+image = "base:image/site"
+x = 128
+y = 0
+width = 23
+height = 11
+anchor = [23, -11]
+
+[[sprite]]
+id = "tray_power_underfloor_arm_2"
+image = "base:image/site"
+x = 152
+y = 0
+width = 14
+height = 7
+anchor = [14, -3]
+
+[[sprite]]
+id = "tray_power_underfloor_arm_3"
+image = "base:image/site"
+x = 167
+y = 0
+width = 14
+height = 7
+anchor = [0, -3]
+
+[[sprite]]
+id = "tray_data_overhead_hub"
+image = "base:image/site"
+x = 182
+y = 0
+width = 12
+height = 8
+anchor = [6, 31]
+
+[[sprite]]
+id = "tray_data_overhead_arm_0"
+image = "base:image/site"
+x = 195
+y = 0
+width = 14
+height = 10
+anchor = [0, 28]
+
+[[sprite]]
+id = "tray_data_overhead_arm_1"
+image = "base:image/site"
+x = 210
+y = 0
+width = 14
+height = 10
+anchor = [14, 28]
+
+[[sprite]]
+id = "tray_data_overhead_arm_2"
+image = "base:image/site"
+x = 225
+y = 0
+width = 23
+height = 14
+anchor = [23, 40]
+
+[[sprite]]
+id = "tray_data_overhead_arm_3"
+image = "base:image/site"
+x = 249
+y = 0
+width = 23
+height = 14
+anchor = [0, 40]
+
+[[sprite]]
+id = "tray_data_underfloor_hub"
+image = "base:image/site"
+x = 273
+y = 0
+width = 12
+height = 5
+anchor = [6, -17]
+
+[[sprite]]
+id = "tray_data_underfloor_arm_0"
+image = "base:image/site"
+x = 286
+y = 0
+width = 14
+height = 7
+anchor = [0, -20]
+
+[[sprite]]
+id = "tray_data_underfloor_arm_1"
+image = "base:image/site"
+x = 301
+y = 0
+width = 14
+height = 7
+anchor = [14, -20]
+
+[[sprite]]
+id = "tray_data_underfloor_arm_2"
+image = "base:image/site"
+x = 316
+y = 0
+width = 23
+height = 11
+anchor = [23, -8]
+
+[[sprite]]
+id = "tray_data_underfloor_arm_3"
+image = "base:image/site"
+x = 340
+y = 0
+width = 23
+height = 11
+anchor = [0, -8]
+
+[[sprite]]
+id = "entry_power_x"
+image = "base:image/site"
+x = 364
+y = 0
+width = 22
+height = 38
+anchor = [-5, 24]
+
+[[sprite]]
+id = "entry_internet_x"
+image = "base:image/site"
+x = 387
+y = 0
+width = 22
+height = 38
+anchor = [-5, 24]
+
+[[sprite]]
+id = "boundary_x"
+image = "base:image/site"
+x = 410
+y = 0
+width = 30
+height = 14
+anchor = [1, 0]
+
+[[sprite]]
+id = "entry_power_y"
+image = "base:image/site"
+x = 441
+y = 0
+width = 22
+height = 38
+anchor = [27, 24]
+
+[[sprite]]
+id = "entry_internet_y"
+image = "base:image/site"
+x = 464
+y = 0
+width = 22
+height = 38
+anchor = [27, 24]
+
+[[sprite]]
+id = "boundary_y"
+image = "base:image/site"
+x = 0
+y = 39
+width = 30
+height = 14
+anchor = [29, 0]
+
+[[sprite]]
+id = "trench"
+image = "base:image/site"
+x = 31
+y = 39
+width = 22
+height = 12
+anchor = [11, -10]
+
+[[image]]
 id = "font"
 file = "sprites/font.png"
 
@@ -1613,6 +1860,33 @@ anchor = [0, 0]
 id = "icon_day_night"
 image = "base:image/icons"
 x = 156
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_build"
+image = "base:image/icons"
+x = 169
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_utilities"
+image = "base:image/icons"
+x = 182
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_new_game"
+image = "base:image/icons"
+x = 195
 y = 0
 width = 12
 height = 12

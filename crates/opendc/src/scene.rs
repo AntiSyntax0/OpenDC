@@ -1,18 +1,20 @@
-//! Drawing a lot: ground, walls, racks and scenery.
+//! Drawing the campus: ground, walls, trays, connections and scenery.
 
-use opendc_render::iso::{Axis, Camera, Edge, MapSize, Rotation, TILE_H, TILE_W, project};
-use opendc_render::rack::{self, Side};
+use opendc_data::geom::{Axis, Edge, Tile};
+use opendc_render::iso::{self, Camera, MapSize, Rotation, TILE_H, TILE_W, project};
 use opendc_render::{Frame, Rgba, WHITE, modulate};
+use opendc_sim::campus::{Campus, TraySlot};
 
-use crate::art::{self, Sprites, WallLook};
+use crate::art::{self, Placed, Sprites};
 use crate::daylight::Light;
-use crate::demo::{self, Ground, Installed, Object, Status};
-
-pub const MAP: MapSize = demo::MAP;
 
 /// Pixels that anything on a tile may reach above it or beside it.
 const REACH_UP: i32 = 72;
 const REACH_SIDE: i32 = 32;
+/// Tiles between street lamps.
+const LAMP_SPACING: i32 = 8;
+/// How solid a connection looks while it is being installed.
+const PENDING_ALPHA: u8 = 140;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WallMode {
@@ -41,22 +43,68 @@ impl WallMode {
     }
 }
 
-/// How the lot is being looked at.
-#[derive(Clone, Copy)]
-pub struct View {
-    pub walls: WallMode,
-    pub light: Light,
-    /// Drives blinking lights. It is real time, not game time.
-    pub animation_ms: u64,
-    pub hover: Option<(i32, i32)>,
+/// Something drawn over the world to show what a tool would do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Tile(Tile, Rgba),
+    Edge(Edge, Rgba),
+    /// Where a trench would be dug.
+    Trench(Tile),
 }
 
-pub fn default_camera(zoom: u32) -> Camera {
+/// How the campus is being looked at.
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    pub walls: WallMode,
+    pub light: Light,
+    /// The tile under the pointer, when no tool is showing something else.
+    pub hover: Option<Tile>,
+    pub marks: &'a [Mark],
+}
+
+pub fn map_size(campus: &Campus) -> MapSize {
+    MapSize {
+        width: campus.width(),
+        height: campus.height(),
+    }
+}
+
+/// A view of the middle of the company's land.
+pub fn default_camera(campus: &Campus, zoom: u32) -> Camera {
+    let (mut x, mut y, mut count) = (0, 0, 0);
+    for ty in 0..campus.height() {
+        for tx in 0..campus.width() {
+            if campus.owns((tx, ty)) {
+                (x, y, count) = (x + tx, y + ty, count + 1);
+            }
+        }
+    }
+    let center = if count == 0 {
+        (campus.width() as f32 / 2.0, campus.height() as f32 / 2.0)
+    } else {
+        let middle = |sum: i32| sum as f32 / count as f32 + 0.5;
+        (middle(x), middle(y))
+    };
     Camera {
-        center: (12.0, 12.0),
+        center,
         rotation: Rotation::default(),
         zoom,
     }
+}
+
+/// Which of the three grass tiles to use.
+fn grass_variant((x, y): Tile) -> usize {
+    ((x.wrapping_mul(73) ^ y.wrapping_mul(179)) >> 3).rem_euclid(3) as usize
+}
+
+/// Street lamps stand along the far side of each road, on land that is not
+/// yours.
+fn is_lamp(campus: &Campus, (x, y): Tile) -> bool {
+    x % LAMP_SPACING == 4
+        && !campus.owns((x, y))
+        && !campus.is_road((x, y))
+        && campus.tree((x, y)).is_none()
+        && campus.is_road((x, y + 1))
 }
 
 /// Whether to draw a wall low, given the edge as the viewer sees it. The
@@ -66,135 +114,136 @@ fn cut_down(mode: WallMode, behind_is_indoors: bool) -> bool {
     mode == WallMode::Cutaway && behind_is_indoors
 }
 
-const GREEN: Rgba = [96, 255, 96, 255];
-const AMBER: Rgba = [255, 184, 40, 255];
-const RED: Rgba = [255, 64, 48, 255];
-const BLUE: Rgba = [96, 190, 255, 255];
-
-/// A repeatable pseudo-random number.
-fn scramble(a: u64, b: u64) -> u64 {
-    let mut n = a
-        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-        .wrapping_add(b.wrapping_mul(0xbf58_476d_1ce4_e5b9));
-    n ^= n >> 31;
-    n = n.wrapping_mul(0x94d0_49bb_1331_11eb);
-    n ^ (n >> 29)
+fn axis_to_view(axis: Axis) -> iso::Axis {
+    match axis {
+        Axis::X => iso::Axis::X,
+        Axis::Y => iso::Axis::Y,
+    }
 }
 
-/// The lights of one piece of equipment as `(column, color)`, in its middle
-/// rack unit.
-fn lights(unit: &Installed, rear: bool, width: usize, seed: u64, ms: u64) -> Vec<(usize, Rgba)> {
-    if unit.status == Status::Off {
-        return Vec::new();
+fn axis_from_view(axis: iso::Axis) -> Axis {
+    match axis {
+        iso::Axis::X => Axis::X,
+        iso::Axis::Y => Axis::Y,
     }
-    // Each light flickers on its own schedule.
-    let busy = |light: u64| !scramble(seed + light, ms / 130).is_multiple_of(3);
-    let slow_blink = (ms / 450).is_multiple_of(2);
-    let mut out = Vec::new();
-    if unit.kind.is_server() {
-        match unit.status {
-            Status::Fault if slow_blink => out.push((1, RED)),
-            Status::Fault => {}
-            Status::Warning => out.push((1, AMBER)),
-            _ => out.push((1, GREEN)),
-        }
-        if unit.status != Status::Fault && busy(0) {
-            out.push((2, BLUE));
-        }
-        if rear {
-            // One light on each power supply.
-            out.extend([(width - 7, GREEN), (width - 3, GREEN)]);
-        }
-    } else if unit.kind == art::UnitKind::Switch {
-        let (first, step) = if rear { (4, 4) } else { (3, 2) };
-        for (port, column) in (first..width - 1).step_by(step).enumerate() {
-            if busy(port as u64 + 1) {
-                let color = match unit.status {
-                    Status::Fault => RED,
-                    Status::Warning if port % 3 == 0 => AMBER,
-                    _ => GREEN,
-                };
-                out.push((column, color));
-            }
-        }
-    }
-    out
+}
+
+/// A world edge as it lies in the rotated view.
+fn view_edge(map: MapSize, rotation: Rotation, edge: Edge) -> Edge {
+    let turned = map.rotate_edge(
+        rotation,
+        iso::Edge {
+            x: edge.x,
+            y: edge.y,
+            axis: axis_to_view(edge.axis),
+        },
+    );
+    Edge::new(turned.x, turned.y, axis_from_view(turned.axis))
+}
+
+/// The world step that points toward each arm of a tray as seen: +x, +y, -x
+/// and -y in the view.
+fn arm_steps(rotation: Rotation) -> [Tile; 4] {
+    const STEPS: [Tile; 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+    // Rotating the view by a quarter turn moves world +x to view +y.
+    let turns = usize::from(rotation.quarter_turns());
+    std::array::from_fn(|arm| STEPS[(arm + 4 - turns) % 4])
 }
 
 struct Painter<'a> {
     sprites: &'a Sprites,
-    view: View,
+    campus: &'a Campus,
+    view: View<'a>,
+    rotation: Rotation,
     frame: Frame,
 }
 
 impl Painter<'_> {
-    fn lit(&mut self, sprite: art::Placed, at: (i32, i32)) {
+    fn lit(&mut self, sprite: Placed, at: (i32, i32)) {
         sprite.draw(&mut self.frame, at, self.view.light.ambient);
     }
 
-    /// `facing` is the rack's front in view space.
-    fn rack(&mut self, at: (i32, i32), facing: u8, contents: &[Installed], seed: u64) {
-        self.lit(self.sprites.racks[usize::from(facing)], at);
-        // The one visible face that has equipment on it.
-        let (side, rear) = match facing {
-            0 => (Side::Right, false),
-            1 => (Side::Left, false),
-            2 => (Side::Right, true),
-            _ => (Side::Left, true),
+    /// Draws the trays of one tile that are mounted above or below.
+    fn trays(&mut self, at: (i32, i32), tile: Tile, overhead: bool) {
+        use opendc_data::defs::{TrayCarries, TrayMount};
+        let mount = if overhead {
+            TrayMount::Overhead
+        } else {
+            TrayMount::Underfloor
         };
-        let columns = rack::face(side);
-        let width = rack::inner_width(side);
-        // Equipment is dimmed less than its surroundings, as if lit by indoor
-        // lighting.
-        let ambient = self.view.light.ambient;
-        let softened: Rgba = std::array::from_fn(|i| ((u16::from(ambient[i]) + 255) / 2) as u8);
-        for unit in contents {
-            let (x, y) = at;
-            let raised = (x, y - i32::from(unit.bottom));
-            self.sprites.unit(unit.kind, rear, unit.height, side).draw(
-                &mut self.frame,
-                raised,
-                softened,
-            );
-            let middle = i32::from(unit.bottom) + i32::from(unit.height - 1) / 2;
-            let seed = scramble(seed, u64::from(unit.bottom));
-            for (column, color) in lights(unit, rear, width, seed, self.view.animation_ms) {
-                let (dx, dy) = rack::unit_pixel(&columns, column, middle);
-                // Lights glow, so the time of day does not dim them.
-                self.sprites
-                    .led
-                    .draw(&mut self.frame, (x + dx, y + dy), color);
+        for carries in [TrayCarries::Power, TrayCarries::Data] {
+            let slot = TraySlot {
+                tile,
+                mount,
+                carries,
+            };
+            let Some(tray) = self.campus.tray(slot) else {
+                continue;
+            };
+            let look = self.sprites.tray(&tray.kind);
+            let joined = arm_steps(self.rotation).map(|(dx, dy)| {
+                self.campus
+                    .tray(TraySlot {
+                        tile: (tile.0 + dx, tile.1 + dy),
+                        ..slot
+                    })
+                    .is_some()
+            });
+            // Far arms, the middle, then near arms.
+            for arm in [2, 3] {
+                if joined[arm] {
+                    self.lit(look.arms[arm], at);
+                }
+            }
+            self.lit(look.hub, at);
+            for arm in [0, 1] {
+                if joined[arm] {
+                    self.lit(look.arms[arm], at);
+                }
             }
         }
     }
 
-    fn wall(&mut self, at: (i32, i32), look: WallLook) {
-        self.lit(self.sprites.wall(look), at);
+    fn mark_tile(&mut self, at: (i32, i32), tile: Tile) {
+        for mark in self.view.marks {
+            match *mark {
+                Mark::Tile(marked, color) if marked == tile => {
+                    self.sprites.highlight.draw(&mut self.frame, at, color);
+                }
+                Mark::Trench(marked) if marked == tile => {
+                    self.sprites.trench.draw(&mut self.frame, at, WHITE);
+                }
+                _ => {}
+            }
+        }
     }
 }
 
-/// Builds the draw list for the visible part of the lot.
+/// Builds the draw list for the visible part of the campus.
 pub fn build_frame(
     sprites: &Sprites,
-    lot: &demo::Lot,
+    campus: &Campus,
     camera: &Camera,
     viewport: (u32, u32),
-    view: View,
+    view: View<'_>,
 ) -> Frame {
     let background = modulate(art::BACKGROUND, view.light.ambient);
+    let rotation = camera.rotation;
     let mut painter = Painter {
         sprites,
+        campus,
         view,
+        rotation,
         frame: Frame::new(background, camera.zoom),
     };
-    let rotation = camera.rotation;
-    let (ox, oy) = camera.offset(MAP, viewport);
+    let map = map_size(campus);
+    let (ox, oy) = camera.offset(map, viewport);
     let view_w = viewport.0.div_ceil(camera.zoom) as i32;
     let view_h = viewport.1.div_ceil(camera.zoom) as i32;
-    let size = MAP.rotated(rotation);
+    let size = map.rotated(rotation);
 
     // Screen position of a view-space tile's top corner.
-    let place = |(u, v): (i32, i32)| {
+    let place = |(u, v): Tile| {
         let (sx, sy) = project((u as f32, v as f32));
         (sx as i32 + ox, sy as i32 + oy)
     };
@@ -204,49 +253,81 @@ pub fn build_frame(
     };
 
     // Everything indexed by view-space position, for painter's order.
-    let tiles = (0..MAP.height).flat_map(|y| (0..MAP.width).map(move |x| (x, y)));
-    let mut seen: Vec<((i32, i32), (i32, i32))> = tiles
-        .map(|tile| (MAP.rotate_tile(rotation, tile), tile))
+    let tiles = (0..map.height).flat_map(|y| (0..map.width).map(move |x| (x, y)));
+    let mut seen: Vec<(Tile, Tile)> = tiles
+        .map(|tile| (map.rotate_tile(rotation, tile), tile))
         .collect();
     seen.sort_unstable();
-    let tile_at = |(u, v): (i32, i32)| {
-        let index = seen.binary_search_by_key(&(u, v), |&(r, _)| r).ok()?;
+    let tile_at = |spot: Tile| {
+        let index = seen.binary_search_by_key(&spot, |&(r, _)| r).ok()?;
         Some(seen[index].1)
     };
-    let mut walls: Vec<(Edge, bool)> = lot
-        .walls
-        .iter()
-        .map(|&(edge, door)| (MAP.rotate_edge(rotation, edge), door))
+    let indoors = |spot: Tile| tile_at(spot).is_some_and(|t| campus.floor(t).is_some());
+
+    // Walls, boundary lines and marked edges, by where they are seen.
+    let mut walls: Vec<(Edge, Edge)> = campus
+        .walls()
+        .map(|(edge, _)| (view_edge(map, rotation, edge), edge))
         .collect();
     walls.sort_unstable();
+    let mut marked: Vec<(Edge, Rgba, Edge)> = view
+        .marks
+        .iter()
+        .filter_map(|mark| match *mark {
+            Mark::Edge(edge, color) => Some((view_edge(map, rotation, edge), color, edge)),
+            _ => None,
+        })
+        .collect();
+    marked.sort_unstable();
+    let trenches: std::collections::BTreeSet<Tile> = campus
+        .hookups()
+        .filter(|(_, h)| h.active.is_none())
+        .filter_map(|(_, h)| campus.trench_route(h.edge))
+        .flatten()
+        .collect();
 
     // Far tiles first. There is one extra row and column for the walls along
     // the near edges of the map.
-    let mut order: Vec<(i32, i32)> = (0..=size.height)
+    let mut order: Vec<Tile> = (0..=size.height)
         .flat_map(|v| (0..=size.width).map(move |u| (u, v)))
         .collect();
     order.sort_by_key(|&(u, v)| (u + v, u));
 
-    // The ground and the light on it lie under everything else.
+    // The ground and what lies flat on it are under everything else.
     for &spot in &order {
         let at = place(spot);
         if let Some(tile) = tile_at(spot)
             && visible(at)
         {
-            let sprite = match lot.ground(tile) {
-                Ground::Grass => sprites.grass[demo::grass_variant(tile)],
-                Ground::Concrete => sprites.concrete,
-                Ground::Asphalt => sprites.asphalt,
-                Ground::Floor => sprites.floor,
+            let sprite = match campus.floor(tile) {
+                Some(floor) => sprites.floor(&floor.kind),
+                None if campus.is_road(tile) => sprites.asphalt,
+                None => sprites.grass[grass_variant(tile)],
             };
             painter.lit(sprite, at);
+            if trenches.contains(&tile) && !campus.is_road(tile) {
+                painter.lit(sprites.trench, at);
+            }
+        }
+    }
+    for &spot in &order {
+        let at = place(spot);
+        if !visible(at) {
+            continue;
+        }
+        // The line around the company's land, on this tile's far edges.
+        for axis in [Axis::X, Axis::Y] {
+            let sides = Edge::new(spot.0, spot.1, axis).tiles();
+            let owned = sides.map(|s| tile_at(s).is_some_and(|t| campus.owns(t)));
+            if owned[0] != owned[1] {
+                painter.lit(sprites.boundary(axis), at);
+            }
         }
     }
     if view.light.lamps > 0 {
         for &spot in &order {
             let at = place(spot);
-            let lamp = tile_at(spot).is_some_and(|t| lot.object(t) == Some(&Object::Lamp));
-            if lamp && visible(at) {
+            if tile_at(spot).is_some_and(|t| is_lamp(campus, t)) && visible(at) {
                 sprites
                     .lamp_glow
                     .draw(&mut painter.frame, at, [255, 255, 255, view.light.lamps]);
@@ -260,49 +341,57 @@ pub fn build_frame(
             continue;
         }
         // The walls along this tile's two far edges.
-        if view.walls != WallMode::Hidden {
-            for axis in [Axis::X, Axis::Y] {
-                let edge = Edge {
-                    x: spot.0,
-                    y: spot.1,
-                    axis,
-                };
-                let Ok(index) = walls.binary_search_by_key(&edge, |&(seen, _)| seen) else {
-                    continue;
-                };
-                let (_, door) = walls[index];
-                let behind =
-                    tile_at(edge.tiles()[0]).is_some_and(|t| lot.ground(t) == Ground::Floor);
-                let low = cut_down(view.walls, behind);
-                painter.wall(at, WallLook { axis, low, door });
+        for axis in [Axis::X, Axis::Y] {
+            let seen_edge = Edge::new(spot.0, spot.1, axis);
+            let low = cut_down(view.walls, indoors(seen_edge.tiles()[0]));
+            if let Ok(index) = walls.binary_search_by_key(&seen_edge, |&(s, _)| s) {
+                let edge = walls[index].1;
+                if view.walls != WallMode::Hidden
+                    && let Some(wall) = campus.wall(edge)
+                {
+                    painter.lit(sprites.wall(&wall.kind, axis, low), at);
+                }
+                // Connections show even when walls are hidden.
+                if let Some((_, hookup)) = campus.hookup_at(edge) {
+                    let mut tint = view.light.ambient;
+                    if hookup.active.is_none() {
+                        tint[3] = PENDING_ALPHA;
+                    }
+                    sprites
+                        .entry(hookup.service(), axis)
+                        .draw(&mut painter.frame, at, tint);
+                }
+            }
+            for &(edge, color, _) in marked.iter().filter(|m| m.0 == seen_edge) {
+                debug_assert_eq!(edge, seen_edge);
+                // A low shape shows where the wall would be, existing or not.
+                if let Some(look) = sprites.preview_wall() {
+                    sprites
+                        .wall(look, axis, true)
+                        .draw(&mut painter.frame, at, color);
+                }
             }
         }
         let Some(tile) = tile_at(spot) else {
             continue;
         };
-        // The marker lies on the floor, so things in front cover it.
+        painter.trays(at, tile, false);
+        // Markers lie on the floor, so things in front cover them.
         if view.hover == Some(tile) {
             sprites.highlight.draw(&mut painter.frame, at, WHITE);
         }
-        match lot.object(tile) {
-            Some(Object::Rack { facing, contents }) => {
-                let facing = (facing + rotation.quarter_turns()) % 4;
-                let seed = scramble(tile.0 as u64, tile.1 as u64);
-                painter.rack(at, facing, contents, seed);
+        painter.mark_tile(at, tile);
+        if let Some(kind) = campus.tree(tile) {
+            painter.lit(sprites.trees[usize::from(kind) % sprites.trees.len()], at);
+        } else if is_lamp(campus, tile) {
+            painter.lit(sprites.lamp_post, at);
+            if view.light.lamps > 0 {
+                sprites
+                    .lamp_light
+                    .draw(&mut painter.frame, at, [255, 255, 255, view.light.lamps]);
             }
-            Some(&Object::Tree(kind)) => painter.lit(sprites.trees[kind], at),
-            Some(Object::Lamp) => {
-                painter.lit(sprites.lamp_post, at);
-                if view.light.lamps > 0 {
-                    sprites.lamp_light.draw(
-                        &mut painter.frame,
-                        at,
-                        [255, 255, 255, view.light.lamps],
-                    );
-                }
-            }
-            None => {}
         }
+        painter.trays(at, tile, true);
     }
     painter.frame
 }
@@ -310,7 +399,6 @@ pub fn build_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::art::UnitKind;
 
     #[test]
     fn only_the_cutaway_mode_lowers_walls_that_are_in_the_way() {
@@ -327,25 +415,19 @@ mod tests {
     }
 
     #[test]
-    fn lights_show_the_state_and_stay_on_the_equipment() {
-        let width = rack::inner_width(Side::Left);
-        let unit = |kind, status| Installed {
-            bottom: 0,
-            height: 1,
-            kind,
-            status,
+    fn tray_arms_point_the_same_way_as_the_rotated_map() {
+        let map = MapSize {
+            width: 9,
+            height: 7,
         };
-        for kind in UnitKind::ALL {
-            for rear in [false, true] {
-                for ms in (0..3000).step_by(70) {
-                    let on = lights(&unit(kind, Status::Ok), rear, width, 7, ms);
-                    assert!(on.iter().all(|&(c, color)| c < width && color != RED));
-                    assert!(lights(&unit(kind, Status::Off), rear, width, 7, ms).is_empty());
-                }
-            }
+        let tile = (4, 3);
+        for rotation in (0..4).map(Rotation::new) {
+            let from = map.rotate_tile(rotation, tile);
+            let seen = arm_steps(rotation).map(|(dx, dy)| {
+                let to = map.rotate_tile(rotation, (tile.0 + dx, tile.1 + dy));
+                (to.0 - from.0, to.1 - from.1)
+            });
+            assert_eq!(seen, [(1, 0), (0, 1), (-1, 0), (0, -1)], "{rotation:?}");
         }
-        let fault = unit(UnitKind::ServerSff, Status::Fault);
-        assert_eq!(lights(&fault, false, width, 7, 0), [(1, RED)]);
-        assert!(lights(&fault, false, width, 7, 500).is_empty());
     }
 }

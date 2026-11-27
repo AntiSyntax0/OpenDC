@@ -1,0 +1,161 @@
+# Power and internet providers. Money is in whole currency units. Power capacity
+# is in kilowatts and internet capacity in megabits per second. Uptime is in
+# hundredths of a percent. These numbers are placeholders until the economy is
+# balanced. Uptime will matter once outages exist.
+
+[[provider]]
+id = "brightwater"
+name = "Brightwater Electric"
+description = "The regional utility. Dependable and fairly priced, and never in a hurry."
+
+[[provider]]
+id = "kilnside"
+name = "Kilnside Power Partners"
+description = "A reseller that gets crews out quickly and makes it back on the meter."
+
+[[provider]]
+id = "hedgerow"
+name = "Hedgerow Broadband"
+description = "Cheap business lines over whatever is already in the ground."
+
+[[provider]]
+id = "palisade"
+name = "Palisade Fiber"
+description = "Dedicated fiber with engineers who answer the phone. You pay for both."
+
+[[utility_plan]]
+id = "brightwater_17"
+name = "Small business supply"
+provider = "base:provider/brightwater"
+service = "power"
+capacity = 17
+install_fee = 1200
+trench_fee = 60
+monthly_fee = 40
+install_days = 4
+express_fee = 900
+express_days = 2
+uptime_bps = 9995
+kwh_price_mills = 140
+
+[[utility_plan]]
+id = "brightwater_60"
+name = "Commercial supply"
+provider = "base:provider/brightwater"
+service = "power"
+capacity = 60
+install_fee = 6500
+trench_fee = 110
+monthly_fee = 150
+install_days = 8
+express_fee = 3500
+express_days = 5
+uptime_bps = 9995
+kwh_price_mills = 128
+
+[[utility_plan]]
+id = "brightwater_250"
+name = "Industrial supply"
+provider = "base:provider/brightwater"
+service = "power"
+capacity = 250
+install_fee = 38000
+trench_fee = 320
+monthly_fee = 700
+install_days = 14
+express_fee = 18000
+express_days = 10
+uptime_bps = 9997
+kwh_price_mills = 112
+
+[[utility_plan]]
+id = "kilnside_17"
+name = "Quick connect"
+provider = "base:provider/kilnside"
+service = "power"
+capacity = 17
+install_fee = 1800
+trench_fee = 70
+monthly_fee = 35
+install_days = 2
+uptime_bps = 9980
+kwh_price_mills = 168
+
+[[utility_plan]]
+id = "kilnside_60"
+name = "Quick connect plus"
+provider = "base:provider/kilnside"
+service = "power"
+capacity = 60
+install_fee = 9500
+trench_fee = 130
+monthly_fee = 130
+install_days = 4
+uptime_bps = 9980
+kwh_price_mills = 155
+
+[[utility_plan]]
+id = "hedgerow_1g"
+name = "Business 1G"
+provider = "base:provider/hedgerow"
+service = "internet"
+capacity = 1000
+install_fee = 250
+trench_fee = 15
+monthly_fee = 90
+install_days = 2
+uptime_bps = 9900
+
+[[utility_plan]]
+id = "hedgerow_2g"
+name = "Business 2G"
+provider = "base:provider/hedgerow"
+service = "internet"
+capacity = 2500
+install_fee = 400
+trench_fee = 15
+monthly_fee = 170
+install_days = 3
+uptime_bps = 9900
+
+[[utility_plan]]
+id = "palisade_1g"
+name = "Dedicated 1G"
+provider = "base:provider/palisade"
+service = "internet"
+capacity = 1000
+install_fee = 1500
+trench_fee = 45
+monthly_fee = 420
+install_days = 7
+express_fee = 1200
+express_days = 3
+uptime_bps = 9995
+
+[[utility_plan]]
+id = "palisade_10g"
+name = "Dedicated 10G"
+provider = "base:provider/palisade"
+service = "internet"
+capacity = 10000
+install_fee = 4000
+trench_fee = 45
+monthly_fee = 1800
+install_days = 10
+express_fee = 3000
+express_days = 6
+uptime_bps = 9995
+
+[[utility_plan]]
+id = "palisade_100g"
+name = "Carrier 100G"
+provider = "base:provider/palisade"
+service = "internet"
+capacity = 100000
+install_fee = 18000
+trench_fee = 60
+monthly_fee = 9500
+install_days = 14
+express_fee = 9000
+express_days = 10
+uptime_bps = 9999

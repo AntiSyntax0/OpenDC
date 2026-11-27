@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use opendc_data::defs::{DriveForm, DriveInterface, StartLayout};
+use opendc_data::defs::{DriveForm, DriveInterface, Service, TrayCarries, TrayMount};
 use opendc_data::{Limits, LoadOutcome, Registry, discover, load};
 
 fn base() -> LoadOutcome {
@@ -25,9 +25,45 @@ fn loads_cleanly() {
 
 #[test]
 fn offers_both_ways_to_start() {
-    let layouts: Vec<_> = registry().start.values().map(|s| s.spec.layout).collect();
-    assert!(layouts.contains(&StartLayout::StarterRoom));
-    assert!(layouts.contains(&StartLayout::EmptyLand));
+    let r = registry();
+    let built: Vec<bool> = r
+        .start
+        .values()
+        .map(|s| r.site[&s.spec.site].spec.building.is_some())
+        .collect();
+    assert!(built.contains(&true) && built.contains(&false));
+}
+
+#[test]
+fn offers_a_choice_of_utilities() {
+    let r = registry();
+    for service in [Service::Power, Service::Internet] {
+        let providers: std::collections::BTreeSet<_> = r
+            .utility_plan
+            .values()
+            .filter(|p| p.spec.service == service)
+            .map(|p| &p.spec.provider)
+            .collect();
+        assert!(providers.len() >= 2, "{service:?}");
+    }
+    for plan in r.utility_plan.values().map(|p| &p.spec) {
+        assert!((2..=14).contains(&plan.install_days));
+        assert!(plan.express_days.is_none_or(|days| days >= 2));
+    }
+}
+
+#[test]
+fn has_every_sort_of_cable_tray() {
+    let r = registry();
+    for mount in [TrayMount::Overhead, TrayMount::Underfloor] {
+        for carries in [TrayCarries::Power, TrayCarries::Data] {
+            assert!(
+                r.tray
+                    .values()
+                    .any(|t| t.spec.mount == mount && t.spec.carries == carries)
+            );
+        }
+    }
 }
 
 #[test]

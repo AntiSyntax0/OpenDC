@@ -76,8 +76,8 @@ impl Session {
     }
 
     /// Applies a command now and records it if it succeeds.
-    pub fn issue(&mut self, command: Command) -> Result<(), CommandError> {
-        self.state.apply(&command)?;
+    pub fn issue(&mut self, registry: &Registry, command: Command) -> Result<(), CommandError> {
+        self.state.apply(registry, &command)?;
         self.commands.push(RecordedCommand {
             tick: self.state.tick(),
             command,
@@ -115,7 +115,7 @@ impl Replay {
                 state.step();
             }
             state
-                .apply(&recorded.command)
+                .apply(registry, &recorded.command)
                 .map_err(|error| ReplayError::Rejected {
                     tick: recorded.tick,
                     error,

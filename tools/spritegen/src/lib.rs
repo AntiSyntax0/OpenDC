@@ -6,6 +6,7 @@ mod font;
 mod icons;
 mod paint;
 mod props;
+mod site;
 mod terrain;
 mod walls;
 
@@ -85,6 +86,34 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
     list
 }
 
+fn site_drawings() -> Vec<(String, Drawing)> {
+    use site::Cable;
+    let mut list = Vec::new();
+    for (cable, cable_name) in [(Cable::Power, "power"), (Cable::Data, "data")] {
+        for (overhead, mount) in [(true, "overhead"), (false, "underfloor")] {
+            let prefix = format!("tray_{cable_name}_{mount}");
+            list.push((format!("{prefix}_hub"), site::tray(cable, overhead, None)));
+            for arm in 0..4 {
+                list.push((
+                    format!("{prefix}_arm_{arm}"),
+                    site::tray(cable, overhead, Some(arm)),
+                ));
+            }
+        }
+    }
+    for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
+        for (cable, service) in [(Cable::Power, "power"), (Cable::Data, "internet")] {
+            list.push((
+                format!("entry_{service}_{axis_name}"),
+                site::entry(cable, axis),
+            ));
+        }
+        list.push((format!("boundary_{axis_name}"), site::boundary(axis)));
+    }
+    list.push(("trench".into(), site::trench()));
+    list
+}
+
 /// Packs drawings left to right in rows, with a pixel between them, and writes
 /// their entries.
 fn sheet(name: &'static str, drawings: Vec<(String, Drawing)>, data: &mut String) -> Sheet {
@@ -129,6 +158,7 @@ pub fn generate() -> Output {
         sheet("walls", wall_drawings(), &mut data),
         sheet("props", prop_drawings(), &mut data),
         sheet("equipment", equipment_drawings(), &mut data),
+        sheet("site", site_drawings(), &mut data),
         sheet("font", font::drawings(), &mut data),
         sheet("icons", icons::drawings(), &mut data),
     ];

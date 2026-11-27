@@ -5,8 +5,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use opendc_data::{Id, Registry};
 use opendc_render::iso::Camera;
 use opendc_render::{Atlas, Frame, SpriteRenderer, wgpu};
+use opendc_sim::{Command, CommandError};
 use opendc_ui::{Event, Ui};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -20,14 +22,16 @@ use crate::catalog;
 use crate::cli::Options;
 use crate::clock::{Clock, Speed};
 use crate::daylight;
-use crate::demo::Lot;
-use crate::hud::{self, Action, Hud, Info, Screen};
-use crate::scene::{self, MAP, View, WallMode};
+use crate::hud::{self, Action, Hud, Info, Screen, World};
+use crate::scene::{self, View, WallMode};
+use crate::tools::{self, Drag, Preview, Tool};
 
 /// How often blinking lights are redrawn.
 const ANIMATION_STEP: Duration = Duration::from_millis(100);
 /// Keyboard panning speed in logical pixels per second.
 const PAN_SPEED: f32 = 600.0;
+/// How long the reason for a refusal stays on show.
+const REFUSAL_SHOWS: Duration = Duration::from_secs(4);
 /// Trackpad scroll distance, in logical pixels, for one zoom step.
 const SCROLL_PER_STEP: f64 = 40.0;
 
@@ -142,8 +146,14 @@ struct App {
     ui: Ui,
     hud: Hud,
     scale_choice: Option<u32>,
-    lot: Lot,
+    registry: Registry,
     clock: Clock,
+    tool: Option<Tool>,
+    /// Whether the tool takes away instead of building.
+    remove: bool,
+    /// Where in the world the button went down with a tool.
+    drag: Option<(f32, f32)>,
+    refused: Option<(CommandError, Instant)>,
     walls: WallMode,
     day_night: bool,
     started: Instant,
@@ -154,6 +164,95 @@ struct App {
 }
 
 impl App {
+    /// The point of the map under the pointer, in tiles, unless the interface
+    /// is in the way.
+    fn world_point(&self) -> Option<(f32, f32)> {
+        let graphics = self.graphics.as_ref()?;
+        let cursor = self.cursor?;
+        if self.ui.owns_pointer() {
+            return None;
+        }
+        let map = scene::map_size(self.clock.game().campus());
+        let at = (cursor.x as f32, cursor.y as f32);
+        let (x, y) = self.camera.screen_to_world(map, graphics.viewport(), at);
+        let on_map = map.contains((x.floor() as i32, y.floor() as i32));
+        on_map.then_some((x, y))
+    }
+
+    /// What the tool would do if the button were released now.
+    fn pending_command(&self) -> Option<Command> {
+        let tool = self.tool.as_ref()?;
+        let to = self.world_point()?;
+        let drag = Drag {
+            from: self.drag.unwrap_or(to),
+            to,
+        };
+        tools::command(&self.registry, tool, self.remove, drag)
+    }
+
+    fn preview(&self) -> Option<Preview> {
+        let command = self.pending_command()?;
+        Some(tools::preview(self.clock.game(), &self.registry, &command))
+    }
+
+    fn issue(&mut self, command: &Command) -> bool {
+        match self.clock.apply(&self.registry, command) {
+            Ok(()) => {
+                self.refused = None;
+                true
+            }
+            Err(error) => {
+                self.refused = Some((error, Instant::now()));
+                false
+            }
+        }
+    }
+
+    /// The button came up after going down on the world with a tool.
+    fn finish_drag(&mut self) {
+        let command = self.pending_command();
+        self.drag = None;
+        if let Some(command) = command
+            && self.issue(&command)
+            && matches!(command, Command::OrderHookup { .. })
+        {
+            // A connection is ordered once.
+            self.tool = None;
+        }
+        self.redraw_soon();
+    }
+
+    fn drop_tool(&mut self) {
+        self.tool = None;
+        self.drag = None;
+        self.refused = None;
+    }
+
+    /// Closing the build window puts its tools away.
+    fn after_windows_change(&mut self, build_was_open: bool) {
+        if build_was_open
+            && !self.ui.is_open(Screen::Build.id())
+            && self.tool.as_ref().is_some_and(Tool::is_construction)
+        {
+            self.drop_tool();
+        }
+    }
+
+    fn new_game(&mut self, start: &Id) {
+        let minute = self.options.time.unwrap_or(8 * 60);
+        match Clock::new(&self.registry, start, minute) {
+            Ok(clock) => {
+                self.clock = clock;
+                let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
+                self.camera = camera;
+                self.drop_tool();
+                self.ui.close(Screen::NewGame.id());
+            }
+            // The mods have been checked, so this is a bug worth reporting.
+            Err(error) => log::error!("{error:#}"),
+        }
+    }
+
     /// The tile under the pointer, unless the interface is in the way.
     fn hover(&self) -> Option<(i32, i32)> {
         let graphics = self.graphics.as_ref()?;
@@ -161,8 +260,9 @@ impl App {
         if self.ui.owns_pointer() {
             return None;
         }
+        let map = scene::map_size(self.clock.game().campus());
         self.camera
-            .tile_at(MAP, graphics.viewport(), (cursor.x as f32, cursor.y as f32))
+            .tile_at(map, graphics.viewport(), (cursor.x as f32, cursor.y as f32))
     }
 
     fn redraw_soon(&self) {
@@ -195,7 +295,21 @@ impl App {
     }
 
     /// Runs the interface once, drawing it onto `frame`.
-    fn run_ui(&mut self, event: Event, frame: &mut Frame) -> Vec<Action> {
+    fn run_ui(
+        &mut self,
+        event: Event,
+        preview: Option<&Preview>,
+        frame: &mut Frame,
+    ) -> Vec<Action> {
+        let scale = self.ui_scale();
+        let pointer = self.cursor.filter(|_| !self.ui.owns_pointer()).map(|c| {
+            let scale = f64::from(scale);
+            ((c.x / scale) as i32, (c.y / scale) as i32)
+        });
+        let refused = self
+            .refused
+            .filter(|(_, when)| when.elapsed() < REFUSAL_SHOWS)
+            .map(|(error, _)| error);
         let info = Info {
             date: self.clock.label(),
             cash: catalog::money(self.clock.cash()),
@@ -204,12 +318,21 @@ impl App {
             day_night: self.day_night,
             scale_choice: self.scale_choice,
             tile: self.hover(),
+            tool: self.tool.clone(),
+            remove: self.remove,
+            quote: preview.and_then(Preview::label),
+            refused,
+            pointer,
         };
-        frame.zoom = self.ui_scale();
+        let world = World {
+            registry: &self.registry,
+            game: self.clock.game(),
+        };
+        frame.zoom = scale;
         let now = self.started.elapsed().as_millis() as u64;
         let (hud, interface) = (&mut self.hud, &self.interface);
         self.ui.pass(event, now, &interface.skin, frame, |pass| {
-            hud.build(pass, interface, &info)
+            hud.build(pass, interface, &info, &world)
         })
     }
 
@@ -217,9 +340,11 @@ impl App {
     fn ui_input(&mut self, event_loop: &ActiveEventLoop, event: Event) {
         self.sync_ui();
         let mut unused = Frame::new(crate::art::BACKGROUND, 1);
-        for action in self.run_ui(event, &mut unused) {
+        let build_was_open = self.ui.is_open(Screen::Build.id());
+        for action in self.run_ui(event, None, &mut unused) {
             self.apply(action);
         }
+        self.after_windows_change(build_was_open);
         if self.quitting {
             event_loop.exit();
         }
@@ -229,7 +354,21 @@ impl App {
     fn apply(&mut self, action: Action) {
         match action {
             Action::SetSpeed(speed) => self.clock.set_speed(speed, Instant::now()),
-            Action::Toggle(screen) => screen.toggle(&mut self.ui),
+            Action::Toggle(screen) => {
+                let build_was_open = self.ui.is_open(Screen::Build.id());
+                screen.toggle(&mut self.ui);
+                self.after_windows_change(build_was_open);
+            }
+            Action::Close(screen) => self.ui.close(screen.id()),
+            Action::PickTool(tool) => {
+                self.drop_tool();
+                self.tool = tool;
+            }
+            Action::SetRemove(remove) => self.remove = remove,
+            Action::Issue(command) => {
+                self.issue(&command);
+            }
+            Action::NewGame(start) => self.new_game(&start),
             Action::RotateLeft => {
                 self.camera.rotation = self.camera.rotation.counter_clockwise();
             }
@@ -247,6 +386,9 @@ impl App {
     /// The world, then the interface over it.
     fn compose(&mut self, viewport: (u32, u32)) -> Frame {
         self.sync_ui();
+        let preview = self.preview();
+        // A tool shows its own marks in place of the plain highlight.
+        let hover = self.hover().filter(|_| preview.is_none());
         let view = View {
             walls: self.walls,
             light: if self.day_night {
@@ -254,11 +396,12 @@ impl App {
             } else {
                 daylight::NOON
             },
-            animation_ms: self.clock.animation_ms(),
-            hover: self.hover(),
+            hover,
+            marks: preview.as_ref().map_or(&[], |p| &p.marks),
         };
-        let mut frame = scene::build_frame(&self.sprites, &self.lot, &self.camera, viewport, view);
-        self.run_ui(Event::Idle, &mut frame);
+        let campus = self.clock.game().campus();
+        let mut frame = scene::build_frame(&self.sprites, campus, &self.camera, viewport, view);
+        self.run_ui(Event::Idle, preview.as_ref(), &mut frame);
         frame
     }
 
@@ -273,7 +416,8 @@ impl App {
             |c| (c.x as f32, c.y as f32),
         );
         let zoom = self.camera.zoom.saturating_add_signed(steps);
-        self.camera.zoom_at(MAP, viewport, anchor, zoom);
+        let map = scene::map_size(self.clock.game().campus());
+        self.camera.zoom_at(map, viewport, anchor, zoom);
         self.redraw_soon();
     }
 
@@ -304,7 +448,8 @@ impl App {
             .map_or(1.0, |g| g.window.scale_factor() as f32);
         let distance = PAN_SPEED * scale * elapsed;
         // Moving the view one way drags the map the other.
-        self.camera.drag(MAP, (-x * distance, -y * distance));
+        let map = scene::map_size(self.clock.game().campus());
+        self.camera.drag(map, (-x * distance, -y * distance));
         self.redraw_soon();
     }
 
@@ -321,6 +466,9 @@ impl App {
             KeyCode::Digit1 | KeyCode::Numpad1 => speed(Speed::Normal),
             KeyCode::Digit2 | KeyCode::Numpad2 => speed(Speed::Fast),
             KeyCode::Digit3 | KeyCode::Numpad3 => speed(Speed::Fastest),
+            KeyCode::KeyG => Some(Action::Toggle(Screen::Build)),
+            KeyCode::KeyU => Some(Action::Toggle(Screen::Utilities)),
+            KeyCode::KeyX => Some(Action::SetRemove(!self.remove)),
             KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
             KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),
             KeyCode::KeyO => Some(Action::Toggle(Screen::Settings)),
@@ -337,11 +485,19 @@ impl App {
             KeyCode::KeyC => Some(Action::SetWalls(self.walls.next())),
             KeyCode::KeyN => Some(Action::SetDayNight(!self.day_night)),
             KeyCode::Home => {
-                self.camera = scene::default_camera(self.camera.zoom);
+                let campus = self.clock.game().campus();
+                self.camera = scene::default_camera(campus, self.camera.zoom);
                 None
             }
             KeyCode::Escape => {
-                self.ui.close_front();
+                // The drag first, then the tool, then the front window.
+                if self.drag.take().is_none() {
+                    if self.tool.is_some() {
+                        self.drop_tool();
+                    } else {
+                        self.ui.close_front();
+                    }
+                }
                 None
             }
             _ => None,
@@ -386,6 +542,11 @@ impl ApplicationHandler for App {
                 for screen in &self.options.open {
                     screen.open(&mut self.ui);
                 }
+                // Without a start on the command line, ask for one.
+                if self.options.start.is_none() && self.options.commands.is_none() {
+                    Screen::NewGame.open(&mut self.ui);
+                    self.clock.set_speed(Speed::Paused, Instant::now());
+                }
             }
             Err(error) => {
                 self.error = Some(error);
@@ -410,7 +571,8 @@ impl ApplicationHandler for App {
                         (position.x - previous.x) as f32,
                         (position.y - previous.y) as f32,
                     );
-                    self.camera.drag(MAP, delta);
+                    let map = scene::map_size(self.clock.game().campus());
+                    self.camera.drag(map, delta);
                 }
                 self.cursor = Some(position);
                 self.sync_ui();
@@ -419,6 +581,7 @@ impl ApplicationHandler for App {
             WindowEvent::CursorLeft { .. } => {
                 self.cursor = None;
                 self.dragging = false;
+                self.drag = None;
                 self.sync_ui();
                 self.redraw_soon();
             }
@@ -426,15 +589,30 @@ impl ApplicationHandler for App {
                 let pressed = state == ElementState::Pressed;
                 match button {
                     MouseButton::Left => {
-                        let event = if pressed {
-                            Event::Press
+                        self.sync_ui();
+                        let on_world = !self.ui.owns_pointer();
+                        if pressed {
+                            self.drag = self
+                                .world_point()
+                                .filter(|_| on_world && self.tool.is_some());
+                            if self.drag.is_none() {
+                                self.ui_input(event_loop, Event::Press);
+                            }
+                        } else if self.drag.is_some() && on_world {
+                            self.finish_drag();
                         } else {
-                            Event::Release
-                        };
-                        self.ui_input(event_loop, event);
+                            self.drag = None;
+                            self.ui_input(event_loop, Event::Release);
+                        }
+                        self.redraw_soon();
                     }
                     MouseButton::Right | MouseButton::Middle => {
-                        self.dragging = pressed && !self.ui.owns_pointer();
+                        // While building, the right button takes back a drag.
+                        if pressed && self.drag.take().is_some() {
+                            self.redraw_soon();
+                        } else {
+                            self.dragging = pressed && !self.ui.owns_pointer();
+                        }
                     }
                     _ => {}
                 }
@@ -475,6 +653,7 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(false) => {
                 self.held.clear();
                 self.dragging = false;
+                self.drag = None;
                 self.ui.release_all();
             }
             WindowEvent::RedrawRequested => {
@@ -527,19 +706,25 @@ impl ApplicationHandler for App {
 
 pub fn run(options: Options) -> Result<()> {
     let (outcome, unreadable, art) = crate::load()?;
-    let clock = Clock::new(&outcome.registry, options.time.unwrap_or(8 * 60))?;
+    let clock = crate::new_clock(&outcome.registry, &options, options.time.unwrap_or(8 * 60))?;
+    let tool = crate::chosen_tool(&outcome.registry, &options)?;
     let event_loop = EventLoop::new().context("could not start the window system")?;
-    let mut camera = scene::default_camera(options.zoom.unwrap_or(2));
+    let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
+    camera.center = options.center.unwrap_or(camera.center);
     let mut app = App {
         atlas: Some(art.atlas),
         sprites: art.sprites,
         interface: art.interface,
         ui: Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT),
         hud: Hud::new(&outcome, &unreadable),
+        registry: outcome.registry,
         scale_choice: options.ui_scale,
-        lot: Lot::new(),
         clock,
+        tool,
+        remove: options.remove,
+        drag: None,
+        refused: None,
         walls: options.walls,
         day_night: options.day_night,
         started: Instant::now(),

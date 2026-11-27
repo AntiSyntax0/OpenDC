@@ -4,18 +4,19 @@ mod catalog;
 mod cli;
 mod clock;
 mod daylight;
-mod demo;
 mod hud;
 mod mods;
 mod scene;
+mod script;
 mod strings;
+mod tools;
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use opendc_data::LoadOutcome;
+use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::{Frame, Image, render_offscreen};
 use opendc_ui::{Event, TOOLTIP_DELAY_MS, Ui};
 
@@ -45,25 +46,73 @@ pub fn load() -> Result<(LoadOutcome, Vec<String>, art::Art)> {
     Ok((outcome, unreadable, art))
 }
 
+pub use crate::hud::starts;
+
+/// The start named on the command line, or else the first on offer.
+pub fn chosen_start(registry: &Registry, options: &Options) -> Result<Id> {
+    match &options.start {
+        Some(name) => {
+            let id: Id = name.parse().map_err(anyhow::Error::msg)?;
+            anyhow::ensure!(registry.start.contains_key(&id), "there is no start {id}");
+            Ok(id)
+        }
+        None => starts(registry)
+            .into_iter()
+            .next()
+            .context("no mod offers a way to start a game"),
+    }
+}
+
+/// A new game as the command line asks for it.
+pub fn new_clock(registry: &Registry, options: &Options, minute: u32) -> Result<clock::Clock> {
+    let start = chosen_start(registry, options)?;
+    let mut clock = clock::Clock::new(registry, &start, minute)?;
+    if let Some(path) = &options.commands {
+        script::run(registry, &mut clock, path)?;
+    }
+    Ok(clock)
+}
+
+pub fn chosen_tool(registry: &Registry, options: &Options) -> Result<Option<tools::Tool>> {
+    options
+        .tool
+        .as_ref()
+        .map(|name| {
+            tools::Tool::named(registry, name).with_context(|| format!("there is no tool {name}"))
+        })
+        .transpose()
+}
+
 fn screenshot(options: &Options, path: &Path) -> Result<()> {
     let (outcome, unreadable, art) = load()?;
     let time = options.time.unwrap_or(12 * 60);
-    let clock = clock::Clock::new(&outcome.registry, time)?;
-    let mut camera = scene::default_camera(options.zoom.unwrap_or(2));
+    let registry = &outcome.registry;
+    let clock = new_clock(registry, options, time)?;
+    let campus = clock.game().campus();
+    let mut camera = scene::default_camera(campus, options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
+    camera.center = options.center.unwrap_or(camera.center);
     let light = if options.day_night {
         daylight::at(time)
     } else {
         daylight::NOON
     };
+    let tool = chosen_tool(registry, options)?;
+    let dragged = options.drag.map(|[a, b, c, d]| tools::Drag {
+        from: (a, b),
+        to: (c, d),
+    });
+    let preview = tool.as_ref().zip(dragged).and_then(|(tool, drag)| {
+        let command = tools::command(registry, tool, options.remove, drag)?;
+        Some(tools::preview(clock.game(), registry, &command))
+    });
     let view = scene::View {
         walls: options.walls,
         light,
-        animation_ms: 0,
         hover: options.hover,
+        marks: preview.as_ref().map_or(&[], |p| &p.marks),
     };
-    let lot = demo::Lot::new();
-    let mut frame = scene::build_frame(&art.sprites, &lot, &camera, options.size, view);
+    let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
 
     let scale = hud::scale(options.ui_scale, 1.0, options.size);
     let mut ui = Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT);
@@ -74,12 +123,18 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     for screen in &options.open {
         screen.open(&mut ui);
     }
-    ui.pointer_moved(
-        options
-            .pointer
-            .map(|(x, y)| (x / scale as i32, y / scale as i32)),
-    );
+    let interface_point =
+        |(x, y): (i32, i32)| -> (i32, i32) { (x / scale as i32, y / scale as i32) };
+    ui.pointer_moved(options.pointer.map(interface_point));
     let mut hud = hud::Hud::new(&outcome, &unreadable);
+    // A dragged tool shows its price where the drag ends.
+    let drag_end = dragged.map(|drag| {
+        let map = scene::map_size(campus);
+        let (ox, oy) = camera.offset(map, options.size);
+        let (x, y) = opendc_render::iso::project(map.rotate(camera.rotation, drag.to));
+        let zoom = camera.zoom as i32;
+        interface_point(((x as i32 + ox) * zoom, (y as i32 + oy) * zoom))
+    });
     let info = hud::Info {
         date: clock.label(),
         cash: catalog::money(clock.cash()),
@@ -88,10 +143,19 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         day_night: options.day_night,
         scale_choice: options.ui_scale,
         tile: options.hover,
+        tool,
+        remove: options.remove,
+        quote: preview.as_ref().and_then(tools::Preview::label),
+        refused: None,
+        pointer: drag_end,
+    };
+    let world = hud::World {
+        registry,
+        game: clock.game(),
     };
     let mut draw = |now, frame: &mut Frame| {
         ui.pass(Event::Idle, now, &art.interface.skin, frame, |pass| {
-            hud.build(pass, &art.interface, &info);
+            hud.build(pass, &art.interface, &info, &world);
         });
     };
     // A first pass notes what the pointer is on, so that by the second its

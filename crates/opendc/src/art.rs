@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use opendc_data::{Id, Registry};
-use opendc_render::iso::Axis;
-use opendc_render::rack::Side;
+use opendc_data::defs::Service;
+use opendc_data::geom::Axis;
+use opendc_data::{Id, Registry, TRAY_SPRITES, WALL_SPRITES};
 use opendc_render::{Atlas, AtlasBuilder, Frame, Image, Rgba, SpriteId};
 use opendc_ui::{Font, Glyph, Skin};
 
@@ -25,67 +25,13 @@ impl Placed {
     }
 }
 
-/// What is installed in a rack, as far as looks go.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum UnitKind {
-    ServerLff,
-    ServerSff,
-    ServerNvme,
-    ServerGpu,
-    Switch,
-    Patch,
-    Blank,
+/// How a cable tray looks: its middle, and a stretch toward each side.
+#[derive(Clone, Copy)]
+pub struct TrayLook {
+    pub hub: Placed,
+    /// Toward +x as the view is rotated, then +y, -x and -y.
+    pub arms: [Placed; 4],
 }
-
-impl UnitKind {
-    pub const ALL: [Self; 7] = [
-        Self::ServerLff,
-        Self::ServerSff,
-        Self::ServerNvme,
-        Self::ServerGpu,
-        Self::Switch,
-        Self::Patch,
-        Self::Blank,
-    ];
-
-    pub fn is_server(self) -> bool {
-        matches!(
-            self,
-            Self::ServerLff | Self::ServerSff | Self::ServerNvme | Self::ServerGpu
-        )
-    }
-
-    /// Heights in rack units that have art.
-    pub fn heights(self) -> &'static [u8] {
-        if self.is_server() { &[1, 2, 4] } else { &[1] }
-    }
-
-    fn sprite_name(self, rear: bool) -> &'static str {
-        match (self, rear) {
-            (Self::ServerLff, false) => "front_lff",
-            (Self::ServerSff, false) => "front_sff",
-            (Self::ServerNvme, false) => "front_nvme",
-            (Self::ServerGpu, false) => "front_gpu",
-            (Self::Switch, false) => "front_switch",
-            (Self::Patch, false) => "front_patch",
-            // A blanking panel looks the same from both sides.
-            (Self::Blank, _) => "front_blank",
-            (Self::Switch, true) => "rear_switch",
-            (Self::Patch, true) => "rear_patch",
-            (_, true) => "rear_server",
-        }
-    }
-}
-
-/// Which wall sprite to use.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WallLook {
-    pub axis: Axis,
-    pub low: bool,
-    pub door: bool,
-}
-
-type UnitKey = (UnitKind, bool, u8, bool);
 
 /// Toolbar icons.
 #[derive(Clone, Copy)]
@@ -101,9 +47,12 @@ pub struct Icons {
     pub zoom_out: SpriteId,
     pub walls: SpriteId,
     pub day_night: SpriteId,
+    pub build: SpriteId,
+    pub utilities: SpriteId,
+    pub new_game: SpriteId,
 }
 
-const ICON_NAMES: [&str; 13] = [
+const ICON_NAMES: [&str; 16] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -117,6 +66,9 @@ const ICON_NAMES: [&str; 13] = [
     "zoom_out",
     "walls",
     "day_night",
+    "build",
+    "utilities",
+    "new_game",
 ];
 
 /// The sprites the interface draws with.
@@ -150,36 +102,69 @@ fn glyph_sprites(registry: &Registry) -> BTreeMap<char, Id> {
 
 pub struct Sprites {
     pub grass: [Placed; 3],
-    pub concrete: Placed,
     pub asphalt: Placed,
-    pub floor: Placed,
     pub highlight: Placed,
-    /// Indexed by axis, low and door.
-    walls: [Placed; 8],
+    pub trench: Placed,
+    /// The line around the company's land, running along x and along y.
+    boundaries: [Placed; 2],
+    /// Utility entry cabinets: power then internet, each along x and y.
+    entries: [[Placed; 2]; 2],
+    /// By the ID of the flooring, wall or tray.
+    floors: BTreeMap<Id, Placed>,
+    walls: BTreeMap<Id, [Placed; 4]>,
+    trays: BTreeMap<Id, TrayLook>,
+    /// Stands in for content that is not in the registry.
+    unknown: Placed,
     pub trees: [Placed; 2],
     pub lamp_post: Placed,
     pub lamp_light: Placed,
     pub lamp_glow: Placed,
-    /// Indexed by view-space facing.
-    pub racks: [Placed; 4],
-    units: BTreeMap<UnitKey, Placed>,
-    pub led: Placed,
 }
 
-fn wall_index(look: WallLook) -> usize {
-    usize::from(look.axis == Axis::Y) * 4 + usize::from(look.low) * 2 + usize::from(look.door)
+fn along(axis: Axis) -> usize {
+    usize::from(axis == Axis::Y)
 }
 
 impl Sprites {
-    pub fn wall(&self, look: WallLook) -> Placed {
-        self.walls[wall_index(look)]
+    pub fn floor(&self, kind: &Id) -> Placed {
+        self.floors.get(kind).copied().unwrap_or(self.unknown)
     }
 
-    /// Equipment seen from the front or rear on one side of a rack. `height`
-    /// must be one of [`UnitKind::heights`].
-    pub fn unit(&self, kind: UnitKind, rear: bool, height: u8, side: Side) -> Placed {
-        self.units[&(kind, rear, height, side == Side::Right)]
+    pub fn wall(&self, kind: &Id, axis: Axis, low: bool) -> Placed {
+        let index = along(axis) + 2 * usize::from(low);
+        self.walls.get(kind).map_or(self.unknown, |w| w[index])
     }
+
+    /// Any wall, for showing where one would go.
+    pub fn preview_wall(&self) -> Option<&Id> {
+        self.walls.keys().next()
+    }
+
+    pub fn tray(&self, kind: &Id) -> TrayLook {
+        self.trays.get(kind).copied().unwrap_or(TrayLook {
+            hub: self.unknown,
+            arms: [self.unknown; 4],
+        })
+    }
+
+    pub fn entry(&self, service: Service, axis: Axis) -> Placed {
+        self.entries[usize::from(service == Service::Internet)][along(axis)]
+    }
+
+    pub fn boundary(&self, axis: Axis) -> Placed {
+        self.boundaries[along(axis)]
+    }
+}
+
+/// A magenta square, for art that is not there.
+fn marker() -> (Image, [i32; 2]) {
+    let mut image = Image::new(8, 8);
+    for y in 0..8 {
+        for x in 0..8 {
+            image.put(x, y, [255, 0, 255, 255]);
+        }
+    }
+    (image, [4, 0])
 }
 
 /// Collects the sprites to be packed.
@@ -192,6 +177,13 @@ struct Loader<'a> {
 }
 
 impl Loader<'_> {
+    fn marker(&mut self) -> usize {
+        let (image, anchor) = marker();
+        self.images.push(image);
+        self.anchors.push(anchor);
+        self.images.len() - 1
+    }
+
     /// The index of a base sprite. A mod may have removed it, which must not
     /// stop the game, so it then becomes a magenta marker.
     fn get(&mut self, name: &str) -> usize {
@@ -214,13 +206,7 @@ impl Loader<'_> {
         });
         let (image, anchor) = entry.unwrap_or_else(|| {
             self.missing.push(id.to_owned());
-            let mut marker = Image::new(8, 8);
-            for y in 0..8 {
-                for x in 0..8 {
-                    marker.put(x, y, [255, 0, 255, 255]);
-                }
-            }
-            (marker, [4, 0])
+            marker()
         });
         self.images.push(image);
         self.anchors.push(anchor);
@@ -248,31 +234,39 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let mut get = |name: &str| loader.get(name);
 
     let grass = [get("grass_0"), get("grass_1"), get("grass_2")];
-    let [concrete, asphalt, floor, highlight] =
-        ["concrete", "asphalt", "floor", "highlight"].map(&mut get);
-    let walls: [usize; 8] = std::array::from_fn(|i| {
-        let axis = if i & 4 == 0 { "x" } else { "y" };
-        let height = if i & 2 == 0 { "full" } else { "low" };
-        let kind = if i & 1 == 0 { "wall" } else { "door" };
-        get(&format!("{kind}_{axis}_{height}"))
-    });
+    let [asphalt, highlight, trench] = ["asphalt", "highlight", "trench"].map(&mut get);
+    let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
+    let entries = ["power", "internet"]
+        .map(|service| ["x", "y"].map(|axis| get(&format!("entry_{service}_{axis}"))));
     let trees = [get("tree_broadleaf"), get("tree_conifer")];
-    let [lamp_post, lamp_light, lamp_glow, led] =
-        ["lamp_post", "lamp_light", "lamp_glow", "led"].map(&mut get);
-    let racks: [usize; 4] = std::array::from_fn(|i| get(&format!("rack_{i}")));
-    let mut units = Vec::new();
-    for kind in UnitKind::ALL {
-        for rear in [false, true] {
-            for &height in kind.heights() {
-                for (right, side) in [(false, "l"), (true, "r")] {
-                    let name = format!("unit_{}_{height}u_{side}", kind.sprite_name(rear));
-                    units.push(((kind, rear, height, right), get(&name)));
-                }
-            }
-        }
-    }
+    let [lamp_post, lamp_light, lamp_glow] = ["lamp_post", "lamp_light", "lamp_glow"].map(&mut get);
+    // A name that no sprite has, which yields the marker without a warning.
+    let unknown = loader.marker();
 
-    let icons: [usize; 13] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    // Whatever flooring, walls and trays the mods define.
+    let floors: Vec<(Id, usize)> = registry
+        .flooring
+        .iter()
+        .map(|(id, f)| (id.clone(), loader.get_id(f.spec.sprite.as_str())))
+        .collect();
+    let walls: Vec<(Id, [usize; 4])> = registry
+        .wall
+        .iter()
+        .map(|(id, w)| {
+            let sprites = WALL_SPRITES.map(|end| loader.get_id(&format!("{}{end}", w.spec.sprite)));
+            (id.clone(), sprites)
+        })
+        .collect();
+    let trays: Vec<(Id, [usize; 5])> = registry
+        .tray
+        .iter()
+        .map(|(id, t)| {
+            let sprites = TRAY_SPRITES.map(|end| loader.get_id(&format!("{}{end}", t.spec.sprite)));
+            (id.clone(), sprites)
+        })
+        .collect();
+
+    let icons: [usize; 16] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -314,18 +308,31 @@ pub fn build(registry: &Registry) -> Result<Art> {
     };
     let sprites = Sprites {
         grass: grass.map(placed),
-        concrete: placed(concrete),
         asphalt: placed(asphalt),
-        floor: placed(floor),
         highlight: placed(highlight),
-        walls: walls.map(placed),
+        trench: placed(trench),
+        boundaries: boundaries.map(placed),
+        entries: entries.map(|pair| pair.map(placed)),
+        floors: floors.into_iter().map(|(id, i)| (id, placed(i))).collect(),
+        walls: walls
+            .into_iter()
+            .map(|(id, i)| (id, i.map(placed)))
+            .collect(),
+        trays: trays
+            .into_iter()
+            .map(|(id, [hub, a, b, c, d])| {
+                let look = TrayLook {
+                    hub: placed(hub),
+                    arms: [a, b, c, d].map(placed),
+                };
+                (id, look)
+            })
+            .collect(),
+        unknown: placed(unknown),
         trees: trees.map(placed),
         lamp_post: placed(lamp_post),
         lamp_light: placed(lamp_light),
         lamp_glow: placed(lamp_glow),
-        racks: racks.map(placed),
-        units: units.into_iter().map(|(k, i)| (k, placed(i))).collect(),
-        led: placed(led),
     };
     let [
         pause,
@@ -344,6 +351,9 @@ pub fn build(registry: &Registry) -> Result<Art> {
         zoom_out,
         walls,
         day_night,
+        build,
+        utilities,
+        new_game,
     ] = rest;
     let glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
@@ -373,6 +383,9 @@ pub fn build(registry: &Registry) -> Result<Art> {
             zoom_out,
             walls,
             day_night,
+            build,
+            utilities,
+            new_game,
         },
     };
     Ok(Art {
@@ -411,6 +424,6 @@ mod tests {
     #[test]
     fn missing_sprites_do_not_stop_the_game() {
         let art = build(&Registry::default()).unwrap();
-        assert!(art.missing.contains(&"base:sprite/floor".to_owned()));
+        assert!(art.missing.contains(&"base:sprite/asphalt".to_owned()));
     }
 }

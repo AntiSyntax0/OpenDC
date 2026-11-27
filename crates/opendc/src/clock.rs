@@ -3,8 +3,10 @@
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use opendc_data::Registry;
-use opendc_sim::{GameState, Money, NewGame, TICKS_PER_DAY, TICKS_PER_SECOND};
+use opendc_data::{Id, Registry};
+use opendc_sim::{
+    Command, CommandError, GameState, Money, NewGame, TICKS_PER_DAY, TICKS_PER_SECOND,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Speed {
@@ -40,11 +42,9 @@ pub struct Clock {
 
 impl Clock {
     /// Starts a game and runs it up to the given time of its first day.
-    pub fn new(registry: &Registry, minute_of_day: u32) -> Result<Self> {
+    pub fn new(registry: &Registry, start: &Id, minute_of_day: u32) -> Result<Self> {
         let options = NewGame {
-            start: "base:start/starter_room"
-                .parse()
-                .map_err(anyhow::Error::msg)?,
+            start: start.clone(),
             company_name: "OpenDC".into(),
             seed: 1,
         };
@@ -60,6 +60,15 @@ impl Clock {
             pending: 0.0,
             animation: 0.0,
         })
+    }
+
+    pub fn game(&self) -> &GameState {
+        &self.game
+    }
+
+    /// Carries out something the player asked for. It does not advance time.
+    pub fn apply(&mut self, registry: &Registry, command: &Command) -> Result<(), CommandError> {
+        self.game.apply(registry, command)
     }
 
     /// Simulates the time since the previous call.
@@ -134,7 +143,8 @@ mod tests {
 
     fn clock() -> Clock {
         let registry = mods::load_bundled().unwrap().0.registry;
-        Clock::new(&registry, 8 * 60).unwrap()
+        let start = crate::starts(&registry)[0].clone();
+        Clock::new(&registry, &start, 8 * 60).unwrap()
     }
 
     /// Runs for some tenths of a second and returns the game minutes passed.

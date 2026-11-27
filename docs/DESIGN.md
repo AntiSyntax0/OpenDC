@@ -96,6 +96,31 @@ descriptions. A new game lets the player choose between a small starter room wit
 savings and empty land with a large loan. Prices and economy numbers are
 placeholders until the balance work in M1 step 7 and M5.
 
+## Campus
+
+- Land is bought one tile at a time, next to land already owned.
+- Walls and doors stand on tile edges. A tile with flooring is indoors.
+- Cable trays keep power and data apart, hung overhead or run under a raised
+  floor, with at most one of each mount and use on a tile.
+- Utilities are planned in full: several providers with their own prices, promised
+  uptime and installation waits of about 2 to 14 game days, with faster
+  installation costing more. The player chooses where a line enters the building,
+  trenching is priced by the distance to a road, and the plan sets the supply
+  limit or bandwidth. Uptime starts to matter with outages (M2), and energy is
+  billed from M1 step 7.
+- Building is instant, even while paused. Construction time may arrive with staff
+  (M6). Only utility installation takes time.
+- Removing something refunds exactly what was paid for it, so what came with the
+  start returns nothing. The land owned at the start cannot be sold, and a sale
+  may not split the owned land or leave walls stranded.
+- A hookup needs a plain wall with indoors on exactly one side. Edits that would
+  break that are refused. Trenches clear any trees in their way.
+- A plan can only be changed to another from the same provider and service. The
+  old plan serves until the new one is ready.
+- Monthly fees accrue daily once a connection is in service.
+- A new game screen offers the starts. Region, units and difficulty come in M1
+  step 8.
+
 ## Rules that are expensive to change later
 
 - All state changes are serializable commands applied on a fixed tick. The

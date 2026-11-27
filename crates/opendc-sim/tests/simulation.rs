@@ -18,12 +18,22 @@ fn registry() -> Registry {
                 [[start]]
                 id = "test"
                 name = "Test"
-                layout = "empty_land"
+                site = "base:site/field"
                 date = "2027-01-30"
                 cash = 1000
                 loan = 10000
                 loan_limit = 20000
                 loan_rate_bps = 750
+
+                [[site]]
+                id = "field"
+                name = "Field"
+                width = 20
+                height = 20
+                land_price = 100
+                tree_percent = 10
+                roads = [{ x = 0, y = 18, width = 20, height = 2 }]
+                plot = { x = 4, y = 4, width = 8, height = 8 }
                 "#,
             ),
         ],
@@ -104,7 +114,8 @@ fn history_is_bounded() {
 
 #[test]
 fn rejected_commands_change_nothing() {
-    let mut state = GameState::new(&registry(), &options()).unwrap();
+    let registry = registry();
+    let mut state = GameState::new(&registry, &options()).unwrap();
     let before = state.clone();
     let cases = [
         (
@@ -149,32 +160,42 @@ fn rejected_commands_change_nothing() {
         ),
     ];
     for (command, error) in cases {
-        assert_eq!(state.apply(&command), Err(error), "{command:?}");
+        assert_eq!(state.apply(&registry, &command), Err(error), "{command:?}");
         assert_eq!(state, before);
     }
 }
 
 #[test]
 fn repaying_needs_cash() {
-    let mut state = GameState::new(&registry(), &options()).unwrap();
+    let registry = registry();
+    let mut state = GameState::new(&registry, &options()).unwrap();
     state
-        .apply(&Command::RepayLoan {
-            amount: units(10_000),
-        })
+        .apply(
+            &registry,
+            &Command::RepayLoan {
+                amount: units(10_000),
+            },
+        )
         .unwrap();
     state
-        .apply(&Command::TakeLoan {
-            amount: units(20_000),
-        })
+        .apply(
+            &registry,
+            &Command::TakeLoan {
+                amount: units(20_000),
+            },
+        )
         .unwrap();
     assert_eq!(state.company().cash, units(21_000));
     run_days(&mut state, 365);
     // Interest of 1,500 came out of cash, but 20,000 is still affordable.
     assert_eq!(state.company().cash, units(19_500));
     assert_eq!(
-        state.apply(&Command::RepayLoan {
-            amount: units(20_000)
-        }),
+        state.apply(
+            &registry,
+            &Command::RepayLoan {
+                amount: units(20_000)
+            }
+        ),
         Err(CommandError::NotEnoughCash)
     );
 }
@@ -201,6 +222,12 @@ fn scripted_session(registry: &Registry) -> Session {
             },
         ),
         (
+            2_000,
+            Command::BuyLand {
+                area: opendc_data::geom::Rect::new(12, 4, 3, 2),
+            },
+        ),
+        (
             9_999,
             Command::TakeLoan {
                 amount: Money::from_cents(1),
@@ -211,7 +238,7 @@ fn scripted_session(registry: &Registry) -> Session {
         while session.state().tick() < tick {
             session.step();
         }
-        session.issue(command).unwrap();
+        session.issue(registry, command).unwrap();
     }
     for _ in 0..50_000 {
         session.step();
@@ -246,7 +273,7 @@ fn the_scripted_game_has_the_same_hash_everywhere() {
     );
 }
 
-const GOLDEN_HASH: u64 = 0xea2d_633c_63e8_a791;
+const GOLDEN_HASH: u64 = 0x8405_bdc7_cd31_172c;
 
 #[test]
 fn tampered_replays_are_detected() {

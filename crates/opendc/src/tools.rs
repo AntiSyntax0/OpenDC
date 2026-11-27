@@ -1,0 +1,289 @@
+//! Building with the mouse: what is selected, and the command that a click or
+//! drag in the world stands for.
+
+use opendc_data::geom::{Axis, Edge, Rect, Tile};
+use opendc_data::{Id, Registry};
+use opendc_sim::campus::MAX_PIECES;
+use opendc_sim::{Command, CommandError, GameState, Quote};
+
+use crate::scene::Mark;
+
+const ALLOWED: [u8; 4] = [120, 230, 90, 255];
+const REFUSED: [u8; 4] = [240, 70, 50, 255];
+/// Where there is nothing to do, which is no cause for alarm.
+const IDLE: [u8; 4] = [255, 255, 255, 255];
+
+/// What the left button does in the world.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tool {
+    /// Buys land, or sells it.
+    Land,
+    /// A flooring, by its ID.
+    Floor(Id),
+    /// A wall or a door.
+    Wall(Id),
+    Tray(Id),
+    /// Chooses the wall where a connection that is being ordered enters.
+    Hookup {
+        plan: Id,
+        express: bool,
+    },
+}
+
+impl Tool {
+    /// Whether the tool belongs to the build window.
+    pub fn is_construction(&self) -> bool {
+        !matches!(self, Self::Hookup { .. })
+    }
+
+    /// The tool for `land`, or for the content with this ID.
+    pub fn named(registry: &Registry, name: &str) -> Option<Self> {
+        if name == "land" {
+            return Some(Self::Land);
+        }
+        let id: Id = name.parse().ok()?;
+        if registry.flooring.contains_key(&id) {
+            Some(Self::Floor(id))
+        } else if registry.wall.contains_key(&id) {
+            Some(Self::Wall(id))
+        } else if registry.tray.contains_key(&id) {
+            Some(Self::Tray(id))
+        } else if registry.utility_plan.contains_key(&id) {
+            Some(Self::Hookup {
+                plan: id,
+                express: false,
+            })
+        } else {
+            None
+        }
+    }
+}
+
+/// A drag from one world position to another, in tiles. A plain click, or the
+/// pointer merely resting, starts and ends at the same place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drag {
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+}
+
+fn tile((x, y): (f32, f32)) -> Tile {
+    (x.floor() as i32, y.floor() as i32)
+}
+
+/// The nearest corner of the tile grid.
+fn corner((x, y): (f32, f32)) -> (i32, i32) {
+    (x.round() as i32, y.round() as i32)
+}
+
+pub fn nearest_edge((x, y): (f32, f32)) -> Edge {
+    let (tx, ty) = tile((x, y));
+    let (fx, fy) = (x - x.floor(), y - y.floor());
+    let sides = [
+        (fy, Edge::new(tx, ty, Axis::X)),
+        (1.0 - fy, Edge::new(tx, ty + 1, Axis::X)),
+        (fx, Edge::new(tx, ty, Axis::Y)),
+        (1.0 - fx, Edge::new(tx + 1, ty, Axis::Y)),
+    ];
+    sides
+        .into_iter()
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("there are four sides")
+        .1
+}
+
+/// The walls of a drag between grid corners: a straight line, or the outline of
+/// a rectangle. Within one corner it is the single nearest edge.
+fn wall_run(drag: Drag) -> Vec<Edge> {
+    let (a, b) = (corner(drag.from), corner(drag.to));
+    if a == b {
+        return vec![nearest_edge(drag.to)];
+    }
+    let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+    let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+    if y0 == y1 {
+        (x0..x1).map(|x| Edge::new(x, y0, Axis::X)).collect()
+    } else if x0 == x1 {
+        (y0..y1).map(|y| Edge::new(x0, y, Axis::Y)).collect()
+    } else {
+        Rect::new(x0, y0, x1 - x0, y1 - y0).perimeter().collect()
+    }
+}
+
+/// The tiles of an L-shaped path, going the longer way first.
+fn tile_run(drag: Drag) -> Vec<Tile> {
+    let (a, b) = (tile(drag.from), tile(drag.to));
+    let wide = (b.0 - a.0).abs() >= (b.1 - a.1).abs();
+    let turn = if wide { (b.0, a.1) } else { (a.0, b.1) };
+    let mut run = vec![a];
+    for goal in [turn, b] {
+        let mut at = *run.last().expect("the run has started");
+        while at != goal && run.len() <= MAX_PIECES {
+            at.0 += (goal.0 - at.0).signum();
+            at.1 += (goal.1 - at.1).signum();
+            run.push(at);
+        }
+    }
+    run
+}
+
+fn area(drag: Drag) -> Rect {
+    Rect::spanning(tile(drag.from), tile(drag.to))
+}
+
+/// What releasing the button would ask the simulation to do.
+pub fn command(registry: &Registry, tool: &Tool, remove: bool, drag: Drag) -> Option<Command> {
+    Some(match tool {
+        Tool::Land if remove => Command::SellLand { area: area(drag) },
+        Tool::Land => Command::BuyLand { area: area(drag) },
+        Tool::Floor(_) if remove => Command::RemoveFloor { area: area(drag) },
+        Tool::Floor(kind) => Command::LayFloor {
+            area: area(drag),
+            kind: kind.clone(),
+        },
+        Tool::Wall(kind) => {
+            let door = registry.wall.get(kind)?.spec.door;
+            // Doors go in one at a time, where the pointer is.
+            let edges = if door {
+                vec![nearest_edge(drag.to)]
+            } else {
+                wall_run(drag)
+            };
+            if remove {
+                Command::RemoveWalls { edges }
+            } else {
+                Command::BuildWalls {
+                    edges,
+                    kind: kind.clone(),
+                }
+            }
+        }
+        Tool::Tray(kind) => {
+            let tiles = tile_run(drag);
+            if remove {
+                let spec = &registry.tray.get(kind)?.spec;
+                Command::RemoveTrays {
+                    tiles,
+                    mount: spec.mount,
+                    carries: spec.carries,
+                }
+            } else {
+                Command::LayTrays {
+                    tiles,
+                    kind: kind.clone(),
+                }
+            }
+        }
+        Tool::Hookup { plan, express } => Command::OrderHookup {
+            plan: plan.clone(),
+            edge: nearest_edge(drag.to),
+            express: *express,
+        },
+    })
+}
+
+/// A command a tool would give, what it would cost and how to show it.
+pub struct Preview {
+    pub quote: Quote,
+    pub marks: Vec<Mark>,
+    /// Tiles of trench a new connection would need.
+    pub trench: Option<usize>,
+}
+
+impl Preview {
+    /// What there is to say about it: nothing where nothing would happen, so
+    /// that finishing a job does not look like a mistake.
+    pub fn label(&self) -> Option<(Quote, Option<usize>)> {
+        let idle = self.quote.error == Some(CommandError::NothingToDo);
+        (!idle).then_some((self.quote, self.trench))
+    }
+}
+
+pub fn preview(game: &GameState, registry: &Registry, command: &Command) -> Preview {
+    let quote = game.quote(registry, command);
+    let color = match quote.error {
+        None => ALLOWED,
+        Some(CommandError::NothingToDo) => IDLE,
+        Some(_) => REFUSED,
+    };
+    let mut trench = None;
+    let marks = match command {
+        Command::BuyLand { area }
+        | Command::SellLand { area }
+        | Command::LayFloor { area, .. }
+        | Command::RemoveFloor { area } => {
+            // Only what is on the map is worth marking.
+            let campus = game.campus();
+            area.tiles()
+                .filter(|&t| campus.contains(t))
+                .map(|t| Mark::Tile(t, color))
+                .collect()
+        }
+        Command::BuildWalls { edges, .. } | Command::RemoveWalls { edges } => edges
+            .iter()
+            .take(MAX_PIECES)
+            .map(|&e| Mark::Edge(e, color))
+            .collect(),
+        Command::LayTrays { tiles, .. } | Command::RemoveTrays { tiles, .. } => {
+            tiles.iter().map(|&t| Mark::Tile(t, color)).collect()
+        }
+        Command::OrderHookup { edge, .. } => {
+            let mut marks = vec![Mark::Edge(*edge, color)];
+            if let Some(route) = game.campus().trench_route(*edge) {
+                trench = Some(route.len());
+                marks.extend(route.into_iter().map(Mark::Trench));
+            }
+            marks
+        }
+        _ => Vec::new(),
+    };
+    Preview {
+        quote,
+        marks,
+        trench,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drag(from: (f32, f32), to: (f32, f32)) -> Drag {
+        Drag { from, to }
+    }
+
+    #[test]
+    fn a_click_picks_the_nearest_side_of_a_tile() {
+        assert_eq!(nearest_edge((3.5, 7.1)), Edge::new(3, 7, Axis::X));
+        assert_eq!(nearest_edge((3.5, 7.9)), Edge::new(3, 8, Axis::X));
+        assert_eq!(nearest_edge((3.1, 7.5)), Edge::new(3, 7, Axis::Y));
+        assert_eq!(nearest_edge((3.9, 7.5)), Edge::new(4, 7, Axis::Y));
+        let click = drag((3.5, 7.1), (3.5, 7.1));
+        assert_eq!(wall_run(click), [Edge::new(3, 7, Axis::X)]);
+    }
+
+    #[test]
+    fn wall_drags_make_lines_or_rectangles() {
+        let line = wall_run(drag((5.1, 2.0), (2.0, 1.9)));
+        assert_eq!(line.len(), 3);
+        assert!(line.iter().all(|e| e.axis == Axis::X && e.y == 2));
+        let line = wall_run(drag((2.0, 2.0), (2.2, 6.0)));
+        assert_eq!(line.len(), 4);
+        assert!(line.iter().all(|e| e.axis == Axis::Y && e.x == 2));
+        assert_eq!(wall_run(drag((1.0, 1.0), (4.0, 3.0))).len(), 10);
+    }
+
+    #[test]
+    fn tray_paths_turn_once_and_stay_connected() {
+        let run = tile_run(drag((1.5, 1.5), (5.5, 3.5)));
+        assert_eq!(run.first(), Some(&(1, 1)));
+        assert_eq!(run[4], (5, 1));
+        assert_eq!(run.last(), Some(&(5, 3)));
+        assert_eq!(run.len(), 7);
+        for pair in run.windows(2) {
+            let step = (pair[1].0 - pair[0].0, pair[1].1 - pair[0].1);
+            assert_eq!(step.0.abs() + step.1.abs(), 1);
+        }
+        assert_eq!(tile_run(drag((2.5, 2.5), (2.5, 2.5))), [(2, 2)]);
+    }
+}

@@ -7,13 +7,14 @@
 
 #![deny(clippy::float_arithmetic)]
 
+pub mod campus;
 mod command;
 mod money;
 mod replay;
 mod rng;
 mod state;
 
-pub use command::{Command, CommandError};
+pub use command::{Command, CommandError, Quote};
 pub use money::Money;
 pub use replay::{RecordedCommand, Replay, ReplayError, Session};
 pub use rng::Rng;

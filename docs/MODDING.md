@@ -5,7 +5,8 @@ release.
 
 What works today: mods that add, change and remove content, repaint sprites and
 add language files. Check them with `--check-mods`. The window loads every mod in
-the game's own `mods` folder, but so far it only shows their sprites. Scripts, a
+the game's own `mods` folder: its parts show in the catalog, and its starts,
+building materials and utility plans can be played. Scripts, a
 user mods folder and the in-game mod manager are planned for M1 (see the
 [roadmap](ROADMAP.md)).
 
@@ -108,9 +109,19 @@ A mod with an error is left out, together with every mod that depends on it, and
 the report says why. The result is checked as a whole: for example, removing a
 socket that boards still use disables the mod that removed it.
 
+## Command scripts
+
+`--commands file.toml` applies building commands to a new game, which is handy for
+testing a mod's content. See
+[the example](examples/campus.toml). This is a developer tool, not the mod
+scripting API.
+
 ## Content kinds
 
 Every entry except images and sprites has `name` and optionally `description`.
+
+Building materials and utility plans have prices too; their fields are listed
+below.
 
 Parts for sale also have `price` (whole currency units) and may have
 `available_from` and `available_until` (`YYYY-MM-DD`) and `reputation` (needed to
@@ -139,10 +150,27 @@ basis points (hundredths of a percent).
 | `accelerator` | `pcie_lanes`, `pcie_gen`, `slots`, `low_profile`, `length_mm`, `memory_gb`, `idle_w`, `tdp_w`, `ai_score`, `video_score`, `aux_power` |
 | `psu` | `form_factor`, `watts`, `efficiency_20`, `efficiency_50`, `efficiency_100` (tenths of a percent) |
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
-| `start` | `layout` (`starter_room`, `empty_land`), `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps` |
+| `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps` |
+| `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `plot` (a rectangle), `building?` |
+| `flooring` | `price`, `raised`, `sprite` |
+| `wall` | `price`, `door`, `sprite` (a name prefix) |
+| `tray` | `price`, `carries` (`power`, `data`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `sprite` (a name prefix) |
+| `provider` | none |
+| `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit) |
 
 A port group is `{ count = 2, speed_mbps = 10000, port = "sfp_plus" }`, where
 `port` is `rj45`, `sfp_plus`, `sfp28`, `qsfp28`, `qsfp56` or `qsfp112`.
+
+### Sites
+
+A site is the map a start plays on. A rectangle is `{ x, y, width, height }` in
+tiles. A tile edge is `{ x, y, axis }`. With axis `x` the line runs along x, so
+`{ x = 23, y = 37, axis = "x" }` lies between tiles (23, 36) and (23, 37). With
+axis `y` it runs along y, between tiles (x - 1, y) and (x, y).
+
+A site's optional `building` has `area`, `floor`, `wall`, `door`, `doors?` (edges
+on its outline) and `hookups?` (each a `plan` and an edge on a plain outside
+wall). See [`sites.toml`](../mods/base/data/sites.toml).
 
 Racks, switches, cables, power equipment and contracts will be added as their
 game systems arrive.
@@ -191,8 +219,11 @@ Notes:
   pixels, and a sprite up to 256x256.
 - Repainting does not change the content fingerprint, which saves and replays use
   to detect different game data.
-- Apart from font letters, adding new sprites is possible, but nothing can refer
-  to them yet.
+- Flooring, walls and trays name their own sprites, so a mod can add new ones.
+  A flooring's `sprite` is one tile. A wall's `sprite` is a prefix for four
+  sprites ending in `_x_full`, `_y_full`, `_x_low` and `_y_low`. A tray's is a
+  prefix for five ending in `_hub` and `_arm_0` to `_arm_3`; arm 0 points toward
+  +x as the view is rotated, then +y, -x and -y.
 
 ### Font and icons
 

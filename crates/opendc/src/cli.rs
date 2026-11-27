@@ -18,14 +18,22 @@ Usage: opendc [OPTIONS]
   --size <WxH>            screenshot size in pixels [default: 1280x800]
   --zoom <1-8>            starting zoom
   --rotation <0-3>        starting view rotation in quarter turns
+  --center <X,Y>          start with the view centered on this point, in tiles
+  --start <ID>            begin this start at once, without the new game window
+  --commands <FILE>       carry out the building commands in a TOML file
   --hover <X,Y>           highlight a tile in the screenshot
   --time <HH:MM>          time of day in the screenshot, or when the window
                           opens [default: 12:00 and 08:00]
   --walls <MODE>          cutaway, full or hidden [default: cutaway]
   --no-day-night          keep daylight around the clock
   --ui-scale <1-4>        interface size [default: automatic]
-  --open <WINDOW>         start with a window open: catalog, mods or settings
-                          (may be repeated)
+  --open <WINDOW>         start with a window open: build, utilities, catalog,
+                          mods, settings or new_game (may be repeated)
+  --tool <NAME>           select a tool: land, or the ID of a flooring, wall,
+                          tray or utility plan
+  --remove                start with the tool set to remove
+  --drag <X,Y,X,Y>        show the tool being dragged between two points, in
+                          tiles, in the screenshot
   --pointer <X,Y>         put the mouse pointer here in the screenshot
   --exit-after <FRAMES>   close the window after this many frames (smoke tests)
   --check-mods            load all mods, print a report and exit; fails if any
@@ -63,6 +71,13 @@ pub struct Options {
     /// Windows open at the start.
     pub open: Vec<Screen>,
     pub pointer: Option<(i32, i32)>,
+    pub center: Option<(f32, f32)>,
+    pub start: Option<String>,
+    pub commands: Option<PathBuf>,
+    pub tool: Option<String>,
+    pub remove: bool,
+    /// From and to, in tiles.
+    pub drag: Option<[f32; 4]>,
 }
 
 fn pair<T: std::str::FromStr>(text: &str, separator: char) -> Option<(T, T)> {
@@ -85,6 +100,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         ui_scale: None,
         open: Vec::new(),
         pointer: None,
+        center: None,
+        start: None,
+        commands: None,
+        tool: None,
+        remove: false,
+        drag: None,
     };
     let mut check_mods = false;
     let mut headless = false;
@@ -159,11 +180,24 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                 let screen = Screen::ALL
                     .into_iter()
                     .find(|screen| screen.name() == name)
-                    .context("--open expects catalog, mods or settings")?;
+                    .context("--open expects the name of a window; see --help")?;
                 options.open.push(screen);
             }
             "--pointer" => {
                 options.pointer = Some(pair(&value()?, ',').context("--pointer expects X,Y")?);
+            }
+            "--center" => {
+                options.center = Some(pair(&value()?, ',').context("--center expects X,Y")?);
+            }
+            "--start" => options.start = Some(value()?),
+            "--commands" => options.commands = Some(PathBuf::from(value()?)),
+            "--tool" => options.tool = Some(value()?),
+            "--remove" => options.remove = true,
+            "--drag" => {
+                let text = value()?;
+                let numbers: Option<Vec<f32>> = text.split(',').map(|n| n.parse().ok()).collect();
+                let four = numbers.and_then(|n| <[f32; 4]>::try_from(n).ok());
+                options.drag = Some(four.context("--drag expects X,Y,X,Y")?);
             }
             "--exit-after" => {
                 options.exit_after =
@@ -228,6 +262,17 @@ mod tests {
     }
 
     #[test]
+    fn parses_building_options() {
+        let o = run("--start a:start/b --commands c.toml --tool land --remove --drag 1,2,3.5,4 --center 5,6")
+            .unwrap();
+        assert_eq!(o.start.as_deref(), Some("a:start/b"));
+        assert_eq!(o.commands, Some("c.toml".into()));
+        assert_eq!((o.tool.as_deref(), o.remove), (Some("land"), true));
+        assert_eq!(o.drag, Some([1.0, 2.0, 3.5, 4.0]));
+        assert_eq!(o.center, Some((5.0, 6.0)));
+    }
+
+    #[test]
     fn parses_a_mod_check() {
         let o = run("--check-mods --mods-dir a --mods-dir b").unwrap();
         assert_eq!(o.action, Action::CheckMods);
@@ -252,6 +297,8 @@ mod tests {
             "--ui-scale 5",
             "--open shop",
             "--pointer 3",
+            "--drag 1,2,3",
+            "--center 1",
             "--mods-dir a",
             "--check-mods --headless --screenshot a.png",
         ] {

@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::geom::{Axis, Edge, Rect};
 use crate::{Date, Id};
 
 macro_rules! spec {
@@ -38,7 +39,15 @@ choice! {
 choice! { pub enum Media { Hdd, Ssd, } }
 choice! { pub enum ControllerMode { Hba, Raid, } }
 choice! { pub enum RaidLevel { Raid0, Raid1, Raid5, Raid6, Raid10, } }
-choice! { pub enum StartLayout { StarterRoom, EmptyLand, } }
+choice! {
+    /// What a utility connection brings in.
+    pub enum Service { Power, Internet, }
+}
+choice! {
+    /// What a cable tray holds. Power and data cables are kept apart.
+    pub enum TrayCarries { Power, Data, }
+}
+choice! { pub enum TrayMount { Overhead, Underfloor, } }
 
 spec! {
     /// A CPU socket.
@@ -240,9 +249,119 @@ spec! {
 }
 
 spec! {
+    /// Indoor flooring. A tile with flooring counts as indoors.
+    pub struct Flooring {
+        /// Per tile, in whole currency units.
+        pub price: i64,
+        /// Leaves room below for cable trays.
+        pub raised: bool,
+        pub sprite: Id,
+    }
+}
+
+spec! {
+    /// A wall or a door, standing on the line between two tiles.
+    pub struct Wall {
+        /// Per tile edge, in whole currency units.
+        pub price: i64,
+        pub door: bool,
+        /// The start of four sprite names, which end in `_x_full`, `_y_full`,
+        /// `_x_low` and `_y_low`.
+        pub sprite: Id,
+    }
+}
+
+spec! {
+    pub struct Tray {
+        /// Per tile, in whole currency units.
+        pub price: i64,
+        pub carries: TrayCarries,
+        pub mount: TrayMount,
+        /// The number of cables that fit.
+        pub capacity: u16,
+        /// The start of five sprite names, which end in `_hub` and `_arm_0` to
+        /// `_arm_3`. Arm 0 points toward +x as the view is rotated, then +y, -x
+        /// and -y.
+        pub sprite: Id,
+    }
+}
+
+spec! {
+    /// A company that supplies power or internet access.
+    pub struct Provider {}
+}
+
+spec! {
+    /// One thing a provider offers. Money is in whole currency units.
+    pub struct UtilityPlan {
+        pub provider: Id,
+        pub service: Service,
+        /// Kilowatts for power, megabits per second for internet.
+        pub capacity: u32,
+        pub install_fee: i64,
+        /// Added for each tile between the street and the building.
+        pub trench_fee: i64,
+        pub monthly_fee: i64,
+        pub install_days: u16,
+        /// The extra cost of a faster installation, if one is offered.
+        #[serde(default)]
+        pub express_fee: Option<i64>,
+        #[serde(default)]
+        pub express_days: Option<u16>,
+        /// Promised availability in hundredths of a percent.
+        pub uptime_bps: u16,
+        /// Price of a kilowatt hour in thousandths of a currency unit.
+        #[serde(default)]
+        pub kwh_price_mills: u32,
+    }
+}
+
+spec! {
+    /// A utility connection that a site's building already has.
+    pub struct SiteHookup {
+        pub plan: Id,
+        pub x: i32,
+        pub y: i32,
+        pub axis: Axis,
+    }
+}
+
+spec! {
+    /// A building that stands when the game begins.
+    pub struct SiteBuilding {
+        pub area: Rect,
+        pub floor: Id,
+        pub wall: Id,
+        pub door: Id,
+        /// Where on the outside walls the doors are.
+        #[serde(default)]
+        pub doors: Vec<Edge>,
+        #[serde(default)]
+        pub hookups: Vec<SiteHookup>,
+    }
+}
+
+spec! {
+    /// A piece of countryside to build on.
+    pub struct Site {
+        pub width: u16,
+        pub height: u16,
+        /// Per tile, in whole currency units.
+        pub land_price: i64,
+        /// How much of the wild land has trees.
+        pub tree_percent: u8,
+        pub roads: Vec<Rect>,
+        /// The land owned at the start.
+        pub plot: Rect,
+        #[serde(default)]
+        pub building: Option<SiteBuilding>,
+    }
+}
+
+spec! {
     /// A way to begin a new game. Money is in whole currency units.
     pub struct Start {
-        pub layout: StartLayout,
+        pub site: Id,
         pub date: Date,
         pub cash: i64,
         #[serde(default)]

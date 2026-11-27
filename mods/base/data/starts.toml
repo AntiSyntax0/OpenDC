@@ -5,7 +5,7 @@
 id = "starter_room"
 name = "The back room"
 description = "A small shell room with utility power and an internet line, plus some savings."
-layout = "starter_room"
+site = "base:site/back_room"
 date = "2027-01-01"
 cash = 40000
 loan = 0
@@ -16,7 +16,7 @@ loan_rate_bps = 800
 id = "empty_land"
 name = "Greenfield"
 description = "A bare plot, a large loan and every decision still to make."
-layout = "empty_land"
+site = "base:site/greenfield"
 date = "2027-01-01"
 cash = 25000
 loan = 150000

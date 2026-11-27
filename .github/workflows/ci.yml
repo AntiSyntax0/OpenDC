@@ -62,7 +62,8 @@ jobs:
         run: >-
           target/${{ matrix.target }}/release/opendc
           --headless --screenshot screenshot-${{ matrix.name }}.png
-          --hover 11,14 --open catalog
+          --start base:start/starter_room --commands docs/examples/campus.toml
+          --open build --tool base:tray/data_overhead --drag 21.5,30.5,26.5,34.5
       - name: Open a window (Linux, virtual display)
         if: runner.os == 'Linux'
         run: >-

@@ -76,6 +76,11 @@ fn scaled(value: i64, divisor: i64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+/// Megabits per second, in the larger unit where that reads better.
+pub fn bandwidth(mbps: u64) -> String {
+    quantity("mbps", i64::try_from(mbps).unwrap_or(i64::MAX))
+}
+
 /// A number in the unit its field name ends with.
 fn quantity(field: &str, value: i64) -> String {
     let suffix = field.rsplit('_').next().unwrap_or_default();

@@ -142,6 +142,17 @@ impl Ui {
         self.windows.push(Window { id, rect });
     }
 
+    /// Like [`Ui::open`], but a window that was closed appears with its
+    /// top-left corner at `at`, as far as the screen allows.
+    pub fn open_at(&mut self, id: WindowId, (w, h): (i32, i32), (x, y): (i32, i32)) {
+        if self.is_open(id) {
+            self.raise(id);
+            return;
+        }
+        let rect = self.keep_on_screen(Rect::new(x, y, w, h));
+        self.windows.push(Window { id, rect });
+    }
+
     pub fn close(&mut self, id: WindowId) {
         self.windows.retain(|w| w.id != id);
         if self.dragging.is_some_and(|(d, _)| d == id) {

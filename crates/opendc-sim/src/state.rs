@@ -3,10 +3,10 @@
 use std::collections::VecDeque;
 use std::fmt;
 
-use opendc_data::defs::StartLayout;
 use opendc_data::{Date, Id, Registry, fnv1a64};
 use serde::{Deserialize, Serialize};
 
+use crate::campus::Campus;
 use crate::command::valid_name;
 use crate::{Money, Rng};
 
@@ -18,6 +18,7 @@ pub const TICKS_PER_SECOND: u32 = 12;
 const HISTORY_DAYS: usize = 90;
 /// Interest accrues in parts of a cent: basis points per year.
 const INTEREST_DIVISOR: i128 = 10_000 * 365;
+const DAYS_PER_YEAR: i128 = 365;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Company {
@@ -28,12 +29,16 @@ pub struct Company {
     pub loan_rate_bps: u32,
     /// Interest owed that is still less than one cent.
     interest_remainder: u32,
+    /// Utility fees owed that are still less than one cent.
+    fee_remainder: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaySummary {
     pub date: Date,
     pub interest: Money,
+    /// Utility connection fees.
+    pub utilities: Money,
     pub closing_cash: Money,
 }
 
@@ -48,6 +53,7 @@ pub struct NewGame {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NewGameError {
     UnknownStart(Id),
+    UnknownSite(Id),
     InvalidName,
 }
 
@@ -55,6 +61,7 @@ impl fmt::Display for NewGameError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownStart(id) => write!(f, "there is no start called {id}"),
+            Self::UnknownSite(id) => write!(f, "there is no site called {id}"),
             Self::InvalidName => f.write_str("that company name cannot be used"),
         }
     }
@@ -67,7 +74,7 @@ pub struct GameState {
     tick: u64,
     date: Date,
     pub(crate) company: Company,
-    layout: StartLayout,
+    pub(crate) campus: Campus,
     rng: Rng,
     history: VecDeque<DaySummary>,
 }
@@ -82,6 +89,14 @@ impl GameState {
         if !valid_name(&options.company_name) {
             return Err(NewGameError::InvalidName);
         }
+        let site = &registry
+            .site
+            .get(&start.site)
+            .ok_or_else(|| NewGameError::UnknownSite(start.site.clone()))?
+            .spec;
+        // The countryside has its own stream, so planting it cannot shift
+        // anything that happens during play.
+        let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
         Ok(Self {
             tick: 0,
             date: start.date,
@@ -93,8 +108,9 @@ impl GameState {
                 loan_limit: Money::from_units(start.loan_limit),
                 loan_rate_bps: start.loan_rate_bps,
                 interest_remainder: 0,
+                fee_remainder: 0,
             },
-            layout: start.layout,
+            campus,
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
         })
@@ -117,8 +133,8 @@ impl GameState {
         &self.company
     }
 
-    pub fn layout(&self) -> StartLayout {
-        self.layout
+    pub fn campus(&self) -> &Campus {
+        &self.campus
     }
 
     /// Past days, oldest first.
@@ -132,6 +148,7 @@ impl GameState {
         if self.minute_of_day() == 0 {
             self.end_day();
         }
+        self.campus.finish_orders(self.tick);
     }
 
     fn end_day(&mut self) {
@@ -143,12 +160,21 @@ impl GameState {
         company.interest_remainder = (accrued % INTEREST_DIVISOR) as u32;
         company.cash = company.cash.minus(interest);
 
+        // A twelfth of a year's fees each month, charged by the day.
+        let accrued =
+            i128::from(self.campus.monthly_fees().cents()) * 12 + i128::from(company.fee_remainder);
+        let utilities =
+            Money::from_cents(i64::try_from(accrued / DAYS_PER_YEAR).unwrap_or(i64::MAX));
+        company.fee_remainder = (accrued % DAYS_PER_YEAR) as u32;
+        company.cash = company.cash.minus(utilities);
+
         if self.history.len() == HISTORY_DAYS {
             self.history.pop_front();
         }
         self.history.push_back(DaySummary {
             date: self.date,
             interest,
+            utilities,
             closing_cash: company.cash,
         });
         self.date = self.date.next();

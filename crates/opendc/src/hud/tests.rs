@@ -2,12 +2,16 @@ use opendc_render::Frame;
 use opendc_ui::{Event, TOOLTIP_DELAY_MS};
 
 use super::*;
+use crate::clock::Clock;
 use crate::{art, mods};
 
 struct Harness {
     ui: Ui,
     hud: Hud,
     art: Interface,
+    registry: Registry,
+    clock: Clock,
+    tool: Option<Tool>,
 }
 
 impl Harness {
@@ -16,10 +20,17 @@ impl Harness {
         let art = art::build(&outcome.registry).unwrap().interface;
         let mut ui = Ui::new(TOOLBAR_HEIGHT, STATUS_HEIGHT);
         ui.set_screen((640, 360));
+        let hud = Hud::new(&outcome, &unreadable);
+        let registry = outcome.registry;
+        let start = starts(&registry)[0].clone();
+        let clock = Clock::new(&registry, &start, 8 * 60).unwrap();
         Self {
             ui,
-            hud: Hud::new(&outcome, &unreadable),
+            hud,
             art,
+            registry,
+            clock,
+            tool: None,
         }
     }
 
@@ -32,11 +43,20 @@ impl Harness {
             day_night: true,
             scale_choice: None,
             tile: None,
+            tool: self.tool.clone(),
+            remove: false,
+            quote: None,
+            refused: None,
+            pointer: None,
+        };
+        let world = World {
+            registry: &self.registry,
+            game: self.clock.game(),
         };
         let mut frame = Frame::new([0; 4], 1);
         let (hud, art) = (&mut self.hud, &self.art);
         self.ui.pass(event, now, &art.skin, &mut frame, |pass| {
-            hud.build(pass, art, &info)
+            hud.build(pass, art, &info, &world)
         })
     }
 
@@ -58,6 +78,10 @@ fn toolbar_buttons_ask_for_their_actions() {
     );
     assert_eq!(
         h.click((3 + 4 * 19 + 10 + 9, 11)),
+        [Action::Toggle(Screen::Build)]
+    );
+    assert_eq!(
+        h.click((3 + 6 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -74,6 +98,82 @@ fn every_window_fits_the_smallest_screen_and_draws() {
     }
     h.pass(Event::Idle, TOOLTIP_DELAY_MS);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn every_window_has_all_of_its_text() {
+    let mut h = Harness::new();
+    // An order and a change, so every kind of connection is shown.
+    let orders = include_str!("../../../../docs/examples/campus.toml");
+    for command in crate::script::parse(orders).unwrap() {
+        h.clock.apply(&h.registry, &command).unwrap();
+    }
+    Screen::Utilities.open(&mut h.ui);
+    for tab in [Tab::Power, Tab::Internet, Tab::Connections] {
+        h.hud.utilities.tab = tab;
+        h.pass(Event::Idle, 0);
+    }
+    let numbers: Vec<u32> = h.clock.game().campus().hookups().map(|(n, _)| n).collect();
+    for number in numbers {
+        h.hud.utilities.select(number);
+        h.pass(Event::Idle, 0);
+    }
+    Screen::Build.open(&mut h.ui);
+    let items = h.hud.build_items.iter().map(|i| i.tool.clone());
+    for tool in items.collect::<Vec<_>>() {
+        h.tool = Some(tool);
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_build_window_picks_tools_and_modes() {
+    let mut h = Harness::new();
+    Screen::Build.open(&mut h.ui);
+    let window = h.ui.window_rect(Screen::Build.id()).unwrap();
+    let area = (window.x + 4, window.y + 16);
+    assert_eq!(
+        h.click((area.0 + 120, area.1 + 8)),
+        [Action::SetRemove(true)]
+    );
+    // The first row is land.
+    let first = (area.0 + 40, area.1 + 19 + 1 + 6);
+    assert_eq!(h.click(first), [Action::PickTool(Some(Tool::Land))]);
+    h.tool = Some(Tool::Land);
+    assert_eq!(h.click(first), [Action::PickTool(None)]);
+}
+
+#[test]
+fn ordering_a_plan_hands_over_to_the_map() {
+    let mut h = Harness::new();
+    Screen::Utilities.open(&mut h.ui);
+    let window = h.ui.window_rect(Screen::Utilities.id()).unwrap();
+    // The upper of the two order buttons of the first power plan.
+    let at = (window.right() - 60, window.bottom() - 4 - 12 - 2 - 16 - 10);
+    let actions = h.click(at);
+    assert!(
+        matches!(
+            &actions[..],
+            [
+                Action::PickTool(Some(Tool::Hookup { .. })),
+                Action::Close(Screen::Utilities)
+            ]
+        ),
+        "{actions:?}"
+    );
+}
+
+#[test]
+fn choosing_a_start_asks_for_a_new_game() {
+    let mut h = Harness::new();
+    Screen::NewGame.open(&mut h.ui);
+    let window = h.ui.window_rect(Screen::NewGame.id()).unwrap();
+    let second = starts(&h.registry)[1].clone();
+    assert_eq!(
+        h.click((window.x + 100, window.y + 16 + 52 + 20)),
+        [Action::NewGame(second)]
+    );
 }
 
 #[test]

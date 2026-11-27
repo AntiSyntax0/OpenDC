@@ -1,7 +1,12 @@
 //! The interface over the game: the toolbar, the status bar and the windows.
 
-use opendc_data::{LoadOutcome, Registry};
+mod build;
+mod new_game;
+mod utilities;
+
+use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::Rgba;
+use opendc_sim::{Command, CommandError, GameState, Money, Quote};
 use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
 
 use crate::art::Interface;
@@ -9,6 +14,11 @@ use crate::catalog::{self, Category};
 use crate::clock::Speed;
 use crate::scene::WallMode;
 use crate::strings::Strings;
+use crate::tools::Tool;
+
+pub use new_game::starts;
+#[cfg(test)]
+pub use utilities::Tab;
 
 pub const TOOLBAR_HEIGHT: i32 = 22;
 pub const STATUS_HEIGHT: i32 = 14;
@@ -27,13 +37,23 @@ pub fn scale(choice: Option<u32>, display: f64, viewport: (u32, u32)) -> u32 {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
+    Build,
+    Utilities,
+    NewGame,
     Catalog,
     Mods,
     Settings,
 }
 
 impl Screen {
-    pub const ALL: [Self; 3] = [Self::Catalog, Self::Mods, Self::Settings];
+    pub const ALL: [Self; 6] = [
+        Self::Build,
+        Self::Utilities,
+        Self::NewGame,
+        Self::Catalog,
+        Self::Mods,
+        Self::Settings,
+    ];
 
     pub fn id(self) -> WindowId {
         WindowId(self as u32)
@@ -41,6 +61,9 @@ impl Screen {
 
     fn size(self) -> (i32, i32) {
         match self {
+            Self::Build => (176, 224),
+            Self::Utilities => (560, 264),
+            Self::NewGame => (330, 168),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
             Self::Settings => (330, 136),
@@ -49,6 +72,9 @@ impl Screen {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Build => "build",
+            Self::Utilities => "utilities",
+            Self::NewGame => "new_game",
             Self::Catalog => "catalog",
             Self::Mods => "mods",
             Self::Settings => "settings",
@@ -59,20 +85,32 @@ impl Screen {
         if ui.windows().last() == Some(&self.id()) {
             ui.close(self.id());
         } else {
-            ui.open(self.id(), self.size());
+            self.open(ui);
         }
     }
 
     pub fn open(self, ui: &mut Ui) {
-        ui.open(self.id(), self.size());
+        if self == Self::Build {
+            // At the side, where it leaves the land in view.
+            ui.open_at(self.id(), self.size(), (4, TOOLBAR_HEIGHT + 4));
+        } else {
+            ui.open(self.id(), self.size());
+        }
     }
 }
 
 /// What the player asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     SetSpeed(Speed),
     Toggle(Screen),
+    Close(Screen),
+    PickTool(Option<Tool>),
+    SetRemove(bool),
+    /// Something for the simulation to do.
+    Issue(Command),
+    /// Begin again from the start with this ID.
+    NewGame(Id),
     RotateLeft,
     RotateRight,
     ZoomIn,
@@ -93,6 +131,20 @@ pub struct Info {
     pub scale_choice: Option<u32>,
     /// The tile under the pointer.
     pub tile: Option<(i32, i32)>,
+    pub tool: Option<Tool>,
+    pub remove: bool,
+    /// What the tool would do here: its price and any new trench.
+    pub quote: Option<(Quote, Option<usize>)>,
+    /// Why the last thing asked for was refused.
+    pub refused: Option<CommandError>,
+    /// The pointer, in interface pixels, while it is on the world.
+    pub pointer: Option<(i32, i32)>,
+}
+
+/// The game that the windows look into.
+pub struct World<'a> {
+    pub registry: &'a Registry,
+    pub game: &'a GameState,
 }
 
 enum Line {
@@ -110,6 +162,8 @@ pub struct Hud {
     chosen: Vec<usize>,
     mod_report: Vec<Line>,
     mod_problems: usize,
+    build_items: Vec<build::BuildItem>,
+    pub utilities: utilities::UtilitiesState,
 }
 
 fn mod_report(outcome: &LoadOutcome, unreadable: &[String], strings: &Strings) -> Vec<Line> {
@@ -183,12 +237,20 @@ impl Hud {
             category: 0,
             mod_problems: unreadable.len() + outcome.report.disabled.len(),
             mod_report,
+            build_items: build::items(registry, &strings),
+            utilities: utilities::UtilitiesState::default(),
             strings,
         }
     }
 
     /// Describes the whole interface for one pass.
-    pub fn build(&mut self, pass: &mut Pass<'_>, art: &Interface, info: &Info) -> Vec<Action> {
+    pub fn build(
+        &mut self,
+        pass: &mut Pass<'_>,
+        art: &Interface,
+        info: &Info,
+        world: &World<'_>,
+    ) -> Vec<Action> {
         let mut actions = Vec::new();
         self.toolbar(pass, art, info, &mut actions);
         self.status_bar(pass, info);
@@ -197,12 +259,55 @@ impl Hud {
                 continue;
             };
             match screen {
+                Screen::Build => self.build_window(pass, info, world, &mut actions),
+                Screen::Utilities => self.utilities_window(pass, world, &mut actions),
+                Screen::NewGame => self.new_game_window(pass, world, &mut actions),
                 Screen::Catalog => self.catalog_window(pass),
                 Screen::Mods => self.mods_window(pass),
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
             }
         }
+        self.cost_label(pass, info);
         actions
+    }
+
+    /// What the tool would cost, in words, and whether it is allowed.
+    fn cost_text(&self, quote: Quote, trench: Option<usize>) -> (String, bool) {
+        let mut text = match quote.error {
+            None => utilities::charge(&self.strings, quote.cost),
+            // The price is still worth knowing.
+            Some(error) if quote.cost != Money::ZERO => format!(
+                "{}: {}",
+                utilities::charge(&self.strings, quote.cost),
+                self.strings.get(error.key())
+            ),
+            Some(error) => self.strings.get(error.key()),
+        };
+        if let Some(tiles) = trench
+            && quote.error.is_none()
+        {
+            text = format!(
+                "{text}, {}",
+                self.strings.with("ui.cost.trench", &tiles.to_string())
+            );
+        }
+        (text, quote.error.is_none())
+    }
+
+    /// The price of what the tool would do, beside the pointer.
+    fn cost_label(&self, pass: &mut Pass<'_>, info: &Info) {
+        let (Some((quote, trench)), Some((x, y))) = (info.quote, info.pointer) else {
+            return;
+        };
+        let (text, allowed) = self.cost_text(quote, trench);
+        let (width, height) = pass.screen();
+        let w = pass.font().width(&text) + 6;
+        let x = (x + 12).min(width - w - 1).max(0);
+        let y = (y + 12).min(height - STATUS_HEIGHT - 14);
+        pass.fill(Rect::new(x - 1, y - 1, w + 2, 13), theme::OUTLINE);
+        pass.fill(Rect::new(x, y, w, 11), theme::TOOLTIP);
+        let color = if allowed { theme::TEXT } else { theme::WARNING };
+        pass.text(x + 3, y + 2, &text, color);
     }
 
     fn toolbar(
@@ -228,6 +333,19 @@ impl Hud {
             ],
             &[
                 (
+                    icons.build,
+                    "ui.tool.build",
+                    (
+                        Action::Toggle(Screen::Build),
+                        info.tool.as_ref().is_some_and(Tool::is_construction),
+                    ),
+                ),
+                (
+                    icons.utilities,
+                    "ui.tool.utilities",
+                    (Action::Toggle(Screen::Utilities), false),
+                ),
+                (
                     icons.catalog,
                     "ui.tool.catalog",
                     (Action::Toggle(Screen::Catalog), false),
@@ -241,6 +359,11 @@ impl Hud {
                     icons.settings,
                     "ui.tool.settings",
                     (Action::Toggle(Screen::Settings), false),
+                ),
+                (
+                    icons.new_game,
+                    "ui.tool.new_game",
+                    (Action::Toggle(Screen::NewGame), false),
                 ),
             ],
             &[
@@ -267,11 +390,11 @@ impl Hud {
         let mut x = 3;
         let mut number = 0;
         for group in groups {
-            for &(icon, tip, (action, on)) in group {
+            for (icon, tip, (action, on)) in group {
                 let rect = Rect::new(x, 2, 18, 18);
                 let tip = self.strings.get(tip);
-                if pass.icon_button(WidgetId("tool", number), rect, icon, on, &tip) {
-                    actions.push(action);
+                if pass.icon_button(WidgetId("tool", number), rect, *icon, *on, &tip) {
+                    actions.push(action.clone());
                 }
                 x += 19;
                 number += 1;
@@ -289,7 +412,15 @@ impl Hud {
         let cash_x = width - 6 - pass.font().width(&info.cash);
         pass.text(cash_x, y, &info.cash, theme::MONEY);
         // The middle shows the most important thing to say.
-        let message = if info.speed == Speed::Paused {
+        let message = if let Some((quote, trench)) = info.quote {
+            let (text, allowed) = self.cost_text(quote, trench);
+            let color = if allowed { theme::TEXT } else { theme::WARNING };
+            Some((text, color))
+        } else if let Some(error) = info.refused {
+            Some((self.strings.get(error.key()), theme::WARNING))
+        } else if matches!(info.tool, Some(Tool::Hookup { .. })) {
+            Some((self.strings.get("ui.status.place_hookup"), theme::HEADING))
+        } else if info.speed == Speed::Paused {
             Some((self.strings.get("ui.status.paused"), theme::WARNING))
         } else if self.mod_problems > 0 {
             let count = self.mod_problems.to_string();
@@ -417,7 +548,7 @@ impl Hud {
             for (i, (text, action, on)) in choices.iter().enumerate() {
                 let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
                 if pass.button(WidgetId(name, i as u32), rect, text, *on, "") && !on {
-                    actions.push(*action);
+                    actions.push(action.clone());
                 }
             }
         };

@@ -368,3 +368,36 @@ fn bad_images_and_sprites_disable_their_mod() {
         assert!(outcome.registry.image.is_empty());
     }
 }
+
+#[test]
+fn utility_plans_and_trays_are_checked() {
+    let plan = |extra: &str| {
+        format!(
+            "[[provider]]\nid = \"p\"\nname = \"P\"\n[[utility_plan]]\nid = \"u\"\nname = \"U\"\n\
+             provider = \"net:provider/p\"\nservice = \"internet\"\ncapacity = 100\n\
+             install_fee = 1\ntrench_fee = 1\nmonthly_fee = 1\ninstall_days = 5\n\
+             uptime_bps = 9900\n{extra}"
+        )
+    };
+    let good = run(vec![mod_with(
+        "net",
+        "",
+        &plan("express_fee = 5\nexpress_days = 2"),
+    )]);
+    assert_eq!(loaded(&good), ["base", "net"]);
+
+    let tray = "[[tray]]\nid = \"t\"\nname = \"T\"\nprice = 1\ncarries = \"data\"\n\
+                mount = \"overhead\"\ncapacity = 1\nsprite = \"net:sprite/none\"";
+    let cases = [
+        (plan("express_fee = 5"), "go together"),
+        (plan("express_fee = 5\nexpress_days = 5"), "must be faster"),
+        (plan("kwh_price_mills = 10"), "only power plans"),
+        (tray.to_owned(), "does not exist"),
+    ];
+    for (data, expected) in cases {
+        let outcome = run(vec![mod_with("net", "", &data)]);
+        assert_eq!(loaded(&outcome), ["base"], "{expected}");
+        let why = reason(&outcome, "net");
+        assert!(why.contains(expected), "{expected}: {why}");
+    }
+}
