@@ -9,8 +9,8 @@ be moddable.
 
 > **Status: early foundations.** There is no gameplay yet. The current build
 > shows a demonstration building with racks, which you can pan, zoom and rotate
-> while the day passes. The hardware catalog exists but cannot be used in the
-> game yet. See the [roadmap](docs/ROADMAP.md) and
+> while the day passes. You can change the game speed and browse the hardware
+> catalog, but you cannot buy or build anything yet. See the [roadmap](docs/ROADMAP.md) and
 > [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -19,15 +19,23 @@ the game *Dead Sector*, which is one of its inspirations.
 
 ## Controls
 
+The toolbar along the top does most of this too; rest the pointer on a button to
+see what it does. Drag a window by its title bar. Settings are not saved yet.
+
 | Input | Action |
 |---|---|
+| `Space` | Pause or resume |
+| `1` / `2` / `3` | Normal, 3x or 10x speed |
+| `B` | Parts catalog |
+| `M` | Mods report |
+| `O` | Settings |
 | Right or middle drag, `WASD`, arrow keys | Pan |
-| Mouse wheel, trackpad scroll, `+` / `-` | Zoom |
+| Mouse wheel, trackpad scroll, `+` / `-` | Zoom; over a list, the wheel scrolls it |
 | `Q` / `E` | Rotate the view |
 | `C` | Walls: cutaway, full height, hidden |
 | `N` | Day and night tint on or off |
 | `Home` | Reset the view |
-| `Esc` | Quit |
+| `Esc` | Close the front window (quit from Settings or close the game window) |
 
 ## Download a test build
 

@@ -1,0 +1,464 @@
+//! The interface over the game: the toolbar, the status bar and the windows.
+
+use opendc_data::{LoadOutcome, Registry};
+use opendc_render::Rgba;
+use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
+
+use crate::art::Interface;
+use crate::catalog::{self, Category};
+use crate::clock::Speed;
+use crate::scene::WallMode;
+use crate::strings::Strings;
+
+pub const TOOLBAR_HEIGHT: i32 = 22;
+pub const STATUS_HEIGHT: i32 = 14;
+pub const MAX_SCALE: u32 = 4;
+/// The least room, in interface pixels, that every window fits in.
+const MIN_ROOM: (u32, u32) = (640, 360);
+
+/// How many screen pixels make one interface pixel. Without a choice it follows
+/// the display's own scaling, and is doubled on tall screens. Either way it is
+/// limited so that the windows fit.
+pub fn scale(choice: Option<u32>, display: f64, viewport: (u32, u32)) -> u32 {
+    let automatic = (display.round() as u32).max(if viewport.1 >= 1000 { 2 } else { 1 });
+    let fits = (viewport.0 / MIN_ROOM.0).min(viewport.1 / MIN_ROOM.1);
+    choice.unwrap_or(automatic).min(fits).clamp(1, MAX_SCALE)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    Catalog,
+    Mods,
+    Settings,
+}
+
+impl Screen {
+    pub const ALL: [Self; 3] = [Self::Catalog, Self::Mods, Self::Settings];
+
+    pub fn id(self) -> WindowId {
+        WindowId(self as u32)
+    }
+
+    fn size(self) -> (i32, i32) {
+        match self {
+            Self::Catalog => (580, 270),
+            Self::Mods => (420, 230),
+            Self::Settings => (330, 136),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Catalog => "catalog",
+            Self::Mods => "mods",
+            Self::Settings => "settings",
+        }
+    }
+
+    pub fn toggle(self, ui: &mut Ui) {
+        if ui.windows().last() == Some(&self.id()) {
+            ui.close(self.id());
+        } else {
+            ui.open(self.id(), self.size());
+        }
+    }
+
+    pub fn open(self, ui: &mut Ui) {
+        ui.open(self.id(), self.size());
+    }
+}
+
+/// What the player asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    SetSpeed(Speed),
+    Toggle(Screen),
+    RotateLeft,
+    RotateRight,
+    ZoomIn,
+    ZoomOut,
+    SetWalls(WallMode),
+    SetDayNight(bool),
+    SetScale(Option<u32>),
+    Quit,
+}
+
+/// The state of the game that the interface shows.
+pub struct Info {
+    pub date: String,
+    pub cash: String,
+    pub speed: Speed,
+    pub walls: WallMode,
+    pub day_night: bool,
+    pub scale_choice: Option<u32>,
+    /// The tile under the pointer.
+    pub tile: Option<(i32, i32)>,
+}
+
+enum Line {
+    Heading(String),
+    Text(String),
+    Problem(String),
+    Gap,
+}
+
+pub struct Hud {
+    strings: Strings,
+    categories: Vec<Category>,
+    category: usize,
+    /// The chosen part in each category.
+    chosen: Vec<usize>,
+    mod_report: Vec<Line>,
+    mod_problems: usize,
+}
+
+fn mod_report(outcome: &LoadOutcome, unreadable: &[String], strings: &Strings) -> Vec<Line> {
+    let report = &outcome.report;
+    let mut lines = Vec::new();
+    if !unreadable.is_empty() || !report.disabled.is_empty() {
+        lines.push(Line::Heading(strings.get("ui.mods.not_loaded")));
+        lines.extend(unreadable.iter().map(|e| Line::Problem(e.clone())));
+        for disabled in &report.disabled {
+            lines.push(Line::Problem(format!(
+                "{}: {}",
+                disabled.id, disabled.reason
+            )));
+        }
+        lines.push(Line::Gap);
+    }
+    lines.push(Line::Heading(strings.get("ui.mods.loaded")));
+    for m in &report.loaded {
+        lines.push(Line::Text(format!("{}  {}  ({})", m.name, m.version, m.id)));
+    }
+    lines.push(Line::Gap);
+    lines.push(Line::Heading(strings.get("ui.mods.conflicts")));
+    if report.conflicts.is_empty() {
+        lines.push(Line::Text(strings.get("ui.none")));
+    }
+    for c in &report.conflicts {
+        let field = if c.field.is_empty() {
+            strings.get("ui.mods.whole_entry")
+        } else {
+            c.field.clone()
+        };
+        lines.push(Line::Text(format!(
+            "{}, {field}: {} > {}",
+            c.target, c.winner, c.overridden
+        )));
+    }
+    lines.push(Line::Gap);
+    lines.push(Line::Text(strings.with(
+        "ui.mods.fingerprint",
+        &format!("{:016x}", outcome.registry.fingerprint()),
+    )));
+    lines
+}
+
+/// Text of one color per row, in a scrolling area.
+fn text_area(pass: &mut Pass<'_>, id: WidgetId, rect: Rect, rows: &[(String, Rgba)]) {
+    pass.list(id, rect, Font::LINE, rows.len(), None, |pass, i, row, _| {
+        let (text, color) = &rows[i];
+        pass.text(row.x + 3, row.y + 2, text, *color);
+    });
+}
+
+/// Wraps text to an area that may have a scrollbar.
+fn wrapped(pass: &Pass<'_>, rect: Rect, text: &str, color: Rgba, rows: &mut Vec<(String, Rgba)>) {
+    let lines = pass.font().wrap(text, rect.w - 18);
+    rows.extend(lines.into_iter().map(|line| (line, color)));
+}
+
+const PARTS: WidgetId = WidgetId("catalog.parts", 0);
+const DETAILS: WidgetId = WidgetId("catalog.details", 0);
+
+impl Hud {
+    pub fn new(outcome: &LoadOutcome, unreadable: &[String]) -> Self {
+        let registry: &Registry = &outcome.registry;
+        let strings = Strings::new(registry, "en");
+        let categories = catalog::build(registry, &strings);
+        let mod_report = mod_report(outcome, unreadable, &strings);
+        Self {
+            chosen: vec![0; categories.len()],
+            categories,
+            category: 0,
+            mod_problems: unreadable.len() + outcome.report.disabled.len(),
+            mod_report,
+            strings,
+        }
+    }
+
+    /// Describes the whole interface for one pass.
+    pub fn build(&mut self, pass: &mut Pass<'_>, art: &Interface, info: &Info) -> Vec<Action> {
+        let mut actions = Vec::new();
+        self.toolbar(pass, art, info, &mut actions);
+        self.status_bar(pass, info);
+        for id in pass.windows() {
+            let Some(screen) = Screen::ALL.into_iter().find(|s| s.id() == id) else {
+                continue;
+            };
+            match screen {
+                Screen::Catalog => self.catalog_window(pass),
+                Screen::Mods => self.mods_window(pass),
+                Screen::Settings => self.settings_window(pass, info, &mut actions),
+            }
+        }
+        actions
+    }
+
+    fn toolbar(
+        &self,
+        pass: &mut Pass<'_>,
+        art: &Interface,
+        info: &Info,
+        actions: &mut Vec<Action>,
+    ) {
+        let width = pass.screen().0;
+        pass.bar(0, Rect::new(0, 0, width, TOOLBAR_HEIGHT));
+        let icons = &art.icons;
+        let speed = |s| (Action::SetSpeed(s), info.speed == s);
+        let walls = Action::SetWalls(info.walls.next());
+        let day_night = Action::SetDayNight(!info.day_night);
+        // Each group is set apart by a gap.
+        let groups: [&[_]; 3] = [
+            &[
+                (icons.pause, "ui.tool.pause", speed(Speed::Paused)),
+                (icons.speeds[0], "ui.tool.speed_1", speed(Speed::Normal)),
+                (icons.speeds[1], "ui.tool.speed_2", speed(Speed::Fast)),
+                (icons.speeds[2], "ui.tool.speed_3", speed(Speed::Fastest)),
+            ],
+            &[
+                (
+                    icons.catalog,
+                    "ui.tool.catalog",
+                    (Action::Toggle(Screen::Catalog), false),
+                ),
+                (
+                    icons.mods,
+                    "ui.tool.mods",
+                    (Action::Toggle(Screen::Mods), false),
+                ),
+                (
+                    icons.settings,
+                    "ui.tool.settings",
+                    (Action::Toggle(Screen::Settings), false),
+                ),
+            ],
+            &[
+                (
+                    icons.rotate_left,
+                    "ui.tool.rotate_left",
+                    (Action::RotateLeft, false),
+                ),
+                (
+                    icons.rotate_right,
+                    "ui.tool.rotate_right",
+                    (Action::RotateRight, false),
+                ),
+                (icons.zoom_in, "ui.tool.zoom_in", (Action::ZoomIn, false)),
+                (icons.zoom_out, "ui.tool.zoom_out", (Action::ZoomOut, false)),
+                (icons.walls, "ui.tool.walls", (walls, false)),
+                (
+                    icons.day_night,
+                    "ui.tool.day_night",
+                    (day_night, info.day_night),
+                ),
+            ],
+        ];
+        let mut x = 3;
+        let mut number = 0;
+        for group in groups {
+            for &(icon, tip, (action, on)) in group {
+                let rect = Rect::new(x, 2, 18, 18);
+                let tip = self.strings.get(tip);
+                if pass.icon_button(WidgetId("tool", number), rect, icon, on, &tip) {
+                    actions.push(action);
+                }
+                x += 19;
+                number += 1;
+            }
+            x += 10;
+        }
+    }
+
+    fn status_bar(&self, pass: &mut Pass<'_>, info: &Info) {
+        let (width, height) = pass.screen();
+        let top = height - STATUS_HEIGHT;
+        pass.bar(1, Rect::new(0, top, width, STATUS_HEIGHT));
+        let y = top + 4;
+        pass.text(6, y, &info.date, theme::TEXT);
+        let cash_x = width - 6 - pass.font().width(&info.cash);
+        pass.text(cash_x, y, &info.cash, theme::MONEY);
+        // The middle shows the most important thing to say.
+        let message = if info.speed == Speed::Paused {
+            Some((self.strings.get("ui.status.paused"), theme::WARNING))
+        } else if self.mod_problems > 0 {
+            let count = self.mod_problems.to_string();
+            Some((
+                self.strings.with("ui.status.mod_problems", &count),
+                theme::WARNING,
+            ))
+        } else {
+            info.tile.map(|(x, y)| {
+                let tile = format!("{x}, {y}");
+                (self.strings.with("ui.status.tile", &tile), theme::TEXT_SOFT)
+            })
+        };
+        if let Some((text, color)) = message {
+            let x = (width - pass.font().width(&text)) / 2;
+            pass.text(x, y, &text, color);
+        }
+    }
+
+    fn catalog_window(&mut self, pass: &mut Pass<'_>) {
+        let title = self.strings.get("ui.window.catalog");
+        let area = pass.window(Screen::Catalog.id(), &title, theme::TITLE_BROWN);
+
+        let mut switched = false;
+        for (i, category) in self.categories.iter().enumerate() {
+            let rect = Rect::new(area.x, area.y + 17 * i as i32, 88, 16);
+            let id = WidgetId("catalog.kind", i as u32);
+            if pass.button(id, rect, &category.label, i == self.category, "") && i != self.category
+            {
+                self.category = i;
+                switched = true;
+            }
+        }
+        if switched {
+            pass.scroll_to_top(PARTS);
+            pass.scroll_to_top(DETAILS);
+        }
+        let Some(category) = self.categories.get(self.category) else {
+            return;
+        };
+
+        let list = Rect::new(area.x + 92, area.y, 232, area.h);
+        let chosen = self.chosen[self.category];
+        let clicked = pass.list(
+            PARTS,
+            list,
+            12,
+            category.parts.len(),
+            Some(chosen),
+            |pass, i, row, _| {
+                let part = &category.parts[i];
+                let color = if i == chosen {
+                    theme::TEXT_LIGHT
+                } else {
+                    theme::TEXT
+                };
+                let price_width = pass.font().width(&part.price);
+                let name = pass.font().fit(&part.name, row.w - price_width - 12);
+                pass.text(row.x + 3, row.y + 3, &name, color);
+                pass.text(row.right() - price_width - 3, row.y + 3, &part.price, color);
+            },
+        );
+        if let Some(index) = clicked
+            && index != chosen
+        {
+            self.chosen[self.category] = index;
+            pass.scroll_to_top(DETAILS);
+        }
+
+        let rect = Rect::new(
+            list.right() + 4,
+            area.y,
+            area.right() - list.right() - 4,
+            area.h,
+        );
+        let Some(part) = category.parts.get(self.chosen[self.category]) else {
+            return;
+        };
+        let mut rows = Vec::new();
+        wrapped(pass, rect, &part.name, theme::HEADING, &mut rows);
+        wrapped(pass, rect, &part.price, theme::MONEY, &mut rows);
+        if !part.description.is_empty() {
+            rows.push((String::new(), theme::TEXT));
+            wrapped(pass, rect, &part.description, theme::TEXT_SOFT, &mut rows);
+        }
+        rows.push((String::new(), theme::TEXT));
+        for (label, value) in &part.details {
+            let line = format!("{label}: {value}");
+            wrapped(pass, rect, &line, theme::TEXT, &mut rows);
+        }
+        text_area(pass, DETAILS, rect, &rows);
+    }
+
+    fn mods_window(&self, pass: &mut Pass<'_>) {
+        let title = self.strings.get("ui.window.mods");
+        let area = pass.window(Screen::Mods.id(), &title, theme::TITLE_GREEN);
+        let mut rows = Vec::new();
+        for line in &self.mod_report {
+            let (text, color) = match line {
+                Line::Heading(text) => (text.as_str(), theme::HEADING),
+                Line::Text(text) => (text.as_str(), theme::TEXT),
+                Line::Problem(text) => (text.as_str(), theme::WARNING),
+                Line::Gap => ("", theme::TEXT),
+            };
+            wrapped(pass, area, text, color, &mut rows);
+        }
+        text_area(pass, WidgetId("mods.report", 0), area, &rows);
+    }
+
+    fn settings_window(&self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {
+        let title = self.strings.get("ui.window.settings");
+        let area = pass.window(Screen::Settings.id(), &title, theme::TITLE_BLUE);
+        let strings = &self.strings;
+
+        // A labeled row of choices, one of which is pressed in.
+        let mut row = |pass: &mut Pass<'_>,
+                       line: i32,
+                       name: &'static str,
+                       label: &str,
+                       choices: &[(String, Action, bool)]| {
+            let y = area.y + 2 + 20 * line;
+            pass.text(area.x + 3, y + 4, &strings.get(label), theme::TEXT);
+            let left = area.x + 96;
+            let width = (area.right() - left) / choices.len() as i32;
+            for (i, (text, action, on)) in choices.iter().enumerate() {
+                let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
+                if pass.button(WidgetId(name, i as u32), rect, text, *on, "") && !on {
+                    actions.push(*action);
+                }
+            }
+        };
+
+        let scales: Vec<_> = std::iter::once(None)
+            .chain((1..=MAX_SCALE).map(Some))
+            .map(|choice| {
+                let text = choice
+                    .map_or_else(|| strings.get("ui.settings.auto"), |n: u32| format!("{n}x"));
+                (text, Action::SetScale(choice), info.scale_choice == choice)
+            })
+            .collect();
+        row(pass, 0, "settings.scale", "ui.settings.scale", &scales);
+        let walls: Vec<_> = [WallMode::Cutaway, WallMode::Full, WallMode::Hidden]
+            .map(|mode| {
+                let text = strings.get(&format!("ui.walls.{}", mode.name()));
+                (text, Action::SetWalls(mode), info.walls == mode)
+            })
+            .into();
+        row(pass, 1, "settings.walls", "ui.settings.walls", &walls);
+        let day_night = [true, false].map(|on| {
+            let text = strings.get(if on { "ui.on" } else { "ui.off" });
+            (text, Action::SetDayNight(on), info.day_night == on)
+        });
+        row(
+            pass,
+            2,
+            "settings.day_night",
+            "ui.settings.day_night",
+            &day_night,
+        );
+
+        let note = strings.get("ui.settings.not_saved");
+        pass.text(area.x + 3, area.y + 68, &note, theme::TEXT_SOFT);
+        let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
+        let label = strings.get("ui.settings.quit");
+        if pass.button(WidgetId("settings.quit", 0), quit, &label, false, "") {
+            actions.push(Action::Quit);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

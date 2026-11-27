@@ -90,10 +90,12 @@ fn describe(outcome: &LoadOutcome) -> String {
     printable(&out)
 }
 
-/// Loads the mods that ship with the game, for playing.
-pub fn load_bundled() -> Result<LoadOutcome> {
+/// Loads the mods that ship with the game, for playing. Also returns the
+/// reasons why any mod files could not be read.
+pub fn load_bundled() -> Result<(LoadOutcome, Vec<String>)> {
     let (sources, errors) = discover(&bundled_dir()?, Limits::default());
-    for error in errors {
+    let unreadable: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    for error in &unreadable {
         log::warn!("{}", printable(&format!("cannot read {error}")));
     }
     let outcome = load(sources, None)?;
@@ -101,7 +103,7 @@ pub fn load_bundled() -> Result<LoadOutcome> {
         let message = format!("mod {} not loaded: {}", disabled.id, disabled.reason);
         log::warn!("{}", printable(&message));
     }
-    Ok(outcome)
+    Ok((outcome, unreadable))
 }
 
 /// Loads the bundled mods and any in `extra`, and prints what happened.

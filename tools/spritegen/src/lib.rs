@@ -2,6 +2,8 @@
 //! `mods/base`, so players and modders see ordinary PNG files.
 
 mod equipment;
+mod font;
+mod icons;
 mod paint;
 mod props;
 mod terrain;
@@ -127,6 +129,8 @@ pub fn generate() -> Output {
         sheet("walls", wall_drawings(), &mut data),
         sheet("props", prop_drawings(), &mut data),
         sheet("equipment", equipment_drawings(), &mut data),
+        sheet("font", font::drawings(), &mut data),
+        sheet("icons", icons::drawings(), &mut data),
     ];
     Output { sheets, data }
 }

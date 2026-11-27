@@ -1383,8 +1383,10 @@ dependencies = [
  "opendc-data",
  "opendc-render",
  "opendc-sim",
+ "opendc-ui",
  "png",
  "pollster",
+ "toml",
  "winit",
 ]
 
@@ -1418,6 +1420,13 @@ dependencies = [
  "opendc-data",
  "postcard",
  "serde",
+]
+
+[[package]]
+name = "opendc-ui"
+version = "0.1.0"
+dependencies = [
+ "opendc-render",
 ]
 
 [[package]]

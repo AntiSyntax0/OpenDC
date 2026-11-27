@@ -7,6 +7,7 @@ use opendc_data::{Id, Registry};
 use opendc_render::iso::Axis;
 use opendc_render::rack::Side;
 use opendc_render::{Atlas, AtlasBuilder, Frame, Image, Rgba, SpriteId};
+use opendc_ui::{Font, Glyph, Skin};
 
 pub const BACKGROUND: Rgba = [0x1c, 0x30, 0x1c, 255];
 
@@ -86,6 +87,67 @@ pub struct WallLook {
 
 type UnitKey = (UnitKind, bool, u8, bool);
 
+/// Toolbar icons.
+#[derive(Clone, Copy)]
+pub struct Icons {
+    pub pause: SpriteId,
+    pub speeds: [SpriteId; 3],
+    pub catalog: SpriteId,
+    pub mods: SpriteId,
+    pub settings: SpriteId,
+    pub rotate_left: SpriteId,
+    pub rotate_right: SpriteId,
+    pub zoom_in: SpriteId,
+    pub zoom_out: SpriteId,
+    pub walls: SpriteId,
+    pub day_night: SpriteId,
+}
+
+const ICON_NAMES: [&str; 13] = [
+    "pause",
+    "speed_1",
+    "speed_2",
+    "speed_3",
+    "catalog",
+    "mods",
+    "settings",
+    "rotate_left",
+    "rotate_right",
+    "zoom_in",
+    "zoom_out",
+    "walls",
+    "day_night",
+];
+
+/// The sprites the interface draws with.
+pub struct Interface {
+    pub skin: Skin,
+    pub icons: Icons,
+}
+
+/// Characters for which any mod has a `glyph_XXXX` sprite.
+fn glyph_sprites(registry: &Registry) -> BTreeMap<char, Id> {
+    let mut found = BTreeMap::new();
+    // The base game comes last, so that it wins over other mods' additions;
+    // they change base glyphs by patching them.
+    let (base, others): (Vec<&Id>, Vec<&Id>) = registry
+        .sprite
+        .keys()
+        .partition(|id| id.to_string().starts_with("base:"));
+    for id in others.into_iter().chain(base) {
+        let text = id.to_string();
+        let character = text
+            .rsplit_once('/')
+            .and_then(|(_, name)| name.strip_prefix("glyph_"))
+            .and_then(|code| u32::from_str_radix(code, 16).ok())
+            .and_then(char::from_u32);
+        if let Some(character) = character {
+            found.insert(character, id.clone());
+        }
+    }
+    found
+}
+
 pub struct Sprites {
     pub grass: [Placed; 3],
     pub concrete: Placed,
@@ -133,10 +195,14 @@ impl Loader<'_> {
     /// The index of a base sprite. A mod may have removed it, which must not
     /// stop the game, so it then becomes a magenta marker.
     fn get(&mut self, name: &str) -> usize {
-        if let Some(&index) = self.found.get(name) {
+        self.get_id(&format!("base:sprite/{name}"))
+    }
+
+    fn get_id(&mut self, id: &str) -> usize {
+        if let Some(&index) = self.found.get(id) {
             return index;
         }
-        let sprite = format!("base:sprite/{name}")
+        let sprite = id
             .parse::<Id>()
             .ok()
             .and_then(|id| self.registry.sprite.get(&id));
@@ -147,7 +213,7 @@ impl Loader<'_> {
             Some((sheet.crop(s.x, s.y, s.width, s.height), s.anchor))
         });
         let (image, anchor) = entry.unwrap_or_else(|| {
-            self.missing.push(name.to_owned());
+            self.missing.push(id.to_owned());
             let mut marker = Image::new(8, 8);
             for y in 0..8 {
                 for x in 0..8 {
@@ -158,13 +224,20 @@ impl Loader<'_> {
         });
         self.images.push(image);
         self.anchors.push(anchor);
-        self.found.insert(name.to_owned(), self.images.len() - 1);
+        self.found.insert(id.to_owned(), self.images.len() - 1);
         self.images.len() - 1
     }
 }
 
-/// Builds the atlas. Also returns the names of any base sprites that are missing.
-pub fn build(registry: &Registry) -> Result<(Atlas, Sprites, Vec<String>)> {
+pub struct Art {
+    pub atlas: Atlas,
+    pub sprites: Sprites,
+    pub interface: Interface,
+    /// IDs of sprites the game needs that no mod provides.
+    pub missing: Vec<String>,
+}
+
+pub fn build(registry: &Registry) -> Result<Art> {
     let mut loader = Loader {
         registry,
         images: Vec::new(),
@@ -198,6 +271,27 @@ pub fn build(registry: &Registry) -> Result<(Atlas, Sprites, Vec<String>)> {
             }
         }
     }
+
+    let icons: [usize; 13] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    // Every character of ASCII, and whatever else mods provide glyphs for.
+    let mut glyph_ids = glyph_sprites(registry);
+    for c in ' '..='~' {
+        glyph_ids.entry(c).or_insert_with(|| {
+            format!("base:sprite/glyph_{:04x}", u32::from(c))
+                .parse()
+                .expect("a valid ID")
+        });
+    }
+    let glyphs: Vec<(char, usize)> = glyph_ids
+        .iter()
+        .map(|(&c, id)| (c, loader.get_id(&id.to_string())))
+        .collect();
+    // A plain white pixel for filling rectangles. It is not up to mods.
+    let mut white = Image::new(1, 1);
+    white.put(0, 0, [255; 4]);
+    loader.images.push(white);
+    loader.anchors.push([0, 0]);
+    let white = loader.images.len() - 1;
 
     // Use the smallest atlas that holds everything.
     let mut size = 256;
@@ -233,7 +327,60 @@ pub fn build(registry: &Registry) -> Result<(Atlas, Sprites, Vec<String>)> {
         units: units.into_iter().map(|(k, i)| (k, placed(i))).collect(),
         led: placed(led),
     };
-    Ok((atlas, sprites, loader.missing))
+    let [
+        pause,
+        speed_1,
+        speed_2,
+        speed_3,
+        catalog,
+        mods,
+        settings,
+        rest @ ..,
+    ] = icons.map(|i| ids[i]);
+    let [
+        rotate_left,
+        rotate_right,
+        zoom_in,
+        zoom_out,
+        walls,
+        day_night,
+    ] = rest;
+    let glyphs: BTreeMap<char, Glyph> = glyphs
+        .into_iter()
+        .map(|(c, i)| {
+            let glyph = Glyph {
+                sprite: ids[i],
+                width: loader.images[i].width() as i32,
+            };
+            (c, glyph)
+        })
+        .collect();
+    let fallback = glyphs[&'?'];
+    let interface = Interface {
+        skin: Skin {
+            white: ids[white],
+            font: Font::new(glyphs, fallback),
+        },
+        icons: Icons {
+            pause,
+            speeds: [speed_1, speed_2, speed_3],
+            catalog,
+            mods,
+            settings,
+            rotate_left,
+            rotate_right,
+            zoom_in,
+            zoom_out,
+            walls,
+            day_night,
+        },
+    };
+    Ok(Art {
+        atlas,
+        sprites,
+        interface,
+        missing: loader.missing,
+    })
 }
 
 #[cfg(test)]
@@ -242,15 +389,28 @@ mod tests {
     use crate::mods;
 
     #[test]
+    fn mods_can_add_letters_to_the_font() {
+        let mut registry = mods::load_bundled().unwrap().0.registry;
+        let wide: Id = "base:sprite/glyph_004d".parse().unwrap();
+        let added: Id = "my_mod:sprite/glyph_00fc".parse().unwrap();
+        let entry = registry.sprite[&wide].clone();
+        registry.sprite.insert(added, entry);
+        let font = build(&registry).unwrap().interface.skin.font;
+        assert_eq!(font.glyph('\u{fc}').width, font.glyph('M').width);
+        // Anything else without a glyph shows as a question mark.
+        assert_eq!(font.glyph('\u{4e00}').sprite, font.glyph('?').sprite);
+    }
+
+    #[test]
     fn the_base_mod_has_every_sprite_the_game_draws() {
-        let registry = mods::load_bundled().unwrap().registry;
-        let (_, _, missing) = build(&registry).unwrap();
-        assert_eq!(missing, Vec::<String>::new());
+        let registry = mods::load_bundled().unwrap().0.registry;
+        let art = build(&registry).unwrap();
+        assert_eq!(art.missing, Vec::<String>::new());
     }
 
     #[test]
     fn missing_sprites_do_not_stop_the_game() {
-        let (_, _, missing) = build(&Registry::default()).unwrap();
-        assert!(missing.contains(&"floor".to_owned()));
+        let art = build(&Registry::default()).unwrap();
+        assert!(art.missing.contains(&"base:sprite/floor".to_owned()));
     }
 }

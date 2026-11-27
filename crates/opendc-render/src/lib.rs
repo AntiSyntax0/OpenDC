@@ -2,6 +2,7 @@
 //! `wgpu` sprite batcher.
 
 mod atlas;
+mod frame;
 mod gpu;
 mod headless;
 mod image;
@@ -9,7 +10,8 @@ pub mod iso;
 pub mod rack;
 
 pub use atlas::{Atlas, AtlasBuilder, SpriteId};
-pub use gpu::{Frame, SpriteRenderer, WHITE, modulate};
+pub use frame::{Frame, Quad, WHITE, modulate};
+pub use gpu::SpriteRenderer;
 pub use headless::render_offscreen;
 pub use image::{Image, Rgba};
 

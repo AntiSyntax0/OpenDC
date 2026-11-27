@@ -1,0 +1,105 @@
+//! Toolbar icons, 12x12 pixels. `.` is transparent.
+
+use opendc_render::{Image, Rgba};
+
+use crate::paint::{Drawing, rgb};
+
+const SIDE: u32 = 12;
+
+fn color(letter: u8) -> Rgba {
+    match letter {
+        b'k' => rgb(0x1c1812),
+        b'w' => rgb(0xfcfcf4),
+        b'g' => rgb(0x2c8c2c),
+        b'G' => rgb(0x64cc48),
+        b'r' => rgb(0xb43020),
+        b'o' => rgb(0xe08828),
+        b'y' => rgb(0xf8d848),
+        b'b' => rgb(0x2c5ca4),
+        b'B' => rgb(0x6ca4e4),
+        b's' => rgb(0x6c7480),
+        b'S' => rgb(0xb4bcc8),
+        b'n' => rgb(0x7c4c24),
+        other => panic!("unknown icon color {}", char::from(other)),
+    }
+}
+
+#[rustfmt::skip]
+const ICONS: &[(&str, [&str; 12])] = &[
+    ("pause", [
+        "............", "..kkk..kkk..", "..kwk..kwk..", "..kwk..kwk..",
+        "..kwk..kwk..", "..kwk..kwk..", "..kwk..kwk..", "..kwk..kwk..",
+        "..kwk..kwk..", "..kwk..kwk..", "..kkk..kkk..", "............"]),
+    ("speed_1", [
+        "............", "...kk.......", "...kGk......", "...kGGk.....",
+        "...kGGGk....", "...kGGGGk...", "...kGGGGk...", "...kGGGk....",
+        "...kGGk.....", "...kGk......", "...kk.......", "............"]),
+    ("speed_2", [
+        "............", "kk....kk....", "kGk...kGk...", "kGGk..kGGk..",
+        "kGGGk.kGGGk.", "kGGGGkkGGGGk", "kGGGGkkGGGGk", "kGGGk.kGGGk.",
+        "kGGk..kGGk..", "kGk...kGk...", "kk....kk....", "............"]),
+    ("speed_3", [
+        "............", "k...k...k...", "kk..kk..kk..", "kyk.kyk.kyk.",
+        "kyykkyykkyyk", "kyyykyyykyyk", "kyyykyyykyyk", "kyykkyykkyyk",
+        "kyk.kyk.kyk.", "kk..kk..kk..", "k...k...k...", "............"]),
+    ("catalog", [
+        "............", ".kkkkkkkkkk.", ".kSSSSSSSSk.", ".kSkkkkkkGk.",
+        ".kSSSSSSSSk.", ".kkkkkkkkkk.", ".kSSSSSSSSk.", ".kSkkkkkkGk.",
+        ".kSSSSSSSSk.", ".kkkkkkkkkk.", ".kSkkkkkkok.", ".kkkkkkkkkk."]),
+    ("mods", [
+        "....kk......", "...kGGk.....", "...kGGk.....", ".kkkGGkkk...",
+        ".kGGGGGGk...", ".kGGGGGGkkk.", ".kGGGGGGGGGk", ".kGGGGGGGGGk",
+        ".kGGGGGGkkk.", ".kGGGGGGk...", ".kGGGGGGk...", ".kkkkkkkk..."]),
+    ("settings", [
+        ".....kk.....", "..kk.SS.kk..", "..kSkSSkSk..", "...SSSSSS...",
+        ".kkSSkkSSkk.", "kSSSk..kSSSk", "kSSSk..kSSSk", ".kkSSkkSSkk.",
+        "...SSSSSS...", "..kSkSSkSk..", "..kk.SS.kk..", ".....kk....."]),
+    ("rotate_left", [
+        "............", "...k........", "..kk........", ".kBkkkkk....",
+        "kBBBBBBBkk..", ".kBkkkkBBBk.", "..kk....kBk.", "...k.....kBk",
+        ".........kBk", "....k...kBk.", ".....kkkBk..", "......kkk..."]),
+    ("rotate_right", [
+        "............", "........k...", "........kk..", "....kkkkkBk.",
+        "..kkBBBBBBBk", ".kBBBkkkkBk.", ".kBk....kk..", "kBk.....k...",
+        "kBk.........", ".kBk...k....", "..kBkkk.....", "...kkk......"]),
+    ("zoom_in", [
+        "...kkkk.....", "..kBBBBk....", ".kBBwwBBk...", ".kBBwwBBk...",
+        ".kwwwwwwk...", ".kwwwwwwk...", ".kBBwwBBk...", "..kBwwBk....",
+        "...kkkknk...", "........nnk.", ".........nnk", "..........kk"]),
+    ("zoom_out", [
+        "...kkkk.....", "..kBBBBk....", ".kBBBBBBk...", ".kBBBBBBk...",
+        ".kwwwwwwk...", ".kwwwwwwk...", ".kBBBBBBk...", "..kBBBBk....",
+        "...kkkknk...", "........nnk.", ".........nnk", "..........kk"]),
+    ("walls", [
+        "............", "kkkkkkkkkkkk", "kooorkooorok", "kooorkooorok",
+        "kkkkkkkkkkkk", "rkooorkooork", "rkooorkooork", "kkkkkkkkkkkk",
+        "kooorkooorok", "kooorkooorok", "kkkkkkkkkkkk", "............"]),
+    ("day_night", [
+        "....kkkk....", "..kkyybbkk..", ".kyyyybbbbk.", ".kyyyybbwbk.",
+        "kyyyyybbbbbk", "kyyyyybbbbbk", "kyyyyybbbwbk", "kyyyyybbbbbk",
+        ".kyyyybwbbk.", ".kyyyybbbbk.", "..kkyybbkk..", "....kkkk...."]),
+];
+
+pub fn drawings() -> Vec<(String, Drawing)> {
+    ICONS
+        .iter()
+        .map(|(name, rows)| {
+            let mut image = Image::new(SIDE, SIDE);
+            for (y, row) in rows.iter().enumerate() {
+                assert_eq!(row.len(), SIDE as usize, "{name} has uneven rows");
+                for (x, letter) in row.bytes().enumerate() {
+                    if letter != b'.' {
+                        image.put(x as u32, y as u32, color(letter));
+                    }
+                }
+            }
+            (
+                format!("icon_{name}"),
+                Drawing {
+                    image,
+                    anchor: [0, 0],
+                },
+            )
+        })
+        .collect()
+}

@@ -48,8 +48,8 @@ facilities; an online mod browser.
 | `crates/opendc-sim` | Pure deterministic simulation | exists |
 | `crates/opendc-data` | Mod discovery, schemas, validation, content registry | exists |
 | `crates/opendc-script` | Luau sandbox and mod API | M1 |
-| `crates/opendc-ui` | Pixel window toolkit and bitmap font | M1 |
-| `tools/spritegen` | Generates base sprites (the font follows with the interface) | exists |
+| `crates/opendc-ui` | Pixel window toolkit and bitmap font text | exists |
+| `tools/spritegen` | Generates base sprites, the font and icons | exists |
 | `mods/base` | Base game content | exists |
 
 ## Simulation time
@@ -74,6 +74,20 @@ the simulation. Commands apply between ticks, including while paused.
 Sprites carry no logic, so repainting them never changes how the game plays.
 Equipment art and status lights share one rack geometry
 (`crates/opendc-render/src/rack.rs`).
+
+## Interface
+
+- Classic OpenTTD style: chunky beveled panels in warm grey, colored title bars
+  and small pixel icons.
+- OpenTTD layout: an icon toolbar along the top; date, messages and money along
+  the bottom. Speed buttons come first in the toolbar.
+- Pause, 1x, 3x and 10x.
+- The toolkit is immediate: the game describes the whole interface in a pass and
+  runs one for each input event and one to draw. Only window positions, scroll
+  positions and held buttons are remembered.
+- The interface has its own integer scale, separate from the world's zoom. It is
+  automatic unless the player chooses, and limited so that windows fit.
+- The font and icons are sprites, so mods can repaint them or add letters.
 
 ## Setting
 

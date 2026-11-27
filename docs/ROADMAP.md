@@ -16,7 +16,8 @@ and a downloadable build to play-test.
 1. [x] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
 2. [x] Renderer and sprite generator: generated PNG art that mods can repaint,
        walls with cutaway, racks with live contents, day and night
-3. [ ] Interface: windows, toolbar, status bar, tooltips, date and speed controls
+3. [x] Interface: windows, toolbar, status bar, tooltips, date and speed controls,
+       with a parts catalog, settings and mods report
 4. [ ] Campus construction: land, flooring, walls, doors, utility and network entry
        points, cable trays. One floor level; the data model leaves room for more.
 5. [ ] Server builder with compatibility rules that explain each rejection, and

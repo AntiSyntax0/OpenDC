@@ -18,5 +18,5 @@ pub use id::Id;
 pub use loader::{Conflict, DisabledMod, LoadError, LoadOutcome, Report, load};
 pub use manifest::{API_VERSION, BASE_MOD, Manifest};
 pub use picture::Picture;
-pub use registry::{Entry, Listing, Part, Registry};
+pub use registry::{Entry, Listing, Part, PartInfo, Registry};
 pub use source::{Limits, ModSource, SourceError, discover};

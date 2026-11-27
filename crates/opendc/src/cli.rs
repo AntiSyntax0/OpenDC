@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use opendc_render::iso::{Camera, Rotation};
 
+use crate::hud::{MAX_SCALE, Screen};
 use crate::scene::WallMode;
 
 pub const HELP: &str = "\
@@ -22,6 +23,10 @@ Usage: opendc [OPTIONS]
                           opens [default: 12:00 and 08:00]
   --walls <MODE>          cutaway, full or hidden [default: cutaway]
   --no-day-night          keep daylight around the clock
+  --ui-scale <1-4>        interface size [default: automatic]
+  --open <WINDOW>         start with a window open: catalog, mods or settings
+                          (may be repeated)
+  --pointer <X,Y>         put the mouse pointer here in the screenshot
   --exit-after <FRAMES>   close the window after this many frames (smoke tests)
   --check-mods            load all mods, print a report and exit; fails if any
                           mod could not be loaded
@@ -54,6 +59,10 @@ pub struct Options {
     pub time: Option<u32>,
     pub walls: WallMode,
     pub day_night: bool,
+    pub ui_scale: Option<u32>,
+    /// Windows open at the start.
+    pub open: Vec<Screen>,
+    pub pointer: Option<(i32, i32)>,
 }
 
 fn pair<T: std::str::FromStr>(text: &str, separator: char) -> Option<(T, T)> {
@@ -73,6 +82,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         time: None,
         walls: WallMode::default(),
         day_night: true,
+        ui_scale: None,
+        open: Vec::new(),
+        pointer: None,
     };
     let mut check_mods = false;
     let mut headless = false;
@@ -135,6 +147,24 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                     .context("--walls expects cutaway, full or hidden")?;
             }
             "--no-day-night" => options.day_night = false,
+            "--ui-scale" => {
+                let scale: u32 = value()?.parse().context("--ui-scale expects a number")?;
+                if !(1..=MAX_SCALE).contains(&scale) {
+                    bail!("--ui-scale must be between 1 and {MAX_SCALE}");
+                }
+                options.ui_scale = Some(scale);
+            }
+            "--open" => {
+                let name = value()?;
+                let screen = Screen::ALL
+                    .into_iter()
+                    .find(|screen| screen.name() == name)
+                    .context("--open expects catalog, mods or settings")?;
+                options.open.push(screen);
+            }
+            "--pointer" => {
+                options.pointer = Some(pair(&value()?, ',').context("--pointer expects X,Y")?);
+            }
             "--exit-after" => {
                 options.exit_after =
                     Some(value()?.parse().context("--exit-after expects a number")?);
@@ -190,6 +220,14 @@ mod tests {
     }
 
     #[test]
+    fn parses_interface_options() {
+        let o = run("--ui-scale 2 --open mods --open catalog --pointer 30,10").unwrap();
+        assert_eq!(o.ui_scale, Some(2));
+        assert_eq!(o.open, [Screen::Mods, Screen::Catalog]);
+        assert_eq!(o.pointer, Some((30, 10)));
+    }
+
+    #[test]
     fn parses_a_mod_check() {
         let o = run("--check-mods --mods-dir a --mods-dir b").unwrap();
         assert_eq!(o.action, Action::CheckMods);
@@ -211,6 +249,9 @@ mod tests {
             "--time 24:00",
             "--time 9",
             "--walls low",
+            "--ui-scale 5",
+            "--open shop",
+            "--pointer 3",
             "--mods-dir a",
             "--check-mods --headless --screenshot a.png",
         ] {

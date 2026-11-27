@@ -81,6 +81,22 @@ fn part<T: DeserializeOwned>(mut table: toml::Table) -> Result<Part<T>, String> 
     })
 }
 
+/// A part for sale, described generically so it can be listed without knowing
+/// its kind.
+#[derive(Clone, Debug)]
+pub struct PartInfo<'a> {
+    pub id: &'a Id,
+    pub name: &'a str,
+    pub description: &'a str,
+    pub listing: &'a Listing,
+    /// The fields particular to this kind, by their names in data files.
+    pub fields: toml::Table,
+}
+
+fn fields_of(spec: &impl Serialize) -> toml::Table {
+    toml::Table::try_from(spec).expect("content is always serializable")
+}
+
 macro_rules! registry {
     (
         plain { $($plain:ident: $plain_type:ident,)* }
@@ -125,6 +141,34 @@ macro_rules! registry {
                     other => return Err(format!("unknown kind of content '{other}'")),
                 }
                 Ok(())
+            }
+
+            /// The kinds of content that are sold.
+            pub const PART_KINDS: &[&str] = &[$(stringify!($part),)*];
+
+            /// The parts of one kind, in order of their IDs.
+            pub fn parts(&self, kind: &str) -> Vec<PartInfo<'_>> {
+                match kind {
+                    $(stringify!($part) => self
+                        .$part
+                        .iter()
+                        .map(|(id, entry)| PartInfo {
+                            id,
+                            name: &entry.name,
+                            description: &entry.description,
+                            listing: &entry.spec.listing,
+                            fields: fields_of(&entry.spec.item),
+                        })
+                        .collect(),)*
+                    _ => Vec::new(),
+                }
+            }
+
+            /// The display name of an entry.
+            pub fn name_of(&self, id: &Id) -> Option<&str> {
+                None
+                    $(.or_else(|| self.$plain.get(id).map(|e| e.name.as_str())))*
+                    $(.or_else(|| self.$part.get(id).map(|e| e.name.as_str())))*
             }
 
             /// Number of entries of each kind.

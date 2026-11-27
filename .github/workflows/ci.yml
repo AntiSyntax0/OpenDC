@@ -61,7 +61,8 @@ jobs:
         shell: bash
         run: >-
           target/${{ matrix.target }}/release/opendc
-          --headless --screenshot screenshot-${{ matrix.name }}.png --hover 11,14
+          --headless --screenshot screenshot-${{ matrix.name }}.png
+          --hover 11,14 --open catalog
       - name: Open a window (Linux, virtual display)
         if: runner.os == 'Linux'
         run: >-

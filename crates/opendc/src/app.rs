@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use opendc_render::iso::Camera;
-use opendc_render::{Atlas, SpriteRenderer, wgpu};
+use opendc_render::{Atlas, Frame, SpriteRenderer, wgpu};
+use opendc_ui::{Event, Ui};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -14,11 +15,13 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
-use crate::art::Sprites;
+use crate::art::{Interface, Sprites};
+use crate::catalog;
 use crate::cli::Options;
-use crate::clock::Clock;
+use crate::clock::{Clock, Speed};
 use crate::daylight;
 use crate::demo::Lot;
+use crate::hud::{self, Action, Hud, Info, Screen};
 use crate::scene::{self, MAP, View, WallMode};
 
 /// How often blinking lights are redrawn.
@@ -35,16 +38,10 @@ struct Graphics {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: SpriteRenderer,
-    sprites: Sprites,
 }
 
 impl Graphics {
-    fn new(
-        event_loop: &ActiveEventLoop,
-        window: Arc<Window>,
-        atlas: Atlas,
-        sprites: Sprites,
-    ) -> Result<Self> {
+    fn new(event_loop: &ActiveEventLoop, window: Arc<Window>, atlas: Atlas) -> Result<Self> {
         let display = Box::new(event_loop.owned_display_handle());
         let instance = wgpu::Instance::new(
             wgpu::InstanceDescriptor::new_with_display_handle_from_env(display),
@@ -81,7 +78,6 @@ impl Graphics {
             device,
             queue,
             renderer,
-            sprites,
         })
     }
 
@@ -98,7 +94,7 @@ impl Graphics {
     }
 
     /// Draws a frame. Returns false if it was skipped.
-    fn draw(&mut self, lot: &Lot, camera: &Camera, view: View) -> Result<bool> {
+    fn draw(&mut self, frame: &Frame) -> Result<bool> {
         use wgpu::CurrentSurfaceTexture as Current;
         let (surface_texture, reconfigure) = match self.surface.get_current_texture() {
             Current::Success(texture) => (texture, false),
@@ -118,9 +114,8 @@ impl Graphics {
         let target = surface_texture
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        let frame = scene::build_frame(&self.sprites, lot, camera, self.viewport(), view);
         self.renderer
-            .render(&self.device, &self.queue, &target, self.viewport(), &frame);
+            .render(&self.device, &self.queue, &target, self.viewport(), frame);
         self.window.pre_present_notify();
         self.queue.present(surface_texture);
         if reconfigure {
@@ -138,24 +133,34 @@ struct App {
     dragging: bool,
     held: HashSet<KeyCode>,
     last_pan: Option<Instant>,
+    /// Wheel movement not yet amounting to a whole step.
     scroll: f64,
-    title: String,
     /// Taken when the window is created.
-    art: Option<(Atlas, Sprites)>,
+    atlas: Option<Atlas>,
+    sprites: Sprites,
+    interface: Interface,
+    ui: Ui,
+    hud: Hud,
+    scale_choice: Option<u32>,
     lot: Lot,
     clock: Clock,
     walls: WallMode,
     day_night: bool,
     started: Instant,
     next_animation: Instant,
+    quitting: bool,
     frames: u32,
     error: Option<anyhow::Error>,
 }
 
 impl App {
+    /// The tile under the pointer, unless the interface is in the way.
     fn hover(&self) -> Option<(i32, i32)> {
         let graphics = self.graphics.as_ref()?;
         let cursor = self.cursor?;
+        if self.ui.owns_pointer() {
+            return None;
+        }
         self.camera
             .tile_at(MAP, graphics.viewport(), (cursor.x as f32, cursor.y as f32))
     }
@@ -166,33 +171,104 @@ impl App {
         }
     }
 
-    /// Until the in-game UI exists, the title bar shows the view state.
-    fn update_title(&mut self) {
-        let tile = self
-            .hover()
-            .map_or_else(String::new, |(x, y)| format!(" | tile {x},{y}"));
-        let title = format!(
-            "OpenDC {} | {} | zoom {}x | rotation {} | walls {}{tile}",
-            env!("CARGO_PKG_VERSION"),
-            self.clock.label(),
-            self.camera.zoom,
-            u32::from(self.camera.rotation.quarter_turns()) * 90,
-            self.walls.name(),
-        );
-        if title != self.title {
-            if let Some(graphics) = &self.graphics {
-                graphics.window.set_title(&title);
-            }
-            self.title = title;
-        }
+    /// Screen pixels per interface pixel.
+    fn ui_scale(&self) -> u32 {
+        self.graphics.as_ref().map_or(1, |g| {
+            hud::scale(self.scale_choice, g.window.scale_factor(), g.viewport())
+        })
     }
 
-    fn zoom_by(&mut self, steps: i32) {
+    /// Tells the interface how big the window is and where the pointer is, both
+    /// in its own pixels.
+    fn sync_ui(&mut self) {
+        let Some(viewport) = self.graphics.as_ref().map(Graphics::viewport) else {
+            return;
+        };
+        let scale = self.ui_scale();
+        self.ui
+            .set_screen(((viewport.0 / scale) as i32, (viewport.1 / scale) as i32));
+        let pointer = self.cursor.map(|c| {
+            let scale = f64::from(scale);
+            ((c.x / scale) as i32, (c.y / scale) as i32)
+        });
+        self.ui.pointer_moved(pointer);
+    }
+
+    /// Runs the interface once, drawing it onto `frame`.
+    fn run_ui(&mut self, event: Event, frame: &mut Frame) -> Vec<Action> {
+        let info = Info {
+            date: self.clock.label(),
+            cash: catalog::money(self.clock.cash()),
+            speed: self.clock.speed(),
+            walls: self.walls,
+            day_night: self.day_night,
+            scale_choice: self.scale_choice,
+            tile: self.hover(),
+        };
+        frame.zoom = self.ui_scale();
+        let now = self.started.elapsed().as_millis() as u64;
+        let (hud, interface) = (&mut self.hud, &self.interface);
+        self.ui.pass(event, now, &interface.skin, frame, |pass| {
+            hud.build(pass, interface, &info)
+        })
+    }
+
+    /// Gives the interface an input event and does what it asks for.
+    fn ui_input(&mut self, event_loop: &ActiveEventLoop, event: Event) {
+        self.sync_ui();
+        let mut unused = Frame::new(crate::art::BACKGROUND, 1);
+        for action in self.run_ui(event, &mut unused) {
+            self.apply(action);
+        }
+        if self.quitting {
+            event_loop.exit();
+        }
+        self.redraw_soon();
+    }
+
+    fn apply(&mut self, action: Action) {
+        match action {
+            Action::SetSpeed(speed) => self.clock.set_speed(speed, Instant::now()),
+            Action::Toggle(screen) => screen.toggle(&mut self.ui),
+            Action::RotateLeft => {
+                self.camera.rotation = self.camera.rotation.counter_clockwise();
+            }
+            Action::RotateRight => self.camera.rotation = self.camera.rotation.clockwise(),
+            Action::ZoomIn => self.zoom_by(1, None),
+            Action::ZoomOut => self.zoom_by(-1, None),
+            Action::SetWalls(walls) => self.walls = walls,
+            Action::SetDayNight(on) => self.day_night = on,
+            Action::SetScale(choice) => self.scale_choice = choice,
+            Action::Quit => self.quitting = true,
+        }
+        self.redraw_soon();
+    }
+
+    /// The world, then the interface over it.
+    fn compose(&mut self, viewport: (u32, u32)) -> Frame {
+        self.sync_ui();
+        let view = View {
+            walls: self.walls,
+            light: if self.day_night {
+                daylight::at(self.clock.minute_of_day())
+            } else {
+                daylight::NOON
+            },
+            animation_ms: self.clock.animation_ms(),
+            hover: self.hover(),
+        };
+        let mut frame = scene::build_frame(&self.sprites, &self.lot, &self.camera, viewport, view);
+        self.run_ui(Event::Idle, &mut frame);
+        frame
+    }
+
+    /// Zooms around `anchor`, or the middle of the window.
+    fn zoom_by(&mut self, steps: i32, anchor: Option<PhysicalPosition<f64>>) {
         let Some(graphics) = &self.graphics else {
             return;
         };
         let viewport = graphics.viewport();
-        let anchor = self.cursor.map_or_else(
+        let anchor = anchor.map_or_else(
             || (viewport.0 as f32 / 2.0, viewport.1 as f32 / 2.0),
             |c| (c.x as f32, c.y as f32),
         );
@@ -236,18 +312,45 @@ impl App {
         if repeat {
             return;
         }
-        match code {
-            KeyCode::KeyQ => self.camera.rotation = self.camera.rotation.counter_clockwise(),
-            KeyCode::KeyE => self.camera.rotation = self.camera.rotation.clockwise(),
-            KeyCode::Equal | KeyCode::NumpadAdd => self.zoom_by(1),
-            KeyCode::Minus | KeyCode::NumpadSubtract => self.zoom_by(-1),
-            KeyCode::KeyC => self.walls = self.walls.next(),
-            KeyCode::KeyN => self.day_night = !self.day_night,
+        let speed = |speed| Some(Action::SetSpeed(speed));
+        let action = match code {
+            KeyCode::Space => {
+                self.clock.toggle_pause(Instant::now());
+                None
+            }
+            KeyCode::Digit1 | KeyCode::Numpad1 => speed(Speed::Normal),
+            KeyCode::Digit2 | KeyCode::Numpad2 => speed(Speed::Fast),
+            KeyCode::Digit3 | KeyCode::Numpad3 => speed(Speed::Fastest),
+            KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
+            KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),
+            KeyCode::KeyO => Some(Action::Toggle(Screen::Settings)),
+            KeyCode::KeyQ => Some(Action::RotateLeft),
+            KeyCode::KeyE => Some(Action::RotateRight),
+            KeyCode::Equal | KeyCode::NumpadAdd => {
+                self.zoom_by(1, self.cursor);
+                None
+            }
+            KeyCode::Minus | KeyCode::NumpadSubtract => {
+                self.zoom_by(-1, self.cursor);
+                None
+            }
+            KeyCode::KeyC => Some(Action::SetWalls(self.walls.next())),
+            KeyCode::KeyN => Some(Action::SetDayNight(!self.day_night)),
             KeyCode::Home => {
                 self.camera = scene::default_camera(self.camera.zoom);
+                None
             }
-            KeyCode::Escape => event_loop.exit(),
-            _ => {}
+            KeyCode::Escape => {
+                self.ui.close_front();
+                None
+            }
+            _ => None,
+        };
+        if let Some(action) = action {
+            self.apply(action);
+        }
+        if self.quitting {
+            event_loop.exit();
         }
         self.redraw_soon();
     }
@@ -259,15 +362,15 @@ impl ApplicationHandler for App {
             return;
         }
         let attributes = Window::default_attributes()
-            .with_title("OpenDC")
+            .with_title(concat!("OpenDC ", env!("CARGO_PKG_VERSION")))
             .with_inner_size(LogicalSize::new(1280.0, 800.0))
             .with_min_inner_size(LogicalSize::new(640.0, 400.0));
         let result = event_loop
             .create_window(attributes)
             .context("could not create a window")
             .and_then(|window| {
-                let (atlas, sprites) = self.art.take().context("the art was already used")?;
-                Graphics::new(event_loop, Arc::new(window), atlas, sprites)
+                let atlas = self.atlas.take().context("the art was already used")?;
+                Graphics::new(event_loop, Arc::new(window), atlas)
             });
         match result {
             Ok(graphics) => {
@@ -278,6 +381,11 @@ impl ApplicationHandler for App {
                 });
                 graphics.window.request_redraw();
                 self.graphics = Some(graphics);
+                // Windows are centered, so the screen size must be known first.
+                self.sync_ui();
+                for screen in &self.options.open {
+                    screen.open(&mut self.ui);
+                }
             }
             Err(error) => {
                 self.error = Some(error);
@@ -305,16 +413,30 @@ impl ApplicationHandler for App {
                     self.camera.drag(MAP, delta);
                 }
                 self.cursor = Some(position);
+                self.sync_ui();
                 self.redraw_soon();
             }
             WindowEvent::CursorLeft { .. } => {
                 self.cursor = None;
                 self.dragging = false;
+                self.sync_ui();
                 self.redraw_soon();
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if matches!(button, MouseButton::Right | MouseButton::Middle) {
-                    self.dragging = state == ElementState::Pressed;
+                let pressed = state == ElementState::Pressed;
+                match button {
+                    MouseButton::Left => {
+                        let event = if pressed {
+                            Event::Press
+                        } else {
+                            Event::Release
+                        };
+                        self.ui_input(event_loop, event);
+                    }
+                    MouseButton::Right | MouseButton::Middle => {
+                        self.dragging = pressed && !self.ui.owns_pointer();
+                    }
+                    _ => {}
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -332,7 +454,11 @@ impl ApplicationHandler for App {
                 let whole = self.scroll.trunc();
                 if whole != 0.0 {
                     self.scroll -= whole;
-                    self.zoom_by(whole as i32);
+                    if self.ui.owns_pointer() {
+                        self.ui_input(event_loop, Event::Scroll(whole as i32));
+                    } else {
+                        self.zoom_by(whole as i32, self.cursor);
+                    }
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -349,23 +475,17 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(false) => {
                 self.held.clear();
                 self.dragging = false;
+                self.ui.release_all();
             }
             WindowEvent::RedrawRequested => {
-                self.update_title();
-                let view = View {
-                    walls: self.walls,
-                    light: if self.day_night {
-                        daylight::at(self.clock.minute_of_day())
-                    } else {
-                        daylight::NOON
-                    },
-                    animation_ms: self.started.elapsed().as_millis() as u64,
-                    hover: self.hover(),
+                let Some(viewport) = self.graphics.as_ref().map(Graphics::viewport) else {
+                    return;
                 };
+                let frame = self.compose(viewport);
                 let Some(graphics) = &mut self.graphics else {
                     return;
                 };
-                match graphics.draw(&self.lot, &self.camera, view) {
+                match graphics.draw(&frame) {
                     Ok(true) => {
                         self.frames += 1;
                         if let Some(limit) = self.options.exit_after {
@@ -406,13 +526,18 @@ impl ApplicationHandler for App {
 }
 
 pub fn run(options: Options) -> Result<()> {
-    let (registry, atlas, sprites) = crate::load_art()?;
-    let clock = Clock::new(&registry, options.time.unwrap_or(8 * 60))?;
+    let (outcome, unreadable, art) = crate::load()?;
+    let clock = Clock::new(&outcome.registry, options.time.unwrap_or(8 * 60))?;
     let event_loop = EventLoop::new().context("could not start the window system")?;
     let mut camera = scene::default_camera(options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     let mut app = App {
-        art: Some((atlas, sprites)),
+        atlas: Some(art.atlas),
+        sprites: art.sprites,
+        interface: art.interface,
+        ui: Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT),
+        hud: Hud::new(&outcome, &unreadable),
+        scale_choice: options.ui_scale,
         lot: Lot::new(),
         clock,
         walls: options.walls,
@@ -427,7 +552,7 @@ pub fn run(options: Options) -> Result<()> {
         held: HashSet::new(),
         last_pan: None,
         scroll: 0.0,
-        title: String::new(),
+        quitting: false,
         frames: 0,
         error: None,
     };

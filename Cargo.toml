@@ -5,6 +5,7 @@ members = [
     "crates/opendc-data",
     "crates/opendc-render",
     "crates/opendc-sim",
+    "crates/opendc-ui",
     "tools/spritegen",
 ]
 
@@ -18,6 +19,7 @@ rust-version = "1.100"
 [workspace.dependencies]
 opendc-data = { path = "crates/opendc-data", version = "0.1.0" }
 opendc-sim = { path = "crates/opendc-sim" }
+opendc-ui = { path = "crates/opendc-ui" }
 opendc-render = { path = "crates/opendc-render", version = "0.1.0" }
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }

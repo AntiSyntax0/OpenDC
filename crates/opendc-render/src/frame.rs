@@ -1,0 +1,72 @@
+//! The list of things to draw.
+
+use crate::{Rgba, SpriteId};
+
+pub const WHITE: Rgba = [255; 4];
+
+/// Multiplies two colors channel by channel.
+pub fn modulate(a: Rgba, b: Rgba) -> Rgba {
+    std::array::from_fn(|i| ((u16::from(a[i]) * u16::from(b[i]) + 127) / 255) as u8)
+}
+
+/// One sprite to draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quad {
+    pub sprite: SpriteId,
+    /// Top-left corner in art pixels.
+    pub x: i32,
+    pub y: i32,
+    /// For fills: the size to stretch the sprite's first pixel to.
+    pub stretch: Option<(i32, i32)>,
+    pub tint: Rgba,
+    /// Screen pixels per art pixel.
+    pub zoom: u32,
+}
+
+/// Sprites to draw, back to front. Different parts of a frame, such as the
+/// world and the interface, can use different zoom levels.
+pub struct Frame {
+    pub clear: Rgba,
+    /// Applies to what is drawn from now on.
+    pub zoom: u32,
+    quads: Vec<Quad>,
+}
+
+impl Frame {
+    pub fn new(clear: Rgba, zoom: u32) -> Self {
+        Self {
+            clear,
+            zoom,
+            quads: Vec::new(),
+        }
+    }
+
+    /// Draws a sprite with its top-left corner at `(x, y)`. Each of its pixels
+    /// is multiplied by `tint`.
+    pub fn draw(&mut self, sprite: SpriteId, x: i32, y: i32, tint: Rgba) {
+        self.push(sprite, x, y, None, tint);
+    }
+
+    /// Fills a rectangle with `color`. `white` is a sprite whose first pixel is
+    /// opaque white.
+    pub fn fill(&mut self, white: SpriteId, x: i32, y: i32, size: (i32, i32), color: Rgba) {
+        if size.0 > 0 && size.1 > 0 {
+            self.push(white, x, y, Some(size), color);
+        }
+    }
+
+    fn push(&mut self, sprite: SpriteId, x: i32, y: i32, stretch: Option<(i32, i32)>, tint: Rgba) {
+        self.quads.push(Quad {
+            sprite,
+            x,
+            y,
+            stretch,
+            tint,
+            zoom: self.zoom.max(1),
+        });
+    }
+
+    pub fn quads(&self) -> &[Quad] {
+        &self.quads
+    }
+}

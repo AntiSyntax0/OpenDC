@@ -1,5 +1,5 @@
 struct View {
-    // Viewport size in art pixels (physical size divided by zoom).
+    // Viewport size in screen pixels.
     size: vec2<f32>,
     _padding: vec2<f32>,
 }
@@ -11,7 +11,8 @@ struct Instance {
     @location(0) position: vec2<f32>,
     @location(1) size: vec2<f32>,
     @location(2) origin: vec2<f32>,
-    @location(3) tint: vec4<f32>,
+    @location(3) extent: vec2<f32>,
+    @location(4) tint: vec4<f32>,
 }
 
 struct VertexOut {
@@ -27,7 +28,7 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
     let ndc = pixel / view.size * 2.0 - 1.0;
     var out: VertexOut;
     out.position = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
-    out.texel = instance.origin + corner * instance.size;
+    out.texel = instance.origin + corner * instance.extent;
     out.tint = instance.tint;
     return out;
 }

@@ -191,7 +191,19 @@ Notes:
   pixels, and a sprite up to 256x256.
 - Repainting does not change the content fingerprint, which saves and replays use
   to detect different game data.
-- Adding new sprites is possible, but nothing can refer to them yet.
+- Apart from font letters, adding new sprites is possible, but nothing can refer
+  to them yet.
+
+### Font and icons
+
+Each letter is a sprite named `glyph_` plus its Unicode number in four or more
+lowercase hex digits: `base:sprite/glyph_0041` is `A`. Letters are 9 pixels
+tall, with capitals in the top 7 rows, and may have any width. Draw them white;
+the game colors them. Add a letter the base font lacks by defining a sprite with
+such a name in your own mod. Text with no glyph shows as `?`. To change a base
+letter, patch or replace the base sprite.
+
+Toolbar icons are the 12x12 sprites named `base:sprite/icon_...`.
 
 The base sprites are drawn by [`tools/spritegen`](../tools/spritegen). To change
 them in the game itself, edit the generator and run `cargo run -p spritegen`.
@@ -203,10 +215,16 @@ languages fall back to English.
 
 ```toml
 "error.not_enough_cash" = "You cannot afford that."
+"ui.window.catalog" = "Parts catalog"
 ```
 
+Interface text uses keys starting with `ui.`; see
+[the base file](../mods/base/lang/en.toml). `{}` marks where the game puts a
+value. The parts catalog labels a data field with `ui.field.<name>` and names a
+fixed choice with `ui.value.<choice>`.
+
 Entry names and descriptions are written in English inside the entries.
-Translating them by key will come with the interface.
+Translating them, and choosing a language, will come later.
 
 ## Limits
 
