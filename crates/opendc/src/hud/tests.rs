@@ -5,17 +5,17 @@ use super::*;
 use crate::clock::Clock;
 use crate::{art, mods};
 
-struct Harness {
-    ui: Ui,
-    hud: Hud,
+pub(super) struct Harness {
+    pub ui: Ui,
+    pub hud: Hud,
     art: Interface,
-    registry: Registry,
-    clock: Clock,
+    pub registry: Registry,
+    pub clock: Clock,
     tool: Option<Tool>,
 }
 
 impl Harness {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let (outcome, unreadable) = mods::load_bundled().unwrap();
         let art = art::build(&outcome.registry).unwrap().interface;
         let mut ui = Ui::new(TOOLBAR_HEIGHT, STATUS_HEIGHT);
@@ -34,7 +34,7 @@ impl Harness {
         }
     }
 
-    fn pass(&mut self, event: Event, now: u64) -> Vec<Action> {
+    pub fn pass(&mut self, event: Event, now: u64) -> Vec<Action> {
         let info = Info {
             date: "2027-01-01   08:00".into(),
             cash: "$40,000".into(),
@@ -60,7 +60,7 @@ impl Harness {
         })
     }
 
-    fn click(&mut self, at: (i32, i32)) -> Vec<Action> {
+    pub fn click(&mut self, at: (i32, i32)) -> Vec<Action> {
         self.ui.pointer_moved(Some(at));
         self.pass(Event::Press, 0);
         self.pass(Event::Release, 0)
@@ -81,7 +81,7 @@ fn toolbar_buttons_ask_for_their_actions() {
         [Action::Toggle(Screen::Build)]
     );
     assert_eq!(
-        h.click((3 + 6 * 19 + 10 + 9, 11)),
+        h.click((3 + 7 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }

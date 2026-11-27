@@ -133,6 +133,41 @@ placeholders until the balance work in M1 step 7 and M5.
 - A new game screen offers the starts. Region, units and difficulty come in M1
   step 8.
 
+## Servers
+
+Answers for the server builder (M1 step 5):
+
+- Better than Dead Sector's board builder at: choosing parts, deeper hardware and
+  clearer feedback.
+- A visual top-down view of the inside of the case, with sockets and slots where
+  they sit. Parts appear as they are fitted.
+- Parts that don't fit are greyed out with the reason. Softer problems are
+  allowed with a warning.
+- Depth: fit plus performance. Hard rules for what fits. Memory channels, PCIe
+  bandwidth, airflow and supply redundancy affect warnings and figures.
+- A new design starts with the case, then the board.
+- A few ready-made example designs.
+- Designs are free. Ordered servers are paid for, arrive by delivery truck and
+  wait in storage. The slowest part sets the delivery time: common parts take
+  hours, large or high-end ones days.
+
+Choices made while building it, open to change:
+
+- Names are made up automatically, since there is no text typing yet.
+- Saved designs belong to the game and are lost with it until saves exist.
+- An order is paid up front, takes two game hours of assembly on top of its
+  slowest part, and can be cancelled for a full refund until it arrives.
+- Delivered servers cannot be sold yet.
+- Parts can only be ordered between their sale dates. Reputation requirements
+  are not enforced yet.
+- Warnings, not blocks: a cooler too weak for its processor (which slows it), a
+  card in a slot with fewer lanes, uneven memory, and thin power headroom.
+- Simplifications: a double-width card covers the next slot; storage controllers
+  are all short, low-profile cards; memory runs at the speed of the slowest
+  module; each slot's lanes are checked but not a processor's lane total; the
+  performance figures are game numbers, not benchmarks.
+- One delivery truck is shown, for the order due next.
+
 ## Rules that are expensive to change later
 
 - All state changes are serializable commands applied on a fixed tick. The

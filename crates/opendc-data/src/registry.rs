@@ -28,9 +28,23 @@ pub struct Listing {
     /// Reputation needed to buy it.
     #[serde(default)]
     pub reputation: u32,
+    /// Hours until a supplier can have it here.
+    #[serde(default = "usual_lead")]
+    pub lead_hours: u16,
 }
 
-const LISTING_FIELDS: [&str; 4] = ["price", "available_from", "available_until", "reputation"];
+/// How long an ordinary part takes to arrive.
+fn usual_lead() -> u16 {
+    8
+}
+
+const LISTING_FIELDS: [&str; 5] = [
+    "price",
+    "available_from",
+    "available_until",
+    "reputation",
+    "lead_hours",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Part<T> {
@@ -201,6 +215,7 @@ registry! {
         provider: Provider,
         utility_plan: UtilityPlan,
         site: Site,
+        server_design: ServerDesign,
     }
     parts {
         chassis: Chassis,

@@ -64,6 +64,12 @@ jobs:
           --headless --screenshot screenshot-${{ matrix.name }}.png
           --start base:start/starter_room --commands docs/examples/campus.toml
           --advance 90 --zoom 1 --open build --tool base:tray/data_overhead --drag 21.5,30.5,26.5,34.5
+      - name: Render the server builder
+        shell: bash
+        run: >-
+          target/${{ matrix.target }}/release/opendc
+          --headless --screenshot builder-${{ matrix.name }}.png --ui-scale 2
+          --start base:start/starter_room --design base:server_design/compute
       - name: Open a window (Linux, virtual display)
         if: runner.os == 'Linux'
         run: >-
@@ -72,7 +78,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: screenshot-${{ matrix.name }}
-          path: screenshot-${{ matrix.name }}.png
+          path: |
+            screenshot-${{ matrix.name }}.png
+            builder-${{ matrix.name }}.png
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |

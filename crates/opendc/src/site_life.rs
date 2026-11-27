@@ -10,10 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use opendc_data::Registry;
 use opendc_data::defs::Service;
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
+use opendc_sim::GameState;
 use opendc_sim::campus::{
     CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Campus, CrewPhase, Hookup,
     Piece, UTILITY_WORK_MINUTES,
 };
+use opendc_sim::server::Shop;
 
 pub type Point = (f32, f32);
 
@@ -25,6 +27,10 @@ const DRIVE_TILES: f32 = 16.0;
 /// How far along the road from the nearest spot a provider's truck stops, so
 /// that it and the builders' truck can both be seen.
 const PROVIDER_PARKING: f32 = 2.2;
+/// How far along the road the other way a delivery truck stops.
+const DELIVERY_PARKING: f32 = -2.2;
+/// How long before an order is due that its truck is first seen.
+const UNLOADING_MINUTES: u64 = CREW_ARRIVAL_MINUTES as u64 + 20;
 /// Shares of a provider's working time spent digging, then fitting. The rest
 /// is filling the trench in.
 const DIG_UNTIL: f64 = 0.6;
@@ -37,6 +43,7 @@ pub enum Trade {
     Builders,
     Power,
     Data,
+    Delivery,
 }
 
 impl Trade {
@@ -58,6 +65,8 @@ pub enum Look {
     Stake,
     Spoil,
     Pallet,
+    /// Boxed servers being unloaded.
+    Parcels,
     /// A frame of a puff, 0 to 2.
     Dust(usize),
 }
@@ -472,9 +481,104 @@ fn provider(campus: &Campus, number: u32, hookup: &Hookup, now: f64, life: &mut 
     });
 }
 
+/// Where deliveries are set down: outside the first door, or on the
+/// company's land by the road.
+fn drop_off(campus: &Campus, registry: &Registry) -> Option<Point> {
+    let door = campus.walls().find(|(edge, wall)| {
+        let door = registry.wall.get(&wall.kind).is_some_and(|w| w.spec.door);
+        door && campus.todo(Piece::Wall(*edge)) == 0
+    });
+    if let Some((edge, _)) = door {
+        // On the side that has no floor, which is outdoors.
+        let (x, y) = middle(edge);
+        let (dx, dy) = match edge.axis {
+            Axis::X => (0.0, 0.6),
+            Axis::Y => (0.6, 0.0),
+        };
+        let beyond = (edge.x, edge.y);
+        let side = if campus.floor(beyond).is_none() {
+            1.0
+        } else {
+            -1.0
+        };
+        return Some((x + dx * side, y + dy * side));
+    }
+    let owned = campus.owned().map(center);
+    owned.min_by(|&a, &b| {
+        let away = |p: Point| {
+            let tile = (p.0 as i32, p.1 as i32);
+            let road = campus.nearest_road(tile).map_or(p, center);
+            (road.0 - p.0).abs() + (road.1 - p.1).abs()
+        };
+        away(a).total_cmp(&away(b))
+    })
+}
+
+/// The truck that brings an order: it drives up shortly before the order is
+/// due, two people carry the boxes over, and it leaves again.
+fn delivery(registry: &Registry, campus: &Campus, shop: &Shop, now: f64, out: &mut Vec<Actor>) {
+    let arrival = f64::from(CREW_ARRIVAL_MINUTES);
+    let unloading = UNLOADING_MINUTES as f64;
+    // One truck is drawn for everything on its way, and one for what has just
+    // been left.
+    let due = shop
+        .orders()
+        .iter()
+        .map(|o| o.arrives_tick as f64)
+        .filter(|&due| due - now <= unloading)
+        .min_by(f64::total_cmp);
+    let left = shop
+        .storage()
+        .iter()
+        .map(|s| now - s.delivered_tick as f64)
+        .filter(|gone| (0.0..arrival).contains(gone))
+        .min_by(f64::total_cmp);
+    if due.is_none() && left.is_none() {
+        return;
+    }
+    let Some(target) = drop_off(campus, registry) else {
+        return;
+    };
+    let tile = (target.0.floor() as i32, target.1.floor() as i32);
+    let Some(road) = campus.nearest_road(tile) else {
+        return;
+    };
+    let to = [offset(target, (-0.3, 0.2)), offset(target, (0.3, -0.1))];
+    let visit = |leaving| Visit {
+        campus,
+        trade: Trade::Delivery,
+        road: (road, DELIVERY_PARKING),
+        leaving,
+    };
+    if let Some(due) = due {
+        let minutes = (unloading - (due - now)).clamp(0.0, unloading);
+        let visit = visit(false);
+        visit.truck(minutes.min(arrival), out);
+        if minutes >= arrival {
+            for (person, &at) in to.iter().enumerate() {
+                out.push(Actor {
+                    at,
+                    look: Look::Worker(Trade::Delivery, pose(now, 4.0, 2, person)),
+                });
+            }
+            out.push(Actor {
+                at: target,
+                look: Look::Parcels,
+            });
+        } else {
+            visit.walkers(now, minutes, &to, out);
+        }
+    } else if let Some(gone) = left {
+        let visit = visit(true);
+        visit.truck(arrival - gone, out);
+        visit.walkers(now, arrival - gone, &to, out);
+    }
+}
+
 /// Everything the crews are doing `fraction` of the way through the minute
 /// after `tick`.
-pub fn observe(registry: &Registry, campus: &Campus, tick: u64, fraction: f32) -> SiteLife {
+pub fn observe(registry: &Registry, game: &GameState, fraction: f32) -> SiteLife {
+    let (campus, tick) = (game.campus(), game.tick());
     let fraction = f64::from(fraction.clamp(0.0, 1.0));
     let now = tick as f64 + fraction;
     let mut life = SiteLife::default();
@@ -483,12 +587,14 @@ pub fn observe(registry: &Registry, campus: &Campus, tick: u64, fraction: f32) -
     for (number, hookup) in campus.hookups() {
         provider(campus, number, hookup, now, &mut life);
     }
+    delivery(registry, campus, game.shop(), now, &mut life.actors);
     life
 }
 
 #[cfg(test)]
 mod tests {
-    use opendc_sim::{Command, GameState, NewGame, TICKS_PER_DAY};
+    use opendc_sim::server::Design;
+    use opendc_sim::{Command, NewGame, TICKS_PER_DAY};
 
     use super::*;
     use crate::mods;
@@ -525,7 +631,7 @@ mod tests {
         while game.tick() < tick {
             game.step();
         }
-        observe(&registry(), game.campus(), game.tick(), 0.0)
+        observe(&registry(), game, 0.0)
     }
 
     fn has(life: &SiteLife, wanted: impl Fn(Look) -> bool) -> bool {
@@ -585,6 +691,42 @@ mod tests {
     }
 
     #[test]
+    fn a_truck_brings_an_order_and_leaves() {
+        let registry = registry();
+        let options = NewGame {
+            start: "base:start/starter_room".parse().unwrap(),
+            company_name: "Test".into(),
+            seed: 1,
+        };
+        let mut game = GameState::new(&registry, &options).unwrap();
+        let id = "base:server_design/web".parse().unwrap();
+        let preset = &registry.server_design[&id].spec;
+        let design = Design::from_preset(&registry, preset).unwrap();
+        let order = Command::OrderServers {
+            name: "Web".into(),
+            design,
+            count: 1,
+        };
+        game.apply(&registry, &order).unwrap();
+        let due = game.shop().orders()[0].arrives_tick;
+        let boxes = |life: &SiteLife| has(life, |l| l == Look::Parcels);
+        let truck = |life: &SiteLife| has(life, |l| matches!(l, Look::Truck(Trade::Delivery, _)));
+
+        assert!(!truck(&at(&mut game, due - UNLOADING_MINUTES - 1)));
+        let coming = at(&mut game, due - UNLOADING_MINUTES + 5);
+        assert!(truck(&coming) && !boxes(&coming));
+        let unloading = at(&mut game, due - 5);
+        assert!(truck(&unloading) && boxes(&unloading));
+        let leaving = at(&mut game, due + 5);
+        assert!(truck(&leaving) && !boxes(&leaving));
+        assert!(
+            at(&mut game, due + u64::from(CREW_LEAVING_MINUTES))
+                .actors
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn nobody_is_about_when_there_is_no_work() {
         let registry = mods::load_bundled().unwrap().0.registry;
         let options = NewGame {
@@ -593,6 +735,6 @@ mod tests {
             seed: 1,
         };
         let game = GameState::new(&registry, &options).unwrap();
-        assert!(observe(&registry, game.campus(), 0, 0.5).actors.is_empty());
+        assert!(observe(&registry, &game, 0.5).actors.is_empty());
     }
 }

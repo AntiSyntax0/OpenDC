@@ -15,12 +15,14 @@ pub enum Trade {
     Builders,
     Power,
     Data,
+    Delivery,
 }
 
-pub const TRADES: [(Trade, &str); 3] = [
+pub const TRADES: [(Trade, &str); 4] = [
     (Trade::Builders, "builders"),
     (Trade::Power, "power"),
     (Trade::Data, "data"),
+    (Trade::Delivery, "delivery"),
 ];
 
 /// A box of a vehicle, measured in tiles along it (forward is positive) and
@@ -104,6 +106,7 @@ pub fn truck(trade: Trade, direction: u8) -> Drawing {
         Trade::Builders => (0xc84830, 0xe8e0d0),
         Trade::Power => (0xe8a020, 0x303030),
         Trade::Data => (0xf0f0e8, 0x2868b8),
+        Trade::Delivery => (0x3c7c50, 0xf0d860),
     };
     let mut canvas = Canvas::new();
     // Wheels on the far side go under the chassis, the near ones over it.
@@ -135,7 +138,7 @@ pub fn truck(trade: Trade, direction: u8) -> Drawing {
     } else {
         let mut van = part((-0.64, 0.22), (-0.26, 0.26), (13, 27), 0xf0f0e8);
         van.stripe = Some((17, 21, rgb(trim)));
-        if trade == Trade::Power {
+        if matches!(trade, Trade::Power | Trade::Delivery) {
             van.color = rgb(body);
         }
         rear.push(van);
@@ -278,6 +281,8 @@ pub fn worker(trade: Trade, pose: usize) -> Drawing {
         Trade::Builders => (rgb(0xfcd020), rgb(0xf06818)),
         Trade::Power => (rgb(0xf8f8f8), rgb(0xd8e828)),
         Trade::Data => (rgb(0xf8f8f8), rgb(0x2878d8)),
+        // A cap and a polo shirt.
+        Trade::Delivery => (rgb(0x2c5c3c), rgb(0x4c9c64)),
     };
     let mut canvas = Canvas::new();
     shadow(&mut canvas, 5);
@@ -366,6 +371,31 @@ pub fn pallet() -> Drawing {
             }
         })
     });
+    canvas.finish()
+}
+
+/// Boxed servers set down beside a delivery truck.
+pub fn parcels() -> Drawing {
+    let mut canvas = Canvas::new();
+    let boxes = [
+        ((0.28, 0.56, 0.3, 0.62), 0, 9),
+        ((0.58, 0.76, 0.42, 0.66), 0, 7),
+        ((0.31, 0.53, 0.34, 0.58), 9, 15),
+    ];
+    for (footprint, from, to) in boxes {
+        canvas.extrude(footprint, from, to, |surface| {
+            Some(match surface {
+                // A strip of tape across the lid.
+                Surface::Top { u, v } if (u - v + 1.0).rem_euclid(0.2) < 0.04 => rgb(0xe8d098),
+                Surface::Top { .. } => rgb(0xd0a060),
+                Surface::Side { side, up, .. } => {
+                    let light = if side == Side::Left { 96 } else { 76 };
+                    let seam = up == from || up == to - 1;
+                    shade(rgb(if seam { 0x805828 } else { 0xb88848 }), light)
+                }
+            })
+        });
+    }
     canvas.finish()
 }
 

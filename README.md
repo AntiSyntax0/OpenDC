@@ -9,8 +9,8 @@ be moddable.
 
 > **Status: early development.** You can build a campus: buy land, lay floors,
 > put up walls and doors, run cable trays, and order power and internet
-> connections. There are no racks, servers or contracts yet, nothing earns money
-> and games cannot be saved. All prices are placeholders. See the
+> connections, and design servers and have them delivered. There are no racks or
+> contracts yet, nothing earns money and games cannot be saved. All prices are placeholders. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -43,6 +43,24 @@ For a connection, survey stakes mark the trench during the wait. Near the end th
 provider's crew arrives, digs from the street, fits the cabinet and fills the
 trench in. A connection waits until its wall and the floor behind it are built.
 
+### Servers
+
+Open **Servers** (`V`).
+
+- **Designs** lists your saved designs and a few ready-made ones. Order them as
+  they are, or edit or copy them.
+- **Builder:** pick a case, then a board that goes in it, then the other parts.
+  Click a slot in the picture of the server, or a category button, to see parts
+  for it. Parts that cannot work there are greyed out and say why (rest the
+  pointer on one to read it all). Choosing a part shows what it would change.
+  **Compare** holds a part so you can see it beside another. **Fill free** puts
+  it in every empty slot that takes it. The tabs under the picture list problems
+  and warnings, and the server's figures.
+- **Orders:** designs cost nothing; ordering one pays for its parts. A truck
+  brings the servers after hours or days, depending on the slowest part, and
+  they wait in storage until racks arrive in a later version. You can cancel
+  until then.
+
 Floored tiles count as indoors. Trays only go indoors, and under-floor trays need
 a raised floor.
 
@@ -58,6 +76,7 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 | Left click or drag on the map | Use the chosen tool |
 | `G` | Build window |
 | `U` | Utilities window |
+| `V` | Servers window |
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
 | `M` | Mods report |

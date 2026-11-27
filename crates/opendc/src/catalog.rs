@@ -1,5 +1,7 @@
 //! The parts catalog's contents, turned into readable text.
 
+use std::collections::BTreeMap;
+
 use opendc_data::{Date, Id, PartInfo, Registry};
 use opendc_sim::Money;
 use toml::Value;
@@ -82,7 +84,7 @@ pub fn bandwidth(mbps: u64) -> String {
 }
 
 /// A number in the unit its field name ends with.
-fn quantity(field: &str, value: i64) -> String {
+pub fn quantity(field: &str, value: i64) -> String {
     let suffix = field.rsplit('_').next().unwrap_or_default();
     match suffix {
         "w" => format!("{value} W"),
@@ -161,6 +163,15 @@ fn readable(field: &str, value: &Value, registry: &Registry, strings: &Strings) 
     }
 }
 
+/// Every part's text, by its ID.
+pub fn by_id(registry: &Registry, strings: &Strings) -> BTreeMap<Id, Item> {
+    Registry::PART_KINDS
+        .iter()
+        .flat_map(|kind| registry.parts(kind))
+        .map(|part| (part.id.clone(), item(part, registry, strings)))
+        .collect()
+}
+
 fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
     let price = money(Money::from_units(part.listing.price));
     let mut fields: Vec<(&String, &Value)> = part.fields.iter().collect();
@@ -192,6 +203,10 @@ fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
             details.push((strings.get(key), date.to_string()));
         }
     }
+    details.push((
+        strings.get("ui.lead_time"),
+        strings.with("ui.hours", &part.listing.lead_hours.to_string()),
+    ));
     if part.listing.reputation > 0 {
         details.push((
             strings.get("ui.reputation"),

@@ -112,7 +112,8 @@ socket that boards still use disables the mod that removed it.
 ## Command scripts
 
 `--commands file.toml` applies building commands to a new game, which is handy for
-testing a mod's content. See
+testing a mod's content. `--design <id>` opens the server builder on one of the
+ready-made designs, to check a mod's parts. See
 [the example](examples/campus.toml). Add `--advance 90` to let 90 game minutes
 pass afterwards, for example to see the builders at work. This is a developer tool, not the mod
 scripting API.
@@ -125,9 +126,10 @@ Building materials and utility plans have prices too; their fields are listed
 below.
 
 Parts for sale also have `price` (whole currency units) and may have
-`available_from` and `available_until` (`YYYY-MM-DD`) and `reputation` (needed to
-buy it). Availability and reputation are recorded now and enforced once there is
-a shop.
+`available_from` and `available_until` (`YYYY-MM-DD`), `reputation` (needed to
+buy it) and `lead_hours` (delivery time, 8 if left out; the slowest part of a
+server sets the date). Servers can only be ordered while their parts are on sale.
+Reputation is recorded but not enforced yet.
 
 Units are in field names: `_w` watts, `_mw` milliwatts, `_gb` gigabytes, `_tbw`
 terabytes written, `_mbps` megabits per second, `_mbs` megabytes per second,
@@ -151,6 +153,7 @@ basis points (hundredths of a percent).
 | `accelerator` | `pcie_lanes`, `pcie_gen`, `slots`, `low_profile`, `length_mm`, `memory_gb`, `idle_w`, `tdp_w`, `ai_score`, `video_score`, `aux_power` |
 | `psu` | `form_factor`, `watts`, `efficiency_20`, `efficiency_50`, `efficiency_100` (tenths of a percent) |
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
+| `server_design` | `chassis`, `board`, `parts` (each a `slot`, a `part` and a `count?`) |
 | `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps` |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `plot` (a rectangle), `building?` |
 | `flooring` | `price`, `raised`, `build_minutes`, `sprite` |
@@ -164,6 +167,15 @@ minutes up to a week (10080). With 0 it is built at once.
 
 A port group is `{ count = 2, speed_mbps = 10000, port = "sfp_plus" }`, where
 `port` is `rj45`, `sfp_plus`, `sfp28`, `qsfp28`, `qsfp56` or `qsfp112`.
+
+### Server designs
+
+A `server_design` is a ready-made server offered in the game. `slot` is `cpu`,
+`cooler`, `memory`, `card`, `lff_bay`, `sff_bay`, `u2_bay`, `m2_slot` or `psu`.
+Parts are fitted in the order listed, each into the best free slots, so list
+processors first. A design that breaks a fitting rule is left out of the game,
+and `--check-mods` says why.
+See [`designs.toml`](../mods/base/data/designs.toml).
 
 ### Sites
 
@@ -238,8 +250,8 @@ the game colors them. Add a letter the base font lacks by defining a sprite with
 such a name in your own mod. Text with no glyph shows as `?`. To change a base
 letter, patch or replace the base sprite.
 
-The construction crews can be repainted too. Their sprites are `truck_`, `worker_`
-and `excavator_` ones, `cone`, `stake`, `spoil`, `pallet`, `dust_0` to `dust_2`,
+The construction crews and the delivery truck can be repainted too. Their sprites
+are `truck_`, `worker_` and `excavator_` ones, `parcels`, `cone`, `stake`, `spoil`, `pallet`, `dust_0` to `dust_2`,
 and the open trench's `dug_hub` and `dug_arm_0` to `dug_arm_3`; see
 [`sprites.toml`](../mods/base/data/sprites.toml) for the full names.
 

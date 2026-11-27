@@ -378,6 +378,44 @@ spec! {
     }
 }
 
+choice! {
+    /// A kind of place in a server that parts go into.
+    ///
+    /// The order is the one in which parts are checked: what others depend on
+    /// comes first.
+    pub enum SlotKind {
+        Cpu,
+        Cooler,
+        Memory,
+        Card,
+        LffBay,
+        SffBay,
+        U2Bay,
+        M2Slot,
+        Psu,
+    }
+}
+
+spec! {
+    /// Some of one part in a server design.
+    pub struct DesignParts {
+        pub slot: SlotKind,
+        pub part: Id,
+        #[serde(default = "one")]
+        pub count: u8,
+    }
+}
+
+spec! {
+    /// A ready-made server that players can order or copy.
+    pub struct ServerDesign {
+        pub chassis: Id,
+        pub board: Id,
+        /// Fitted in this order, each into the best free slots.
+        pub parts: Vec<DesignParts>,
+    }
+}
+
 spec! {
     /// A rectangle of an image, used to draw one thing.
     pub struct Sprite {

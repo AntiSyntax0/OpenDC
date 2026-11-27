@@ -251,6 +251,7 @@ impl App {
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
                 self.drop_tool();
+                self.hud.forget_game();
                 self.ui.close(Screen::NewGame.id());
             }
             // The mods have been checked, so this is a bug worth reporting.
@@ -395,12 +396,7 @@ impl App {
         // A tool shows its own marks in place of the plain highlight.
         let hover = self.hover().filter(|_| preview.is_none());
         let game = self.clock.game();
-        let life = site_life::observe(
-            &self.registry,
-            game.campus(),
-            game.tick(),
-            self.clock.fraction(),
-        );
+        let life = site_life::observe(&self.registry, game, self.clock.fraction());
         // Survey stakes stand still, sometimes for days.
         self.crews_moving = self.clock.speed() != Speed::Paused
             && life.actors.iter().any(|a| a.look != Look::Stake);
@@ -484,6 +480,7 @@ impl App {
             KeyCode::Digit3 | KeyCode::Numpad3 => speed(Speed::Fastest),
             KeyCode::KeyG => Some(Action::Toggle(Screen::Build)),
             KeyCode::KeyU => Some(Action::Toggle(Screen::Utilities)),
+            KeyCode::KeyV => Some(Action::Toggle(Screen::Servers)),
             KeyCode::KeyX => Some(Action::SetRemove(!self.remove)),
             KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
             KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),
@@ -725,10 +722,16 @@ impl ApplicationHandler for App {
     }
 }
 
-pub fn run(options: Options) -> Result<()> {
+pub fn run(mut options: Options) -> Result<()> {
     let (outcome, unreadable, art) = crate::load()?;
     let clock = crate::new_clock(&outcome.registry, &options, options.time.unwrap_or(8 * 60))?;
     let tool = crate::chosen_tool(&outcome.registry, &options)?;
+    let mut hud = Hud::new(&outcome, &unreadable);
+    if crate::open_design(&mut hud, &outcome.registry, &options)?
+        && !options.open.contains(&Screen::Servers)
+    {
+        options.open.push(Screen::Servers);
+    }
     let event_loop = EventLoop::new().context("could not start the window system")?;
     let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
@@ -738,7 +741,7 @@ pub fn run(options: Options) -> Result<()> {
         sprites: art.sprites,
         interface: art.interface,
         ui: Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT),
-        hud: Hud::new(&outcome, &unreadable),
+        hud,
         registry: outcome.registry,
         scale_choice: options.ui_scale,
         clock,

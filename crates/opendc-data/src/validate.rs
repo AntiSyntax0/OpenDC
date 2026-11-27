@@ -14,6 +14,9 @@ const SITE_SIDES: std::ops::RangeInclusive<u16> = 16..=128;
 const MAX_INSTALL_DAYS: u16 = 3650;
 /// Longest time one wall, floor tile or tray may take to build: a week.
 const MAX_BUILD_MINUTES: u16 = 7 * 24 * 60;
+/// Longest wait for a part: a year.
+const MAX_LEAD_HOURS: u16 = 365 * 24;
+const MAX_DESIGN_LINES: usize = 64;
 const MAX_KWH_PRICE_MILLS: u32 = 1_000_000;
 
 /// The ends of the sprite names that make up a wall or door.
@@ -213,6 +216,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
                 $check.require(
                     (0..=MAX_MONEY).contains(&listing.price),
                     "'price' is out of range",
+                );
+                $check.require(
+                    listing.lead_hours <= MAX_LEAD_HOURS,
+                    "'lead_hours' is out of range",
                 );
                 if let (Some(from), Some(until)) = (listing.available_from, listing.available_until)
                 {
@@ -424,6 +431,34 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             p.service == Service::Power || p.kwh_price_mills == 0,
             "only power plans have an energy price",
         );
+    });
+    plain!(server_design, |check, d| {
+        use crate::defs::SlotKind;
+        let chassis = registry.chassis.contains_key(&d.chassis);
+        check.reference(&d.chassis, "chassis", chassis);
+        let board = registry.motherboard.contains_key(&d.board);
+        check.reference(&d.board, "motherboard", board);
+        check.require(d.parts.len() <= MAX_DESIGN_LINES, "has too many part lines");
+        for line in &d.parts {
+            let (id, kind) = (&line.part, line.slot);
+            let (wanted, exists) = match kind {
+                SlotKind::Cpu => ("cpu", registry.cpu.contains_key(id)),
+                SlotKind::Cooler => ("cooler", registry.cooler.contains_key(id)),
+                SlotKind::Memory => ("memory", registry.memory.contains_key(id)),
+                SlotKind::Card => (
+                    "card",
+                    registry.nic.contains_key(id)
+                        || registry.controller.contains_key(id)
+                        || registry.accelerator.contains_key(id),
+                ),
+                SlotKind::LffBay | SlotKind::SffBay | SlotKind::U2Bay | SlotKind::M2Slot => {
+                    ("drive", registry.drive.contains_key(id))
+                }
+                SlotKind::Psu => ("psu", registry.psu.contains_key(id)),
+            };
+            check.reference(id, wanted, exists);
+            check.positive(&[("count", line.count.into())]);
+        }
     });
     plain!(site, |check, s| {
         check.site(s);

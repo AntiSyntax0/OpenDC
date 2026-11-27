@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::campus::Campus;
 use crate::command::valid_name;
+use crate::server::Shop;
 use crate::{Money, Rng};
 
 /// One tick is one game minute.
@@ -75,6 +76,7 @@ pub struct GameState {
     date: Date,
     pub(crate) company: Company,
     pub(crate) campus: Campus,
+    pub(crate) shop: Shop,
     rng: Rng,
     history: VecDeque<DaySummary>,
 }
@@ -111,6 +113,7 @@ impl GameState {
                 fee_remainder: 0,
             },
             campus,
+            shop: Shop::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
         })
@@ -137,6 +140,11 @@ impl GameState {
         &self.campus
     }
 
+    /// Server designs, orders and storage.
+    pub fn shop(&self) -> &Shop {
+        &self.shop
+    }
+
     /// Past days, oldest first.
     pub fn history(&self) -> impl Iterator<Item = &DaySummary> {
         self.history.iter()
@@ -149,6 +157,7 @@ impl GameState {
             self.end_day();
         }
         self.campus.step(self.tick);
+        self.shop.step(self.tick);
     }
 
     fn end_day(&mut self) {

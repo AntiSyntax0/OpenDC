@@ -1,0 +1,48 @@
+# Ready-made servers that players can order as they are, or copy and change.
+# Parts are fitted in the order given, each into the best free slots.
+
+[[server_design]]
+id = "web"
+name = "Web server"
+description = "One processor, mirrored sticks and two power supplies in 1U. Cheap to buy and quick to arrive."
+chassis = "base:chassis/r104"
+board = "base:motherboard/tern_m17a"
+parts = [
+    { slot = "cpu", part = "base:cpu/sprig_360" },
+    { slot = "cooler", part = "base:cooler/m17_1u" },
+    { slot = "memory", part = "base:memory/ddr5u_32", count = 2 },
+    { slot = "m2_slot", part = "base:drive/m2_480", count = 2 },
+    { slot = "psu", part = "base:psu/crps_550", count = 2 },
+]
+
+[[server_design]]
+id = "storage"
+name = "Storage server"
+description = "Twelve large disks behind a host adapter, on a good value older platform."
+chassis = "base:chassis/r212"
+board = "base:motherboard/tern_m36s"
+parts = [
+    { slot = "cpu", part = "base:cpu/foothill_5218" },
+    { slot = "cooler", part = "base:cooler/m36_1u" },
+    { slot = "memory", part = "base:memory/ddr4r_16", count = 6 },
+    { slot = "card", part = "base:controller/hba_16" },
+    { slot = "card", part = "base:nic/sfpp_2" },
+    { slot = "lff_bay", part = "base:drive/hdd_sata_12t", count = 12 },
+    { slot = "m2_slot", part = "base:drive/m2_480" },
+    { slot = "psu", part = "base:psu/crps_800", count = 2 },
+]
+
+[[server_design]]
+id = "compute"
+name = "Compute node"
+description = "Two processors with every memory channel filled, and 25 gigabit networking."
+chassis = "base:chassis/r110"
+board = "base:motherboard/ostrel_m47d"
+parts = [
+    { slot = "cpu", part = "base:cpu/ridgeline_5516", count = 2 },
+    { slot = "cooler", part = "base:cooler/m47_1u", count = 2 },
+    { slot = "memory", part = "base:memory/ddr5r_32", count = 16 },
+    { slot = "card", part = "base:nic/sfp28_2" },
+    { slot = "sff_bay", part = "base:drive/ssd_sata_1t9", count = 2 },
+    { slot = "psu", part = "base:psu/crps_800", count = 2 },
+]

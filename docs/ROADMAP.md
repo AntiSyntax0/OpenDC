@@ -21,8 +21,8 @@ and a downloadable build to play-test.
 4. [x] Campus construction: land, flooring, walls, doors, utility and network entry
        points, cable trays. One floor level; the data model leaves room for more.
        Building takes game time, with animated construction crews.
-5. [ ] Server builder with compatibility rules that explain each rejection, and
-       saved designs
+5. [x] Server builder with compatibility rules that explain each rejection, and
+       saved designs. Servers are ordered, delivered by truck and held in storage.
 6. [ ] Racks and cabling: front and rear views, panel, breakers, PDUs, overload
        trips (both power regions), switches, Cat6, DAC and fiber, tray routing
 7. [ ] Contracts and economy: OS roles, simple RAID, batch, burst and daily

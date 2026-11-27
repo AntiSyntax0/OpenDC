@@ -28,8 +28,9 @@ Usage: opendc [OPTIONS]
   --walls <MODE>          cutaway, full or hidden [default: cutaway]
   --no-day-night          keep daylight around the clock
   --ui-scale <1-4>        interface size [default: automatic]
-  --open <WINDOW>         start with a window open: build, utilities, catalog,
-                          mods, settings or new_game (may be repeated)
+  --open <WINDOW>         start with a window open: build, utilities, servers,
+                          catalog, mods, settings or new_game (may be repeated)
+  --design <ID>           open the server builder on a ready-made design
   --tool <NAME>           select a tool: land, or the ID of a flooring, wall,
                           tray or utility plan
   --remove                start with the tool set to remove
@@ -73,6 +74,8 @@ pub struct Options {
     pub ui_scale: Option<u32>,
     /// Windows open at the start.
     pub open: Vec<Screen>,
+    /// A ready-made server design to show in the builder.
+    pub design: Option<String>,
     pub pointer: Option<(i32, i32)>,
     pub center: Option<(f32, f32)>,
     pub start: Option<String>,
@@ -104,6 +107,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         day_night: true,
         ui_scale: None,
         open: Vec::new(),
+        design: None,
         pointer: None,
         center: None,
         start: None,
@@ -189,6 +193,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                     .context("--open expects the name of a window; see --help")?;
                 options.open.push(screen);
             }
+            "--design" => options.design = Some(value()?),
             "--pointer" => {
                 options.pointer = Some(pair(&value()?, ',').context("--pointer expects X,Y")?);
             }
@@ -268,9 +273,12 @@ mod tests {
 
     #[test]
     fn parses_interface_options() {
-        let o = run("--ui-scale 2 --open mods --open catalog --pointer 30,10").unwrap();
+        let line =
+            "--ui-scale 2 --open mods --open servers --design a:server_design/b --pointer 30,10";
+        let o = run(line).unwrap();
         assert_eq!(o.ui_scale, Some(2));
-        assert_eq!(o.open, [Screen::Mods, Screen::Catalog]);
+        assert_eq!(o.open, [Screen::Mods, Screen::Servers]);
+        assert_eq!(o.design.as_deref(), Some("a:server_design/b"));
         assert_eq!(o.pointer, Some((30, 10)));
     }
 
@@ -310,6 +318,7 @@ mod tests {
             "--walls low",
             "--ui-scale 5",
             "--open shop",
+            "--design",
             "--pointer 3",
             "--drag 1,2,3",
             "--center 1",

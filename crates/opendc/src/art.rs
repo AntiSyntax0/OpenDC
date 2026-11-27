@@ -49,10 +49,11 @@ pub struct Icons {
     pub day_night: SpriteId,
     pub build: SpriteId,
     pub utilities: SpriteId,
+    pub servers: SpriteId,
     pub new_game: SpriteId,
 }
 
-const ICON_NAMES: [&str; 16] = [
+const ICON_NAMES: [&str; 17] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -68,6 +69,7 @@ const ICON_NAMES: [&str; 16] = [
     "day_night",
     "build",
     "utilities",
+    "servers",
     "new_game",
 ];
 
@@ -103,16 +105,17 @@ fn glyph_sprites(registry: &Registry) -> BTreeMap<char, Id> {
 /// The crews' sprites. Those that face a way are listed as the arms of a tray
 /// are: toward +x on screen, then +y, -x and -y.
 pub struct CrewSprites {
-    /// By trade: builders, power, data.
-    pub trucks: [[Placed; 4]; 3],
+    /// By trade: builders, power, data, delivery.
+    pub trucks: [[Placed; 4]; 4],
     /// By trade, then two poses walking and two working.
-    pub workers: [[Placed; 4]; 3],
+    pub workers: [[Placed; 4]; 4],
     /// With the arm raised, then digging.
     pub excavators: [[Placed; 2]; 4],
     pub cone: Placed,
     pub stake: Placed,
     pub spoil: Placed,
     pub pallet: Placed,
+    pub parcels: Placed,
     pub dust: [Placed; 3],
     /// An open trench, in pieces like a tray.
     pub dug: TrayLook,
@@ -257,12 +260,13 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
     let entries = ["power", "internet"]
         .map(|service| ["x", "y"].map(|axis| get(&format!("entry_{service}_{axis}"))));
-    let trades = ["builders", "power", "data"];
+    let trades = ["builders", "power", "data", "delivery"];
     let trucks = trades.map(|t| [0, 1, 2, 3].map(|d| get(&format!("truck_{t}_{d}"))));
     let workers = trades
         .map(|t| ["walk_0", "walk_1", "work_0", "work_1"].map(|p| get(&format!("worker_{t}_{p}"))));
     let excavators = [0, 1, 2, 3].map(|d| [0, 1].map(|p| get(&format!("excavator_{d}_{p}"))));
-    let [cone, stake, spoil, pallet] = ["cone", "stake", "spoil", "pallet"].map(&mut get);
+    let [cone, stake, spoil, pallet, parcels] =
+        ["cone", "stake", "spoil", "pallet", "parcels"].map(&mut get);
     let dust = [0, 1, 2].map(|f| get(&format!("dust_{f}")));
     let dug_hub = get("dug_hub");
     let dug_arms = [0, 1, 2, 3].map(|a| get(&format!("dug_arm_{a}")));
@@ -294,7 +298,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         })
         .collect();
 
-    let icons: [usize; 16] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    let icons: [usize; 17] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -347,6 +351,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             stake: placed(stake),
             spoil: placed(spoil),
             pallet: placed(pallet),
+            parcels: placed(parcels),
             dust: dust.map(placed),
             dug: TrayLook {
                 hub: placed(dug_hub),
@@ -395,6 +400,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         day_night,
         build,
         utilities,
+        servers,
         new_game,
     ] = rest;
     let glyphs: BTreeMap<char, Glyph> = glyphs
@@ -427,6 +433,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             day_night,
             build,
             utilities,
+            servers,
             new_game,
         },
     };

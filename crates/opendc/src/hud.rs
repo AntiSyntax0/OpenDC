@@ -2,7 +2,12 @@
 
 mod build;
 mod new_game;
+mod servers;
+
+pub use servers::words;
 mod utilities;
+
+use std::collections::BTreeMap;
 
 use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::Rgba;
@@ -39,6 +44,7 @@ pub fn scale(choice: Option<u32>, display: f64, viewport: (u32, u32)) -> u32 {
 pub enum Screen {
     Build,
     Utilities,
+    Servers,
     NewGame,
     Catalog,
     Mods,
@@ -46,9 +52,10 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Build,
         Self::Utilities,
+        Self::Servers,
         Self::NewGame,
         Self::Catalog,
         Self::Mods,
@@ -63,6 +70,7 @@ impl Screen {
         match self {
             Self::Build => (176, 224),
             Self::Utilities => (560, 264),
+            Self::Servers => (632, 322),
             Self::NewGame => (330, 168),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
@@ -74,6 +82,7 @@ impl Screen {
         match self {
             Self::Build => "build",
             Self::Utilities => "utilities",
+            Self::Servers => "servers",
             Self::NewGame => "new_game",
             Self::Catalog => "catalog",
             Self::Mods => "mods",
@@ -164,6 +173,9 @@ pub struct Hud {
     mod_problems: usize,
     build_items: Vec<build::BuildItem>,
     pub utilities: utilities::UtilitiesState,
+    pub servers: servers::ServersState,
+    /// What the catalog says about each part.
+    parts: BTreeMap<Id, catalog::Item>,
 }
 
 fn mod_report(outcome: &LoadOutcome, unreadable: &[String], strings: &Strings) -> Vec<Line> {
@@ -239,6 +251,8 @@ impl Hud {
             mod_report,
             build_items: build::items(registry, &strings),
             utilities: utilities::UtilitiesState::default(),
+            servers: servers::ServersState::default(),
+            parts: catalog::by_id(registry, &strings),
             strings,
         }
     }
@@ -261,6 +275,7 @@ impl Hud {
             match screen {
                 Screen::Build => self.build_window(pass, info, world, &mut actions),
                 Screen::Utilities => self.utilities_window(pass, world, &mut actions),
+                Screen::Servers => self.servers_window(pass, world, &mut actions),
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
                 Screen::Catalog => self.catalog_window(pass),
                 Screen::Mods => self.mods_window(pass),
@@ -344,6 +359,11 @@ impl Hud {
                     icons.utilities,
                     "ui.tool.utilities",
                     (Action::Toggle(Screen::Utilities), false),
+                ),
+                (
+                    icons.servers,
+                    "ui.tool.servers",
+                    (Action::Toggle(Screen::Servers), false),
                 ),
                 (
                     icons.catalog,

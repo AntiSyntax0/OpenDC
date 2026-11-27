@@ -413,6 +413,25 @@ impl Pass<'_> {
         clicked
     }
 
+    /// An area that can be clicked but draws nothing, for widgets the game
+    /// draws itself. Returns whether it is hovered and whether it was
+    /// clicked.
+    pub fn region(&mut self, id: WidgetId, rect: Rect, tooltip: &str) -> (bool, bool) {
+        let (hovered, _, clicked) = self.interact(id, rect);
+        if hovered {
+            self.hint(tooltip);
+        }
+        (hovered, clicked)
+    }
+
+    /// Sets the tooltip for whatever is under the pointer. Call it only for a
+    /// widget that is hovered, such as a row of a list.
+    pub fn hint(&mut self, tooltip: &str) {
+        if !tooltip.is_empty() {
+            self.tooltip = Some(tooltip.to_owned());
+        }
+    }
+
     /// Draws a window's frame and title bar, and returns the area for its
     /// contents. Widgets after this belong to the window. The window must be
     /// open.

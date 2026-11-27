@@ -143,6 +143,7 @@ fn crew_drawings() -> Vec<(String, Drawing)> {
     list.push(("stake".into(), crew::stake()));
     list.push(("spoil".into(), crew::spoil()));
     list.push(("pallet".into(), crew::pallet()));
+    list.push(("parcels".into(), crew::parcels()));
     for frame in 0..3 {
         list.push((format!("dust_{frame}"), crew::dust(frame)));
     }

@@ -4,7 +4,11 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use opendc_data::{BASE_MOD, Limits, LoadOutcome, discover, load};
+use opendc_data::{BASE_MOD, Id, Limits, LoadOutcome, Registry, discover, load};
+use opendc_sim::server::Design;
+
+use crate::hud::words;
+use crate::strings::Strings;
 
 /// Places the bundled `mods` folder can be, relative to the executable. The
 /// working directory is deliberately not searched.
@@ -90,6 +94,19 @@ fn describe(outcome: &LoadOutcome) -> String {
     printable(&out)
 }
 
+/// The ready-made server designs that break a fitting rule, and so are not
+/// offered in the game, with the reason for each.
+fn broken_designs(registry: &Registry, strings: &Strings) -> Vec<(Id, String)> {
+    registry
+        .server_design
+        .iter()
+        .filter_map(|(id, entry)| {
+            let reason = Design::from_preset(registry, &entry.spec).err()?;
+            Some((id.clone(), words::say(strings, &reason)))
+        })
+        .collect()
+}
+
 /// Loads the mods that ship with the game, for playing. Also returns the
 /// reasons why any mod files could not be read.
 pub fn load_bundled() -> Result<(LoadOutcome, Vec<String>)> {
@@ -124,7 +141,18 @@ pub fn check(extra: &[PathBuf]) -> Result<()> {
     }
     let outcome = load(sources, None)?;
     print!("{}", describe(&outcome));
+    let strings = Strings::new(&outcome.registry, "en");
+    let designs = broken_designs(&outcome.registry, &strings);
+    for (id, reason) in &designs {
+        println!(
+            "{}",
+            printable(&format!("Server design {id} cannot be built: {reason}"))
+        );
+    }
     let failed = unreadable.len() + outcome.report.disabled.len();
+    if failed == 0 && !designs.is_empty() {
+        bail!("{} server design(s) cannot be built", designs.len());
+    }
     if failed > 0 {
         bail!("{failed} mod(s) could not be loaded");
     }
@@ -139,6 +167,19 @@ mod tests {
     fn finds_the_mods_of_a_cargo_build() {
         let dir = Path::new("/w/target/x86_64-unknown-linux-gnu/release");
         assert!(bundled_candidates(dir).contains(&PathBuf::from("/w/mods")));
+    }
+
+    #[test]
+    fn a_design_that_breaks_a_rule_is_reported() {
+        let mut registry = load_bundled().unwrap().0.registry;
+        let strings = Strings::new(&registry, "en");
+        assert!(broken_designs(&registry, &strings).is_empty());
+        let id: Id = "base:server_design/web".parse().unwrap();
+        let other = "base:motherboard/tern_m36s".parse().unwrap();
+        registry.server_design.get_mut(&id).unwrap().spec.board = other;
+        let found = broken_designs(&registry, &strings);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, id);
     }
 
     #[test]

@@ -325,6 +325,15 @@ impl Campus {
         self.land.iter().filter(|l| **l != Land::Wild).count()
     }
 
+    /// The company's land, row by row.
+    pub fn owned(&self) -> impl Iterator<Item = Tile> {
+        let width = self.width.max(1);
+        let tiles = (0..).zip(&self.land);
+        tiles
+            .filter(|&(_, land)| *land != Land::Wild)
+            .map(move |(i, _)| (i % width, i / width))
+    }
+
     pub fn land_price(&self) -> Money {
         self.land_price
     }

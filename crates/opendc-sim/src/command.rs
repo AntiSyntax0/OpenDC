@@ -8,6 +8,7 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use crate::campus::Campus;
+use crate::server::{Design, Shop};
 use crate::{GameState, Money};
 
 pub const MAX_NAME_CHARS: usize = 40;
@@ -68,6 +69,24 @@ pub enum Command {
     CancelHookupChange {
         hookup: u32,
     },
+    /// Saves a new server design, or replaces a saved one.
+    SaveDesign {
+        number: Option<u32>,
+        name: String,
+        design: Design,
+    },
+    DeleteDesign {
+        number: u32,
+    },
+    /// Buys servers, to be put together and delivered.
+    OrderServers {
+        name: String,
+        design: Design,
+        count: u8,
+    },
+    CancelOrder {
+        number: u32,
+    },
     /// Removes a connection, or cancels one that is still being installed.
     RemoveHookup {
         hookup: u32,
@@ -103,6 +122,12 @@ pub enum CommandError {
     HookupBusy,
     SamePlan,
     OtherProvider,
+    BadDesign,
+    UnknownDesign,
+    TooManyDesigns,
+    UnknownOrder,
+    NotSold,
+    StorageFull,
 }
 
 impl CommandError {
@@ -136,6 +161,12 @@ impl CommandError {
             Self::HookupBusy => "error.hookup_busy",
             Self::SamePlan => "error.same_plan",
             Self::OtherProvider => "error.other_provider",
+            Self::BadDesign => "error.bad_design",
+            Self::UnknownDesign => "error.unknown_design",
+            Self::TooManyDesigns => "error.too_many_designs",
+            Self::UnknownOrder => "error.unknown_order",
+            Self::NotSold => "error.not_sold",
+            Self::StorageFull => "error.storage_full",
         }
     }
 }
@@ -167,10 +198,15 @@ pub struct Quote {
     pub error: Option<CommandError>,
 }
 
-/// A change to the campus that has been checked but not paid for.
+/// A change that has been checked but not paid for.
 struct Work {
-    campus: Campus,
+    change: Change,
     cost: Money,
+}
+
+enum Change {
+    Campus(Box<Campus>),
+    Shop(Box<Shop>),
 }
 
 impl GameState {
@@ -203,7 +239,10 @@ impl GameState {
             _ => {
                 let work = self.prepare(registry, command)?;
                 require(self.can_afford(work.cost), E::NotEnoughCash)?;
-                self.campus = work.campus;
+                match work.change {
+                    Change::Campus(campus) => self.campus = *campus,
+                    Change::Shop(shop) => self.shop = *shop,
+                }
                 self.company.cash = self.company.cash.minus(work.cost);
             }
         }
@@ -240,9 +279,12 @@ impl GameState {
         cost <= Money::ZERO || cost <= self.company.cash
     }
 
-    /// Carries out construction on a copy of the campus, so that a refused
-    /// command leaves no trace.
+    /// Works on a copy of the part of the state that a command changes, so
+    /// that a refused command leaves no trace.
     fn prepare(&self, registry: &Registry, command: &Command) -> Result<Work, CommandError> {
+        if let Some(work) = self.prepare_shop(registry, command)? {
+            return Ok(work);
+        }
         let mut campus = self.campus.clone();
         let now = self.tick();
         let cost = match command {
@@ -273,7 +315,57 @@ impl GameState {
             } => campus.change_hookup(registry, now, *hookup, plan, *express)?,
             &Command::CancelHookupChange { hookup } => campus.cancel_change(hookup)?,
             &Command::RemoveHookup { hookup } => campus.remove_hookup(hookup)?,
+            Command::SaveDesign { .. }
+            | Command::DeleteDesign { .. }
+            | Command::OrderServers { .. }
+            | Command::CancelOrder { .. } => unreachable!("handled by the shop"),
         };
-        Ok(Work { campus, cost })
+        Ok(Work {
+            change: Change::Campus(Box::new(campus)),
+            cost,
+        })
+    }
+
+    /// [`GameState::prepare`] for server commands. Returns nothing for others.
+    fn prepare_shop(
+        &self,
+        registry: &Registry,
+        command: &Command,
+    ) -> Result<Option<Work>, CommandError> {
+        let mut shop = match command {
+            Command::SaveDesign { .. }
+            | Command::DeleteDesign { .. }
+            | Command::OrderServers { .. }
+            | Command::CancelOrder { .. } => self.shop.clone(),
+            _ => return Ok(None),
+        };
+        let cost = match command {
+            Command::SaveDesign {
+                number,
+                name,
+                design,
+            } => {
+                shop.save(*number, name, design)?;
+                Money::ZERO
+            }
+            &Command::DeleteDesign { number } => {
+                shop.delete(number)?;
+                Money::ZERO
+            }
+            Command::OrderServers {
+                name,
+                design,
+                count,
+            } => {
+                let when = (self.date(), self.tick());
+                shop.order(registry, when, name, design, *count)?
+            }
+            &Command::CancelOrder { number } => Money::ZERO.minus(shop.cancel(number)?),
+            _ => unreachable!("matched above"),
+        };
+        Ok(Some(Work {
+            change: Change::Shop(Box::new(shop)),
+            cost,
+        }))
     }
 }

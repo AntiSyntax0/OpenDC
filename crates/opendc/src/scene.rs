@@ -192,6 +192,7 @@ impl Painter<'_> {
             Trade::Builders => 0,
             Trade::Power => 1,
             Trade::Data => 2,
+            Trade::Delivery => 3,
         };
         let crew = &self.sprites.crew;
         let sprite = match actor.look {
@@ -204,6 +205,7 @@ impl Painter<'_> {
             Look::Stake => crew.stake,
             Look::Spoil => crew.spoil,
             Look::Pallet => crew.pallet,
+            Look::Parcels => crew.parcels,
             Look::Dust(frame) => crew.dust[frame],
         };
         self.lit(sprite, at);

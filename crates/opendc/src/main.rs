@@ -85,6 +85,20 @@ pub fn chosen_tool(registry: &Registry, options: &Options) -> Result<Option<tool
         .transpose()
 }
 
+/// Shows the design named on the command line in the builder, if one was.
+/// Returns whether it did.
+pub fn open_design(hud: &mut hud::Hud, registry: &Registry, options: &Options) -> Result<bool> {
+    let Some(name) = &options.design else {
+        return Ok(false);
+    };
+    let id: Id = name.parse().map_err(anyhow::Error::msg)?;
+    anyhow::ensure!(
+        hud.build_preset(registry, &id),
+        "there is no ready-made design {id}"
+    );
+    Ok(true)
+}
+
 fn screenshot(options: &Options, path: &Path) -> Result<()> {
     let (outcome, unreadable, art) = load()?;
     let time = options.time.unwrap_or(12 * 60);
@@ -108,7 +122,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         let command = tools::command(registry, tool, options.remove, drag)?;
         Some(tools::preview(clock.game(), registry, &command))
     });
-    let life = site_life::observe(registry, campus, clock.game().tick(), 0.0);
+    let life = site_life::observe(registry, clock.game(), 0.0);
     let view = scene::View {
         walls: options.walls,
         light,
@@ -131,6 +145,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         |(x, y): (i32, i32)| -> (i32, i32) { (x / scale as i32, y / scale as i32) };
     ui.pointer_moved(options.pointer.map(interface_point));
     let mut hud = hud::Hud::new(&outcome, &unreadable);
+    if open_design(&mut hud, registry, options)? {
+        hud::Screen::Servers.open(&mut ui);
+    }
     // A dragged tool shows its price where the drag ends.
     let drag_end = dragged.map(|drag| {
         let map = scene::map_size(campus);

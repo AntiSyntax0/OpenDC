@@ -12,9 +12,10 @@ mod command;
 mod money;
 mod replay;
 mod rng;
+pub mod server;
 mod state;
 
-pub use command::{Command, CommandError, Quote};
+pub use command::{Command, CommandError, MAX_NAME_CHARS, Quote};
 pub use money::Money;
 pub use replay::{RecordedCommand, Replay, ReplayError, Session};
 pub use rng::Rng;
