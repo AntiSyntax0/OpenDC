@@ -1,6 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/opendc", "crates/opendc-render"]
+members = [
+    "crates/opendc",
+    "crates/opendc-data",
+    "crates/opendc-render",
+    "crates/opendc-sim",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,15 +15,21 @@ repository = "https://github.com/AntiSyntax0/OpenDC"
 rust-version = "1.100"
 
 [workspace.dependencies]
+opendc-data = { path = "crates/opendc-data", version = "0.1.0" }
 opendc-render = { path = "crates/opendc-render", version = "0.1.0" }
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }
 env_logger = "0.11"
 log = "0.4"
 png = "0.18"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
 pollster = "1"
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
 wgpu = "30"
 winit = "0.30"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

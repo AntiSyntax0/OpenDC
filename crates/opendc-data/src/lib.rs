@@ -1,0 +1,20 @@
+//! OpenDC content: definitions, mod discovery and the loader that merges mods
+//! into a [`Registry`]. The base game goes through the same path as any mod.
+
+mod date;
+pub mod defs;
+mod hash;
+mod id;
+mod loader;
+mod manifest;
+mod registry;
+mod source;
+mod validate;
+
+pub use date::Date;
+pub use hash::fnv1a64;
+pub use id::Id;
+pub use loader::{Conflict, DisabledMod, LoadError, LoadOutcome, Report, load};
+pub use manifest::{API_VERSION, BASE_MOD, Manifest};
+pub use registry::{Entry, Listing, Part, Registry};
+pub use source::{Limits, ModSource, SourceError, discover};

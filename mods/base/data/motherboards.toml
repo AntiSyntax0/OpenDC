@@ -1,0 +1,233 @@
+# Server and workstation motherboards.
+
+[[motherboard]]
+id = "tern_m17m"
+name = "Tern S1-M"
+description = "Small, cheap and perfectly willing."
+price = 165
+form_factor = "base:form_factor/matx"
+socket = "base:socket/m17"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_udimm"
+dimm_slots = 4
+channels_per_cpu = 2
+max_dimm_gb = 48
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 4, gen = 4 }]
+sata_ports = 4
+m2_slots = 2
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 22
+
+[[motherboard]]
+id = "tern_m17a"
+name = "Tern S1-A"
+description = "The ATX one, with one more slot to feel grown up."
+price = 215
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m17"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_udimm"
+dimm_slots = 4
+channels_per_cpu = 2
+max_dimm_gb = 48
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 4, gen = 4 }, { lanes = 4, gen = 4 }]
+sata_ports = 6
+m2_slots = 2
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 26
+
+[[motherboard]]
+id = "ostrel_m17x"
+name = "Ostrel X17-T"
+description = "Entry platform with 10 gigabit copper on board."
+price = 390
+form_factor = "base:form_factor/matx"
+socket = "base:socket/m17"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_udimm"
+dimm_slots = 4
+channels_per_cpu = 2
+max_dimm_gb = 48
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 8, gen = 4 }]
+sata_ports = 8
+m2_slots = 1
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
+power_w = 31
+
+[[motherboard]]
+id = "tern_m36s"
+name = "Tern F1"
+description = "Proven single-socket board from the last generation."
+price = 190
+available_from = "2019-04-01"
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m36"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr4_rdimm"
+dimm_slots = 6
+channels_per_cpu = 6
+max_dimm_gb = 64
+pcie_slots = [{ lanes = 16, gen = 3 }, { lanes = 8, gen = 3 }, { lanes = 8, gen = 3 }]
+sata_ports = 8
+m2_slots = 1
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 40
+
+[[motherboard]]
+id = "ostrel_m36d"
+name = "Ostrel F2-D"
+description = "Two sockets on a budget. The power meter will notice."
+price = 340
+available_from = "2019-04-01"
+form_factor = "base:form_factor/eeb"
+socket = "base:socket/m36"
+cpu_sockets = 2
+memory_type = "base:memory_type/ddr4_rdimm"
+dimm_slots = 12
+channels_per_cpu = 6
+max_dimm_gb = 64
+pcie_slots = [{ lanes = 16, gen = 3 }, { lanes = 16, gen = 3 }, { lanes = 8, gen = 3 }, { lanes = 16, gen = 3, needs_cpus = 2 }, { lanes = 8, gen = 3, needs_cpus = 2 }]
+sata_ports = 10
+m2_slots = 1
+u2_ports = 4
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+power_w = 65
+
+[[motherboard]]
+id = "tern_m47m"
+name = "Tern R1-M"
+description = "A full memory complement squeezed onto microATX."
+price = 460
+form_factor = "base:form_factor/matx"
+socket = "base:socket/m47"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 8
+channels_per_cpu = 8
+max_dimm_gb = 128
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 8, gen = 5 }]
+sata_ports = 4
+m2_slots = 2
+u2_ports = 2
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 45
+
+[[motherboard]]
+id = "ostrel_m47s"
+name = "Ostrel R1-S"
+description = "One mainstream socket with plenty of expansion."
+price = 640
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m47"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 8
+channels_per_cpu = 8
+max_dimm_gb = 128
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 8, gen = 5 }]
+sata_ports = 8
+m2_slots = 2
+u2_ports = 4
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
+power_w = 55
+
+[[motherboard]]
+id = "ostrel_m47d"
+name = "Ostrel R2-D"
+description = "The workhorse two-socket board."
+price = 880
+form_factor = "base:form_factor/eeb"
+socket = "base:socket/m47"
+cpu_sockets = 2
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 16
+channels_per_cpu = 8
+max_dimm_gb = 128
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 8, gen = 5 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 8, gen = 5, needs_cpus = 2 }]
+sata_ports = 8
+m2_slots = 2
+u2_ports = 8
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 80
+
+[[motherboard]]
+id = "varga_m47x"
+name = "Varga Memex 32"
+description = "Thirty-two memory slots for databases with appetite."
+price = 1340
+available_from = "2026-05-01"
+form_factor = "base:form_factor/eeb"
+socket = "base:socket/m47"
+cpu_sockets = 2
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 32
+channels_per_cpu = 8
+max_dimm_gb = 256
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 8, gen = 5 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 8, gen = 5, needs_cpus = 2 }]
+sata_ports = 8
+m2_slots = 2
+u2_ports = 8
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+power_w = 96
+
+[[motherboard]]
+id = "ostrel_cv6s"
+name = "Ostrel C1-S"
+description = "One very large socket and twelve channels."
+price = 960
+form_factor = "base:form_factor/eeb"
+socket = "base:socket/cv6"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 12
+channels_per_cpu = 12
+max_dimm_gb = 256
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }]
+sata_ports = 8
+m2_slots = 2
+u2_ports = 8
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
+power_w = 70
+
+[[motherboard]]
+id = "varga_cv6d"
+name = "Varga C2-D"
+description = "Dual Corvid with twenty-four memory slots."
+price = 1590
+form_factor = "base:form_factor/eeb"
+socket = "base:socket/cv6"
+cpu_sockets = 2
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 24
+channels_per_cpu = 12
+max_dimm_gb = 256
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 8, gen = 5, needs_cpus = 2 }]
+sata_ports = 4
+m2_slots = 2
+u2_ports = 12
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+power_w = 110
+
+[[motherboard]]
+id = "varga_cv6g"
+name = "Varga C2-Accel"
+description = "Built to feed a chassis full of accelerators."
+price = 2250
+available_from = "2026-09-01"
+form_factor = "base:form_factor/eeb"
+socket = "base:socket/cv6"
+cpu_sockets = 2
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 24
+channels_per_cpu = 12
+max_dimm_gb = 256
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 16, gen = 5, needs_cpus = 2 }, { lanes = 16, gen = 5, needs_cpus = 2 }]
+sata_ports = 2
+m2_slots = 2
+u2_ports = 4
+onboard_nics = [{ count = 2, speed_mbps = 25000, port = "sfp28" }]
+power_w = 135

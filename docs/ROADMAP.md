@@ -13,7 +13,7 @@ and a downloadable build to play-test.
 
 ## M1: Playable vertical slice
 
-1. [ ] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
+1. [x] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
 2. [ ] Renderer and sprite generator
 3. [ ] Interface: windows, toolbar, status bar, tooltips, date and speed controls
 4. [ ] Campus construction: land, flooring, walls, doors, utility and network entry

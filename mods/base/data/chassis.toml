@@ -1,0 +1,191 @@
+# Rackmount server cases.
+
+[[chassis]]
+id = "pizzabox_s"
+name = "Halvard Slimline 1S"
+description = "Short 1U box for a shallow rack and modest ambitions."
+price = 120
+rack_units = 1
+board_form_factors = ["base:form_factor/matx"]
+psu_form_factor = "base:form_factor/flex"
+psu_bays = 1
+lff_bays = 2
+sff_bays = 2
+u2_bays = 0
+expansion_slots = 1
+full_height_cards = false
+max_card_length_mm = 170
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 14
+
+[[chassis]]
+id = "r104"
+name = "Halvard R104"
+description = "Four large bays in 1U. The sensible default."
+price = 340
+rack_units = 1
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 4
+sff_bays = 0
+u2_bays = 0
+expansion_slots = 2
+full_height_cards = false
+max_card_length_mm = 250
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 30
+
+[[chassis]]
+id = "r110"
+name = "Halvard R110"
+description = "Ten small bays, four of them wired for U.2."
+price = 520
+rack_units = 1
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 0
+sff_bays = 6
+u2_bays = 4
+expansion_slots = 3
+full_height_cards = false
+max_card_length_mm = 267
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 55
+
+[[chassis]]
+id = "r110n"
+name = "Halvard R110N"
+description = "Ten NVMe bays in 1U. Loud enough to be sure it is on."
+price = 780
+rack_units = 1
+board_form_factors = ["base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 0
+sff_bays = 0
+u2_bays = 10
+expansion_slots = 3
+full_height_cards = false
+max_card_length_mm = 267
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 70
+
+[[chassis]]
+id = "e208"
+name = "Quarrie Value 208"
+description = "Roomy 2U with gentle fans, so coolers need fans of their own."
+price = 210
+rack_units = 2
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 8
+sff_bays = 0
+u2_bays = 0
+expansion_slots = 7
+full_height_cards = false
+max_card_length_mm = 280
+max_cooler_height_mm = 82
+airflow = "low"
+fan_power_w = 28
+
+[[chassis]]
+id = "r212"
+name = "Halvard R212"
+description = "Twelve large bays and room for full-height cards."
+price = 690
+rack_units = 2
+board_form_factors = ["base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 12
+sff_bays = 2
+u2_bays = 0
+expansion_slots = 6
+full_height_cards = true
+max_card_length_mm = 267
+max_cooler_height_mm = 66
+airflow = "high"
+fan_power_w = 80
+
+[[chassis]]
+id = "r224"
+name = "Halvard R224"
+description = "Twenty-four small bays. Labels strongly advised."
+price = 820
+rack_units = 2
+board_form_factors = ["base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 0
+sff_bays = 16
+u2_bays = 8
+expansion_slots = 6
+full_height_cards = true
+max_card_length_mm = 267
+max_cooler_height_mm = 66
+airflow = "high"
+fan_power_w = 80
+
+[[chassis]]
+id = "s436"
+name = "Quarrie Depot 436"
+description = "Thirty-six large bays. Check your floor, then your back."
+price = 1650
+rack_units = 4
+board_form_factors = ["base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 36
+sff_bays = 2
+u2_bays = 0
+expansion_slots = 7
+full_height_cards = false
+max_card_length_mm = 267
+max_cooler_height_mm = 66
+airflow = "high"
+fan_power_w = 140
+
+[[chassis]]
+id = "g448"
+name = "Halvard G448"
+description = "Eleven slots, four supply bays and a great deal of wind."
+price = 2400
+rack_units = 4
+board_form_factors = ["base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 4
+lff_bays = 0
+sff_bays = 8
+u2_bays = 4
+expansion_slots = 11
+full_height_cards = true
+max_card_length_mm = 340
+max_cooler_height_mm = 125
+airflow = "high"
+fan_power_w = 220
+
+[[chassis]]
+id = "q408"
+name = "Quarrie Hush 408"
+description = "A 4U case that takes tower coolers and ordinary supplies."
+price = 260
+rack_units = 4
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/atx_psu"
+psu_bays = 1
+lff_bays = 8
+sff_bays = 2
+u2_bays = 0
+expansion_slots = 7
+full_height_cards = true
+max_card_length_mm = 330
+max_cooler_height_mm = 160
+airflow = "low"
+fan_power_w = 24

@@ -1,0 +1,250 @@
+# Hard disks and solid state drives.
+
+[[drive]]
+id = "hdd_sata_4t"
+name = "Pallas Vault 4 TB"
+description = "Cheap bulk storage."
+price = 85
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 4000
+read_mbs = 190
+write_mbs = 190
+iops = 160
+idle_mw = 3800
+active_mw = 6200
+
+[[drive]]
+id = "hdd_sata_12t"
+name = "Pallas Vault 12 TB"
+description = "The usual choice for backups."
+price = 210
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 12000
+read_mbs = 250
+write_mbs = 250
+iops = 180
+idle_mw = 5000
+active_mw = 7400
+
+[[drive]]
+id = "hdd_sata_20t"
+name = "Pallas Vault 20 TB"
+description = "A lot of terabytes in one basket."
+price = 340
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 20000
+read_mbs = 280
+write_mbs = 280
+iops = 190
+idle_mw = 5400
+active_mw = 8200
+
+[[drive]]
+id = "hdd_sas_8t"
+name = "Pallas Citadel 8 TB SAS"
+description = "Enterprise disk with dual-ported SAS."
+price = 190
+interface = "sas"
+form = "lff"
+media = "hdd"
+capacity_gb = 8000
+read_mbs = 240
+write_mbs = 240
+iops = 200
+idle_mw = 6000
+active_mw = 9200
+
+[[drive]]
+id = "hdd_sas_18t"
+name = "Pallas Citadel 18 TB SAS"
+description = "Big, steady and meant for arrays."
+price = 380
+interface = "sas"
+form = "lff"
+media = "hdd"
+capacity_gb = 18000
+read_mbs = 270
+write_mbs = 270
+iops = 210
+idle_mw = 6400
+active_mw = 9800
+
+[[drive]]
+id = "hdd_10k_1t2"
+name = "Pallas Sprint 1.2 TB 10K"
+description = "Spinning fast, as people once did."
+price = 120
+interface = "sas"
+form = "sff"
+media = "hdd"
+capacity_gb = 1200
+read_mbs = 230
+write_mbs = 230
+iops = 450
+idle_mw = 4200
+active_mw = 7000
+
+[[drive]]
+id = "hdd_10k_2t4"
+name = "Pallas Sprint 2.4 TB 10K"
+description = "The last stand of the fast hard disk."
+price = 230
+interface = "sas"
+form = "sff"
+media = "hdd"
+capacity_gb = 2400
+read_mbs = 260
+write_mbs = 260
+iops = 500
+idle_mw = 4800
+active_mw = 7800
+
+[[drive]]
+id = "ssd_sata_480"
+name = "Kestrel Steady 480 GB"
+description = "A solid boot drive."
+price = 75
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 480
+read_mbs = 540
+write_mbs = 490
+iops = 80000
+idle_mw = 1000
+active_mw = 2800
+endurance_tbw = 900
+
+[[drive]]
+id = "ssd_sata_1t9"
+name = "Kestrel Steady 1.92 TB"
+description = "Reliable SATA flash."
+price = 210
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 1920
+read_mbs = 550
+write_mbs = 520
+iops = 90000
+idle_mw = 1100
+active_mw = 3400
+endurance_tbw = 3500
+
+[[drive]]
+id = "ssd_sata_7t6"
+name = "Kestrel Steady 7.68 TB"
+description = "Dense SATA flash for warm data."
+price = 720
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 7680
+read_mbs = 550
+write_mbs = 530
+iops = 90000
+idle_mw = 1300
+active_mw = 4200
+endurance_tbw = 14000
+
+[[drive]]
+id = "ssd_sas_3t8"
+name = "Kestrel Duet 3.84 TB SAS"
+description = "Dual-ported flash for storage arrays."
+price = 640
+interface = "sas"
+form = "sff"
+media = "ssd"
+capacity_gb = 3840
+read_mbs = 2100
+write_mbs = 1900
+iops = 220000
+idle_mw = 3500
+active_mw = 9000
+endurance_tbw = 7000
+
+[[drive]]
+id = "nvme_u2_3t8"
+name = "Kestrel Swift 3.84 TB U.2"
+description = "Fast hot-swap NVMe."
+price = 520
+interface = "nvme_u2"
+form = "sff"
+media = "ssd"
+capacity_gb = 3840
+read_mbs = 6800
+write_mbs = 4200
+iops = 900000
+idle_mw = 5000
+active_mw = 15000
+endurance_tbw = 7000
+
+[[drive]]
+id = "nvme_u2_7t6"
+name = "Kestrel Swift 7.68 TB U.2"
+description = "The same speed with twice the room."
+price = 980
+interface = "nvme_u2"
+form = "sff"
+media = "ssd"
+capacity_gb = 7680
+read_mbs = 7000
+write_mbs = 5200
+iops = 1000000
+idle_mw = 5000
+active_mw = 17000
+endurance_tbw = 14000
+
+[[drive]]
+id = "nvme_u2_15t"
+name = "Kestrel Swift 15.36 TB U.2"
+description = "Very large, very quick, very billable."
+price = 1950
+interface = "nvme_u2"
+form = "sff"
+media = "ssd"
+capacity_gb = 15360
+read_mbs = 7000
+write_mbs = 5400
+iops = 1100000
+idle_mw = 5500
+active_mw = 20000
+endurance_tbw = 28000
+
+[[drive]]
+id = "m2_480"
+name = "Kestrel Chip 480 GB M.2"
+description = "Boots an operating system without using a bay."
+price = 65
+interface = "nvme_m2"
+form = "m2"
+media = "ssd"
+capacity_gb = 480
+read_mbs = 3500
+write_mbs = 1800
+iops = 300000
+idle_mw = 600
+active_mw = 4500
+endurance_tbw = 800
+
+[[drive]]
+id = "m2_1t9"
+name = "Kestrel Chip 1.92 TB M.2"
+description = "Small stick, generous capacity."
+price = 220
+interface = "nvme_m2"
+form = "m2"
+media = "ssd"
+capacity_gb = 1920
+read_mbs = 5800
+write_mbs = 3600
+iops = 700000
+idle_mw = 800
+active_mw = 7500
+endurance_tbw = 2400

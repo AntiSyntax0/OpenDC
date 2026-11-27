@@ -1,0 +1,104 @@
+# GPUs and other accelerator cards. Scores are relative performance.
+
+[[accelerator]]
+id = "reel_v1"
+name = "Nimbra Reel V1"
+description = "A small card that does nothing but video, and does it well."
+price = 450
+pcie_lanes = 8
+pcie_gen = 4
+slots = 1
+low_profile = true
+length_mm = 167
+memory_gb = 8
+idle_w = 6
+tdp_w = 40
+ai_score = 10
+video_score = 200
+aux_power = false
+
+[[accelerator]]
+id = "ember_a2"
+name = "Nimbra Ember A2"
+description = "Low-profile inference without extra cabling."
+price = 1100
+pcie_lanes = 8
+pcie_gen = 4
+slots = 1
+low_profile = true
+length_mm = 169
+memory_gb = 16
+idle_w = 9
+tdp_w = 70
+ai_score = 100
+video_score = 70
+aux_power = false
+
+[[accelerator]]
+id = "ember_a4"
+name = "Nimbra Ember A4"
+description = "A single-slot inference card."
+price = 2600
+pcie_lanes = 16
+pcie_gen = 4
+slots = 1
+low_profile = false
+length_mm = 267
+memory_gb = 24
+idle_w = 15
+tdp_w = 150
+ai_score = 260
+video_score = 140
+aux_power = true
+
+[[accelerator]]
+id = "blaze_w6"
+name = "Nimbra Blaze W6"
+description = "Workstation muscle on a double-width card."
+price = 4800
+pcie_lanes = 16
+pcie_gen = 4
+slots = 2
+low_profile = false
+length_mm = 267
+memory_gb = 48
+idle_w = 22
+tdp_w = 300
+ai_score = 520
+video_score = 260
+aux_power = true
+
+[[accelerator]]
+id = "blaze_d8"
+name = "Nimbra Blaze D8"
+description = "Data center accelerator that expects real airflow."
+price = 9500
+pcie_lanes = 16
+pcie_gen = 5
+slots = 2
+low_profile = false
+length_mm = 267
+memory_gb = 80
+idle_w = 35
+tdp_w = 350
+ai_score = 1100
+video_score = 180
+aux_power = true
+
+[[accelerator]]
+id = "nova_x9"
+name = "Nimbra Nova X9"
+description = "The card everyone wants and few circuits can feed."
+price = 27000
+available_from = "2027-09-01"
+pcie_lanes = 16
+pcie_gen = 5
+slots = 2
+low_profile = false
+length_mm = 305
+memory_gb = 144
+idle_w = 60
+tdp_w = 600
+ai_score = 3200
+video_score = 300
+aux_power = true

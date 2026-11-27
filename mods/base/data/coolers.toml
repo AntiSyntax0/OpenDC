@@ -1,0 +1,100 @@
+# CPU coolers. Passive heatsinks rely on high chassis airflow.
+
+[[cooler]]
+id = "m17_1u"
+name = "Bellows 17-1U Passive"
+description = "A flat heatsink that trusts the chassis fans."
+price = 22
+sockets = ["base:socket/m17"]
+max_tdp_w = 95
+height_mm = 27
+passive = true
+power_mw = 0
+
+[[cooler]]
+id = "m17_low"
+name = "Bellows 17-Low"
+description = "Low-profile cooler with its own fan."
+price = 28
+sockets = ["base:socket/m17"]
+max_tdp_w = 105
+height_mm = 62
+passive = false
+power_mw = 2500
+
+[[cooler]]
+id = "m17_tower"
+name = "Bellows 17-Tower"
+description = "A tall cooler for quiet cases."
+price = 49
+sockets = ["base:socket/m17"]
+max_tdp_w = 180
+height_mm = 155
+passive = false
+power_mw = 3500
+
+[[cooler]]
+id = "m36_1u"
+name = "Bellows 36-1U Passive"
+description = "Flat heatsink for the older server socket."
+price = 25
+sockets = ["base:socket/m36"]
+max_tdp_w = 165
+height_mm = 28
+passive = true
+power_mw = 0
+
+[[cooler]]
+id = "m47_1u"
+name = "Bellows 47-1U Passive"
+description = "Good up to the middle of the range."
+price = 45
+sockets = ["base:socket/m47"]
+max_tdp_w = 205
+height_mm = 28
+passive = true
+power_mw = 0
+
+[[cooler]]
+id = "m47_2u"
+name = "Bellows 47-2U Passive"
+description = "Room for any Ridgeline."
+price = 70
+sockets = ["base:socket/m47"]
+max_tdp_w = 350
+height_mm = 64
+passive = true
+power_mw = 0
+
+[[cooler]]
+id = "cv6_1u"
+name = "Bellows CV6-1U Passive"
+description = "A wide, flat sink for Corvid parts."
+price = 60
+sockets = ["base:socket/cv6"]
+max_tdp_w = 300
+height_mm = 28
+passive = true
+power_mw = 0
+
+[[cooler]]
+id = "cv6_2u"
+name = "Bellows CV6-2U Passive"
+description = "Handles the hottest Rook."
+price = 95
+sockets = ["base:socket/cv6"]
+max_tdp_w = 400
+height_mm = 64
+passive = true
+power_mw = 0
+
+[[cooler]]
+id = "server_tower"
+name = "Bellows Summit Tower"
+description = "Large active cooler for every server socket."
+price = 110
+sockets = ["base:socket/m36", "base:socket/m47", "base:socket/cv6"]
+max_tdp_w = 350
+height_mm = 120
+passive = false
+power_mw = 7000

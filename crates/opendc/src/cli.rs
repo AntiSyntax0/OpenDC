@@ -17,6 +17,10 @@ Usage: opendc [OPTIONS]
   --rotation <0-3>        starting view rotation in quarter turns
   --hover <X,Y>           highlight a tile in the screenshot
   --exit-after <FRAMES>   close the window after this many frames (smoke tests)
+  --check-mods            load all mods, print a report and exit; fails if any
+                          mod could not be loaded
+  --mods-dir <DIR>        also load mods from this folder (with --check-mods;
+                          may be repeated)
   -h, --help              show this help
   -V, --version           show the version";
 
@@ -28,6 +32,7 @@ pub enum Action {
     Version,
     Window,
     Screenshot(PathBuf),
+    CheckMods,
 }
 
 #[derive(Debug, PartialEq)]
@@ -38,6 +43,7 @@ pub struct Options {
     pub rotation: Rotation,
     pub hover: Option<(i32, i32)>,
     pub exit_after: Option<u32>,
+    pub mod_dirs: Vec<PathBuf>,
 }
 
 fn pair<T: std::str::FromStr>(text: &str, separator: char) -> Option<(T, T)> {
@@ -53,7 +59,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         rotation: Rotation::default(),
         hover: None,
         exit_after: None,
+        mod_dirs: Vec::new(),
     };
+    let mut check_mods = false;
     let mut headless = false;
     let mut screenshot = None;
     let mut args = args.into_iter();
@@ -69,6 +77,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                 return Ok(options);
             }
             "--headless" => headless = true,
+            "--check-mods" => check_mods = true,
+            "--mods-dir" => {
+                let directory = PathBuf::from(value()?);
+                options.mod_dirs.push(directory);
+            }
             "--screenshot" => screenshot = Some(PathBuf::from(value()?)),
             "--size" => {
                 let (w, h) = pair::<u32>(&value()?, 'x').context("--size expects WxH")?;
@@ -106,6 +119,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         (false, None) => {}
         _ => bail!("--headless and --screenshot must be used together"),
     }
+    if check_mods {
+        if options.action != Action::Window {
+            bail!("--check-mods cannot be combined with --headless");
+        }
+        options.action = Action::CheckMods;
+    } else if !options.mod_dirs.is_empty() {
+        bail!("--mods-dir is only used with --check-mods so far");
+    }
     Ok(options)
 }
 
@@ -134,6 +155,13 @@ mod tests {
     }
 
     #[test]
+    fn parses_a_mod_check() {
+        let o = run("--check-mods --mods-dir a --mods-dir b").unwrap();
+        assert_eq!(o.action, Action::CheckMods);
+        assert_eq!(o.mod_dirs, [PathBuf::from("a"), PathBuf::from("b")]);
+    }
+
+    #[test]
     fn rejects_bad_input() {
         for line in [
             "--headless",
@@ -145,6 +173,8 @@ mod tests {
             "--hover 3",
             "--zoom",
             "--nope",
+            "--mods-dir a",
+            "--check-mods --headless --screenshot a.png",
         ] {
             assert!(run(line).is_err(), "{line}");
         }

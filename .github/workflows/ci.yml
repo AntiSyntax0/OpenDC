@@ -76,6 +76,8 @@ jobs:
         run: |
           mkdir -p dist/OpenDC
           cp target/${{ matrix.target }}/release/opendc README.md LICENSE LICENSE-ASSETS dist/OpenDC/
+          cp -R mods dist/OpenDC/
+          dist/OpenDC/opendc --check-mods
           tar -C dist -czf OpenDC-${{ matrix.name }}.tar.gz OpenDC
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -84,9 +86,12 @@ jobs:
           mkdir -p "$app/Contents/MacOS"
           cp packaging/macos/Info.plist "$app/Contents/"
           cp target/${{ matrix.target }}/release/opendc "$app/Contents/MacOS/"
+          mkdir -p "$app/Contents/Resources"
+          cp -R mods "$app/Contents/Resources/"
           # Ad-hoc signature only; the app is not notarized.
           codesign --force --sign - "$app"
           codesign --verify --strict "$app"
+          "$app/Contents/MacOS/opendc" --check-mods
           cp README.md LICENSE LICENSE-ASSETS dist/OpenDC/
           tar -C dist -czf OpenDC-${{ matrix.name }}.tar.gz OpenDC
       - name: Package (Windows)
@@ -95,6 +100,8 @@ jobs:
         run: |
           mkdir -p dist/OpenDC
           cp target/${{ matrix.target }}/release/opendc.exe README.md LICENSE LICENSE-ASSETS dist/OpenDC/
+          cp -R mods dist/OpenDC/
+          dist/OpenDC/opendc.exe --check-mods
       # A tarball keeps the executable permission, which a plain artifact loses.
       - name: Upload build (Linux and macOS)
         if: runner.os != 'Windows'

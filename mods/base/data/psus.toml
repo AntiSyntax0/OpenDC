@@ -1,0 +1,111 @@
+# Power supplies. Efficiency is in tenths of a percent at 20, 50 and 100% load.
+
+[[psu]]
+id = "flex_300"
+name = "Dynamo Flex 300"
+description = "Small supply for small boxes."
+price = 55
+form_factor = "base:form_factor/flex"
+watts = 300
+efficiency_20 = 850
+efficiency_50 = 880
+efficiency_100 = 850
+
+[[psu]]
+id = "flex_500"
+name = "Dynamo Flex 500"
+description = "A stronger Flex supply."
+price = 90
+form_factor = "base:form_factor/flex"
+watts = 500
+efficiency_20 = 880
+efficiency_50 = 910
+efficiency_100 = 880
+
+[[psu]]
+id = "atx_450"
+name = "Dynamo Tower 450"
+description = "An honest desktop-style supply."
+price = 50
+form_factor = "base:form_factor/atx_psu"
+watts = 450
+efficiency_20 = 850
+efficiency_50 = 880
+efficiency_100 = 850
+
+[[psu]]
+id = "atx_750"
+name = "Dynamo Tower 750"
+description = "Plenty for most single-socket builds."
+price = 100
+form_factor = "base:form_factor/atx_psu"
+watts = 750
+efficiency_20 = 900
+efficiency_50 = 920
+efficiency_100 = 890
+
+[[psu]]
+id = "atx_1200"
+name = "Dynamo Tower 1200"
+description = "For tower builds with big cards."
+price = 220
+form_factor = "base:form_factor/atx_psu"
+watts = 1200
+efficiency_20 = 920
+efficiency_50 = 940
+efficiency_100 = 910
+
+[[psu]]
+id = "crps_550"
+name = "Dynamo Twin 550"
+description = "Hot-swap supply for light servers."
+price = 95
+form_factor = "base:form_factor/crps"
+watts = 550
+efficiency_20 = 900
+efficiency_50 = 940
+efficiency_100 = 910
+
+[[psu]]
+id = "crps_800"
+name = "Dynamo Twin 800"
+description = "The standard server supply."
+price = 135
+form_factor = "base:form_factor/crps"
+watts = 800
+efficiency_20 = 900
+efficiency_50 = 940
+efficiency_100 = 910
+
+[[psu]]
+id = "crps_1300"
+name = "Dynamo Twin 1300"
+description = "For two hungry processors."
+price = 240
+form_factor = "base:form_factor/crps"
+watts = 1300
+efficiency_20 = 920
+efficiency_50 = 950
+efficiency_100 = 920
+
+[[psu]]
+id = "crps_2000"
+name = "Dynamo Twin 2000 Ti"
+description = "Very efficient, and priced to say so."
+price = 460
+form_factor = "base:form_factor/crps"
+watts = 2000
+efficiency_20 = 940
+efficiency_50 = 960
+efficiency_100 = 915
+
+[[psu]]
+id = "crps_2700"
+name = "Dynamo Twin 2700 Ti"
+description = "Feeds an accelerator chassis. Mind your breakers."
+price = 690
+form_factor = "base:form_factor/crps"
+watts = 2700
+efficiency_20 = 940
+efficiency_50 = 960
+efficiency_100 = 915

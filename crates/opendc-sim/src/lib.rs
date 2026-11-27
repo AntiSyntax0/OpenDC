@@ -1,0 +1,22 @@
+//! The deterministic game simulation.
+//!
+//! Rules: no I/O and no clock, whole-number units only, randomness only from the
+//! generator stored in the state, and every change made by the player goes
+//! through a [`Command`]. The same starting point and commands therefore give
+//! the same state on every platform.
+
+#![deny(clippy::float_arithmetic)]
+
+mod command;
+mod money;
+mod replay;
+mod rng;
+mod state;
+
+pub use command::{Command, CommandError};
+pub use money::Money;
+pub use replay::{RecordedCommand, Replay, ReplayError, Session};
+pub use rng::Rng;
+pub use state::{
+    Company, DaySummary, GameState, NewGame, NewGameError, TICKS_PER_DAY, TICKS_PER_SECOND,
+};

@@ -1,0 +1,7 @@
+id = "base"
+name = "OpenDC base game"
+version = "0.1.0"
+api = 1
+authors = ["OpenDC contributors"]
+description = "The standard hardware catalog and ways to start a new game."
+license = "GPL-3.0-or-later"

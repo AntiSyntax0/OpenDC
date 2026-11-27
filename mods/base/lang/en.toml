@@ -1,0 +1,5 @@
+"error.invalid_name" = "That name cannot be used."
+"error.amount_not_positive" = "The amount must be more than zero."
+"error.over_loan_limit" = "The bank will not lend that much."
+"error.over_repayment" = "That is more than you owe."
+"error.not_enough_cash" = "There is not enough cash."

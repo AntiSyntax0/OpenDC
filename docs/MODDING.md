@@ -1,0 +1,163 @@
+# Modding OpenDC
+
+This describes mod API **1**. It is young and may still change before the first
+release.
+
+What works today: data mods that add, change and remove content, plus language
+files. They can be checked with `--check-mods`, but the game window does not use
+mod content yet. Sprites, scripts, a user mods folder and the in-game mod manager
+are planned for M1 (see the [roadmap](ROADMAP.md)).
+
+The base game in [`mods/base`](../mods/base) is an ordinary mod and the best
+example.
+
+## Layout
+
+A mod is a folder, or a `.zip` of one:
+
+```text
+my_mod/
+  mod.toml
+  data/       any number of .toml files, in any subfolders
+  lang/       en.toml and other languages
+```
+
+Check it like this, where `path/to/mods` contains `my_mod`:
+
+```sh
+opendc --check-mods --mods-dir path/to/mods
+```
+
+On macOS the program is inside the app: `OpenDC.app/Contents/MacOS/opendc`.
+
+## `mod.toml`
+
+```toml
+id = "my_mod"            # lowercase letters, digits, _ and -
+name = "My mod"
+version = "1.0.0"
+api = 1
+authors = ["You"]
+description = "What it does."
+license = "CC-BY-4.0"
+
+# Required mods and acceptable versions.
+dependencies = { base = ">=0.1" }
+
+# Load after these mods if they are present.
+load_after = ["another_mod"]
+```
+
+## Adding content
+
+Each table in a data file adds one entry. Write only the last part of its ID; the
+loader adds your mod ID and the kind. This adds `my_mod:memory/big`:
+
+```toml
+[[memory]]
+id = "big"
+name = "My 512 GB module"
+description = "Optional."
+price = 7000
+available_from = "2028-01-01"
+memory_type = "base:memory_type/ddr5_rdimm"
+capacity_gb = 512
+speed_mt = 6400
+power_mw = 15000
+```
+
+References always use full IDs. All numbers are whole numbers. Unknown fields are
+errors, so spelling mistakes do not pass silently.
+
+## Changing content
+
+```toml
+# Change some fields. Tables are merged; lists and other values are replaced.
+[[patch]]
+target = "base:cpu/sprig_210"
+set = { price = 99 }
+unset = ["description"]       # optional: remove fields
+
+# Replace an entry completely.
+[[replace]]
+target = "base:socket/m17"
+value = { name = "Another name" }
+
+# Delete an entry.
+[[remove]]
+target = "base:nic/gbe_4"
+```
+
+Add `optional = true` to skip a change when the target does not exist, which is
+useful for supporting another mod without requiring it.
+
+Within one mod, all additions happen first, then all `replace`, then all `patch`,
+then all `remove`.
+
+## Load order, conflicts and errors
+
+Dependencies and `load_after` mods load first. The base game always loads first.
+
+If two mods change the same field, the later one wins and the report lists a
+conflict. It is not a conflict if the later mod names the earlier one in
+`dependencies` or `load_after`.
+
+A mod with an error is left out, together with every mod that depends on it, and
+the report says why. The result is checked as a whole: for example, removing a
+socket that boards still use disables the mod that removed it.
+
+## Content kinds
+
+Every entry has `name` and optionally `description`.
+
+Parts for sale also have `price` (whole currency units) and may have
+`available_from` and `available_until` (`YYYY-MM-DD`) and `reputation` (needed to
+buy it). Availability and reputation are recorded now and enforced once there is
+a shop.
+
+Units are in field names: `_w` watts, `_mw` milliwatts, `_gb` gigabytes, `_tbw`
+terabytes written, `_mbps` megabits per second, `_mbs` megabytes per second,
+`_mt` megatransfers per second, `_mhz` megahertz, `_mm` millimetres, `_bps`
+basis points (hundredths of a percent).
+
+| Kind | Fields (`?` marks optional ones) |
+|---|---|
+| `socket` | none |
+| `memory_type` | none |
+| `form_factor` | `applies_to`: `board` or `psu` |
+| `chassis` | `rack_units`, `board_form_factors`, `psu_form_factor`, `psu_bays`, `lff_bays?`, `sff_bays?`, `u2_bays?`, `expansion_slots`, `full_height_cards`, `max_card_length_mm`, `max_cooler_height_mm`, `airflow` (`low`, `high`), `fan_power_w` |
+| `motherboard` | `form_factor`, `socket`, `cpu_sockets`, `memory_type`, `dimm_slots`, `channels_per_cpu`, `max_dimm_gb`, `pcie_slots?` (`lanes`, `gen`, `needs_cpus?`), `sata_ports?`, `m2_slots?`, `u2_ports?`, `onboard_nics?` (port groups), `power_w` |
+| `cpu` | `socket`, `cores`, `threads`, `base_mhz`, `boost_mhz`, `idle_w`, `tdp_w`, `memory_types`, `memory_channels`, `max_sockets`, `pcie_lanes`, `pcie_gen`, `compute_score` |
+| `memory` | `memory_type`, `capacity_gb`, `speed_mt`, `power_mw` |
+| `drive` | `interface` (`sata`, `sas`, `nvme_u2`, `nvme_m2`), `form` (`lff`, `sff`, `m2`), `media` (`hdd`, `ssd`), `capacity_gb`, `read_mbs`, `write_mbs`, `iops`, `idle_mw`, `active_mw`, `endurance_tbw?` |
+| `controller` | `mode` (`hba`, `raid`), `interfaces`, `drive_ports`, `raid_levels?` (`raid0`, `raid1`, `raid5`, `raid6`, `raid10`), `pcie_lanes`, `pcie_gen`, `power_w` |
+| `nic` | `ports` (a port group), `pcie_lanes`, `pcie_gen`, `low_profile`, `length_mm`, `power_w` |
+| `accelerator` | `pcie_lanes`, `pcie_gen`, `slots`, `low_profile`, `length_mm`, `memory_gb`, `idle_w`, `tdp_w`, `ai_score`, `video_score`, `aux_power` |
+| `psu` | `form_factor`, `watts`, `efficiency_20`, `efficiency_50`, `efficiency_100` (tenths of a percent) |
+| `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
+| `start` | `layout` (`starter_room`, `empty_land`), `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps` |
+
+A port group is `{ count = 2, speed_mbps = 10000, port = "sfp_plus" }`, where
+`port` is `rj45`, `sfp_plus`, `sfp28`, `qsfp28`, `qsfp56` or `qsfp112`.
+
+Racks, switches, cables, power equipment and contracts will be added as their
+game systems arrive.
+
+## Language files
+
+`lang/en.toml` maps keys to text. Later mods override earlier ones, and other
+languages fall back to English.
+
+```toml
+"error.not_enough_cash" = "You cannot afford that."
+```
+
+Entry names and descriptions are written in English inside the entries.
+Translating them by key will come with the interface.
+
+## Limits
+
+Mods are treated as untrusted. Only `mod.toml` and `.toml` files under `data/`
+and `lang/` are read for now. One mod may have at most 4096 files and folders,
+4 MiB per file read and 32 MiB read in total. Folder mods may not contain
+symbolic links. Zip files with paths that point outside the mod are rejected.

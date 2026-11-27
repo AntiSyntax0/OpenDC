@@ -1,0 +1,173 @@
+//! The merged, typed content of all active mods.
+
+use std::collections::BTreeMap;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use crate::{Date, Id, defs, fnv1a64};
+
+/// A named piece of content.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Entry<T> {
+    pub name: String,
+    pub description: String,
+    pub spec: T,
+}
+
+/// How a part is sold.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listing {
+    /// Whole currency units.
+    pub price: i64,
+    #[serde(default)]
+    pub available_from: Option<Date>,
+    #[serde(default)]
+    pub available_until: Option<Date>,
+    /// Reputation needed to buy it.
+    #[serde(default)]
+    pub reputation: u32,
+}
+
+const LISTING_FIELDS: [&str; 4] = ["price", "available_from", "available_until", "reputation"];
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Part<T> {
+    pub listing: Listing,
+    pub item: T,
+}
+
+fn take_text(table: &mut toml::Table, key: &str) -> Result<Option<String>, String> {
+    match table.remove(key) {
+        None => Ok(None),
+        Some(toml::Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(format!("'{key}' must be text")),
+    }
+}
+
+fn typed<T: DeserializeOwned>(table: toml::Table) -> Result<T, String> {
+    toml::Value::Table(table)
+        .try_into()
+        .map_err(|e: toml::de::Error| e.to_string().trim().to_owned())
+}
+
+/// Splits off the name and description that every kind has.
+fn entry<T>(
+    mut table: toml::Table,
+    spec: impl FnOnce(toml::Table) -> Result<T, String>,
+) -> Result<Entry<T>, String> {
+    let name = take_text(&mut table, "name")?
+        .filter(|n| !n.trim().is_empty())
+        .ok_or("needs a 'name'")?;
+    let description = take_text(&mut table, "description")?.unwrap_or_default();
+    Ok(Entry {
+        name,
+        description,
+        spec: spec(table)?,
+    })
+}
+
+fn part<T: DeserializeOwned>(mut table: toml::Table) -> Result<Part<T>, String> {
+    let mut listing = toml::Table::new();
+    for key in LISTING_FIELDS {
+        if let Some(value) = table.remove(key) {
+            listing.insert(key.to_owned(), value);
+        }
+    }
+    Ok(Part {
+        listing: typed(listing)?,
+        item: typed(table)?,
+    })
+}
+
+macro_rules! registry {
+    (
+        plain { $($plain:ident: $plain_type:ident,)* }
+        parts { $($part:ident: $part_type:ident,)* }
+    ) => {
+        #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+        pub struct Registry {
+            $(pub $plain: BTreeMap<Id, Entry<defs::$plain_type>>,)*
+            $(pub $part: BTreeMap<Id, Entry<Part<defs::$part_type>>>,)*
+            /// Text by language code, then key.
+            #[serde(skip)]
+            pub lang: BTreeMap<String, BTreeMap<String, String>>,
+        }
+
+        impl Registry {
+            /// The table names that data files may use to add content.
+            pub const KINDS: &[&str] = &[$(stringify!($plain),)* $(stringify!($part),)*];
+
+            pub(crate) fn insert(
+                &mut self,
+                id: Id,
+                table: toml::Table,
+            ) -> Result<(), String> {
+                match id.kind() {
+                    $(stringify!($plain) => {
+                        let value = entry(table, typed)?;
+                        self.$plain.insert(id, value);
+                    })*
+                    $(stringify!($part) => {
+                        let value = entry(table, part)?;
+                        self.$part.insert(id, value);
+                    })*
+                    other => return Err(format!("unknown kind of content '{other}'")),
+                }
+                Ok(())
+            }
+
+            /// Number of entries of each kind.
+            pub fn counts(&self) -> Vec<(&'static str, usize)> {
+                vec![
+                    $((stringify!($plain), self.$plain.len()),)*
+                    $((stringify!($part), self.$part.len()),)*
+                ]
+            }
+
+            /// Number of purchasable parts.
+            pub fn part_count(&self) -> usize {
+                0 $(+ self.$part.len())*
+            }
+        }
+    };
+}
+
+registry! {
+    plain {
+        socket: Socket,
+        memory_type: MemoryType,
+        form_factor: FormFactor,
+        start: Start,
+    }
+    parts {
+        chassis: Chassis,
+        motherboard: Motherboard,
+        cpu: Cpu,
+        memory: Memory,
+        drive: Drive,
+        controller: Controller,
+        nic: Nic,
+        accelerator: Accelerator,
+        psu: Psu,
+        cooler: Cooler,
+    }
+}
+
+impl Registry {
+    /// Identifies this content, so saves and replays can tell whether they are
+    /// being loaded with the same data. Language files do not count.
+    pub fn fingerprint(&self) -> u64 {
+        let bytes = postcard::to_stdvec(self).expect("content is always serializable");
+        fnv1a64(&bytes)
+    }
+
+    /// Text for `key` in `language`, falling back to English.
+    pub fn text(&self, language: &str, key: &str) -> Option<&str> {
+        [language, "en"]
+            .iter()
+            .find_map(|code| self.lang.get(*code)?.get(key))
+            .map(String::as_str)
+    }
+}

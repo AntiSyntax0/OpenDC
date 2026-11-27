@@ -1,0 +1,66 @@
+# Sockets, memory types and form factors that parts must agree on.
+
+[[socket]]
+id = "m17"
+name = "Meridian M17"
+description = "Entry single-socket platform."
+
+[[socket]]
+id = "m36"
+name = "Meridian M36"
+description = "Previous-generation server socket, plentiful second hand."
+
+[[socket]]
+id = "m47"
+name = "Meridian M47"
+description = "Mainstream one and two socket server platform."
+
+[[socket]]
+id = "cv6"
+name = "Corvid CV6"
+description = "Large socket for high core counts."
+
+[[memory_type]]
+id = "ddr4_rdimm"
+name = "DDR4 RDIMM"
+description = "Registered DDR4 server memory."
+
+[[memory_type]]
+id = "ddr5_udimm"
+name = "DDR5 ECC UDIMM"
+description = "Unbuffered DDR5 for entry platforms."
+
+[[memory_type]]
+id = "ddr5_rdimm"
+name = "DDR5 RDIMM"
+description = "Registered DDR5 server memory."
+
+[[form_factor]]
+id = "matx"
+name = "microATX"
+applies_to = "board"
+
+[[form_factor]]
+id = "atx"
+name = "ATX"
+applies_to = "board"
+
+[[form_factor]]
+id = "eeb"
+name = "SSI EEB"
+applies_to = "board"
+
+[[form_factor]]
+id = "flex"
+name = "Flex ATX supply"
+applies_to = "psu"
+
+[[form_factor]]
+id = "atx_psu"
+name = "ATX supply"
+applies_to = "psu"
+
+[[form_factor]]
+id = "crps"
+name = "Redundant hot-swap supply"
+applies_to = "psu"

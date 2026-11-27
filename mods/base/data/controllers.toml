@@ -1,0 +1,53 @@
+# Storage controller cards.
+
+[[controller]]
+id = "hba_8"
+name = "Brindle H8 HBA"
+description = "Passes eight drives straight to the operating system."
+price = 140
+mode = "hba"
+interfaces = ["sata", "sas"]
+drive_ports = 8
+raid_levels = []
+pcie_lanes = 8
+pcie_gen = 3
+power_w = 9
+
+[[controller]]
+id = "hba_16"
+name = "Brindle H16 HBA"
+description = "Sixteen drives, no opinions."
+price = 290
+mode = "hba"
+interfaces = ["sata", "sas"]
+drive_ports = 16
+raid_levels = []
+pcie_lanes = 8
+pcie_gen = 4
+power_w = 12
+
+[[controller]]
+id = "raid_8"
+name = "Brindle R8 RAID"
+description = "Hardware RAID for eight drives."
+price = 390
+mode = "raid"
+interfaces = ["sata", "sas"]
+drive_ports = 8
+raid_levels = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+pcie_lanes = 8
+pcie_gen = 4
+power_w = 14
+
+[[controller]]
+id = "raid_16t"
+name = "Brindle R16 Tri-mode"
+description = "Hardware RAID for SATA, SAS and U.2 together."
+price = 950
+mode = "raid"
+interfaces = ["sata", "sas", "nvme_u2"]
+drive_ports = 16
+raid_levels = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+pcie_lanes = 16
+pcie_gen = 4
+power_w = 25

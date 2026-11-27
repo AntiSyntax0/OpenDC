@@ -45,12 +45,25 @@ facilities; an online mod browser.
 |---|---|---|
 | `crates/opendc` | Game binary: screens, input, saves, headless mode | exists |
 | `crates/opendc-render` | Sprite batcher, isometric projection, picking | exists |
-| `crates/opendc-sim` | Pure deterministic simulation | M1 |
-| `crates/opendc-data` | Mod discovery, schemas, validation, content registry | M1 |
+| `crates/opendc-sim` | Pure deterministic simulation | exists |
+| `crates/opendc-data` | Mod discovery, schemas, validation, content registry | exists |
 | `crates/opendc-script` | Luau sandbox and mod API | M1 |
 | `crates/opendc-ui` | Pixel window toolkit and bitmap font | M1 |
 | `tools/spritegen` | Generates base sprites and font | M1 |
-| `mods/base` | Base game content | M1 |
+| `mods/base` | Base game content | exists |
+
+## Simulation time
+
+One tick is one game minute. At normal speed there are 12 ticks per second, so a
+game day lasts about two minutes. Pause and speed belong to the game binary, not
+the simulation. Commands apply between ticks, including while paused.
+
+## Setting
+
+Hardware makers are fictional, with plausible names and a little dry wit in the
+descriptions. A new game lets the player choose between a small starter room with
+savings and empty land with a large loan. Prices and economy numbers are
+placeholders until the balance work in M1 step 7 and M5.
 
 ## Rules that are expensive to change later
 

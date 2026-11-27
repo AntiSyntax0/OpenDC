@@ -1,0 +1,310 @@
+# Processors. compute_score is relative multi-core performance.
+
+[[cpu]]
+id = "sprig_210"
+name = "Meridian Sprig 210"
+description = "Four cores. Enough for a website that behaves."
+price = 129
+socket = "base:socket/m17"
+cores = 4
+threads = 8
+base_mhz = 3100
+boost_mhz = 4400
+idle_w = 7
+tdp_w = 55
+memory_types = ["base:memory_type/ddr5_udimm"]
+memory_channels = 2
+max_sockets = 1
+pcie_lanes = 24
+pcie_gen = 5
+compute_score = 100
+
+[[cpu]]
+id = "sprig_360"
+name = "Meridian Sprig 360"
+description = "Six quick cores at an easy price."
+price = 219
+socket = "base:socket/m17"
+cores = 6
+threads = 12
+base_mhz = 3500
+boost_mhz = 5000
+idle_w = 9
+tdp_w = 65
+memory_types = ["base:memory_type/ddr5_udimm"]
+memory_channels = 2
+max_sockets = 1
+pcie_lanes = 24
+pcie_gen = 5
+compute_score = 165
+
+[[cpu]]
+id = "sprig_480"
+name = "Meridian Sprig 480"
+description = "Eight cores that like a high clock."
+price = 349
+socket = "base:socket/m17"
+cores = 8
+threads = 16
+base_mhz = 3800
+boost_mhz = 5200
+idle_w = 11
+tdp_w = 95
+memory_types = ["base:memory_type/ddr5_udimm"]
+memory_channels = 2
+max_sockets = 1
+pcie_lanes = 24
+pcie_gen = 5
+compute_score = 235
+
+[[cpu]]
+id = "sprig_4120"
+name = "Meridian Sprig 4120"
+description = "The most Sprig there is."
+price = 539
+socket = "base:socket/m17"
+cores = 12
+threads = 24
+base_mhz = 3400
+boost_mhz = 5400
+idle_w = 14
+tdp_w = 125
+memory_types = ["base:memory_type/ddr5_udimm"]
+memory_channels = 2
+max_sockets = 1
+pcie_lanes = 24
+pcie_gen = 5
+compute_score = 330
+
+[[cpu]]
+id = "foothill_4210"
+name = "Meridian Foothill 4210"
+description = "Ten dependable cores from a few years back."
+price = 110
+available_from = "2019-04-01"
+socket = "base:socket/m36"
+cores = 10
+threads = 20
+base_mhz = 2200
+boost_mhz = 3200
+idle_w = 24
+tdp_w = 85
+memory_types = ["base:memory_type/ddr4_rdimm"]
+memory_channels = 6
+max_sockets = 2
+pcie_lanes = 48
+pcie_gen = 3
+compute_score = 135
+
+[[cpu]]
+id = "foothill_5218"
+name = "Meridian Foothill 5218"
+description = "Sixteen cores for the price of a nice chair."
+price = 190
+available_from = "2019-04-01"
+socket = "base:socket/m36"
+cores = 16
+threads = 32
+base_mhz = 2300
+boost_mhz = 3900
+idle_w = 30
+tdp_w = 125
+memory_types = ["base:memory_type/ddr4_rdimm"]
+memory_channels = 6
+max_sockets = 2
+pcie_lanes = 48
+pcie_gen = 3
+compute_score = 230
+
+[[cpu]]
+id = "foothill_6248"
+name = "Meridian Foothill 6248"
+description = "Last generation flagship, now remarkably affordable."
+price = 320
+available_from = "2019-04-01"
+socket = "base:socket/m36"
+cores = 20
+threads = 40
+base_mhz = 2500
+boost_mhz = 3900
+idle_w = 36
+tdp_w = 150
+memory_types = ["base:memory_type/ddr4_rdimm"]
+memory_channels = 6
+max_sockets = 2
+pcie_lanes = 48
+pcie_gen = 3
+compute_score = 300
+
+[[cpu]]
+id = "ridgeline_5412"
+name = "Meridian Ridgeline 5412"
+description = "Mainstream entry with the full eight channels."
+price = 640
+socket = "base:socket/m47"
+cores = 12
+threads = 24
+base_mhz = 2600
+boost_mhz = 3900
+idle_w = 40
+tdp_w = 140
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 300
+
+[[cpu]]
+id = "ridgeline_5516"
+name = "Meridian Ridgeline 5516"
+description = "Sixteen brisk cores."
+price = 940
+socket = "base:socket/m47"
+cores = 16
+threads = 32
+base_mhz = 2900
+boost_mhz = 4100
+idle_w = 44
+tdp_w = 165
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 430
+
+[[cpu]]
+id = "ridgeline_6524"
+name = "Meridian Ridgeline 6524"
+description = "The one most spreadsheets recommend."
+price = 1690
+socket = "base:socket/m47"
+cores = 24
+threads = 48
+base_mhz = 2700
+boost_mhz = 4000
+idle_w = 52
+tdp_w = 205
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 610
+
+[[cpu]]
+id = "ridgeline_6532"
+name = "Meridian Ridgeline 6532"
+description = "Thirty-two cores for crowded hypervisors."
+price = 2650
+socket = "base:socket/m47"
+cores = 32
+threads = 64
+base_mhz = 2500
+boost_mhz = 3900
+idle_w = 58
+tdp_w = 250
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 790
+
+[[cpu]]
+id = "ridgeline_8548"
+name = "Meridian Ridgeline 8548"
+description = "Forty-eight cores and a cooler worth planning for."
+price = 4900
+available_from = "2026-04-01"
+socket = "base:socket/m47"
+cores = 48
+threads = 96
+base_mhz = 2300
+boost_mhz = 4000
+idle_w = 68
+tdp_w = 300
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 1120
+
+[[cpu]]
+id = "rook_9224"
+name = "Corvid Rook 9224"
+description = "Twenty-four cores with room to grow around them."
+price = 1250
+socket = "base:socket/cv6"
+cores = 24
+threads = 48
+base_mhz = 2500
+boost_mhz = 3700
+idle_w = 55
+tdp_w = 200
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 620
+
+[[cpu]]
+id = "rook_9448"
+name = "Corvid Rook 9448"
+description = "Forty-eight cores at a strong price per core."
+price = 3300
+socket = "base:socket/cv6"
+cores = 48
+threads = 96
+base_mhz = 2700
+boost_mhz = 3800
+idle_w = 70
+tdp_w = 290
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 1270
+
+[[cpu]]
+id = "rook_9664"
+name = "Corvid Rook 9664"
+description = "Sixty-four cores. Tenants form a queue."
+price = 5600
+socket = "base:socket/cv6"
+cores = 64
+threads = 128
+base_mhz = 2400
+boost_mhz = 3700
+idle_w = 80
+tdp_w = 320
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 1590
+
+[[cpu]]
+id = "rook_9896"
+name = "Corvid Rook 9896"
+description = "Ninety-six cores and a power bill to match."
+price = 9800
+available_from = "2027-04-01"
+socket = "base:socket/cv6"
+cores = 96
+threads = 192
+base_mhz = 2400
+boost_mhz = 3700
+idle_w = 100
+tdp_w = 400
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 2350

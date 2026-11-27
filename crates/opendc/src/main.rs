@@ -1,6 +1,7 @@
 mod app;
 mod art;
 mod cli;
+mod mods;
 mod scene;
 
 use std::fs::File;
@@ -43,6 +44,7 @@ fn main() -> Result<()> {
         Action::Help => println!("{}", cli::HELP),
         Action::Version => println!("OpenDC {}", env!("CARGO_PKG_VERSION")),
         Action::Screenshot(path) => screenshot(&options, path)?,
+        Action::CheckMods => mods::check(&options.mod_dirs)?,
         Action::Window => app::run(options)?,
     }
     Ok(())
