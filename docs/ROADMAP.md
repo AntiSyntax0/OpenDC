@@ -1,0 +1,47 @@
+# Roadmap
+
+Each milestone ends with passing CI on all three platforms, headless screenshots
+and a downloadable build to play-test.
+
+## M0: Foundations
+
+- [x] Rust workspace, licenses, README
+- [x] Isometric view with pan, zoom, rotation and tile picking
+- [x] Headless screenshots
+- [ ] Three-platform CI with downloadable builds
+- [ ] Play-test of the window on macOS and Windows
+
+## M1: Playable vertical slice
+
+1. [ ] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
+2. [ ] Renderer and sprite generator
+3. [ ] Interface: windows, toolbar, status bar, tooltips, date and speed controls
+4. [ ] Campus construction: land, flooring, walls, doors, utility and network entry
+       points, cable trays. One floor level; the data model leaves room for more.
+5. [ ] Server builder with compatibility rules that explain each rejection, and
+       saved designs
+6. [ ] Racks and cabling: front and rear views, panel, breakers, PDUs, overload
+       trips (both power regions), switches, Cat6, DAC and fiber, tray routing
+7. [ ] Contracts and economy: OS roles, simple RAID, batch, burst and daily
+       contracts, SLAs, power bill, basic reputation unlocks
+8. [ ] Saves, settings, sandbox, mod manager, first script hooks, example mod,
+       `MODDING.md`
+9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
+       and a short tutorial
+
+## Later milestones
+
+- **M2:** Full power chain (transformer, transfer switch, UPS batteries, phase
+  balancing, A/B feeds, outages, generators, fuel and deliveries, testing), first
+  sound effects and music, rack blueprints, copy and paste, bulk cabling.
+- **M3:** Cooling: heat, airflow, aisles and containment, CRAC units, chillers,
+  raised floor, humidity, PUE.
+- **M4:** Networking and software depth: VLANs, trunks, link aggregation,
+  spanning tree, redundant uplinks, hypervisors, RAID rebuilds, replication,
+  hardware faults.
+- **M5:** Career: research tree, reputation tiers, much more hardware, market
+  rivals, placement rules, difficulty settings, balance pass.
+- **M6:** Staff and operations: technicians, shifts, skills, tickets, spares,
+  shipping lead times, maintenance.
+- **Toward 1.0 and after:** polish, translations, more music, packaging and
+  signing; then historical and future eras, multiplayer and a mod browser.

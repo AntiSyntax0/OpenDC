@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/opendc", "crates/opendc-render"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/AntiSyntax0/OpenDC"
+rust-version = "1.100"
+
+[workspace.dependencies]
+opendc-render = { path = "crates/opendc-render", version = "0.1.0" }
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+env_logger = "0.11"
+log = "0.4"
+png = "0.18"
+pollster = "1"
+wgpu = "30"
+winit = "0.30"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Keep dependencies optimized so debug builds of the game stay responsive.
+[profile.dev.package."*"]
+opt-level = 2
