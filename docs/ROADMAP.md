@@ -61,7 +61,7 @@ Asked for after playing 0.2.0, built in this order:
 3. [x] Managed support that differs from unmanaged
 4. [x] NVMe, SSD, hard disk and mixed storage for virtual and dedicated servers
 5. [x] Game server, email and cloud services, each with its own software
-6. [ ] More 2.5" hard disks, 2.5" storage cases and storage boards
+6. [x] More 2.5" hard disks, 2.5" storage cases and storage boards
 7. [ ] Monitor graphs for power and internet, and an uptime (SLA) panel
 8. [ ] More than one RAID array in a server, and drives set aside for backups
 9. [ ] Hot-swap bays, management controllers (IPMI), consumer and server cases

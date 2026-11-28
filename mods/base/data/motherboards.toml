@@ -166,6 +166,47 @@ details = [
 ]
 
 [[motherboard]]
+id = "tern_m17s"
+name = "Tern S1-Store"
+description = "A desktop-socket board with fourteen SATA ports for a case full of small drives."
+price = 290
+lead_hours = 12
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m17"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_udimm"
+dimm_slots = 4
+channels_per_cpu = 2
+max_dimm_gb = 48
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 4, gen = 4 }, { lanes = 4, gen = 4 }]
+sata_ports = 14
+m2_slots = 2
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 31
+[motherboard.layout]
+size = [244, 305]
+color = "#2c5438"
+socket_mm = 82
+cpus = [[110, 36]]
+dimms = [
+  { at = [90, 130], count = 4 },
+]
+pcie = [[14, 172], [14, 192], [14, 232]]
+m2 = [[132, 172], [132, 248]]
+details = [
+  { kind = "io", area = [0, 16, 22, 150] },
+  { kind = "vrm", area = [74, 44, 24, 74] },
+  { kind = "vrm", area = [100, 14, 74, 16] },
+  { kind = "heatsink", area = [166, 205, 38, 38] },
+  { kind = "sata", area = [150, 277, 86, 22] },
+  { kind = "battery", area = [120, 222, 15, 15] },
+  { kind = "chip", area = [112, 276, 18, 18] },
+  { kind = "power", area = [226, 60, 12, 70] },
+  { kind = "header", area = [20, 284, 70, 10] },
+]
+
+[[motherboard]]
 id = "ostrel_m17x"
 name = "Ostrel X17-T"
 description = "Entry platform with 10 gigabit copper on board."
@@ -373,6 +414,48 @@ details = [
   { kind = "heatsink", area = [184, 244, 38, 38] },
   { kind = "u2", area = [130, 282, 100, 14] },
   { kind = "sata", area = [20, 286, 76, 12] },
+  { kind = "chip", area = [44, 40, 20, 20] },
+  { kind = "power", area = [226, 188, 12, 50] },
+  { kind = "battery", area = [146, 248, 15, 15] },
+]
+
+[[motherboard]]
+id = "ostrel_m47v"
+name = "Ostrel R1-Vault"
+description = "A server board for storage: sixteen SATA ports and two U.2."
+price = 760
+lead_hours = 12
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m47"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 8
+channels_per_cpu = 8
+max_dimm_gb = 128
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 8, gen = 5 }]
+sata_ports = 16
+m2_slots = 2
+u2_ports = 2
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
+power_w = 62
+[motherboard.layout]
+size = [244, 305]
+color = "#23405c"
+socket_mm = 94
+cpus = [[112, 52]]
+dimms = [
+  { at = [92, 20], count = 4 },
+  { at = [92, 148], count = 4 },
+]
+pcie = [[12, 192], [12, 214], [12, 236], [12, 258]]
+m2 = [[134, 198], [134, 220]]
+details = [
+  { kind = "io", area = [0, 20, 22, 160] },
+  { kind = "vrm", area = [64, 56, 24, 86] },
+  { kind = "vrm", area = [226, 56, 14, 86] },
+  { kind = "heatsink", area = [184, 244, 38, 38] },
+  { kind = "u2", area = [146, 282, 50, 14] },
+  { kind = "sata", area = [20, 282, 112, 18] },
   { kind = "chip", area = [44, 40, 20, 20] },
   { kind = "power", area = [226, 188, 12, 50] },
   { kind = "battery", area = [146, 248, 15, 15] },

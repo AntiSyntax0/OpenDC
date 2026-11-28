@@ -101,6 +101,26 @@ airflow = "low"
 fan_power_w = 28
 
 [[chassis]]
+id = "r112s"
+name = "Halvard R112S"
+description = "Twelve small SATA or SAS bays in a single rack unit. No room for NVMe drives in front."
+price = 560
+lead_hours = 24
+rack_units = 1
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 0
+sff_bays = 12
+u2_bays = 0
+expansion_slots = 3
+full_height_cards = false
+max_card_length_mm = 267
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 58
+
+[[chassis]]
 id = "r212"
 name = "Halvard R212"
 description = "Twelve large bays and room for full-height cards."
@@ -139,6 +159,26 @@ max_card_length_mm = 267
 max_cooler_height_mm = 66
 airflow = "high"
 fan_power_w = 80
+
+[[chassis]]
+id = "r224s"
+name = "Halvard R224S"
+description = "Twenty-four small SATA or SAS bays. The bulk store for small drives."
+price = 780
+lead_hours = 24
+rack_units = 2
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 0
+sff_bays = 24
+u2_bays = 0
+expansion_slots = 6
+full_height_cards = true
+max_card_length_mm = 267
+max_cooler_height_mm = 66
+airflow = "high"
+fan_power_w = 78
 
 [[chassis]]
 id = "s436"

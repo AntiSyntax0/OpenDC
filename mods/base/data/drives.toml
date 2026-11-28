@@ -722,3 +722,156 @@ active_mw = 9500
 endurance_tbw = 3600
 grade = "performance"
 yearly_failure_bp = 100
+
+[[drive]]
+id = "hdd25_sata_1t"
+name = "Pallas Slim 1 TB"
+price = 38
+lead_hours = 4
+interface = "sata"
+form = "sff"
+media = "hdd"
+capacity_gb = 1000
+read_mbs = 140
+write_mbs = 140
+iops = 90
+idle_mw = 900
+active_mw = 2100
+grade = "consumer"
+yearly_failure_bp = 240
+
+[[drive]]
+id = "hdd25_sata_2t"
+name = "Pallas Slim 2 TB"
+price = 58
+lead_hours = 4
+interface = "sata"
+form = "sff"
+media = "hdd"
+capacity_gb = 2000
+read_mbs = 140
+write_mbs = 140
+iops = 90
+idle_mw = 1000
+active_mw = 2300
+grade = "consumer"
+yearly_failure_bp = 240
+
+[[drive]]
+id = "hdd25_sata_5t"
+name = "Pallas Slim 5 TB"
+price = 130
+lead_hours = 4
+interface = "sata"
+form = "sff"
+media = "hdd"
+capacity_gb = 5000
+read_mbs = 150
+write_mbs = 150
+iops = 80
+idle_mw = 1200
+active_mw = 2700
+grade = "consumer"
+yearly_failure_bp = 260
+
+[[drive]]
+id = "hdd25_sata_ent_1t"
+name = "Pallas Slim Steady 1 TB"
+price = 62
+lead_hours = 4
+interface = "sata"
+form = "sff"
+media = "hdd"
+capacity_gb = 1000
+read_mbs = 165
+write_mbs = 165
+iops = 150
+idle_mw = 2200
+active_mw = 4200
+grade = "enterprise"
+yearly_failure_bp = 110
+
+[[drive]]
+id = "hdd25_sata_ent_2t"
+name = "Pallas Slim Steady 2 TB"
+price = 98
+lead_hours = 4
+interface = "sata"
+form = "sff"
+media = "hdd"
+capacity_gb = 2000
+read_mbs = 175
+write_mbs = 175
+iops = 150
+idle_mw = 2600
+active_mw = 4800
+grade = "enterprise"
+yearly_failure_bp = 110
+
+[[drive]]
+id = "hdd25_sas_2t"
+name = "Pallas Slim Nearline 2 TB SAS"
+price = 115
+lead_hours = 4
+interface = "sas"
+form = "sff"
+media = "hdd"
+capacity_gb = 2000
+read_mbs = 175
+write_mbs = 175
+iops = 170
+idle_mw = 3000
+active_mw = 5400
+grade = "enterprise"
+yearly_failure_bp = 90
+
+[[drive]]
+id = "hdd25_sas_4t"
+name = "Pallas Slim Nearline 4 TB SAS"
+price = 215
+lead_hours = 4
+interface = "sas"
+form = "sff"
+media = "hdd"
+capacity_gb = 4000
+read_mbs = 185
+write_mbs = 185
+iops = 170
+idle_mw = 3400
+active_mw = 6000
+grade = "enterprise"
+yearly_failure_bp = 90
+
+[[drive]]
+id = "hdd_10k_600"
+name = "Pallas Sprint 600 GB 10K"
+price = 72
+lead_hours = 4
+interface = "sas"
+form = "sff"
+media = "hdd"
+capacity_gb = 600
+read_mbs = 215
+write_mbs = 215
+iops = 420
+idle_mw = 3800
+active_mw = 6400
+grade = "performance"
+yearly_failure_bp = 120
+
+[[drive]]
+id = "hdd_10k_1t8"
+name = "Pallas Sprint 1.8 TB 10K"
+price = 175
+lead_hours = 4
+interface = "sas"
+form = "sff"
+media = "hdd"
+capacity_gb = 1800
+read_mbs = 250
+write_mbs = 250
+iops = 480
+idle_mw = 4500
+active_mw = 7400
+grade = "performance"
+yearly_failure_bp = 120

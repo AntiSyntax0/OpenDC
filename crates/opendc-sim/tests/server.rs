@@ -531,3 +531,19 @@ fn designs_can_be_saved_replaced_and_deleted() {
     // Designing costs nothing.
     assert_eq!(game.company().cash, cash);
 }
+
+#[test]
+fn a_dense_case_takes_a_front_full_of_small_drives() {
+    let registry = registry();
+    for (case, bays) in [("chassis/r112s", 12), ("chassis/r224s", 24)] {
+        let case = &registry.chassis[&id(case)].spec.item;
+        assert_eq!((case.sff_bays, case.lff_bays, case.u2_bays), (bays, 0, 0));
+    }
+    for (board, ports) in [
+        ("motherboard/tern_m17s", 14),
+        ("motherboard/ostrel_m47v", 16),
+    ] {
+        assert!(registry.motherboard[&id(board)].spec.item.sata_ports == ports);
+        assert!(ports >= 12);
+    }
+}

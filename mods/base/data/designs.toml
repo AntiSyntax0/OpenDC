@@ -33,6 +33,23 @@ parts = [
 ]
 
 [[server_design]]
+id = "dense_storage"
+name = "Small-drive storage server"
+description = "Twenty-four small hard disks on a host adapter and the board's own ports."
+chassis = "base:chassis/r224s"
+board = "base:motherboard/tern_m36s"
+parts = [
+    { slot = "cpu", part = "base:cpu/foothill_5218" },
+    { slot = "cooler", part = "base:cooler/m36_1u" },
+    { slot = "memory", part = "base:memory/ddr4r_16", count = 6 },
+    { slot = "card", part = "base:controller/hba_16" },
+    { slot = "card", part = "base:nic/sfpp_2" },
+    { slot = "sff_bay", part = "base:drive/hdd25_sata_ent_2t", count = 24 },
+    { slot = "m2_slot", part = "base:drive/m2_480" },
+    { slot = "psu", part = "base:psu/crps_800", count = 2 },
+]
+
+[[server_design]]
 id = "compute"
 name = "Compute node"
 description = "Two processors with every memory channel filled, and 25 gigabit networking."
