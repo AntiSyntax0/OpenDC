@@ -40,6 +40,8 @@ impl Harness {
             date: "2027-01-01   08:00".into(),
             cash: "$40,000".into(),
             complexity: Default::default(),
+            currency_choice: None,
+            units_choice: None,
             speed: Speed::Normal,
             walls: WallMode::Cutaway,
             day_night: true,

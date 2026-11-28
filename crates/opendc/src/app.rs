@@ -32,6 +32,7 @@ use crate::clock::{Clock, Speed};
 use crate::daylight;
 use crate::hud::Setup;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
+use crate::locale;
 use crate::saves;
 use crate::scene::{self, View, WallMode};
 use crate::settings::TurnWith;
@@ -194,6 +195,7 @@ struct App {
     ui: Ui,
     hud: Hud,
     prefs: prefs::Prefs,
+    countries: locale::Countries,
     updates: prefs::Updates,
     modifiers: ModifiersState,
     registry: Registry,
@@ -527,6 +529,8 @@ impl App {
             date: self.clock.label(),
             cash: self.hud.cash_text(self.clock.game().company()),
             complexity: self.clock.game().complexity(),
+            currency_choice: self.prefs.kept.currency.clone(),
+            units_choice: self.prefs.kept.units,
             speed: self.clock.speed(),
             walls: self.walls,
             day_night: self.day_night,
@@ -653,6 +657,16 @@ impl App {
             Action::SetRemove(remove) => self.remove = remove,
             Action::SetTurnWith(with) => {
                 self.prefs.kept.turn_with = with;
+                self.keep_settings();
+            }
+            Action::SetCurrency(currency) => {
+                self.prefs.kept.currency = currency;
+                self.show_as_chosen();
+                self.keep_settings();
+            }
+            Action::SetUnits(units) => {
+                self.prefs.kept.units = units;
+                self.show_as_chosen();
                 self.keep_settings();
             }
             Action::Issue(command) => {
@@ -1181,7 +1195,7 @@ pub fn run(mut options: Options) -> Result<()> {
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
     let prefs = prefs::Prefs::open(options.demo, options.ui_scale);
-    let app = App {
+    let mut app = App {
         proxy: event_loop.create_proxy(),
         starting: false,
         atlas: Some(art.atlas),
@@ -1209,6 +1223,7 @@ pub fn run(mut options: Options) -> Result<()> {
         },
         day_night: options.day_night && prefs.kept.day_night,
         prefs,
+        countries: locale::Countries::of_this_computer(),
         started: Instant::now(),
         next_animation: Instant::now(),
         crews_moving: false,
@@ -1224,6 +1239,7 @@ pub fn run(mut options: Options) -> Result<()> {
         frames: 0,
         error: None,
     };
+    app.show_as_chosen();
     play(event_loop, app)
 }
 

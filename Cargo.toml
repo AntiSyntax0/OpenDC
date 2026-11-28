@@ -17,6 +17,8 @@ repository = "https://github.com/AntiSyntax0/OpenDC"
 rust-version = "1.100"
 
 [workspace.dependencies]
+# The region the computer is set to.
+sys-locale = "0.3.2"
 opendc-data = { path = "crates/opendc-data", version = "0.2.0" }
 opendc-sim = { path = "crates/opendc-sim" }
 opendc-ui = { path = "crates/opendc-ui" }

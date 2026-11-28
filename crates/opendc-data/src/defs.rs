@@ -493,6 +493,23 @@ spec! {
 }
 
 spec! {
+    /// A currency money can be shown in.
+    pub struct Currency {
+        pub symbol: String,
+        /// Whether the symbol follows the number, after a space.
+        #[serde(default)]
+        pub after: bool,
+        /// What a thousand of the simulation's units come to.
+        pub per_thousand: u32,
+        /// 2 to show hundredths, or 0 to show whole units.
+        pub decimals: u8,
+        /// The two-letter countries that use it.
+        #[serde(default)]
+        pub countries: Vec<String>,
+    }
+}
+
+spec! {
     /// Shelves for the store room. The builders put them up.
     pub struct Shelving {
         /// Per tile, in whole currency units.

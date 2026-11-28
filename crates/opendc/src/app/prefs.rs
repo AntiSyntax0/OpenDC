@@ -8,6 +8,7 @@ use web_time::Instant;
 
 use super::App;
 use crate::hud::{self, Screen};
+use crate::locale;
 use crate::saves;
 use crate::settings::Settings;
 use crate::update::{UpdateAction, UpdateView};
@@ -49,6 +50,18 @@ impl Prefs {
 }
 
 impl App {
+    /// Shows money and lengths as the settings ask.
+    pub(super) fn show_as_chosen(&mut self) {
+        let kept = &self.prefs.kept;
+        locale::show_as(locale::chosen(
+            &self.registry,
+            kept.currency.as_deref(),
+            kept.units,
+            &self.countries,
+        ));
+        self.hud.show_afresh(&self.registry);
+    }
+
     /// Writes the settings down.
     pub(super) fn keep_settings(&mut self) {
         let prefs = &mut self.prefs;

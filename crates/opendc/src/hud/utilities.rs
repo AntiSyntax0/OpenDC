@@ -9,6 +9,7 @@ use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{Action, Hud, Screen, World, text_area, wrapped};
 use crate::catalog::{bandwidth, money};
+use crate::locale::fine_price;
 use crate::strings::Strings;
 use crate::tools::Tool;
 
@@ -64,12 +65,6 @@ pub fn capacity(service: Service, amount: u64) -> String {
         Service::Power => format!("{amount} kW"),
         Service::Internet => bandwidth(amount),
     }
-}
-
-/// A price in thousandths, such as `$0.14` or `$0.112`.
-fn per_kwh(mills: u32) -> String {
-    let text = format!("${}.{:03}", mills / 1000, mills % 1000);
-    text.strip_suffix('0').map_or(text.clone(), str::to_owned)
 }
 
 fn percent(hundredths: u16) -> String {
@@ -254,7 +249,10 @@ impl Hud {
             ),
         ];
         if service == Service::Power {
-            facts.push(line("ui.utilities.energy", per_kwh(plan.kwh_price_mills)));
+            facts.push(line(
+                "ui.utilities.energy",
+                fine_price(plan.kwh_price_mills),
+            ));
         }
         facts.push(line("ui.utilities.uptime", percent(plan.uptime_bps)));
         if express.is_none() {
@@ -519,9 +517,6 @@ mod tests {
 
     #[test]
     fn rates_are_shown_with_the_digits_that_matter() {
-        assert_eq!(per_kwh(140), "$0.14");
-        assert_eq!(per_kwh(112), "$0.112");
-        assert_eq!(per_kwh(1000), "$1.00");
         assert_eq!(percent(9995), "99.95%");
         assert_eq!(percent(9900), "99.00%");
         assert_eq!(capacity(Service::Internet, 2500), "2.5 Gb/s");

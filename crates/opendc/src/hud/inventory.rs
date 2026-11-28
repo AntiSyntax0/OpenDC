@@ -117,7 +117,7 @@ pub fn arrival(strings: &Strings, world: &World<'_>, order: &Order) -> String {
 fn stock_name(registry: &Registry, part: &Id, length_m: u16) -> String {
     let name = name_of(registry, part);
     if length_m > 0 {
-        format!("{name}, {length_m} m")
+        format!("{name}, {}", crate::locale::metres(u64::from(length_m)))
     } else {
         name.to_owned()
     }

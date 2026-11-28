@@ -543,7 +543,8 @@ impl Hud {
         };
         let state = self.link_state(world, id, link, live);
         let strings = &self.strings;
-        let title = format!("{}, {} m", name_of(registry, &link.cable), link.length_m);
+        let length = crate::locale::metres(link.length_m.into());
+        let title = format!("{}, {length}", name_of(registry, &link.cable));
         column.text(pass, &title, theme::HEADING);
         let from = strings.with("ui.rack.from", &end_label(strings, world.game, link.a));
         column.text(pass, &from, theme::TEXT);
@@ -717,7 +718,7 @@ impl Hud {
                     let name = name_of(world.registry, &option.link.cable);
                     let price = money(option.cost);
                     let speed = option.speed_mbps.map(|s| bandwidth(s.into()));
-                    let mut under = format!("{} m", option.link.length_m);
+                    let mut under = crate::locale::metres(option.link.length_m.into());
                     if let Some(speed) = speed {
                         under = format!("{speed}, {under}");
                     }

@@ -549,6 +549,22 @@ Numbers and rules chosen while building, open to change:
 - Changing to Expert is refused while ticket tools are bought, or while
   anything carries over 80%. Every other change is allowed.
 
+## M1 step 8: currency and units
+
+- Both change only how things are shown. The simulation and saves count in US
+  dollars and metric lengths.
+- Currencies are content (`[[currency]]`), with rounded rates that are fixed.
+  They are left out of the content fingerprint.
+- "Auto", the usual choice, follows the computer's region: on Unix
+  `LC_ALL`, then `LC_MONETARY` or `LC_MEASUREMENT`, then the system's locale.
+  Windows reports the display language's region, which can differ from the
+  region setting. Imperial lengths are automatic for the US, Liberia and
+  Myanmar. Headless screenshots always use dollars and metric.
+- A typed price is held to a US cent, so in a currency with a rate between 1
+  and 2 it may show a hundredth away from what was typed, and further for
+  currencies with higher rates, where round amounts still come back exactly.
+- Descriptions written in data files keep the units they were written with.
+
 ## Installers
 
 Answers from 2026-11-28:

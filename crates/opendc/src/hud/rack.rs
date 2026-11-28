@@ -597,9 +597,9 @@ fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> 
     if let Some((_, link)) = plant.link_at(end) {
         let other = if link.a == end { link.b } else { link.a };
         let cable = format!(
-            "{} {} m",
+            "{} {}",
             name_of(world.registry, &link.cable),
-            link.length_m
+            crate::locale::metres(link.length_m.into())
         );
         let other = end_label(strings, world.game, other);
         text = format!("{text}. {}", fill(strings, "ui.port.to", &[&cable, &other]));

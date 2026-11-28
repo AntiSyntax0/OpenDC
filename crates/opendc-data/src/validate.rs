@@ -717,6 +717,20 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             "percentages are out of range",
         );
     });
+    plain!(currency, |check, c| {
+        check.require(
+            !c.symbol.trim().is_empty() && c.symbol.chars().count() <= 6,
+            "'symbol' must be 1 to 6 characters",
+        );
+        check.require(
+            (1..=10_000_000).contains(&c.per_thousand),
+            "'per_thousand' is out of range",
+        );
+        check.require(
+            c.decimals == 0 || c.decimals == 2,
+            "'decimals' must be 0 or 2",
+        );
+    });
     plain!(shelving, |check, s| {
         check.money(&[s.price]);
         check.build_time(s.build_minutes);

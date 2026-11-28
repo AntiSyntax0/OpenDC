@@ -128,12 +128,18 @@ macro_rules! registry {
             pub image: BTreeMap<Id, Picture>,
             #[serde(skip)]
             pub sprite: BTreeMap<Id, defs::Sprite>,
+            /// Only a matter of showing money, so not part of what a save
+            /// was played with.
+            #[serde(skip)]
+            pub currency: BTreeMap<Id, Entry<defs::Currency>>,
         }
 
         impl Registry {
             /// The table names that data files may use to add content.
-            pub const KINDS: &[&str] =
-                &["image", "sprite", $(stringify!($plain),)* $(stringify!($part),)*];
+            pub const KINDS: &[&str] = &[
+                "image", "sprite", "currency",
+                $(stringify!($plain),)* $(stringify!($part),)*
+            ];
 
             pub(crate) fn insert(
                 &mut self,
@@ -151,6 +157,10 @@ macro_rules! registry {
                     })*
                     "sprite" => {
                         self.sprite.insert(id, typed(table)?);
+                    }
+                    "currency" => {
+                        let value = entry(table, typed)?;
+                        self.currency.insert(id, value);
                     }
                     other => return Err(format!("unknown kind of content '{other}'")),
                 }
@@ -189,6 +199,7 @@ macro_rules! registry {
                 self.name_of(id).is_some()
                     || self.sprite.contains_key(id)
                     || self.image.contains_key(id)
+                    || self.currency.contains_key(id)
             }
 
             /// The display name of an entry.
@@ -205,6 +216,7 @@ macro_rules! registry {
                     $((stringify!($part), self.$part.len()),)*
                     ("image", self.image.len()),
                     ("sprite", self.sprite.len()),
+                    ("currency", self.currency.len()),
                 ]
             }
 

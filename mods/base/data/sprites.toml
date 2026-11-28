@@ -2756,6 +2756,24 @@ width = 5
 height = 9
 anchor = [0, 0]
 
+[[sprite]]
+id = "glyph_00a5"
+image = "base:image/font"
+x = 6
+y = 10
+width = 5
+height = 9
+anchor = [0, 0]
+
+[[sprite]]
+id = "glyph_0142"
+image = "base:image/font"
+x = 12
+y = 10
+width = 4
+height = 9
+anchor = [0, 0]
+
 [[image]]
 id = "icons"
 file = "sprites/icons.png"

@@ -1,0 +1,121 @@
+# Currencies money can be shown in. The simulation counts in US dollars, and
+# `per_thousand` is what a thousand of them come to. The rates are rounded and
+# fixed: they are part of the game and do not follow the world's. `countries`
+# pick a currency when the player leaves the choice to the computer's region.
+# A symbol may only use characters the game's font has.
+
+[[currency]]
+id = "usd"
+name = "US dollar"
+symbol = "$"
+per_thousand = 1000
+decimals = 2
+countries = ["US", "EC", "SV", "PR", "PA"]
+
+[[currency]]
+id = "eur"
+name = "Euro"
+symbol = "€"
+per_thousand = 900
+decimals = 2
+countries = ["AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"]
+
+[[currency]]
+id = "gbp"
+name = "Pound sterling"
+symbol = "£"
+per_thousand = 780
+decimals = 2
+countries = ["GB", "IM", "JE", "GG"]
+
+[[currency]]
+id = "chf"
+name = "Swiss franc"
+symbol = "CHF "
+per_thousand = 880
+decimals = 2
+countries = ["CH", "LI"]
+
+[[currency]]
+id = "cad"
+name = "Canadian dollar"
+symbol = "C$"
+per_thousand = 1370
+decimals = 2
+countries = ["CA"]
+
+[[currency]]
+id = "aud"
+name = "Australian dollar"
+symbol = "A$"
+per_thousand = 1500
+decimals = 2
+countries = ["AU"]
+
+[[currency]]
+id = "nzd"
+name = "New Zealand dollar"
+symbol = "NZ$"
+per_thousand = 1650
+decimals = 2
+countries = ["NZ"]
+
+[[currency]]
+id = "sek"
+name = "Swedish krona"
+symbol = "kr"
+after = true
+per_thousand = 10500
+decimals = 2
+countries = ["SE"]
+
+[[currency]]
+id = "nok"
+name = "Norwegian krone"
+symbol = "NOK"
+after = true
+per_thousand = 10800
+decimals = 2
+countries = ["NO"]
+
+[[currency]]
+id = "dkk"
+name = "Danish krone"
+symbol = "DKK"
+after = true
+per_thousand = 6700
+decimals = 2
+countries = ["DK"]
+
+[[currency]]
+id = "pln"
+name = "Polish zloty"
+symbol = "zł"
+after = true
+per_thousand = 3900
+decimals = 2
+countries = ["PL"]
+
+[[currency]]
+id = "jpy"
+name = "Japanese yen"
+symbol = "¥"
+per_thousand = 150000
+decimals = 0
+countries = ["JP"]
+
+[[currency]]
+id = "inr"
+name = "Indian rupee"
+symbol = "Rs "
+per_thousand = 84000
+decimals = 0
+countries = ["IN"]
+
+[[currency]]
+id = "brl"
+name = "Brazilian real"
+symbol = "R$"
+per_thousand = 5500
+decimals = 2
+countries = ["BR"]

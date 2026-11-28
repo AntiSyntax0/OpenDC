@@ -870,7 +870,7 @@ impl Hud {
                         // Taking up the box empties it, ready for a price.
                         None => typed = Some((field, String::new(), false)),
                         Some(_) => {
-                            text.retain(|c| c.is_ascii_digit() || ".,$".contains(c));
+                            text.retain(crate::locale::in_a_price);
                             let changed = text != was;
                             typed = Some((field, text, changed));
                         }

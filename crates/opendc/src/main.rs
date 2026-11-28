@@ -16,6 +16,7 @@ mod daylight;
 mod fixtures;
 mod gear;
 mod hud;
+mod locale;
 mod mods;
 mod saves;
 mod scene;
@@ -219,6 +220,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         date: clock.label(),
         cash: hud.cash_text(clock.game().company()),
         complexity: clock.game().complexity(),
+        currency_choice: None,
+        units_choice: None,
         speed: clock.speed(),
         walls: options.walls,
         day_night: options.day_night,

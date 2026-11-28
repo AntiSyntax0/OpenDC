@@ -135,7 +135,7 @@ impl Hud {
         let name = super::words::name_of(world.registry, &link.cable);
         let a = crate::gear::end_label(&self.strings, world.game, link.a);
         let b = crate::gear::end_label(&self.strings, world.game, link.b);
-        let cable = format!("{name}, {} m", link.length_m);
+        let cable = format!("{name}, {}", crate::locale::metres(link.length_m.into()));
         Some(super::words::fill(
             &self.strings,
             "ui.status.shown",

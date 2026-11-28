@@ -32,6 +32,7 @@ use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
 use crate::art::Interface;
 use crate::catalog::{self, Category};
 use crate::clock::Speed;
+use crate::locale::Units;
 use crate::scene::WallMode;
 use crate::settings::{SCALE_STEP, TurnWith, nearest_scale};
 use crate::strings::Strings;
@@ -141,7 +142,7 @@ impl Screen {
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
-            Self::Settings => (330, 190),
+            Self::Settings => (330, 230),
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
@@ -201,6 +202,9 @@ pub enum Action {
     PickTool(Option<Tool>),
     SetRemove(bool),
     SetTurnWith(TurnWith),
+    /// A currency by its ID, or none to follow the computer.
+    SetCurrency(Option<String>),
+    SetUnits(Option<Units>),
     /// Something for the simulation to do.
     Issue(Command),
     /// Begin again from the start with this ID, on the mains of a region.
@@ -239,6 +243,9 @@ pub struct Info {
     pub date: String,
     pub cash: String,
     pub complexity: Complexity,
+    /// What was picked, where none follows the computer.
+    pub currency_choice: Option<String>,
+    pub units_choice: Option<Units>,
     pub speed: Speed,
     pub walls: WallMode,
     pub day_night: bool,
@@ -309,6 +316,8 @@ pub struct Hud {
     pub(crate) setup: new_game::Setup,
     /// What the catalog says about each part.
     parts: BTreeMap<Id, catalog::Item>,
+    /// Every currency's ID and name, cheapest unit last.
+    currencies: Vec<(String, String)>,
     /// The browser demo: nothing about saving is offered.
     pub demo: bool,
 }
@@ -382,6 +391,17 @@ const KINDS: WidgetId = WidgetId("catalog.kinds", 0);
 const PARTS: WidgetId = WidgetId("catalog.parts", 0);
 const DETAILS: WidgetId = WidgetId("catalog.details", 0);
 
+/// The currencies by name, the usual one first.
+fn currencies(registry: &Registry) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = registry
+        .currency
+        .iter()
+        .map(|(id, entry)| (id.to_string(), entry.name.clone()))
+        .collect();
+    all.sort_by_key(|(id, name)| (id != crate::locale::BASE_CURRENCY, name.clone()));
+    all
+}
+
 impl Hud {
     pub fn new(outcome: &LoadOutcome, unreadable: &[String]) -> Self {
         let registry: &Registry = &outcome.registry;
@@ -410,9 +430,18 @@ impl Hud {
             region: usual_region(),
             setup: new_game::Setup::default(),
             parts: catalog::by_id(registry, &strings),
+            currencies: currencies(registry),
             demo: false,
             strings,
         }
+    }
+
+    /// Writes out afresh what holds money or lengths, after a change of
+    /// currency or units.
+    pub fn show_afresh(&mut self, registry: &Registry) {
+        self.categories = catalog::build(registry, &self.strings);
+        self.parts = catalog::by_id(registry, &self.strings);
+        self.build_items = build::items(registry, &self.strings);
     }
 
     /// Follows the tutorial from its start, or takes it up if it is not
@@ -892,11 +921,14 @@ impl Hud {
             }
         }
 
+        self.money_rows(pass, area, info, actions);
+        let strings = &self.strings;
+
         // A browser tab keeps nothing, brings itself up to date and is closed
         // by the browser.
         if self.demo {
             let note = strings.get("ui.settings.not_saved");
-            pass.text(area.x + 3, area.y + 108, &note, theme::TEXT_SOFT);
+            pass.text(area.x + 3, area.y + 148, &note, theme::TEXT_SOFT);
             return;
         }
         let updates = Rect::new(area.x, area.bottom() - 18, 110, 16);
@@ -908,6 +940,72 @@ impl Hud {
         let label = strings.get("ui.settings.quit");
         if pass.button(WidgetId("settings.quit", 0), quit, &label, false, "") {
             actions.push(Action::Quit);
+        }
+    }
+
+    /// The currency, picked by stepping through them, and the units.
+    fn money_rows(&self, pass: &mut Pass<'_>, area: Rect, info: &Info, actions: &mut Vec<Action>) {
+        let strings = &self.strings;
+        let left = area.x + 96;
+        let auto = strings.get("ui.settings.auto");
+        let auto_help = strings.get("ui.settings.auto.help");
+
+        let y = area.y + 2 + 20 * 5;
+        let label = strings.get("ui.settings.currency");
+        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
+        let following = info.currency_choice.is_none();
+        let rect = Rect::new(left, y, 70, 16);
+        let id = WidgetId("settings.currency", 0);
+        if pass.button(id, rect, &auto, following, &auto_help) && !following {
+            actions.push(Action::SetCurrency(None));
+        }
+        let count = self.currencies.len();
+        let at = info
+            .currency_choice
+            .as_ref()
+            .and_then(|id| self.currencies.iter().position(|(c, _)| c == id));
+        let help = strings.get("ui.settings.currency.help");
+        for (i, (arrow, x, step)) in [
+            ("<", left + 74, count.saturating_sub(1)),
+            (">", area.right() - 18, 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = WidgetId("settings.currency", 1 + i as u32);
+            if pass.button(id, Rect::new(x, y, 17, 16), arrow, false, &help) && count > 0 {
+                // Stepping from the computer's choice starts at an end.
+                let next = at.map_or(if i == 0 { count - 1 } else { 0 }, |at| (at + step) % count);
+                actions.push(Action::SetCurrency(Some(self.currencies[next].0.clone())));
+            }
+        }
+        // What is in use, and what a thousand comes to in it.
+        let thousand = crate::catalog::money(Money::from_units(1000));
+        let text = match at {
+            Some(at) => format!("{}  ({thousand})", self.currencies[at].1),
+            None => thousand,
+        };
+        let room = area.right() - 22 - (left + 95);
+        let text = pass.font().fit(&text, room);
+        let x = left + 95 + (room - pass.font().width(&text)) / 2;
+        pass.text(x, y + 4, &text, theme::TEXT);
+
+        let y = y + 20;
+        let label = strings.get("ui.settings.units");
+        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
+        let choices = [None, Some(Units::Metric), Some(Units::Imperial)];
+        let width = (area.right() - left) / choices.len() as i32;
+        for (i, choice) in choices.into_iter().enumerate() {
+            let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
+            let (name, tip) = match choice {
+                None => (auto.clone(), auto_help.as_str()),
+                Some(units) => (strings.get(&format!("ui.settings.{}", units.name())), ""),
+            };
+            let id = WidgetId("settings.units", i as u32);
+            let on = info.units_choice == choice;
+            if pass.button(id, rect, &name, on, tip) && !on {
+                actions.push(Action::SetUnits(choice));
+            }
         }
     }
 

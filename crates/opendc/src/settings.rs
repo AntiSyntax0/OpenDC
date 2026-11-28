@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use crate::locale::Units;
 use crate::scene::WallMode;
 use crate::update::{Channel, CheckMode, UpdateSettings, parse_repo};
 
@@ -47,6 +48,10 @@ pub struct Settings {
     pub walls: WallMode,
     pub day_night: bool,
     pub turn_with: TurnWith,
+    /// The currency money is shown in, or none to follow the computer.
+    pub currency: Option<String>,
+    /// How lengths are shown, or none to follow the computer.
+    pub units: Option<Units>,
     pub updates: UpdateSettings,
 }
 
@@ -57,6 +62,8 @@ impl Default for Settings {
             walls: WallMode::default(),
             day_night: true,
             turn_with: TurnWith::default(),
+            currency: None,
+            units: None,
             updates: UpdateSettings::default(),
         }
     }
@@ -94,6 +101,14 @@ impl Settings {
         {
             settings.turn_with = with;
         }
+        if let Some(id) = table.get("currency").and_then(toml::Value::as_str)
+            && id.parse::<opendc_data::Id>().is_ok()
+        {
+            settings.currency = Some(id.to_owned());
+        }
+        if let Some(name) = table.get("units").and_then(toml::Value::as_str) {
+            settings.units = Units::ALL.into_iter().find(|u| u.name() == name);
+        }
         let Some(updates) = table.get("updates").and_then(toml::Value::as_table) else {
             return settings;
         };
@@ -118,6 +133,12 @@ impl Settings {
         table.insert("walls".into(), self.walls.name().into());
         table.insert("day_night".into(), self.day_night.into());
         table.insert("turn_with".into(), self.turn_with.name().into());
+        if let Some(id) = &self.currency {
+            table.insert("currency".into(), id.as_str().into());
+        }
+        if let Some(units) = self.units {
+            table.insert("units".into(), units.name().into());
+        }
         let mut updates = toml::Table::new();
         updates.insert("check".into(), self.updates.check.name().into());
         updates.insert("channel".into(), self.updates.channel.name().into());
@@ -158,6 +179,8 @@ mod tests {
             walls: WallMode::Hidden,
             day_night: false,
             turn_with: TurnWith::QAndE,
+            currency: Some("base:currency/eur".into()),
+            units: Some(Units::Imperial),
             updates: UpdateSettings {
                 check: CheckMode::Manual,
                 channel: Channel::Stable,

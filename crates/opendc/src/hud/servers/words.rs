@@ -6,6 +6,7 @@ use opendc_sim::Money;
 use opendc_sim::server::{Design, Figures, Reason, Slot, cpu_of_dimm};
 
 use crate::catalog::{bandwidth, money, quantity};
+use crate::locale;
 use crate::strings::Strings;
 
 /// A text with each `{}` replaced in turn.
@@ -23,7 +24,17 @@ pub fn fill(strings: &Strings, key: &str, values: &[&str]) -> String {
 
 /// Why something is wrong.
 pub fn say(strings: &Strings, reason: &Reason) -> String {
-    let values: Vec<&str> = reason.args.iter().map(String::as_str).collect();
+    // The simulation gives lengths as bare numbers of millimeters.
+    let lengths = matches!(reason.key, "rule.cooler_height" | "rule.card_length");
+    let args: Vec<String> = reason
+        .args
+        .iter()
+        .map(|arg| match arg.parse() {
+            Ok(mm) if lengths => locale::millimetres(mm),
+            _ => arg.clone(),
+        })
+        .collect();
+    let values: Vec<&str> = args.iter().map(String::as_str).collect();
     fill(strings, reason.key, &values)
 }
 
@@ -128,7 +139,8 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         } else {
             "ui.spec.cooler"
         };
-        let values = [&watts(c.max_tdp_w.into()), &number(c.height_mm.into())];
+        let height = locale::millimetres(c.height_mm.into());
+        let values = [&watts(c.max_tdp_w.into()), &height];
         let text = fill(strings, key, &values.map(String::as_str));
         return (text, u64::from(c.max_tdp_w));
     }
@@ -233,7 +245,7 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         let longest = c.lengths_m.last().copied().unwrap_or_default();
         let values = [
             &strings.value(medium.unwrap_or_default()),
-            &number(longest.into()),
+            &locale::metres(longest.into()),
         ];
         let text = fill(strings, "ui.spec.cable", &values.map(String::as_str));
         return (text, u64::from(longest));
@@ -245,7 +257,7 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         let values = [
             &bandwidth(t.speed_mbps.into()),
             &strings.value(medium.unwrap_or_default()),
-            &number(t.reach_m.into()),
+            &locale::metres(t.reach_m.into()),
         ];
         let text = fill(strings, "ui.spec.transceiver", &values.map(String::as_str));
         return (

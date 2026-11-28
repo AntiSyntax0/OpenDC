@@ -6,6 +6,7 @@ use opendc_data::{Date, Id, PartInfo, Registry};
 use opendc_sim::Money;
 use toml::Value;
 
+use crate::locale;
 use crate::strings::Strings;
 
 pub struct Category {
@@ -49,60 +50,7 @@ const FIRST: &[&str] = &[
     "efficiency_100",
 ];
 
-/// An amount with thousands separators, such as `$40,000` or `-$1,234.50`.
-/// Choosing the currency comes with the settings.
-pub fn money(amount: Money) -> String {
-    let cents = amount.cents().unsigned_abs();
-    let sign = if amount.cents() < 0 { "-" } else { "" };
-    let mut out = format!("{sign}${}", grouped(cents / 100));
-    if !cents.is_multiple_of(100) {
-        out.push_str(&format!(".{:02}", cents % 100));
-    }
-    out
-}
-
-/// A price as a player types one: `1200`, `$1,200.50` or `9,99`. Nothing for
-/// what is not a price, such as a fraction of a cent.
-pub fn parse_money(text: &str) -> Option<Money> {
-    let text = text.trim().trim_start_matches('$');
-    // A lone comma with one or two digits after it stands for the point.
-    let comma_is_point = !text.contains('.')
-        && text.matches(',').count() == 1
-        && text
-            .split_once(',')
-            .is_some_and(|(_, after)| after.len() <= 2);
-    let (whole, part) = if comma_is_point {
-        text.split_once(',')?
-    } else {
-        text.split_once('.').unwrap_or((text, ""))
-    };
-    let mut groups = whole.split(',');
-    let first = groups.next()?;
-    let mut digits = first.to_owned();
-    for group in groups {
-        // Commas only come between thousands.
-        if group.len() != 3 || first.is_empty() || first.len() > 3 {
-            return None;
-        }
-        digits.push_str(group);
-    }
-    let all_digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
-    if !all_digits(&digits) || !all_digits(part) || part.len() > 2 {
-        return None;
-    }
-    if digits.is_empty() && part.is_empty() {
-        return None;
-    }
-    let units: i64 = if digits.is_empty() {
-        0
-    } else {
-        digits.parse().ok()?
-    };
-    let cents: i64 = format!("{part:0<2}").parse().ok()?;
-    Some(Money::from_cents(
-        units.checked_mul(100)?.checked_add(cents)?,
-    ))
-}
+pub use crate::locale::{money, parse_money};
 
 fn grouped(number: u64) -> String {
     let digits = number.to_string();
@@ -144,11 +92,11 @@ pub fn quantity(field: &str, value: i64) -> String {
         "mbs" => format!("{} MB/s", grouped(value.unsigned_abs())),
         "mt" => format!("{value} MT/s"),
         "mhz" => format!("{} GHz", scaled(value, 1000)),
-        "mm" => format!("{value} mm"),
-        "m" => format!("{value} m"),
+        "mm" => locale::millimetres(value.unsigned_abs()),
+        "m" => locale::metres(value.unsigned_abs()),
         "volts" => format!("{value} V"),
         "amps" => format!("{value} A"),
-        _ if field == "lengths_m" || field == "metres" => format!("{value} m"),
+        _ if field == "lengths_m" || field == "metres" => locale::metres(value.unsigned_abs()),
         _ if field.starts_with("efficiency_") => format!("{}%", scaled(value, 10)),
         "iops" => grouped(value.unsigned_abs()),
         _ if field == "watts" => format!("{value} W"),
@@ -169,7 +117,8 @@ fn group(table: &toml::Table, strings: &Strings) -> Option<String> {
     }
     if let Some(metres) = number("metres") {
         let speed = quantity("speed_mbps", number("speed_mbps")?);
-        let values = [speed.as_str(), &metres.to_string()];
+        let metres = locale::metres(metres.unsigned_abs());
+        let values = [speed.as_str(), &metres];
         return Some(crate::hud::words::fill(strings, "ui.reach", &values));
     }
     let port = table.get("port")?.as_str()?;
@@ -184,7 +133,15 @@ fn group(table: &toml::Table, strings: &Strings) -> Option<String> {
 fn readable(field: &str, value: &Value, registry: &Registry, strings: &Strings) -> String {
     match value {
         // Paid by the metre, unlike other lengths.
-        Value::Integer(n) if field == "price_per_m" => money(Money::from_units(*n)),
+        Value::Integer(n) if field == "price_per_m" => {
+            let each = Money::from_units(*n);
+            money(if locale::imperial() {
+                // The same price, for a foot.
+                Money::from_cents((each.cents() * 3048 + 5000) / 10_000)
+            } else {
+                each
+            })
+        }
         Value::Integer(n) => quantity(field, *n),
         Value::Boolean(b) => strings.get(if *b { "ui.yes" } else { "ui.no" }),
         Value::String(text) => {
@@ -250,7 +207,10 @@ fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
         .into_iter()
         .map(|(name, value)| {
             (
-                strings.field(name),
+                match name {
+                    n if n == "price_per_m" && locale::imperial() => strings.field("price_per_ft"),
+                    n => strings.field(n),
+                },
                 readable(name, value, registry, strings),
             )
         })

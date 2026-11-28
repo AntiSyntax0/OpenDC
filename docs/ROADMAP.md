@@ -40,8 +40,10 @@ previews and moving equipment, as test builds. 0.2.0 is the finished M1 and the 
    - Done early, after play-testing 7a: [x] RAID, hot spares and drive failures,
      burstable traffic, hiring staff, answering tickets by hand, dense chassis,
      a monitor window
-8. [ ] Saves (done: [x] save slots, autosave, quicksave), settings (including a complexity setting), sandbox, mod manager,
-       first script hooks, example mod, `MODDING.md`
+8. [ ] Saves (done: [x] save slots, autosave, quicksave), settings (done: [x]
+       complexity, difficulty and sandbox, [x] currency and units), designs
+       shared between saves, mod manager, first script hooks, example mod,
+       `MODDING.md`
 9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
        and a short tutorial (done early: [x] tutorial)
 

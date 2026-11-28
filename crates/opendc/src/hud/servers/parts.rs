@@ -181,7 +181,7 @@ impl Hud {
                 "servers.length",
                 y,
                 &strings.get("ui.servers.length"),
-                &format!("{length_m} m"),
+                &crate::locale::metres(length_m.into()),
                 at > 0,
                 at + 1 < lengths.len(),
             );

@@ -34,6 +34,11 @@ turn graphics acceleration off.
 
 When the game opens, pick how to begin: a small room with savings, or empty land
 with a large loan. The game starts paused; you can build while paused.
+There you also choose a difficulty (Easy, Normal, Hard or Sandbox), which sets
+the market, the price of parts and how often things go wrong, and a complexity
+(Technician, Engineer or Expert), which sets how much you do by hand. Complexity
+can be changed later in Settings, as can the currency and whether lengths are
+metric or imperial.
 **Play the tutorial** on that screen leads you from an empty room to your first
 sale. `H` shows or hides it.
 
