@@ -8,6 +8,7 @@ mod fixtures;
 mod gear;
 mod hud;
 mod mods;
+mod saves;
 mod scene;
 mod script;
 mod site_life;
@@ -169,6 +170,10 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     for screen in &options.open {
         screen.open(&mut ui);
     }
+    if options.open.contains(&hud::Screen::Saves) {
+        let folder = saves::folder();
+        hud.show_saves(saves::list(&folder), &folder);
+    }
     let interface_point =
         |(x, y): (i32, i32)| -> (i32, i32) { (x / scale as i32, y / scale as i32) };
     ui.pointer_moved(options.pointer.map(interface_point));
@@ -199,6 +204,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         shown: hud.shown_text(&world),
         quote: preview.as_ref().and_then(tools::Preview::label),
         refused: None,
+        notice: None,
         pointer: drag_end,
     };
     let mut draw = |now, frame: &mut Frame| {

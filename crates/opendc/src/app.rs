@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use opendc_data::{Id, Registry};
 use opendc_render::iso::Camera;
 use opendc_render::{Atlas, Frame, SpriteRenderer, wgpu};
-use opendc_sim::{Command, CommandError};
+use opendc_sim::{Command, CommandError, SaveHeader, decode, encode};
 use opendc_ui::{Event, Ui};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -24,6 +24,7 @@ use crate::cli::Options;
 use crate::clock::{Clock, Speed};
 use crate::daylight;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
+use crate::saves;
 use crate::scene::{self, View, WallMode};
 use crate::site_life::{self, Look};
 use crate::tools::{self, Drag, Preview, Tool};
@@ -36,6 +37,8 @@ const CREW_STEP: Duration = Duration::from_millis(33);
 const PAN_SPEED: f32 = 600.0;
 /// How long the reason for a refusal stays on show.
 const REFUSAL_SHOWS: Duration = Duration::from_secs(4);
+/// How often a game in play saves itself.
+const AUTOSAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Trackpad scroll distance, in logical pixels, for one zoom step.
 const SCROLL_PER_STEP: f64 = 40.0;
 
@@ -152,6 +155,10 @@ struct App {
     scale_choice: Option<u32>,
     registry: Registry,
     clock: Clock,
+    /// Whether there is a game worth saving: one the player began or loaded.
+    playing: bool,
+    last_autosave: Instant,
+    notice: Option<(String, bool, Instant)>,
     tool: Option<Tool>,
     /// Whether the tool takes away instead of building.
     remove: bool,
@@ -204,6 +211,7 @@ impl App {
     fn issue(&mut self, command: &Command) -> bool {
         match self.clock.apply(&self.registry, command) {
             Ok(()) => {
+                self.playing = true;
                 self.refused = None;
                 true
             }
@@ -301,10 +309,69 @@ impl App {
                 self.drop_tool();
                 self.hud.forget_game();
                 self.ui.close(Screen::NewGame.id());
+                self.playing = true;
+                self.last_autosave = Instant::now();
             }
             // The mods have been checked, so this is a bug worth reporting.
             Err(error) => log::error!("{error:#}"),
         }
+    }
+
+    /// Writes the game to a slot, and says how it went in the saves window.
+    fn save(&mut self, name: &str) {
+        let header = SaveHeader::of(&self.registry, self.clock.game(), name, saves::now());
+        let bytes = encode(&header, self.clock.game());
+        let folder = saves::folder();
+        let done = saves::write(&folder, &saves::file_name(name), &bytes);
+        let said = self.hud.saved(name, done.err().map(|e| e.to_string()));
+        self.notify(said);
+        self.hud.show_saves(saves::list(&folder), &folder);
+    }
+
+    /// Says something on the status bar for a few seconds.
+    fn notify(&mut self, (text, failed): (String, bool)) {
+        self.notice = Some((text, failed, Instant::now()));
+        self.redraw_soon();
+    }
+
+    fn load(&mut self, file: &str) {
+        let folder = saves::folder();
+        let read = saves::read(&folder, file)
+            .map_err(|e| (None, e.to_string()))
+            .and_then(|bytes| decode(&self.registry, &bytes).map_err(|e| (Some(e), e.to_string())));
+        match read {
+            Ok((header, game)) => {
+                self.clock = Clock::resume(game);
+                let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
+                self.camera = camera;
+                self.drop_tool();
+                self.hud.forget_game();
+                self.ui.close(Screen::NewGame.id());
+                self.ui.close(Screen::Saves.id());
+                self.playing = true;
+                self.last_autosave = Instant::now();
+                let said = self.hud.loaded(&header.name);
+                self.notify(said);
+            }
+            Err((error, text)) => {
+                log::warn!("could not load {file}: {text}");
+                let said = self.hud.load_failed(error, &text);
+                self.notify(said);
+            }
+        }
+    }
+
+    fn autosave(&mut self) {
+        self.last_autosave = Instant::now();
+        if self.playing {
+            self.save(saves::AUTOSAVE);
+        }
+    }
+
+    /// Looks at the save folder again.
+    fn look_for_saves(&mut self) {
+        let folder = saves::folder();
+        self.hud.show_saves(saves::list(&folder), &folder);
     }
 
     /// The tile under the pointer, unless the interface is in the way.
@@ -380,6 +447,11 @@ impl App {
             }),
             quote: preview.and_then(Preview::label),
             refused,
+            notice: self
+                .notice
+                .as_ref()
+                .filter(|(.., when)| when.elapsed() < REFUSAL_SHOWS)
+                .map(|(text, failed, _)| (text.clone(), *failed)),
             pointer,
         };
         let world = World {
@@ -435,12 +507,30 @@ impl App {
                 self.clock.set_speed(&self.registry, speed, Instant::now());
             }
             Action::Toggle(screen) => {
+                if screen == Screen::Saves {
+                    self.look_for_saves();
+                }
                 let build_was_open = self.ui.is_open(Screen::Build.id());
                 screen.toggle(&mut self.ui);
                 self.after_windows_change(build_was_open);
             }
             Action::Close(screen) => self.ui.close(screen.id()),
-            Action::Open(screen) => screen.open(&mut self.ui),
+            Action::Open(screen) => {
+                if screen == Screen::Saves {
+                    self.look_for_saves();
+                }
+                screen.open(&mut self.ui);
+            }
+            Action::Save(name) => {
+                self.save(&name);
+            }
+            Action::Load(file) => self.load(&file),
+            Action::DeleteSave(file) => {
+                if let Err(error) = saves::delete(&saves::folder(), &file) {
+                    log::warn!("could not delete {file}: {error}");
+                }
+                self.look_for_saves();
+            }
             Action::PickTool(tool) => {
                 self.drop_tool();
                 self.tool = tool;
@@ -574,6 +664,16 @@ impl App {
             KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
             KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
             KeyCode::KeyI => Some(Action::Toggle(Screen::Monitor)),
+            KeyCode::KeyL => Some(Action::Toggle(Screen::Saves)),
+            KeyCode::F5 => {
+                self.playing = true;
+                self.save(saves::QUICKSAVE);
+                None
+            }
+            KeyCode::F9 => {
+                self.load(saves::QUICKSAVE);
+                None
+            }
             KeyCode::KeyX => Some(Action::SetRemove(!self.remove)),
             KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
             KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),
@@ -805,9 +905,16 @@ impl ApplicationHandler for App {
         }
     }
 
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.autosave();
+    }
+
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.pan_from_keys();
         let now = Instant::now();
+        if self.last_autosave.elapsed() >= AUTOSAVE_EVERY {
+            self.autosave();
+        }
         if now >= self.next_animation {
             self.clock.advance(&self.registry, now);
             let step = if self.crews_moving {
@@ -857,6 +964,9 @@ pub fn run(mut options: Options) -> Result<()> {
         registry: outcome.registry,
         scale_choice: options.ui_scale,
         clock,
+        playing: false,
+        last_autosave: Instant::now(),
+        notice: None,
         tool,
         remove: options.remove,
         drag: None,

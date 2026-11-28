@@ -14,6 +14,7 @@ mod money;
 pub mod plant;
 mod replay;
 mod rng;
+mod save;
 pub mod server;
 mod state;
 
@@ -21,6 +22,7 @@ pub use command::{Command, CommandError, MAX_NAME_CHARS, Quote};
 pub use money::Money;
 pub use replay::{RecordedCommand, Replay, ReplayError, Session};
 pub use rng::Rng;
+pub use save::{SAVE_VERSION, SaveError, SaveHeader, decode, encode, read_header};
 pub use state::{
     Company, DaySummary, GameState, NewGame, NewGameError, TICKS_PER_DAY, TICKS_PER_SECOND,
 };

@@ -8,6 +8,7 @@ mod new_game;
 mod pointing;
 mod power;
 mod rack;
+mod saves;
 mod servers;
 mod utilities;
 
@@ -59,10 +60,11 @@ pub enum Screen {
     Settings,
     Business,
     Monitor,
+    Saves,
 }
 
 impl Screen {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -74,6 +76,7 @@ impl Screen {
         Self::Settings,
         Self::Business,
         Self::Monitor,
+        Self::Saves,
     ];
 
     pub fn id(self) -> WindowId {
@@ -89,7 +92,8 @@ impl Screen {
             Self::Power => (632, 300),
             Self::Business => (632, 322),
             Self::Monitor => (632, 322),
-            Self::NewGame => (330, 210),
+            Self::NewGame => (330, 226),
+            Self::Saves => (520, 270),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
             Self::Settings => (330, 136),
@@ -109,6 +113,7 @@ impl Screen {
             Self::Settings => "settings",
             Self::Business => "business",
             Self::Monitor => "monitor",
+            Self::Saves => "saves",
         }
     }
 
@@ -149,6 +154,11 @@ pub enum Action {
         /// How often drives fail, in percent of what is true to life.
         failures: u16,
     },
+    /// Writes the game to the slot of this name.
+    Save(String),
+    /// Reads the game in this slot's file.
+    Load(String),
+    DeleteSave(String),
     RotateLeft,
     RotateRight,
     ZoomIn,
@@ -177,6 +187,8 @@ pub struct Info {
     pub quote: Option<(Quote, Option<usize>)>,
     /// Why the last thing asked for was refused.
     pub refused: Option<CommandError>,
+    /// News of a save or a load, and whether it failed.
+    pub notice: Option<(String, bool)>,
     /// The pointer, in interface pixels, while it is on the world.
     pub pointer: Option<(i32, i32)>,
 }
@@ -208,6 +220,7 @@ pub struct Hud {
     pub racks: rack::RackState,
     power: power::PowerState,
     pub business: business::BusinessState,
+    pub saves: saves::SavesState,
     /// The cable whose way is lit up in the world.
     pub shown_link: Option<u32>,
     /// The region picked for the next new game.
@@ -296,6 +309,7 @@ impl Hud {
             racks: rack::RackState::default(),
             power: power::PowerState::default(),
             business: business::BusinessState::default(),
+            saves: saves::SavesState::default(),
             shown_link: None,
             region: usual_region(),
             failures: 0,
@@ -331,6 +345,7 @@ impl Hud {
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
                 Screen::Business => self.business_window(pass, world, &mut actions),
                 Screen::Monitor => self.monitor_window(pass, world),
+                Screen::Saves => self.saves_window(pass, &mut actions),
             }
         }
         self.cost_label(pass, info);
@@ -447,6 +462,11 @@ impl Hud {
                     (Action::Toggle(Screen::Settings), false),
                 ),
                 (
+                    icons.saves,
+                    "ui.tool.saves",
+                    (Action::Toggle(Screen::Saves), false),
+                ),
+                (
                     icons.new_game,
                     "ui.tool.new_game",
                     (Action::Toggle(Screen::NewGame), false),
@@ -514,6 +534,13 @@ impl Hud {
             Some((self.strings.get("ui.status.via"), theme::HEADING))
         } else if let Some(text) = &info.shown {
             Some((text.clone(), theme::HEADING))
+        } else if let Some((text, failed)) = &info.notice {
+            let color = if *failed {
+                theme::WARNING
+            } else {
+                theme::MONEY
+            };
+            Some((text.clone(), color))
         } else if world.game.campus().suspended() {
             Some((self.strings.get("ui.status.cut_off"), theme::WARNING))
         } else if info.speed == Speed::Paused {

@@ -70,6 +70,18 @@ impl Clock {
         })
     }
 
+    /// Carries on with a game that was saved, paused.
+    pub fn resume(game: GameState) -> Self {
+        Self {
+            game,
+            speed: Speed::Paused,
+            resume: Speed::Normal,
+            last: None,
+            pending: 0.0,
+            animation: 0.0,
+        }
+    }
+
     pub fn game(&self) -> &GameState {
         &self.game
     }

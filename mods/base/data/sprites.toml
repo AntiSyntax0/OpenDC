@@ -2896,9 +2896,18 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_new_game"
+id = "icon_saves"
 image = "base:image/icons"
 x = 247
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_new_game"
+image = "base:image/icons"
+x = 260
 y = 0
 width = 12
 height = 12

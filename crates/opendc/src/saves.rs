@@ -1,0 +1,222 @@
+//! Save slots: one file for each, in a folder of their own.
+//!
+//! The folder is the usual one for the system. A `saves` folder or a
+//! `portable.txt` file beside the program keeps them there instead, for a copy
+//! of the game that travels on its own.
+
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use opendc_sim::{SaveError, SaveHeader, read_header};
+
+const EXTENSION: &str = "odc";
+/// Larger files than this are not saves.
+const MOST_BYTES: u64 = 64 * 1024 * 1024;
+/// The slot that is written by the game itself.
+pub const AUTOSAVE: &str = "Autosave";
+pub const QUICKSAVE: &str = "Quicksave";
+
+/// A save on disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Slot {
+    /// The file's name without its extension.
+    pub file: String,
+    /// What it holds, or why it cannot be said.
+    pub header: Result<SaveHeader, SaveError>,
+}
+
+impl Slot {
+    pub fn name(&self) -> &str {
+        self.header.as_ref().map_or(&self.file, |h| &h.name)
+    }
+
+    fn written(&self) -> u64 {
+        self.header.as_ref().map_or(0, |h| h.written)
+    }
+}
+
+/// Where saves go, given where the program is and what the system says.
+fn folder_for(
+    beside: Option<&Path>,
+    system: &str,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> PathBuf {
+    let set = |name: &str| var(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(chosen) = set("OPENDC_SAVES") {
+        return chosen;
+    }
+    let portable = beside.map(|d| (d, d.join("saves")));
+    if let Some((program, saves)) = &portable
+        && (saves.is_dir() || program.join("portable.txt").is_file())
+    {
+        return saves.clone();
+    }
+    let usual = match system {
+        "windows" => set("APPDATA").map(|d| d.join("OpenDC")),
+        "macos" => set("HOME").map(|d| d.join("Library/Application Support/OpenDC")),
+        _ => set("XDG_DATA_HOME")
+            .filter(|d| d.is_absolute())
+            .or_else(|| set("HOME").map(|d| d.join(".local/share")))
+            .map(|d| d.join("opendc")),
+    };
+    match (usual, portable) {
+        (Some(usual), _) => usual.join("saves"),
+        (None, Some((_, saves))) => saves,
+        (None, None) => PathBuf::from("saves"),
+    }
+}
+
+pub fn folder() -> PathBuf {
+    let program = std::env::current_exe().ok();
+    let beside = program.as_deref().and_then(Path::parent);
+    folder_for(beside, std::env::consts::OS, |name| std::env::var_os(name))
+}
+
+/// A file name that is safe on every system, made from what the player typed.
+pub fn file_name(name: &str) -> String {
+    let kept: String = name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(48)
+        .collect();
+    let kept = kept.trim().to_owned();
+    // Names that Windows keeps for itself.
+    let upper = kept.to_ascii_uppercase();
+    let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && upper.ends_with(|c: char| c.is_ascii_digit()));
+    if kept.is_empty() || reserved {
+        format!("save_{kept}")
+    } else {
+        kept
+    }
+}
+
+fn path(folder: &Path, file: &str) -> PathBuf {
+    folder.join(format!("{file}.{EXTENSION}"))
+}
+
+pub fn read(folder: &Path, file: &str) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path(folder, file))?
+        .take(MOST_BYTES)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Writes a slot. The old one is only replaced once the new one is whole.
+pub fn write(folder: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let part = folder.join(format!("{file}.part"));
+    let mut output = fs::File::create(&part)?;
+    output.write_all(bytes)?;
+    output.sync_all()?;
+    drop(output);
+    fs::rename(part, path(folder, file))
+}
+
+pub fn delete(folder: &Path, file: &str) -> io::Result<()> {
+    fs::remove_file(path(folder, file))
+}
+
+/// The saves in a folder, the newest first.
+pub fn list(folder: &Path) -> Vec<Slot> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut slots: Vec<Slot> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == EXTENSION))
+        .filter_map(|p| {
+            let file = p.file_stem()?.to_str()?.to_owned();
+            let header = read(folder, &file)
+                .map_err(|_| SaveError::Damaged)
+                .and_then(|bytes| read_header(&bytes));
+            Some(Slot { file, header })
+        })
+        .collect();
+    slots.sort_by(|a, b| b.written().cmp(&a.written()).then(a.file.cmp(&b.file)));
+    slots
+}
+
+/// Seconds since 1970, by the computer's clock.
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<OsString> {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| OsString::from(v))
+        }
+    }
+
+    #[test]
+    fn each_system_has_its_usual_folder() {
+        let at = |system, pairs| folder_for(None, system, env(pairs));
+        assert_eq!(
+            at("windows", &[("APPDATA", "/roaming")]),
+            Path::new("/roaming/OpenDC/saves")
+        );
+        assert_eq!(
+            at("macos", &[("HOME", "/h")]),
+            Path::new("/h/Library/Application Support/OpenDC/saves")
+        );
+        assert_eq!(
+            at("linux", &[("HOME", "/h")]),
+            Path::new("/h/.local/share/opendc/saves")
+        );
+        assert_eq!(
+            at("linux", &[("HOME", "/h"), ("XDG_DATA_HOME", "/d")]),
+            Path::new("/d/opendc/saves")
+        );
+        assert_eq!(
+            at("linux", &[("HOME", "/h"), ("OPENDC_SAVES", "/mine")]),
+            Path::new("/mine")
+        );
+        assert_eq!(at("linux", &[]), Path::new("saves"));
+    }
+
+    #[test]
+    fn file_names_are_safe() {
+        assert_eq!(file_name(" My game 2 "), "My game 2");
+        assert_eq!(file_name("../../etc/passwd"), "______etc_passwd");
+        assert_eq!(file_name("con"), "save_con");
+        assert_eq!(file_name("LPT1"), "save_LPT1");
+        assert_eq!(file_name("   "), "save_");
+    }
+
+    #[test]
+    fn slots_are_written_listed_and_deleted() {
+        let folder = std::env::temp_dir().join(format!("opendc-saves-{}", std::process::id()));
+        write(&folder, "one", b"not a save").unwrap();
+        write(&folder, "one", b"still not").unwrap();
+        assert_eq!(read(&folder, "one").unwrap(), b"still not");
+        let listed = list(&folder);
+        assert_eq!(listed.len(), 1, "no part files are left");
+        assert_eq!(listed[0].header, Err(SaveError::NotASave));
+        delete(&folder, "one").unwrap();
+        assert!(list(&folder).is_empty());
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

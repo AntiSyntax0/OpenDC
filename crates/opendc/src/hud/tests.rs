@@ -49,6 +49,7 @@ impl Harness {
             shown: None,
             quote: None,
             refused: None,
+            notice: None,
             pointer: None,
         };
         let world = World {

@@ -32,7 +32,7 @@ Usage: opendc [OPTIONS]
   --ui-scale <1-4>        interface size [default: automatic]
   --open <WINDOW>         start with a window open: build, utilities, servers,
                           rack, power, business, monitor, catalog, mods,
-                          settings or new_game
+                          settings, saves or new_game
                           (may be repeated)
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
   --front                 with --rack, see the front instead

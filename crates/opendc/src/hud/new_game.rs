@@ -103,11 +103,14 @@ impl Hud {
             }
         }
         y += 17;
+        let load = strings.get("ui.new_game.load");
+        let rect = Rect::new(area.x + 3, y, area.w - 6, 14);
+        if pass.button(WidgetId("new_game.load", 0), rect, &load, false, "") {
+            actions.push(Action::Open(Screen::Saves));
+        }
+        y += 18;
 
-        let notes = [
-            (strings.get("ui.new_game.choose"), theme::TEXT),
-            (strings.get("ui.new_game.not_saved"), theme::TEXT_SOFT),
-        ];
+        let notes = [(strings.get("ui.new_game.choose"), theme::TEXT)];
         for (note, color) in notes {
             for line in pass.font().wrap(&note, area.w - 6) {
                 pass.text(area.x + 3, y, &line, color);
