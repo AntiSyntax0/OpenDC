@@ -10,6 +10,7 @@ mod power;
 mod rack;
 mod saves;
 mod servers;
+mod tutorial;
 mod utilities;
 
 pub use servers::words;
@@ -61,10 +62,11 @@ pub enum Screen {
     Business,
     Monitor,
     Saves,
+    Tutorial,
 }
 
 impl Screen {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -77,6 +79,7 @@ impl Screen {
         Self::Business,
         Self::Monitor,
         Self::Saves,
+        Self::Tutorial,
     ];
 
     pub fn id(self) -> WindowId {
@@ -94,6 +97,7 @@ impl Screen {
             Self::Monitor => (632, 322),
             Self::NewGame => (330, 226),
             Self::Saves => (520, 270),
+            Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
             Self::Settings => (330, 136),
@@ -114,6 +118,7 @@ impl Screen {
             Self::Business => "business",
             Self::Monitor => "monitor",
             Self::Saves => "saves",
+            Self::Tutorial => "tutorial",
         }
     }
 
@@ -129,6 +134,9 @@ impl Screen {
         if self == Self::Build {
             // At the side, where it leaves the land in view.
             ui.open_at(self.id(), self.size(), (4, TOOLBAR_HEIGHT + 4));
+        } else if self == Self::Tutorial {
+            // As far to the right as the screen goes.
+            ui.open_at(self.id(), self.size(), (i32::MAX / 2, TOOLBAR_HEIGHT + 4));
         } else {
             ui.open(self.id(), self.size());
         }
@@ -153,6 +161,11 @@ pub enum Action {
         region: Id,
         /// How often drives fail, in percent of what is true to life.
         failures: u16,
+    },
+    /// Begins a new game in the first of the ways to begin, with the tutorial.
+    StartTutorial {
+        start: Id,
+        region: Id,
     },
     /// Writes the game to the slot of this name.
     Save(String),
@@ -221,6 +234,7 @@ pub struct Hud {
     power: power::PowerState,
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
+    tutorial: tutorial::TutorialState,
     /// The cable whose way is lit up in the world.
     pub shown_link: Option<u32>,
     /// The region picked for the next new game.
@@ -310,11 +324,24 @@ impl Hud {
             power: power::PowerState::default(),
             business: business::BusinessState::default(),
             saves: saves::SavesState::default(),
+            tutorial: tutorial::TutorialState::default(),
             shown_link: None,
             region: usual_region(),
             failures: 0,
             parts: catalog::by_id(registry, &strings),
             strings,
+        }
+    }
+
+    /// Follows the tutorial from its start, or takes it up if it is not
+    /// being followed.
+    pub fn begin_tutorial(&mut self) {
+        self.tutorial = tutorial::TutorialState::begin();
+    }
+
+    pub fn take_up_tutorial(&mut self) {
+        if !self.tutorial.active {
+            self.begin_tutorial();
         }
     }
 
@@ -327,6 +354,7 @@ impl Hud {
         world: &World<'_>,
     ) -> Vec<Action> {
         let mut actions = Vec::new();
+        self.tutorial.follow(world);
         self.toolbar(pass, art, info, &mut actions);
         self.status_bar(pass, info, world);
         for id in pass.windows() {
@@ -346,6 +374,7 @@ impl Hud {
                 Screen::Business => self.business_window(pass, world, &mut actions),
                 Screen::Monitor => self.monitor_window(pass, world),
                 Screen::Saves => self.saves_window(pass, &mut actions),
+                Screen::Tutorial => self.tutorial_window(pass, &mut actions),
             }
         }
         self.cost_label(pass, info);
@@ -467,6 +496,11 @@ impl Hud {
                     (Action::Toggle(Screen::Saves), false),
                 ),
                 (
+                    icons.help,
+                    "ui.tool.tutorial",
+                    (Action::Toggle(Screen::Tutorial), self.tutorial.active),
+                ),
+                (
                     icons.new_game,
                     "ui.tool.new_game",
                     (Action::Toggle(Screen::NewGame), false),
@@ -543,6 +577,8 @@ impl Hud {
             Some((text.clone(), color))
         } else if world.game.campus().suspended() {
             Some((self.strings.get("ui.status.cut_off"), theme::WARNING))
+        } else if let Some(text) = self.tutorial_line() {
+            Some((text, theme::HEADING))
         } else if info.speed == Speed::Paused {
             Some((self.strings.get("ui.status.paused"), theme::WARNING))
         } else if self.mod_problems > 0 {

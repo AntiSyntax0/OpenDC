@@ -103,8 +103,20 @@ impl Hud {
             }
         }
         y += 17;
+        let half = (area.w - 8) / 2;
+        let teach = strings.get("ui.new_game.tutorial");
+        let tip = strings.get("ui.new_game.tutorial.help");
+        let rect = Rect::new(area.x + 3, y, half, 14);
+        if pass.button(WidgetId("new_game.tutorial", 0), rect, &teach, false, &tip)
+            && let Some(start) = ids.first()
+        {
+            actions.push(Action::StartTutorial {
+                start: start.clone(),
+                region: self.region.clone(),
+            });
+        }
         let load = strings.get("ui.new_game.load");
-        let rect = Rect::new(area.x + 3, y, area.w - 6, 14);
+        let rect = Rect::new(area.x + 5 + half, y, half, 14);
         if pass.button(WidgetId("new_game.load", 0), rect, &load, false, "") {
             actions.push(Action::Open(Screen::Saves));
         }

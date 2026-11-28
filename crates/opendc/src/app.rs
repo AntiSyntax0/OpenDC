@@ -299,7 +299,7 @@ impl App {
         }
     }
 
-    fn new_game(&mut self, start: &Id, region: &Id, failures: u16) {
+    fn new_game(&mut self, start: &Id, region: &Id, failures: u16) -> bool {
         let minute = self.options.time.unwrap_or(8 * 60);
         match Clock::new(&self.registry, start, region, failures, minute) {
             Ok(clock) => {
@@ -311,9 +311,13 @@ impl App {
                 self.ui.close(Screen::NewGame.id());
                 self.playing = true;
                 self.last_autosave = Instant::now();
+                true
             }
             // The mods have been checked, so this is a bug worth reporting.
-            Err(error) => log::error!("{error:#}"),
+            Err(error) => {
+                log::error!("{error:#}");
+                false
+            }
         }
     }
 
@@ -510,6 +514,9 @@ impl App {
                 if screen == Screen::Saves {
                     self.look_for_saves();
                 }
+                if screen == Screen::Tutorial {
+                    self.hud.take_up_tutorial();
+                }
                 let build_was_open = self.ui.is_open(Screen::Build.id());
                 screen.toggle(&mut self.ui);
                 self.after_windows_change(build_was_open);
@@ -520,6 +527,14 @@ impl App {
                     self.look_for_saves();
                 }
                 screen.open(&mut self.ui);
+            }
+            Action::StartTutorial { start, region } => {
+                // Drives that fail as often as real ones: none is likely to
+                // while the player is learning.
+                if self.new_game(&start, &region, 100) {
+                    self.hud.begin_tutorial();
+                    Screen::Tutorial.open(&mut self.ui);
+                }
             }
             Action::Save(name) => {
                 self.save(&name);
@@ -543,7 +558,9 @@ impl App {
                 start,
                 region,
                 failures,
-            } => self.new_game(&start, &region, failures),
+            } => {
+                self.new_game(&start, &region, failures);
+            }
             Action::RotateLeft => {
                 self.camera.rotation = self.camera.rotation.counter_clockwise();
             }
@@ -665,6 +682,7 @@ impl App {
             KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
             KeyCode::KeyI => Some(Action::Toggle(Screen::Monitor)),
             KeyCode::KeyL => Some(Action::Toggle(Screen::Saves)),
+            KeyCode::KeyH => Some(Action::Toggle(Screen::Tutorial)),
             KeyCode::F5 => {
                 self.playing = true;
                 self.save(saves::QUICKSAVE);

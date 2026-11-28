@@ -170,6 +170,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     for screen in &options.open {
         screen.open(&mut ui);
     }
+    if options.open.contains(&hud::Screen::Tutorial) {
+        hud.take_up_tutorial();
+    }
     if options.open.contains(&hud::Screen::Saves) {
         let folder = saves::folder();
         hud.show_saves(saves::list(&folder), &folder);

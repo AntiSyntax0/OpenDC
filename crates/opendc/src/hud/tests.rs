@@ -344,3 +344,36 @@ fn clicking_a_rack_or_a_tray_in_the_world_looks_at_it() {
     }
     assert_eq!(seen.len(), 1, "{seen:?}");
 }
+
+#[test]
+fn the_tutorial_ticks_off_what_the_game_shows() {
+    use super::tutorial::Step;
+    let mut h = Harness::new();
+    h.hud.begin_tutorial();
+    Screen::Tutorial.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    // The first step waits to be read.
+    assert_eq!(h.hud.tutorial.current(), Step::Welcome);
+    h.hud.tutorial.go(1);
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.tutorial.current(), Step::Rack);
+    for (number, step) in Step::ALL.into_iter().enumerate() {
+        h.hud.tutorial.go(number);
+        h.pass(Event::Idle, 0);
+        assert_ne!(step.key(), "");
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+
+    // A company that is selling has taken every step there is.
+    h.hud.begin_tutorial();
+    for orders in [
+        include_str!("../../../../docs/examples/racks.toml"),
+        include_str!("../../../../docs/examples/business.toml"),
+    ] {
+        let steps = crate::script::parse(orders).unwrap();
+        crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+    }
+    h.hud.tutorial.go(1);
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.tutorial.current(), Step::Done);
+}

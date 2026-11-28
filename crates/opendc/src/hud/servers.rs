@@ -211,6 +211,7 @@ impl Hud {
         self.power = super::power::PowerState::default();
         self.business = super::business::BusinessState::default();
         self.shown_link = None;
+        self.tutorial = Default::default();
     }
 
     /// Opens the builder on one of the ready-made designs.
