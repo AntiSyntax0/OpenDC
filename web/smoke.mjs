@@ -1,6 +1,10 @@
-// Opens the built demo in headless Chrome and checks that it draws a frame.
+// Opens the built website in headless Chrome. It checks that the front page's
+// own links and pictures are there and that the demo draws a frame.
 //
 //   CHROME=/path/to/chrome node web/smoke.mjs dist/web shot.png [steps.json]
+//
+// The screenshot is of the demo; one of the front page is saved beside it, with
+// `-site` added to its name.
 //
 // It talks to Chrome over its debugging pipe, so it needs nothing but Node.
 // `steps.json` is a list of things to do once the game is up, each one of
@@ -9,7 +13,7 @@
 // {"wait": ms} or {"shot": path}.
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
@@ -24,11 +28,15 @@ const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
   '.wasm': 'application/wasm',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
 };
 // Served under a path, as GitHub Pages serves a project.
 const server = createServer((request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
-  const name = path === '/OpenDC/' ? 'index.html' : path.replace(/^\/OpenDC\//, '');
+  const asked = path.replace(/^\/OpenDC\//, '');
+  const name = asked === '' || asked.endsWith('/') ? `${asked}index.html` : asked;
   try {
     if (!path.startsWith('/OpenDC/') || name.includes('..')) {
       throw new Error('outside');
@@ -101,6 +109,25 @@ function send(method, params = {}, sessionId = undefined) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+// Every file the pages name on this site has to be in the folder.
+function checkLinks() {
+  for (const pageName of ['index.html', 'demo/index.html']) {
+    const text = readFileSync(join(folder, pageName), 'utf8');
+    for (const [, target] of text.matchAll(/(?:href|src)="([^"]+)"/g)) {
+      if (/^(https?:|#|data:)/.test(target)) {
+        continue;
+      }
+      let path = join(folder, pageName, '..', target.split(/[?#]/)[0]);
+      if (target.endsWith('/')) {
+        path = join(path, 'index.html');
+      }
+      if (!existsSync(path)) {
+        throw new Error(`${pageName} links to ${target}, which is not there`);
+      }
+    }
+  }
+}
+
 async function run() {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -113,19 +140,42 @@ async function run() {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await page('Page.navigate', { url: address });
-
   const evaluate = async (expression) =>
     (await page('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+  const capture = async (path, whole = false) => {
+    const { data } = await page('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: whole,
+    });
+    writeFileSync(path, Buffer.from(data, 'base64'));
+  };
+
+  await page('Page.navigate', { url: address });
+  let loaded = false;
+  for (let tries = 0; tries < 100 && !loaded; tries += 1) {
+    await sleep(100);
+    loaded = await evaluate(
+      "location.pathname === '/OpenDC/' && document.readyState === 'complete'",
+    );
+  }
+  // Pictures further down wait to be scrolled to, so ask for them now.
+  await evaluate("document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; })");
+  await sleep(1500);
+  const broken = await evaluate(
+    "[...document.images].filter((i) => !i.naturalWidth).map((i) => i.src).join(' ')",
+  );
+  if (!loaded || broken) {
+    throw new Error(`the front page did not load: ${broken}`);
+  }
+  await capture(shot.replace(/(\.png)?$/, '-site.png'), true);
+  checkLinks();
+
+  await page('Page.navigate', { url: `${address}demo/` });
   let state;
   for (let tries = 0; tries < 600 && !['running', 'failed'].includes(state); tries += 1) {
     await sleep(100);
     state = await evaluate('document.body?.dataset.opendc');
   }
-  const capture = async (path) => {
-    const { data } = await page('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(path, Buffer.from(data, 'base64'));
-  };
   await sleep(2000);
   await capture(shot);
   if (state !== 'running') {

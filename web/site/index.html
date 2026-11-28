@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDC: a free, open source data center building game</title>
+<meta name="description" content="Design servers, cable racks and sell hosting in a free, open source data center game, built in Rust and inspired by OpenTTD. Play the demo in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OpenDC: build a data center, one cable at a time">
+<meta property="og:description" content="A free, open source data center building game, built in Rust and inspired by OpenTTD.">
+<meta property="og:url" content="https://antisyntax0.github.io/OpenDC/">
+<meta property="og:image" content="https://antisyntax0.github.io/OpenDC/shots/campus.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css?v=__BUILD__">
+</head>
+<body>
+<main>
+
+<section class="window">
+  <h2 class="title green">Welcome</h2>
+  <div class="inside hero">
+    <h1>OpenDC</h1>
+    <p class="tagline">Build a data center, one cable at a time.</p>
+    <p class="lead">A pixel-art tycoon game where you design the servers, rack and
+    wire them, keep them powered and sell what they can do.</p>
+    <ul class="badges">
+      <li>Free</li>
+      <li>Open source</li>
+      <li>Built in Rust</li>
+      <li>Inspired by OpenTTD</li>
+    </ul>
+    <p class="actions">
+      <a class="button primary" href="demo/">&#9654; Play the demo</a>
+      <a class="button" href="#download">Download</a>
+      <a class="button" href="https://github.com/AntiSyntax0/OpenDC">Source code</a>
+    </p>
+    <p class="small">The demo runs in your browser, with nothing to install. It
+    needs a computer with a mouse, a keyboard and WebGL&nbsp;2.
+    <strong>It saves nothing:</strong> leaving the page ends your game.</p>
+    <a href="shots/campus.png"><img src="shots/campus.png" width="1280" height="720"
+      alt="An isometric server room with two racks, overhead cable trays, a wall panel, utility cabinets and shelves of parts"></a>
+  </div>
+</section>
+
+<div class="columns">
+
+<section class="window">
+  <h2 class="title brown">Design your servers</h2>
+  <div class="inside">
+    <a href="shots/builder.png"><img src="shots/builder.png" width="1280" height="800" loading="lazy"
+      alt="The server builder, showing a motherboard with two processors, memory slots, expansion slots, drive bays and power supplies"></a>
+    <p>Pick a case and a board, then processors, memory, drives, cards and power
+    supplies. The hardware is fictional but follows real-world rules, and the
+    builder tells you why a part does not fit. Save and name your designs.</p>
+  </div>
+</section>
+
+<section class="window">
+  <h2 class="title blue">Rack, power and cable</h2>
+  <div class="inside">
+    <a href="shots/rack.png"><img src="shots/rack.png" width="1280" height="800" loading="lazy"
+      alt="The rear of a rack, showing a power strip, a network switch with lit ports and three servers"></a>
+    <p>Build your floor and cable trays, mount equipment, and choose your power
+    and network runs: copper, direct attach or fiber. Play with North American or
+    European power, and watch your loads, because breakers trip.</p>
+  </div>
+</section>
+
+<section class="window">
+  <h2 class="title blue">Run the business</h2>
+  <div class="inside">
+    <a href="shots/business.png"><img src="shots/business.png" width="1280" height="800" loading="lazy"
+      alt="The monitor window, with cash, profit and client charts and the load on each server"></a>
+    <p>Sell dedicated servers, virtual servers, hosted services and rack space
+    at your own prices, with traffic allowances or burstable billing. Clients
+    come, complain and leave. Watch your load, your profit and your
+    reputation.</p>
+  </div>
+</section>
+
+<section class="window">
+  <h2 class="title brown">Keep it running</h2>
+  <div class="inside">
+    <ul>
+      <li>Drives fail. RAID, hot spares and spare parts save the day.</li>
+      <li>Answer support tickets yourself, or hire people to do it.</li>
+      <li>Hire technicians, logistics and sales staff.</li>
+      <li>Fit several servers in one chassis when space runs short.</li>
+      <li>Learn the ropes with the built-in tutorial.</li>
+    </ul>
+    <p class="actions"><a class="button primary" href="demo/">&#9654; Play the demo</a></p>
+  </div>
+</section>
+
+<section class="window">
+  <h2 class="title green">Free and open</h2>
+  <div class="inside">
+    <p><strong>Free and open source.</strong> The code is licensed
+    <a href="https://github.com/AntiSyntax0/OpenDC/blob/main/LICENSE">GPL-3.0-or-later</a>
+    and the art made for the game
+    <a href="https://github.com/AntiSyntax0/OpenDC/blob/main/LICENSE-ASSETS">CC BY-SA 4.0</a>.</p>
+    <p><strong>Built in Rust,</strong> for Linux, macOS and Windows, and for the
+    browser through WebAssembly.</p>
+    <p><strong>Inspired by <a href="https://www.openttd.org/">OpenTTD</a>:</strong>
+    its low-pixel isometric charm and its movable windows. OpenDC's art is its
+    own, drawn by the project's code.</p>
+    <p><strong>Moddable.</strong> The base game is itself a mod. With the
+    downloaded game, mods can add and change content and repaint the art; see
+    the <a href="https://github.com/AntiSyntax0/OpenDC/blob/main/docs/MODDING.md">modding guide</a>.</p>
+  </div>
+</section>
+
+<section class="window" id="download">
+  <h2 class="title brown">Download</h2>
+  <div class="inside">
+    <p>The downloaded game saves your progress and loads mods. There are test
+    builds for <strong>Windows</strong> (x86-64), <strong>macOS</strong> (Apple
+    Silicon) and <strong>Linux</strong> (x86-64).</p>
+    <p>They come from GitHub's build pages, so you need to sign in to GitHub.
+    They are not signed by a registered developer, so your computer may warn
+    you; the instructions explain what to do.</p>
+    <p class="actions"><a class="button" href="https://github.com/AntiSyntax0/OpenDC#download-a-test-build">How to download</a></p>
+  </div>
+</section>
+
+</div>
+
+<section class="window">
+  <h2 class="title green">Early development</h2>
+  <div class="inside">
+    <p>OpenDC is young. Prices and balance are unfinished, and saves may not
+    carry over to a newer build. Contracts, cooling, generators and fuel, and
+    deeper networking such as VLANs are not in the game yet. See the
+    <a href="https://github.com/AntiSyntax0/OpenDC/blob/main/docs/ROADMAP.md">roadmap</a>,
+    or <a href="https://github.com/AntiSyntax0/OpenDC/issues">report a problem or suggest an idea</a>.</p>
+  </div>
+</section>
+
+</main>
+<footer>
+  <p>OpenDC is not affiliated with OpenTTD, nor with
+  <a href="https://github.com/atlarge-research/opendc">atlarge-research/opendc</a>,
+  a data center research simulator with the same name.</p>
+  <p>This page sets no cookies, has no analytics and loads nothing from other
+  sites. Pictures are from the game. Page built from
+  <a href="https://github.com/AntiSyntax0/OpenDC/tree/__COMMIT__">__BUILD__</a>.</p>
+</footer>
+</body>
+</html>

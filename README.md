@@ -19,9 +19,11 @@ OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlar
 a datacenter research simulator with the same name. It is also not affiliated with
 the game *Dead Sector*, which is one of its inspirations.
 
+**Website:** <https://antisyntax0.github.io/OpenDC/>
+
 ## Play in your browser
 
-**[Play the demo](https://antisyntax0.github.io/OpenDC/)**, with nothing to
+**[Play the demo](https://antisyntax0.github.io/OpenDC/demo/)**, with nothing to
 download or install. It is the whole game as it is on `main`, except that
 **nothing is saved** (closing or reloading the page ends your game) and only the
 base game's content is in it. It needs a computer with a mouse and keyboard, and
@@ -267,13 +269,15 @@ cargo run -p spritegen   # redraw the base sprites
 cargo test --workspace
 ```
 
-The browser demo is a folder of static files. It needs the
+The website and the browser demo are a folder of static files. The page about
+the game is in [`web/site`](web/site), and the demo goes in `demo/`. Building
+them needs the
 `wasm32-unknown-unknown` target and the `wasm-bindgen-cli` of the version in
 `Cargo.lock`:
 
 ```sh
 web/build.sh dist/web                           # then serve the folder over HTTP
-node web/smoke.mjs dist/web screenshot-web.png  # check it in headless Chrome
+node web/smoke.mjs dist/web screenshot-web.png  # check both in headless Chrome
 ```
 
 A push to `main` publishes it to GitHub Pages once every check has passed.

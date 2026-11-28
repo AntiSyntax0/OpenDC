@@ -127,7 +127,7 @@ jobs:
           path: dist/
 
   web:
-    name: Browser demo
+    name: Website and browser demo
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -147,22 +147,22 @@ jobs:
           cargo clippy --locked --profile web --target wasm32-unknown-unknown
           -p opendc -- -D warnings
       - run: web/build.sh dist/web
-      - name: Open the demo in Chrome
+      - name: Open the website and the demo in Chrome
         run: node web/smoke.mjs dist/web screenshot-web.png
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshot-web
-          path: screenshot-web.png
+          path: screenshot-web*.png
           if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/web
 
-  # Publishes the demo, but only of main and only when every check passed. A
-  # failure leaves the demo that is online as it was.
+  # Publishes the website, but only of main and only when every check passed. A
+  # failure leaves the one that is online as it was.
   deploy:
-    name: Publish the demo
+    name: Publish the website
     needs: [checks, build, web]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04

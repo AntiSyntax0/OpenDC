@@ -1,0 +1,119 @@
+/* The look of the game's own windows: flat colors and hard bevels. */
+:root {
+  --panel: #ada491;
+  --light: #d8d0b8;
+  --shade: #6a6250;
+  --edge: #1d1a14;
+  --ink: #14120d;
+  --pixel: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  padding: 24px 16px;
+  color: var(--ink);
+  background: #3f7a2c;
+  /* The faint diamonds of the ground. */
+  background-image:
+    linear-gradient(26.565deg, transparent 49.4%, rgb(0 0 0 / 7%) 49.4% 50.6%, transparent 50.6%),
+    linear-gradient(-26.565deg, transparent 49.4%, rgb(0 0 0 / 7%) 49.4% 50.6%, transparent 50.6%);
+  background-size: 64px 32px;
+  font: 16px/1.55 system-ui, sans-serif;
+}
+main, footer { max-width: 1040px; margin: 0 auto; }
+.window {
+  margin: 0 0 20px;
+  background: var(--panel);
+  border: 2px solid var(--edge);
+  box-shadow: 4px 4px 0 rgb(0 0 0 / 30%);
+}
+.title {
+  margin: 0;
+  padding: 4px 10px;
+  color: #fff;
+  text-align: center;
+  text-shadow: 2px 2px 0 var(--edge);
+  border: 2px solid;
+  border-color: rgb(255 255 255 / 30%) rgb(0 0 0 / 35%) rgb(0 0 0 / 35%) rgb(255 255 255 / 30%);
+  font: bold 16px/1.4 var(--pixel);
+}
+.green { background: #4a7540; }
+.brown { background: #94552d; }
+.blue { background: #45648c; }
+.inside {
+  padding: 14px 18px;
+  border: 2px solid;
+  border-color: var(--light) var(--shade) var(--shade) var(--light);
+}
+.inside p, .inside ul { margin: 10px 0; }
+a { color: #0d2650; }
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid;
+  border-color: var(--shade) var(--light) var(--light) var(--shade);
+}
+.hero { text-align: center; }
+h1 {
+  margin: 6px 0 0;
+  font: bold clamp(44px, 9vw, 84px)/1.05 var(--pixel);
+  color: #fff3cf;
+  text-shadow: 3px 3px 0 #6b2a12, 6px 6px 0 var(--edge);
+}
+.tagline { font-size: clamp(20px, 3.2vw, 28px); font-weight: 700; }
+.lead { max-width: 36em; margin-inline: auto !important; }
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.badges li {
+  padding: 3px 12px;
+  background: var(--light);
+  border: 2px solid;
+  border-color: var(--shade) #f1ebd8 #f1ebd8 var(--shade);
+  font: bold 14px/1.5 var(--pixel);
+}
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.inside p.actions { margin: 18px 0; }
+.button {
+  display: inline-block;
+  padding: 9px 20px;
+  color: var(--ink);
+  background: var(--light);
+  border: 3px solid;
+  border-color: #f4efdd var(--shade) var(--shade) #f4efdd;
+  outline: 2px solid var(--edge);
+  text-decoration: none;
+  font-weight: 700;
+}
+.button:hover { filter: brightness(1.08); }
+.button:active { border-color: var(--shade) #f4efdd #f4efdd var(--shade); }
+.button:focus-visible { outline: 3px solid #fff; }
+.button.primary {
+  background: #f2c230;
+  border-color: #ffe48a #8a6710 #8a6710 #ffe48a;
+  font-size: 19px;
+}
+.small { font-size: 14px; }
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 0 20px;
+}
+.columns .window { display: flex; flex-direction: column; }
+.columns .inside { flex: 1; }
+footer {
+  padding: 10px 16px;
+  color: #e9e5d8;
+  background: #14181c;
+  border: 2px solid var(--edge);
+  font-size: 13px;
+  text-align: center;
+}
+footer a { color: #9fd0ff; }
