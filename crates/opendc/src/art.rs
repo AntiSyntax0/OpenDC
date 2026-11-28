@@ -57,9 +57,10 @@ pub struct Icons {
     pub saves: SpriteId,
     pub help: SpriteId,
     pub inventory: SpriteId,
+    pub problems: SpriteId,
 }
 
-const ICON_NAMES: [&str; 23] = [
+const ICON_NAMES: [&str; 24] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -83,6 +84,7 @@ const ICON_NAMES: [&str; 23] = [
     "saves",
     "help",
     "inventory",
+    "problems",
 ];
 
 /// The names of the pictures of equipment in a rack, without the side.
@@ -410,7 +412,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         })
         .collect();
 
-    let icons: [usize; 23] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    let icons: [usize; 24] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -544,6 +546,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         saves,
         help,
         inventory,
+        problems,
     ] = rest;
     let glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
@@ -583,6 +586,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             saves,
             help,
             inventory,
+            problems,
         },
     };
     Ok(Art {

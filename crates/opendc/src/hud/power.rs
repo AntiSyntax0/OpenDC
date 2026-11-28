@@ -42,8 +42,7 @@ pub struct PowerState {
 
 impl PowerState {
     /// Shows one circuit, by its cable.
-    #[cfg(test)]
-    pub fn select(&mut self, link: u32) {
+    pub fn show_circuit(&mut self, link: u32) {
         self.circuit = Some(link);
     }
 }
@@ -127,6 +126,11 @@ impl Hud {
         let heading = pass.font().fit(name_of(registry, part), area.w - 118);
         pass.text(area.x + 2, area.y + 2, &heading, theme::HEADING);
         let rect = Rect::new(area.right() - 110, area.y + 1, 110, BUTTON);
+        // Level with the panel's state, which is short.
+        let why = Rect::new(rect.x - 56, area.y + 20, 53, BUTTON);
+        let text = strings.get("ui.why.button");
+        let tip = strings.get("ui.why.tip");
+        let asked = pass.button(WidgetId("power.why", 0), why, &text, false, &tip);
         let text = strings.get("ui.move.panel");
         let tip = strings.get("ui.move.panel_tip");
         if pass.button(WidgetId("power.move", 0), rect, &text, false, &tip) {
@@ -150,6 +154,10 @@ impl Hud {
             )
         });
         pass.text(area.x + 2, area.y + 12, &volts, theme::TEXT_SOFT);
+        if asked {
+            self.ask_why(panel, actions);
+        }
+        let strings = &self.strings;
 
         let load = flow.panel.filter(|p| p.panel == panel);
         let state = if !gear.installed {

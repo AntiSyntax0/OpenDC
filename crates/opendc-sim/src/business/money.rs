@@ -142,7 +142,7 @@ fn settle(owed: &mut u64, amount: u128, divisor: u128) -> Money {
 
 /// The price of a kilowatt hour in thousandths, across the power connections
 /// in service by how much each can carry.
-fn kwh_price(registry: &Registry, campus: &Campus) -> u64 {
+pub(super) fn kwh_price(registry: &Registry, campus: &Campus) -> u64 {
     let (mut sum, mut capacity) = (0u64, 0u64);
     for (_, hookup) in campus.hookups() {
         let Some(line) = &hookup.active else {

@@ -5,6 +5,7 @@ mod clients;
 mod collections;
 mod colo;
 mod contracts;
+mod earnings;
 mod market;
 mod money;
 mod plans;
@@ -33,6 +34,7 @@ pub use contracts::{
     Account, BID_RANGE, BID_STEP, Bid, Contract, ContractState, EARLY_BONUS, EXIT_FEE_DAYS, Job,
     LATE_HOURS, LATE_PERCENT_AN_HOUR, MAX_REGARD, Offer, Source, Unit, product_of,
 };
+pub use earnings::Earnings;
 pub use market::{Lost, Unmet, buy_chance};
 pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
 pub use plans::{

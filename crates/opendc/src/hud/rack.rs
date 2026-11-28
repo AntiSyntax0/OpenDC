@@ -131,6 +131,14 @@ struct PortLook {
     cable: Option<(opendc_render::Rgba, bool)>,
 }
 
+impl RackState {
+    /// Picks out a piece of equipment in the rack that is shown.
+    pub fn select_gear(&mut self, gear: u32) {
+        self.cancel_cable();
+        self.selection = Selection::Gear(gear);
+    }
+}
+
 impl Hud {
     /// Shows a rack in the rack window.
     pub fn show_rack(&mut self, rack: u32) {

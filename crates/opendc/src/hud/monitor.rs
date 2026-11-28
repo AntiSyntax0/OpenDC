@@ -1,24 +1,21 @@
 //! The monitor: how the company and the site are doing, on one screen.
 
-use opendc_sim::business::{ClientState, DEBT_DAYS, MAX_REPUTATION};
+use opendc_sim::business::{ClientState, MAX_REPUTATION};
 use opendc_sim::plant::Kind;
 use opendc_sim::{DaySummary, Money};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
-use super::business::contracts::standing;
-use super::business::offline_reason;
+use super::trouble::{self, Level};
 use super::words::fill;
 use super::{Hud, Screen, World, text_area, wrapped};
 use crate::catalog::{bandwidth, money};
-use crate::gear::{label, label_of};
+use crate::gear::label;
 
 const TILE: i32 = 30;
 const CHARTS: i32 = 290;
 const SIDE: WidgetId = WidgetId("monitor.side", 0);
 /// The days a chart reaches back.
 const DAYS: usize = 90;
-/// A circuit this full is worth a warning.
-const BUSY_PERCENT: u64 = 80;
 /// Satisfaction at which clients are content, out of this.
 const SATISFIED: u32 = 1000;
 
@@ -160,85 +157,12 @@ impl Hud {
         let plant = game.plant();
         let power = game.power_flow(world.registry);
         let network = game.network(world.registry);
-        let mut alerts = Vec::new();
-        if game.campus().suspended() {
-            alerts.push(strings.get("ui.status.cut_off"));
-        } else if business.days_in_debt() > 0 {
-            let left = DEBT_DAYS.1.saturating_sub(business.days_in_debt());
-            alerts.push(strings.with("ui.business.in_debt", &left.to_string()));
-        }
-        for (id, gear) in plant.gear() {
-            if gear.main.tripped {
-                alerts.push(strings.with("ui.monitor.tripped", &label_of(strings, game, id)));
-            }
-        }
-        for (_, link) in plant.links() {
-            if link.trip.tripped {
-                let pdu = [link.a, link.b].into_iter().find_map(|end| match end {
-                    opendc_sim::plant::End::Input { pdu } => Some(pdu),
-                    _ => None,
-                });
-                if let Some(pdu) = pdu {
-                    let name = label_of(strings, game, pdu);
-                    alerts.push(strings.with("ui.monitor.tripped", &name));
-                }
-            }
-        }
-        for (&pdu, circuit) in &power.circuits {
-            let percent = u64::from(circuit.peak_ma()) * 100 / u64::from(circuit.rating_ma.max(1));
-            if circuit.live && percent >= BUSY_PERCENT {
-                alerts.push(fill(
-                    strings,
-                    "ui.monitor.circuit_busy",
-                    &[&label_of(strings, game, pdu), &percent.to_string()],
-                ));
-            }
-        }
-        for (id, member) in business.members() {
-            let name = label_of(strings, game, id);
-            if business.faults_on(id).any(|(_, f)| !f.swapped) {
-                alerts.push(strings.with("ui.monitor.dead_drive", &name));
-            }
-            if member.install_left == 0 && !network.online.contains_key(&id) {
-                let why = offline_reason(strings, world, &power, id);
-                alerts.push(format!("{name}: {why}"));
-            } else if business
-                .traffic()
-                .hosts
-                .get(&id)
-                .is_some_and(|load| load.overloaded())
-            {
-                alerts.push(strings.with("ui.monitor.overloaded", &name));
-            }
-        }
+        let alerts: Vec<String> = trouble::find(world, strings)
+            .into_iter()
+            .filter(|p| p.level != Level::Money || p.gear.is_none())
+            .map(|p| format!("{}: {}", p.subject, p.text))
+            .collect();
         let internet = business.traffic().internet;
-        if internet.capacity_mbps > 0 && internet.peak_percent() > 100 {
-            alerts.push(strings.get("ui.monitor.internet_full"));
-        }
-        let asking = business
-            .clients()
-            .filter(|c| c.state == ClientState::Requested)
-            .count();
-        if asking > 0 {
-            alerts.push(strings.with("ui.monitor.asking", &asking.to_string()));
-        }
-        let behind = business
-            .clients()
-            .filter(|c| c.state == ClientState::Active && c.arrears.is_some())
-            .count();
-        if behind > 0 {
-            alerts.push(strings.with("ui.monitor.behind", &behind.to_string()));
-        }
-        for contract in business.contracts() {
-            let (text, warn) = standing(world, strings, contract);
-            if warn {
-                alerts.push(format!("{}: {text}", contract.job.client));
-            }
-        }
-        let late = business.tickets().iter().filter(|t| t.late).count();
-        if late > 0 {
-            alerts.push(strings.with("ui.monitor.late_tickets", &late.to_string()));
-        }
 
         let heading = strings.get("ui.monitor.attention");
         wrapped(pass, side, &heading, theme::HEADING, &mut rows);

@@ -261,6 +261,7 @@ see what it does. Drag a window by its title bar.
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
 | `M` | Mods |
+| `Y` | Problems: everything that is wrong, with a way to each |
 | `O` | Settings |
 | `Ctrl`+`0` (`Cmd`+`0` on macOS) | Interface size back to automatic |
 | Right or middle drag, `WASD`, arrow keys | Pan; a right click during a tool drag cancels it |

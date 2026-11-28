@@ -595,6 +595,23 @@ the page is closed.
 - **Examples:** painted walls (data and sprites) and a town fair (a script).
 - **Not in the browser demo**, which has only the base game.
 
+## M1 step 9: Problems and "Why?"
+
+- **Problems** (`Y`) lists everything that wants attention in three groups, the
+  worst first: not working, needs care, and losing money. Each entry has a
+  button that opens the right window and turns the view to the equipment. The
+  monitor shows the same list, without the money entries about single servers.
+- **"Why?"** is offered on equipment in the rack window, on the panel, and on
+  problems about equipment. It follows what the thing depends on from the source
+  towards it: utility, panel, breaker, strip, cord and supply; then each hop to
+  the internet; and for a server its work and money. The step where the chain
+  breaks is marked and colored.
+- **Money for one server** is a month at today's prices and draw: pay from its
+  clients and its share of hosting and storage contracts, less its power,
+  licences and add-ons. Batch pay and backups cannot be shared out by server, so
+  a server doing either is not called loss-making. Wages, rent of lines and loan
+  interest belong to the company, not to a server.
+
 ## Installers
 
 Answers from 2026-11-28:

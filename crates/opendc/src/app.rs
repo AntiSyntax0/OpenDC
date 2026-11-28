@@ -740,6 +740,9 @@ impl App {
                 self.keep_settings();
             }
             Action::RestartGame => self.restart(),
+            Action::LookAt((x, y)) => {
+                self.camera.center = (x as f32 + 0.5, y as f32 + 0.5);
+            }
             Action::SetCurrency(currency) => {
                 self.prefs.kept.currency = currency;
                 self.show_as_chosen();
@@ -895,6 +898,7 @@ impl App {
             KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
             KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
             KeyCode::KeyI => Some(Action::Toggle(Screen::Monitor)),
+            KeyCode::KeyY => Some(Action::Toggle(Screen::Problems)),
             KeyCode::KeyL | KeyCode::F5 | KeyCode::F9 if self.options.demo => None,
             KeyCode::KeyL => Some(Action::Toggle(Screen::Saves)),
             KeyCode::KeyH => Some(Action::Toggle(Screen::Tutorial)),
@@ -1272,6 +1276,12 @@ pub fn run(mut options: Options) -> Result<()> {
         options.open.push(Screen::Servers);
     }
     hud.shown_link = options.show_cable;
+    if let Some(gear) = options.why {
+        hud.preset_why(gear);
+        if !options.open.contains(&Screen::Why) {
+            options.open.push(Screen::Why);
+        }
+    }
     if let Some(rack) = options.rack {
         hud.preset_rack(rack, options.front, &options.ports);
         if !options.open.contains(&Screen::Rack) {

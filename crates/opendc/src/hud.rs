@@ -12,6 +12,7 @@ mod power;
 mod rack;
 mod saves;
 mod servers;
+mod trouble;
 mod tutorial;
 mod updates;
 
@@ -103,10 +104,14 @@ pub enum Screen {
     Updates,
     /// Asks whether to keep a size of the interface that may not be usable.
     KeepScale,
+    /// Everything that wants attention.
+    Problems,
+    /// What one piece of equipment depends on, and where that breaks.
+    Why,
 }
 
 impl Screen {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -123,6 +128,8 @@ impl Screen {
         Self::Tutorial,
         Self::Updates,
         Self::KeepScale,
+        Self::Problems,
+        Self::Why,
     ];
 
     pub fn id(self) -> WindowId {
@@ -148,6 +155,8 @@ impl Screen {
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
+            Self::Problems => (470, 270),
+            Self::Why => (420, 290),
         }
     }
 
@@ -169,6 +178,8 @@ impl Screen {
             Self::Tutorial => "tutorial",
             Self::Updates => "updates",
             Self::KeepScale => "keep_scale",
+            Self::Problems => "problems",
+            Self::Why => "why",
         }
     }
 
@@ -211,6 +222,8 @@ pub enum Action {
     SetMods(Choice),
     /// Closes the game and starts it again.
     RestartGame,
+    /// Turns the view to a tile.
+    LookAt((i32, i32)),
     /// Something for the simulation to do.
     Issue(Command),
     /// Begin again from the start with this ID, on the mains of a region.
@@ -301,6 +314,7 @@ pub struct Hud {
     mod_report: Vec<Line>,
     mod_problems: usize,
     pub(crate) mods: mods::ModsState,
+    pub(crate) trouble: trouble::TroubleState,
     build_items: Vec<build::BuildItem>,
     pub utilities: utilities::UtilitiesState,
     pub servers: servers::ServersState,
@@ -380,6 +394,7 @@ impl Hud {
             mod_problems: unreadable.len() + outcome.report.disabled.len(),
             mod_report,
             mods: mods::ModsState::default(),
+            trouble: trouble::TroubleState::default(),
             build_items: build::items(registry, &strings),
             utilities: utilities::UtilitiesState::default(),
             servers: servers::ServersState::default(),
@@ -453,6 +468,8 @@ impl Hud {
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
                 Screen::Catalog => self.catalog_window(pass),
                 Screen::Mods => self.mods_window(pass, &mut actions),
+                Screen::Problems => self.problems_window(pass, world, &mut actions),
+                Screen::Why => self.why_window(pass, world, &mut actions),
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
                 Screen::Updates => self.updates_window(pass, &mut actions),
                 Screen::KeepScale => self.keep_scale_window(pass, info, &mut actions),
@@ -578,6 +595,11 @@ impl Hud {
                     icons.monitor,
                     "ui.tool.monitor",
                     (Action::Toggle(Screen::Monitor), false),
+                ),
+                (
+                    icons.problems,
+                    "ui.tool.problems",
+                    (Action::Toggle(Screen::Problems), false),
                 ),
                 (
                     icons.catalog,

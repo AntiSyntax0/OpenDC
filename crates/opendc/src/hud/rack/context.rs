@@ -410,6 +410,12 @@ impl Hud {
         column.text(pass, &label(strings, gear), theme::HEADING);
         column.text(pass, model(registry, gear), theme::TEXT_SOFT);
         column.text(pass, &state, theme::TEXT);
+        let text = strings.get("ui.why.button");
+        let tip = strings.get("ui.why.tip");
+        if column.button(pass, WidgetId("rack.why", 0), &text, true, &tip) {
+            self.ask_why(id, actions);
+        }
+        let strings = &self.strings;
         if matches!(gear.kind, Kind::Pdu(_)) && gear.main.tripped {
             let text = strings.get("ui.power.reset_strip");
             if column.button(pass, WidgetId("rack.reset_strip", 0), &text, true, "") {

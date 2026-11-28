@@ -1,0 +1,468 @@
+//! The chain one piece of equipment depends on, link by link.
+
+use opendc_data::defs::Service;
+use opendc_sim::Money;
+use opendc_sim::business::ClientState;
+use opendc_sim::campus::Subscription;
+use opendc_sim::plant::{
+    DeviceState, End, Gear, Kind, Link, Network, Place, PowerFlow, Task, device_inlets,
+};
+
+use super::super::World;
+use super::super::business::offline_reason;
+use super::super::words::{fill, name_of};
+use crate::catalog::{bandwidth, money, quantity};
+use crate::gear::{end_label, label_of, wait_label};
+use crate::hud::rack::context::amps;
+use crate::strings::Strings;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Heading,
+    Good,
+    /// Where the chain breaks, or is strained.
+    Bad,
+    /// Worth knowing, and nothing wrong.
+    Note,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub mark: Mark,
+    pub text: String,
+}
+
+struct Chain<'a> {
+    world: &'a World<'a>,
+    strings: &'a Strings,
+    power: PowerFlow,
+    network: Network,
+    steps: Vec<Step>,
+}
+
+impl Chain<'_> {
+    fn add(&mut self, mark: Mark, text: String) {
+        self.steps.push(Step { mark, text });
+    }
+
+    fn said(&mut self, mark: Mark, key: &str) {
+        let text = self.strings.get(key);
+        self.add(mark, text);
+    }
+
+    fn with(&mut self, mark: Mark, key: &str, values: &[&str]) {
+        let text = fill(self.strings, key, values);
+        self.add(mark, text);
+    }
+
+    fn heading(&mut self, key: &str) {
+        self.said(Mark::Heading, key);
+    }
+
+    fn name(&self, id: u32) -> String {
+        label_of(self.strings, self.world.game, id)
+    }
+
+    /// Whether the thing is where it belongs, and if not, what it waits for.
+    fn mounting(&mut self, id: u32, gear: &Gear) -> bool {
+        if gear.installed {
+            match gear.place {
+                Place::Rack { rack, unit } => {
+                    let rack = self.name(rack);
+                    self.with(Mark::Good, "ui.why.in_rack", &[&rack, &unit.to_string()]);
+                }
+                Place::Side { rack, .. } => {
+                    let rack = self.name(rack);
+                    self.with(Mark::Good, "ui.why.on_side", &[&rack]);
+                }
+                _ => self.said(Mark::Good, "ui.why.installed"),
+            }
+            return true;
+        }
+        if gear.place == Place::Store {
+            self.said(Mark::Bad, "ui.why.in_store");
+        } else {
+            let plant = self.world.game.plant();
+            match plant.waits_for(self.world.game.campus(), Task::Install(id)) {
+                Some(wait) => {
+                    let wait = wait_label(self.strings, wait);
+                    self.with(Mark::Bad, "ui.why.waiting", &[&wait]);
+                }
+                None => self.said(Mark::Bad, "ui.state.queued"),
+            }
+        }
+        false
+    }
+
+    /// The power lines and the panel.
+    fn supply(&mut self) {
+        let (registry, campus) = (self.world.registry, self.world.game.campus());
+        let lines: Vec<&Subscription> = campus
+            .hookups()
+            .filter_map(|(_, h)| h.active.as_ref())
+            .filter(|s| s.service == Service::Power)
+            .collect();
+        let capacity = campus.capacity(Service::Power);
+        if campus.suspended() {
+            self.said(Mark::Bad, "ui.status.cut_off");
+        } else if capacity == 0 {
+            self.said(Mark::Bad, "ui.why.no_utility");
+        } else {
+            let plan = lines
+                .first()
+                .and_then(|s| registry.utility_plan.get(&s.plan));
+            let name = plan.map_or("?", |p| p.name.as_str());
+            self.with(Mark::Good, "ui.why.utility", &[name, &capacity.to_string()]);
+        }
+        let Some(panel) = self.power.panel else {
+            self.said(Mark::Bad, "ui.why.no_panel");
+            return;
+        };
+        let name = self.name(panel.panel);
+        let tripped = self
+            .world
+            .game
+            .plant()
+            .item(panel.panel)
+            .is_some_and(|g| g.main.tripped);
+        if tripped {
+            self.with(Mark::Bad, "ui.why.panel_tripped", &[&name]);
+            return;
+        }
+        let peak = panel.phase_ma.into_iter().max().unwrap_or(0);
+        let mark = if !panel.live || peak > panel.rating_ma {
+            Mark::Bad
+        } else {
+            Mark::Good
+        };
+        let load = [amps(peak), amps(panel.rating_ma)];
+        self.with(mark, "ui.why.panel", &[&name, &load[0], &load[1]]);
+    }
+
+    /// A power strip, from its feed to its own breaker.
+    fn strip(&mut self, pdu: u32) {
+        let plant = self.world.game.plant();
+        let name = self.name(pdu);
+        let Some(gear) = plant.item(pdu) else {
+            return;
+        };
+        let circuit = self.power.circuits.get(&pdu).copied();
+        let feed = circuit.and_then(|c| c.feed).and_then(|f| plant.link(f));
+        match (circuit, feed) {
+            (Some(circuit), Some(link)) => {
+                let breaker = link.breaker.as_ref();
+                let breaker = breaker.map_or("?", |b| name_of(self.world.registry, b));
+                let (mark, key) = if !link.installed {
+                    (Mark::Bad, "ui.why.feed_waiting")
+                } else if link.trip.tripped {
+                    (Mark::Bad, "ui.why.feed_tripped")
+                } else if !link.on {
+                    (Mark::Bad, "ui.why.feed_off")
+                } else {
+                    (Mark::Good, "ui.why.feed")
+                };
+                self.with(mark, key, &[breaker, &name]);
+                if !gear.installed {
+                    self.with(Mark::Bad, "ui.why.strip_waiting", &[&name]);
+                } else if gear.main.tripped {
+                    self.with(Mark::Bad, "ui.why.strip_tripped", &[&name]);
+                } else if circuit.live {
+                    let rating = circuit.rating_ma.min(circuit.strip_ma);
+                    let mark = if circuit.peak_ma() > rating {
+                        Mark::Bad
+                    } else {
+                        Mark::Good
+                    };
+                    let load = [amps(circuit.peak_ma()), amps(rating)];
+                    self.with(mark, "ui.why.strip", &[&name, &load[0], &load[1]]);
+                }
+            }
+            _ => self.with(Mark::Bad, "ui.why.no_feed", &[&name]),
+        }
+    }
+
+    /// Everything between the utility and a server or switch.
+    fn power_of(&mut self, id: u32, gear: &Gear) {
+        self.heading("ui.why.power");
+        self.supply();
+        let plant = self.world.game.plant();
+        let inlets = device_inlets(self.world.registry, &gear.kind);
+        let cords: Vec<(u8, &Link)> = plant
+            .links()
+            .filter_map(|(_, l)| match (l.a, l.b) {
+                (End::Outlet { .. }, End::Inlet { gear, inlet }) if gear == id => Some((inlet, l)),
+                _ => None,
+            })
+            .collect();
+        let mut shown = Vec::new();
+        for &(_, link) in &cords {
+            if let End::Outlet { pdu, .. } = link.a
+                && !shown.contains(&pdu)
+            {
+                shown.push(pdu);
+                self.strip(pdu);
+            }
+        }
+        for number in 0..inlets.len() {
+            let supply = (number + 1).to_string();
+            let cord = cords.iter().find(|(i, _)| usize::from(*i) == number);
+            match cord {
+                Some((_, link)) => {
+                    let from = end_label(self.strings, self.world.game, link.a);
+                    let (mark, key) = if link.installed {
+                        (Mark::Good, "ui.why.cord")
+                    } else {
+                        (Mark::Bad, "ui.why.cord_waiting")
+                    };
+                    self.with(mark, key, &[&supply, &from]);
+                }
+                None => {
+                    // A second supply is a spare while another has a cord.
+                    let mark = if cords.is_empty() {
+                        Mark::Bad
+                    } else {
+                        Mark::Note
+                    };
+                    self.with(mark, "ui.why.no_cord", &[&supply]);
+                }
+            }
+        }
+        if let Some(load) = self.power.devices.get(&id).copied() {
+            match load.state {
+                DeviceState::Running => {
+                    let draws = quantity("watts", load.watts.into());
+                    self.with(Mark::Good, "ui.why.running", &[&draws]);
+                }
+                DeviceState::NoPower => self.said(Mark::Bad, "ui.state.no_power"),
+                DeviceState::SupplyOverload => {
+                    self.said(Mark::Bad, "ui.state.supply_overload");
+                }
+                DeviceState::Shed => self.said(Mark::Bad, "ui.state.shed"),
+            }
+        }
+    }
+
+    /// The way to the internet, or where it stops.
+    fn network_of(&mut self, id: u32) {
+        self.heading("ui.why.network");
+        let game = self.world.game;
+        let plant = game.plant();
+        if let Some(&speed) = self.network.online.get(&id) {
+            let mut at = Some(id);
+            // The way is never longer than the switches there are.
+            for _ in 0..64 {
+                let Some(here) = at else {
+                    break;
+                };
+                let Some(&(cable, next)) = self.network.toward.get(&here) else {
+                    break;
+                };
+                let Some(link) = plant.link(cable) else {
+                    break;
+                };
+                let far = if link.a.gear() == Some(here) {
+                    link.b
+                } else {
+                    link.a
+                };
+                let speed = self.network.links.get(&cable).copied().unwrap_or(0);
+                let from = self.name(here);
+                let to = end_label(self.strings, game, far);
+                let load = game.business().traffic().links.get(&cable).copied();
+                let mark = if load.is_some_and(|l| l.peak_percent() > 100) {
+                    Mark::Bad
+                } else {
+                    Mark::Good
+                };
+                let speed = bandwidth(speed.into());
+                self.with(mark, "ui.why.hop", &[&from, &to, &speed]);
+                at = next;
+            }
+            let speed = bandwidth(speed.into());
+            self.with(Mark::Good, "ui.why.online", &[&speed]);
+            let internet = game.business().traffic().internet;
+            if internet.capacity_mbps > 0 && internet.peak_percent() > 100 {
+                self.said(Mark::Bad, "ui.monitor.internet_full");
+            }
+            return;
+        }
+        for (number, link) in plant.links() {
+            let (here, there) = match (link.a, link.b) {
+                (End::Net { gear, .. }, _) if gear == id => (link.a, link.b),
+                (_, End::Net { gear, .. }) if gear == id => (link.b, link.a),
+                _ => continue,
+            };
+            let ends = [
+                end_label(self.strings, game, here),
+                end_label(self.strings, game, there),
+            ];
+            let speed = self.network.links.get(&number).copied();
+            let (mark, state) = if !link.installed {
+                (Mark::Bad, self.strings.get("ui.why.cable_waiting"))
+            } else if let Some(speed) = speed {
+                let speed = bandwidth(speed.into());
+                (Mark::Good, self.strings.with("ui.state.link_up", &speed))
+            } else {
+                (Mark::Bad, self.strings.get("ui.why.no_link"))
+            };
+            self.with(mark, "ui.why.cable", &[&ends[0], &ends[1], &state]);
+        }
+        let why = offline_reason(self.strings, self.world, &self.power, id);
+        self.add(Mark::Bad, why);
+    }
+
+    /// What a server does, and what slows it.
+    fn work_of(&mut self, id: u32) {
+        self.heading("ui.why.work");
+        let business = self.world.game.business();
+        let Some(member) = business.member(id).copied() else {
+            self.said(Mark::Bad, "ui.why.no_pool");
+            return;
+        };
+        let pool = business.pool(member.pool).map_or("?", |p| p.name.as_str());
+        self.with(Mark::Good, "ui.why.pool", &[pool]);
+        if member.install_left > 0 {
+            let left = member.install_left.to_string();
+            self.with(Mark::Note, "ui.why.installing", &[&left]);
+        }
+        let clients = business
+            .hosted(id)
+            .filter(|c| c.state == ClientState::Active)
+            .count();
+        let units = business.contract_units_on(id);
+        self.with(
+            Mark::Note,
+            "ui.why.serves",
+            &[&clients.to_string(), &units.to_string()],
+        );
+        if business.faults_on(id).any(|(_, f)| !f.swapped) {
+            self.said(Mark::Bad, "ui.problems.dead_drive");
+        }
+        if member.wired < member.nodes {
+            let (wired, nodes) = (member.wired.to_string(), member.nodes.to_string());
+            self.with(Mark::Bad, "ui.problems.nodes", &[&wired, &nodes]);
+        }
+        if let Some(load) = business.traffic().hosts.get(&id).copied() {
+            let figures = [load.cpu, load.memory, load.disk].map(|f| f.to_string());
+            let (mark, key) = if load.overloaded() {
+                (Mark::Bad, "ui.problems.slow")
+            } else {
+                (Mark::Good, "ui.why.load")
+            };
+            self.with(mark, key, &[&figures[0], &figures[1], &figures[2]]);
+        }
+    }
+
+    /// What a server earns against what it costs.
+    fn money_of(&mut self, id: u32) {
+        self.heading("ui.why.money");
+        let earnings = self
+            .world
+            .game
+            .earnings(self.world.registry, &self.power, id);
+        self.with(Mark::Note, "ui.why.income", &[&money(earnings.income)]);
+        let costs = [earnings.power, earnings.licences, earnings.addons].map(money);
+        self.with(
+            Mark::Note,
+            "ui.why.costs",
+            &[&costs[0], &costs[1], &costs[2]],
+        );
+        if earnings.other_work {
+            self.said(Mark::Note, "ui.why.other_work");
+        }
+        let net = earnings.net();
+        if net >= Money::ZERO {
+            self.with(Mark::Good, "ui.why.earns", &[&money(net)]);
+        } else if !earnings.other_work {
+            let short = money(Money::ZERO.minus(net));
+            self.with(Mark::Bad, "ui.why.short", &[&short]);
+        }
+    }
+
+    fn rack(&mut self, id: u32) {
+        let plant = self.world.game.plant();
+        let mounted: Vec<(u32, bool, bool)> = plant
+            .mounted(id)
+            .map(|(number, g)| (number, g.installed, g.kind.is_device()))
+            .collect();
+        self.heading("ui.why.in_this_rack");
+        if mounted.is_empty() {
+            self.said(Mark::Note, "ui.why.rack_empty");
+        }
+        for (number, installed, device) in mounted {
+            let name = self.name(number);
+            if !installed {
+                self.with(Mark::Bad, "ui.why.gear_waiting", &[&name]);
+            } else if !device {
+                self.with(Mark::Good, "ui.why.gear_in", &[&name]);
+            } else if !self.power.running(number) {
+                self.with(Mark::Bad, "ui.why.gear_off", &[&name]);
+            } else if !self.network.online.contains_key(&number) {
+                self.with(Mark::Bad, "ui.why.gear_offline", &[&name]);
+            } else {
+                self.with(Mark::Good, "ui.why.gear_fine", &[&name]);
+            }
+        }
+    }
+
+    fn panel(&mut self, id: u32) {
+        self.heading("ui.why.power");
+        self.supply();
+        self.heading("ui.why.circuits");
+        let feeds: Vec<u32> = self
+            .world
+            .game
+            .plant()
+            .links()
+            .filter_map(|(_, l)| match (l.a, l.b) {
+                (End::Breaker { panel, .. }, End::Input { pdu }) if panel == id => Some(pdu),
+                _ => None,
+            })
+            .collect();
+        if feeds.is_empty() {
+            self.said(Mark::Note, "ui.why.no_circuits");
+        }
+        for pdu in feeds {
+            self.strip(pdu);
+        }
+    }
+}
+
+/// What a piece of equipment depends on, from the source towards it.
+pub fn chain(world: &World<'_>, strings: &Strings, id: u32) -> Vec<Step> {
+    let Some(gear) = world.game.plant().item(id) else {
+        return Vec::new();
+    };
+    let mut chain = Chain {
+        world,
+        strings,
+        power: world.game.power_flow(world.registry),
+        network: world.game.network(world.registry),
+        steps: Vec::new(),
+    };
+    let there = chain.mounting(id, gear);
+    match &gear.kind {
+        Kind::Server { .. } => {
+            chain.power_of(id, gear);
+            if there {
+                chain.network_of(id);
+                chain.work_of(id);
+                chain.money_of(id);
+            }
+        }
+        Kind::Switch(_) | Kind::Client(_) => {
+            chain.power_of(id, gear);
+            if there {
+                chain.network_of(id);
+            }
+        }
+        Kind::Pdu(_) => {
+            chain.heading("ui.why.power");
+            chain.supply();
+            chain.strip(id);
+        }
+        Kind::Panel(_) => chain.panel(id),
+        Kind::Rack(_) => chain.rack(id),
+    }
+    chain.steps
+}

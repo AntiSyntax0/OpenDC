@@ -38,6 +38,7 @@ Usage: opendc [OPTIONS]
                           mods,
                           settings, saves, tutorial or new_game
                           (may be repeated)
+  --why <NUMBER>          open the Why? window on a piece of equipment
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
   --front                 with --rack, see the front instead
   --port <KIND:GEAR:N>    pick a port to cable: net, inlet or outlet (give two
@@ -103,6 +104,8 @@ pub struct Options {
     pub open: Vec<Screen>,
     /// The rack to show in the rack window.
     pub rack: Option<u32>,
+    /// Equipment to open the "Why?" window about.
+    pub why: Option<u32>,
     pub front: bool,
     /// Ports picked for a new cable.
     pub ports: Vec<End>,
@@ -179,6 +182,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         open: Vec::new(),
         design: None,
         rack: None,
+        why: None,
         front: false,
         ports: Vec::new(),
         show_cable: None,
@@ -277,6 +281,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             }
             "--rack" => {
                 options.rack = Some(value()?.parse().context("--rack expects a number")?);
+            }
+            "--why" => {
+                options.why = Some(value()?.parse().context("--why expects a number")?);
             }
             "--front" => options.front = true,
             "--port" => {

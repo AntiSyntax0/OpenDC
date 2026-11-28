@@ -43,8 +43,8 @@ previews and moving equipment, as test builds. 0.2.0 is the finished M1 and the 
 8. [x] Saves (save slots, autosave, quicksave), settings (complexity,
        difficulty and sandbox, currency and units), designs shared between
        saves, mod manager, first script hooks, example mods, `MODDING.md`
-9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
-       and a short tutorial (done early: [x] tutorial)
+9. [x] "Why?" views and a Problems window for unpowered, unlinked, slowed or
+       loss-making equipment, and a short tutorial
 
 The browser demo stays at M1, to stay light (decided 2026-11-28): once 0.2.0 is
 released, it is built from that release and no longer from `main`.

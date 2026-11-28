@@ -201,6 +201,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         game: clock.game(),
     };
     hud.shown_link = options.show_cable;
+    if let Some(gear) = options.why {
+        hud.preset_why(gear);
+    }
     if let Some(rack) = options.rack {
         hud.preset_rack(rack, options.front, &options.ports);
     }
@@ -236,6 +239,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     ui.pointer_moved(options.pointer.map(interface_point));
     if options.rack.is_some() {
         hud::Screen::Rack.open(&mut ui);
+    }
+    if options.why.is_some() {
+        hud::Screen::Why.open(&mut ui);
     }
     if open_design(&mut hud, registry, options)? {
         hud::Screen::Servers.open(&mut ui);

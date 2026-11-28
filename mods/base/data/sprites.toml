@@ -2887,7 +2887,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_day_night"
+id = "icon_problems"
 image = "base:image/icons"
 x = 156
 y = 0
@@ -2896,7 +2896,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_build"
+id = "icon_day_night"
 image = "base:image/icons"
 x = 169
 y = 0
@@ -2905,7 +2905,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_utilities"
+id = "icon_build"
 image = "base:image/icons"
 x = 182
 y = 0
@@ -2914,7 +2914,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_servers"
+id = "icon_utilities"
 image = "base:image/icons"
 x = 195
 y = 0
@@ -2923,7 +2923,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_racks"
+id = "icon_servers"
 image = "base:image/icons"
 x = 208
 y = 0
@@ -2932,7 +2932,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_inventory"
+id = "icon_racks"
 image = "base:image/icons"
 x = 221
 y = 0
@@ -2941,7 +2941,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_business"
+id = "icon_inventory"
 image = "base:image/icons"
 x = 234
 y = 0
@@ -2950,7 +2950,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_monitor"
+id = "icon_business"
 image = "base:image/icons"
 x = 247
 y = 0
@@ -2959,7 +2959,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_saves"
+id = "icon_monitor"
 image = "base:image/icons"
 x = 260
 y = 0
@@ -2968,7 +2968,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_help"
+id = "icon_saves"
 image = "base:image/icons"
 x = 273
 y = 0
@@ -2977,9 +2977,18 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_new_game"
+id = "icon_help"
 image = "base:image/icons"
 x = 286
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_new_game"
+image = "base:image/icons"
+x = 299
 y = 0
 width = 12
 height = 12

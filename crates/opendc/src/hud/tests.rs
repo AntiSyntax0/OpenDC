@@ -109,6 +109,10 @@ fn toolbar_buttons_ask_for_their_actions() {
     );
     assert_eq!(
         h.click((3 + 11 * 19 + 10 + 9, 11)),
+        [Action::Toggle(Screen::Problems)]
+    );
+    assert_eq!(
+        h.click((3 + 12 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -278,6 +282,65 @@ fn a_mod_is_turned_on_in_the_mods_window() {
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
+/// A game with a campus built, orders in and everything left as it stands.
+fn built(orders: &str, minutes: u32) -> Harness {
+    let mut h = Harness::new();
+    let steps = crate::script::parse(orders).unwrap();
+    crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+    h.clock.skip(&h.registry, minutes);
+    h
+}
+
+#[test]
+fn the_problems_window_lists_what_is_wrong_and_why() {
+    let racks = include_str!("../../../../docs/examples/racks.toml");
+    // Soon after the orders, much is still on its way.
+    for minutes in [0, 3 * 24 * 60] {
+        let mut h = built(racks, minutes);
+        let world = World {
+            registry: &h.registry,
+            game: h.clock.game(),
+        };
+        let found = trouble::find(&world, &h.hud.strings);
+        let ids: Vec<u32> = world.game.plant().gear().map(|(id, _)| id).collect();
+        let mut broken = 0;
+        for &id in &ids {
+            let steps = trouble::chain(&world, &h.hud.strings, id);
+            assert!(!steps.is_empty(), "{id}");
+            broken += steps
+                .iter()
+                .filter(|s| s.mark == trouble::Mark::Bad)
+                .count();
+        }
+        // Whatever the list says is broken, some chain shows too.
+        let gear_broken = found
+            .iter()
+            .any(|p| p.level == trouble::Level::Broken && p.gear.is_some());
+        assert!(!gear_broken || broken > 0, "{found:?}");
+        assert!(found.windows(2).all(|p| p[0].level <= p[1].level));
+
+        for screen in [Screen::Problems, Screen::Why, Screen::Monitor] {
+            screen.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+        }
+        for &id in &ids {
+            h.hud.trouble.why = Some(id);
+            h.pass(Event::Idle, 0);
+        }
+        assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_new_game_has_nothing_wrong_with_it() {
+    let h = Harness::new();
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+    };
+    assert_eq!(trouble::find(&world, &h.hud.strings), []);
+}
+
 #[test]
 fn toggling_closes_only_the_front_window() {
     let mut h = Harness::new();
@@ -366,7 +429,7 @@ fn racks_and_the_panel_have_all_of_their_text() {
     Screen::Power.open(&mut h.ui);
     h.pass(Event::Idle, 0);
     for &link in &links {
-        h.hud.power.select(link);
+        h.hud.power.show_circuit(link);
         h.pass(Event::Idle, 0);
     }
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());

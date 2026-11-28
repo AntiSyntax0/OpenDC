@@ -1,0 +1,318 @@
+//! Finding everything that wants attention.
+
+use opendc_sim::Money;
+use opendc_sim::business::{ClientState, DEBT_DAYS};
+use opendc_sim::plant::{DeviceState, Kind, LONG_PERCENT, Task};
+
+use super::super::business::contracts::standing;
+use super::super::business::{Tab, offline_reason};
+use super::super::words::fill;
+use super::super::{Screen, World};
+use crate::catalog::money;
+use crate::gear::{end_label, label_of, wait_label};
+use crate::strings::Strings;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    /// Something is not working.
+    Broken,
+    /// It works, but badly, or is close to not working.
+    Warning,
+    /// It costs more than it earns.
+    Money,
+}
+
+impl Level {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Broken => "ui.problems.level.broken",
+            Self::Warning => "ui.problems.level.warning",
+            Self::Money => "ui.problems.level.money",
+        }
+    }
+}
+
+/// Where a problem can be seen to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goto {
+    Gear(u32),
+    /// A circuit in the power window, by its cable.
+    Circuit(u32),
+    Business(Tab),
+    Window(Screen),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    pub level: Level,
+    /// What it is about.
+    pub subject: String,
+    pub text: String,
+    /// The equipment to ask "Why?" about.
+    pub gear: Option<u32>,
+    pub goto: Goto,
+}
+
+struct List<'a> {
+    strings: &'a Strings,
+    world: &'a World<'a>,
+    found: Vec<Problem>,
+}
+
+impl List<'_> {
+    fn gear(&mut self, level: Level, id: u32, text: String) {
+        self.found.push(Problem {
+            level,
+            subject: label_of(self.strings, self.world.game, id),
+            text,
+            gear: Some(id),
+            goto: Goto::Gear(id),
+        });
+    }
+
+    fn company(&mut self, level: Level, goto: Goto, text: String) {
+        self.found.push(Problem {
+            level,
+            subject: self.strings.get("ui.problems.company"),
+            text,
+            gear: None,
+            goto,
+        });
+    }
+}
+
+/// Everything that is wrong, the worst first.
+pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
+    let (registry, game) = (world.registry, world.game);
+    let (plant, campus, business) = (game.plant(), game.campus(), game.business());
+    let power = game.power_flow(registry);
+    let network = game.network(registry);
+    let mut list = List {
+        strings,
+        world,
+        found: Vec::new(),
+    };
+    let say = |key: &str| strings.get(key);
+
+    if campus.suspended() {
+        let text = say("ui.status.cut_off");
+        list.company(Level::Broken, Goto::Window(Screen::Utilities), text);
+    } else if business.days_in_debt() > 0 {
+        let left = DEBT_DAYS.1.saturating_sub(business.days_in_debt());
+        let text = strings.with("ui.business.in_debt", &left.to_string());
+        list.company(Level::Warning, Goto::Business(Tab::Overview), text);
+    }
+
+    // Equipment that has been ordered into place and cannot get there.
+    for (id, gear) in plant.gear() {
+        if !gear.installed
+            && let Some(wait) = plant.waits_for(campus, Task::Install(id))
+        {
+            list.gear(Level::Warning, id, wait_label(strings, wait));
+        }
+    }
+    for (number, link) in plant.links() {
+        if !link.installed
+            && let Some(wait) = plant.waits_for(campus, Task::Cable(number))
+        {
+            let ends = fill(
+                strings,
+                "ui.problems.cable",
+                &[
+                    &end_label(strings, game, link.a),
+                    &end_label(strings, game, link.b),
+                ],
+            );
+            let text = format!("{ends}: {}", wait_label(strings, wait));
+            if let Some(id) = link.a.gear().or_else(|| link.b.gear()) {
+                list.gear(Level::Warning, id, text);
+            }
+        }
+    }
+
+    // Power, from the panel outwards.
+    for (id, gear) in plant.gear() {
+        if gear.installed && gear.main.tripped {
+            let key = if matches!(gear.kind, Kind::Panel(_)) {
+                "ui.power.main_tripped"
+            } else {
+                "ui.state.strip_tripped"
+            };
+            list.gear(Level::Broken, id, say(key));
+        }
+    }
+    if let Some(panel) = power.panel
+        && !panel.live
+        && !campus.suspended()
+        && plant.item(panel.panel).is_some_and(|g| !g.main.tripped)
+    {
+        list.gear(Level::Broken, panel.panel, say("ui.power.no_utility"));
+    }
+    for (&pdu, circuit) in &power.circuits {
+        let feed = circuit.feed.and_then(|f| Some((f, plant.link(f)?)));
+        let Some((number, link)) = feed else {
+            list.gear(Level::Broken, pdu, say("ui.state.no_feed"));
+            continue;
+        };
+        let mut on_circuit = |level, text| {
+            list.found.push(Problem {
+                level,
+                subject: label_of(strings, game, pdu),
+                text,
+                gear: Some(pdu),
+                goto: Goto::Circuit(number),
+            });
+        };
+        if link.trip.tripped {
+            on_circuit(Level::Broken, say("ui.state.tripped"));
+        } else if link.installed && !link.on {
+            on_circuit(Level::Broken, say("ui.state.off"));
+        } else if circuit.live {
+            let rating = circuit.rating_ma.min(circuit.strip_ma).max(1);
+            let percent = u64::from(circuit.peak_ma()) * 100 / u64::from(rating);
+            if percent > LONG_PERCENT {
+                let text = strings.with("ui.problems.circuit_busy", &percent.to_string());
+                on_circuit(Level::Warning, text);
+            }
+        }
+    }
+    for (&id, load) in &power.devices {
+        let key = match load.state {
+            DeviceState::Running => continue,
+            DeviceState::NoPower => "ui.state.no_power",
+            DeviceState::SupplyOverload => "ui.state.supply_overload",
+            DeviceState::Shed => "ui.state.shed",
+        };
+        list.gear(Level::Broken, id, say(key));
+    }
+
+    // The way to the internet, for whatever is running.
+    for (id, gear) in plant.gear() {
+        if gear.installed
+            && gear.kind.is_device()
+            && power.running(id)
+            && !network.online.contains_key(&id)
+        {
+            let why = offline_reason(strings, world, &power, id);
+            list.gear(Level::Broken, id, why);
+        }
+    }
+
+    // What is slowed down.
+    for (id, member) in business.members() {
+        if business.faults_on(id).any(|(_, f)| !f.swapped) {
+            list.gear(Level::Warning, id, say("ui.problems.dead_drive"));
+        }
+        if member.wired < member.nodes {
+            let text = fill(
+                strings,
+                "ui.problems.nodes",
+                &[&member.wired.to_string(), &member.nodes.to_string()],
+            );
+            list.gear(Level::Warning, id, text);
+        }
+        if let Some(load) = business.traffic().hosts.get(&id)
+            && load.overloaded()
+        {
+            let text = fill(
+                strings,
+                "ui.problems.slow",
+                &[
+                    &load.cpu.to_string(),
+                    &load.memory.to_string(),
+                    &load.disk.to_string(),
+                ],
+            );
+            list.gear(Level::Warning, id, text);
+        }
+    }
+    for (&number, load) in &business.traffic().links {
+        if load.peak_percent() > 100
+            && let Some(link) = plant.link(number)
+            && let Some(id) = link.a.gear().or_else(|| link.b.gear())
+        {
+            let other = if link.a.gear() == Some(id) {
+                link.b
+            } else {
+                link.a
+            };
+            let text = fill(
+                strings,
+                "ui.problems.link_full",
+                &[
+                    &end_label(strings, game, other),
+                    &load.peak_percent().to_string(),
+                ],
+            );
+            list.gear(Level::Warning, id, text);
+        }
+    }
+    let internet = business.traffic().internet;
+    if internet.capacity_mbps > 0 && internet.peak_percent() > 100 {
+        let text = say("ui.monitor.internet_full");
+        list.company(Level::Warning, Goto::Window(Screen::Utilities), text);
+    }
+
+    // Servers that cost more than they bring in.
+    for (id, gear) in plant.gear() {
+        if !gear.installed || !matches!(gear.kind, Kind::Server { .. }) || !power.running(id) {
+            continue;
+        }
+        let earnings = game.earnings(registry, &power, id);
+        if earnings.other_work || earnings.net() >= Money::ZERO {
+            continue;
+        }
+        let costs = money(earnings.costs());
+        let text = if business.member(id).is_none() {
+            strings.with("ui.problems.idle", &costs)
+        } else if earnings.income == Money::ZERO {
+            strings.with("ui.problems.unsold", &costs)
+        } else {
+            fill(
+                strings,
+                "ui.problems.loses",
+                &[&money(earnings.income), &costs],
+            )
+        };
+        list.gear(Level::Money, id, text);
+    }
+
+    // The business.
+    let asking = business
+        .clients()
+        .filter(|c| c.state == ClientState::Requested)
+        .count();
+    if asking > 0 {
+        let text = strings.with("ui.monitor.asking", &asking.to_string());
+        list.company(Level::Warning, Goto::Business(Tab::Clients), text);
+    }
+    let behind = business
+        .clients()
+        .filter(|c| c.state == ClientState::Active && c.arrears.is_some())
+        .count();
+    if behind > 0 {
+        let text = strings.with("ui.monitor.behind", &behind.to_string());
+        list.company(Level::Money, Goto::Business(Tab::Clients), text);
+    }
+    for contract in business.contracts() {
+        let (text, warn) = standing(world, strings, contract);
+        if warn {
+            list.found.push(Problem {
+                level: Level::Warning,
+                subject: contract.job.client.clone(),
+                text,
+                gear: None,
+                goto: Goto::Business(Tab::Contracts),
+            });
+        }
+    }
+    let late = business.tickets().iter().filter(|t| t.late).count();
+    if late > 0 {
+        let text = strings.with("ui.monitor.late_tickets", &late.to_string());
+        list.company(Level::Warning, Goto::Business(Tab::Tickets), text);
+    }
+
+    // Stable, so that within a level the order above stays.
+    list.found.sort_by_key(|p| p.level);
+    list.found
+}
