@@ -354,6 +354,59 @@ Choices made while building 7a, all open to change:
 - Clients' equipment cannot be removed or load tested. Their space cannot be used
   for anything else.
 
+## Settings and updates
+
+Settings are kept in `settings.toml` outside the program's folder (or beside the
+program in a portable copy), so they outlast updates. Entries that a build does
+not understand are passed over.
+
+The interface can be sized from 50% to 500% in steps of 10, typed or stepped, or
+left to follow the display. At 100% one interface pixel is one screen pixel.
+Whole multiples are pixel for pixel; sizes between blend only the pixels on the
+edges of the art's pixels. A size below 100%, or too large for every window to
+fit, goes back after ten seconds unless it is kept. Ctrl+0 (Cmd+0) always
+returns to automatic.
+
+Answers from 2026-11-28 about updating in the game:
+
+- **Two channels.** Every push to `main` that passes CI publishes a public
+  pre-release, tagged `test-N`. Stable releases are made only when the owner
+  says, by pushing a `v*` tag. The player picks the channel; testing is the
+  default for now.
+- **Check at start and ask** is the default. It can instead install by itself,
+  or look only when asked.
+- **Saves:** before installing a build that cannot load them, the game warns and
+  copies them to `save-backups`. The replaced build is kept to go back to.
+
+How it works, and choices made while building it:
+
+- Players can name another GitHub repository, such as a fork. The game warns
+  that its updates are programs before it uses one. A fork's own CI publishes
+  releases that name the fork.
+- A release holds a package per system and `opendc-update.json`, with the build
+  number, save version, content fingerprint and each package's size and SHA-256.
+  Downloads use HTTPS, only from the named repository's releases. Nothing about
+  the player is sent.
+- Releases are not signed with a key of their own. The game trusts the
+  repository: whoever can publish there can run programs on players' computers.
+- The new build is tried (asked for its manifest) before anything is replaced.
+  Only what the package brought is replaced: saves, settings and other mods stay.
+  Files are moved, never overwritten, and a failed swap is undone.
+- A build that cannot load the current saves is never installed without asking.
+- Builds made by hand have no number and never check by themselves.
+- Bump `SAVE_VERSION` whenever the layout of saves changes; the warning relies
+  on it and on the content fingerprint.
+
+## Mod repositories (idea, not built)
+
+An idea from 2026-11-28, for later: players can add the addresses of mod
+repositories, and browse and install their mods in the game, something like a
+Steam Workshop that anyone can host. It belongs with the mod manager (M1 step 8)
+and the mod browser planned toward 1.0. Things it will need: an index format a
+static host or a GitHub repository can serve; a user mods folder outside the
+program's folder; versions, dependencies and checksums; and a clear warning
+about which repositories to trust, all the more once mods carry scripts.
+
 ## Complexity setting
 
 A setting for players who are not network or power engineers, to arrive with

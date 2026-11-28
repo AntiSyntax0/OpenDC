@@ -1,0 +1,376 @@
+//! Keeping the game up to date from the releases of a GitHub repository.
+//!
+//! Each release carries a manifest that says which build it is, whether it can
+//! load the same saves, and the size and SHA-256 of the package for each
+//! system. The game downloads the package for its own, checks it against the
+//! manifest, tries it out, and swaps it in, keeping the build it replaces so
+//! that it can be gone back to.
+//!
+//! The browser demo is always the newest there is, and does none of this.
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod command;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod github;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod install;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod worker;
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// Where updates come from unless the player names another place.
+pub const DEFAULT_REPO: &str = "AntiSyntax0/OpenDC";
+/// The name of the manifest among a release's files.
+pub const MANIFEST: &str = "opendc-update.json";
+/// The layout of the manifest that this game reads.
+pub const MANIFEST_FORMAT: u32 = 1;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CheckMode {
+    /// Look when the game starts, and ask before fetching anything.
+    #[default]
+    Ask,
+    /// Look when the game starts, and fetch and install by itself.
+    Auto,
+    /// Look only when told to.
+    Manual,
+}
+
+impl CheckMode {
+    pub const ALL: [Self; 3] = [Self::Ask, Self::Auto, Self::Manual];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::Auto => "auto",
+            Self::Manual => "manual",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.name() == name)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Channel {
+    /// Every change that passes its checks.
+    #[default]
+    Testing,
+    /// Only the releases that were meant for everyone.
+    Stable,
+}
+
+impl Channel {
+    pub const ALL: [Self; 2] = [Self::Testing, Self::Stable];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Testing => "testing",
+            Self::Stable => "stable",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.name() == name)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateSettings {
+    pub check: CheckMode,
+    pub channel: Channel,
+    /// A GitHub repository, as its owner and name.
+    pub repo: String,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            check: CheckMode::default(),
+            channel: Channel::default(),
+            repo: DEFAULT_REPO.into(),
+        }
+    }
+}
+
+/// A repository's owner and name, from what a player typed or pasted. It goes
+/// into web addresses, so only what GitHub allows gets through.
+pub fn parse_repo(text: &str) -> Option<String> {
+    let text = text.trim();
+    let text = ["https://github.com/", "http://github.com/", "github.com/"]
+        .iter()
+        .find_map(|start| text.strip_prefix(start))
+        .unwrap_or(text);
+    let text = text.strip_suffix('/').unwrap_or(text);
+    let text = text.strip_suffix(".git").unwrap_or(text);
+    let (owner, name) = text.split_once('/')?;
+    let good = |part: &str, most: usize, extra: &[char]| {
+        !part.is_empty()
+            && part.len() <= most
+            && part != "."
+            && part != ".."
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || extra.contains(&c))
+    };
+    (good(owner, 39, &['-']) && good(name, 100, &['-', '_', '.']))
+        .then(|| format!("{owner}/{name}"))
+}
+
+/// Which build this is. A build made by hand has no number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Build {
+    pub number: u64,
+    pub commit: &'static str,
+    /// The repository whose checks built it.
+    pub repo: &'static str,
+}
+
+fn number(text: Option<&str>) -> u64 {
+    text.and_then(|t| t.parse().ok()).unwrap_or(0)
+}
+
+impl Build {
+    /// The build that is running. The numbers are set when it is made.
+    pub fn this() -> Self {
+        Self {
+            number: number(option_env!("OPENDC_BUILD")),
+            commit: option_env!("OPENDC_COMMIT").unwrap_or(""),
+            repo: option_env!("OPENDC_REPO").unwrap_or(DEFAULT_REPO),
+        }
+    }
+
+    pub fn short_commit(&self) -> &str {
+        self.commit.get(..7).unwrap_or(self.commit)
+    }
+}
+
+/// The package for one system.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asset {
+    pub file: String,
+    pub sha256: String,
+    pub size: u64,
+}
+
+/// What a release says about itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Manifest {
+    pub format: u32,
+    pub build: u64,
+    pub commit: String,
+    /// The layout of its saves, and the fingerprint of its content. A save
+    /// loads only where both match.
+    pub save_version: u16,
+    pub content: String,
+    /// By system, such as `windows-x86_64`.
+    #[serde(default)]
+    pub assets: BTreeMap<String, Asset>,
+}
+
+/// A build that can be had.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub repo: String,
+    pub manifest: Manifest,
+    /// The package for this system.
+    pub asset: Asset,
+    pub url: String,
+    /// What the release says has changed.
+    pub notes: String,
+}
+
+/// Whether a build that was found is one to move to. From the repository that
+/// built this game, only a later build is; build numbers from anywhere else
+/// say nothing, so there any other commit is.
+pub fn wanted(current: Build, found: &Found) -> bool {
+    if found.repo.eq_ignore_ascii_case(current.repo) {
+        found.manifest.build > current.number
+    } else {
+        found.manifest.commit != current.commit
+    }
+}
+
+/// Why something to do with updating did not work.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Problem {
+    /// GitHub could not be reached, or answered with an error.
+    Network(String),
+    /// Too many questions were asked of GitHub for now.
+    TooSoon,
+    /// The repository is not there, or has nothing on this channel.
+    NoRelease,
+    /// A release that cannot be made sense of.
+    BadRelease(String),
+    /// The release has nothing for this system.
+    NoPackage,
+    /// What arrived is not what the release describes.
+    Damaged,
+    /// The new build did not run here.
+    DoesNotRun(String),
+    /// This copy was not unpacked from a package, so it cannot be replaced.
+    NotPackaged,
+    /// macOS is running the app from a read-only copy of itself.
+    Translocated,
+    /// The game's folder cannot be written to.
+    NotWritable(String),
+    /// Something else is where the updater would put its files.
+    InTheWay(String),
+    /// A file could not be moved, read or written.
+    Files(String),
+    /// There is no earlier build to go back to.
+    NoPrevious,
+}
+
+/// How things stand with updates.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Status {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available(Box<Found>),
+    /// With the percent that has arrived.
+    Fetching(Box<Found>, u8),
+    /// The build with this number takes over when the game starts again.
+    Ready(u64),
+    Failed(Problem),
+}
+
+impl Status {
+    /// Whether nothing else may be started for now.
+    pub fn busy(&self) -> bool {
+        matches!(self, Self::Checking | Self::Fetching(..) | Self::Ready(_))
+    }
+}
+
+/// What the update window shows.
+#[derive(Clone, Debug)]
+pub struct UpdateView {
+    pub build: Build,
+    pub settings: UpdateSettings,
+    pub status: Status,
+    /// The number of the build that can be gone back to.
+    pub previous: Option<u64>,
+    /// Why this copy cannot be replaced.
+    pub blocked: Option<Problem>,
+    /// Whether the build that was found can load this one's saves.
+    pub keeps_saves: bool,
+}
+
+impl Default for UpdateView {
+    fn default() -> Self {
+        Self {
+            build: Build::this(),
+            settings: UpdateSettings::default(),
+            status: Status::Idle,
+            previous: None,
+            blocked: None,
+            keeps_saves: true,
+        }
+    }
+}
+
+/// What the player asks of the updater.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateAction {
+    Check,
+    Install,
+    RollBack,
+    /// Closes the game and starts the installed build.
+    Restart,
+    SetCheck(CheckMode),
+    SetChannel(Channel),
+    SetRepo(String),
+}
+
+/// Whether a build can load the saves of the one that is running.
+pub fn keeps_saves(manifest: &Manifest, content: u64) -> bool {
+    manifest.save_version == opendc_sim::SAVE_VERSION
+        && manifest.content == format!("{content:016x}")
+}
+
+/// What a release is to say about this build, apart from its packages.
+pub fn own_manifest(content: u64) -> Manifest {
+    let build = Build::this();
+    Manifest {
+        format: MANIFEST_FORMAT,
+        build: build.number,
+        commit: build.commit.into(),
+        save_version: opendc_sim::SAVE_VERSION,
+        content: format!("{content:016x}"),
+        assets: BTreeMap::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repositories_are_read_from_names_and_addresses() {
+        for text in [
+            "AntiSyntax0/OpenDC",
+            " https://github.com/AntiSyntax0/OpenDC/ ",
+            "github.com/AntiSyntax0/OpenDC.git",
+        ] {
+            assert_eq!(parse_repo(text).as_deref(), Some(DEFAULT_REPO), "{text}");
+        }
+        for text in [
+            "",
+            "OpenDC",
+            "a/b/c",
+            "a/..",
+            "../b",
+            "a b/c",
+            "a/c?x=1",
+            "https://example.com/a/b",
+            "a@evil/b",
+            "a_b/c",
+        ] {
+            assert_eq!(parse_repo(text), None, "{text}");
+        }
+    }
+
+    pub(super) fn found(repo: &str, build: u64, commit: &str) -> Found {
+        let asset = Asset {
+            file: "x".into(),
+            sha256: String::new(),
+            size: 0,
+        };
+        Found {
+            repo: repo.into(),
+            manifest: Manifest {
+                format: MANIFEST_FORMAT,
+                build,
+                commit: commit.into(),
+                save_version: 2,
+                content: String::new(),
+                assets: BTreeMap::new(),
+            },
+            asset,
+            url: String::new(),
+            notes: String::new(),
+        }
+    }
+
+    #[test]
+    fn only_later_builds_are_wanted_from_home() {
+        let current = Build {
+            number: 7,
+            commit: "abc",
+            repo: DEFAULT_REPO,
+        };
+        assert!(wanted(current, &found(DEFAULT_REPO, 8, "def")));
+        assert!(wanted(current, &found("antisyntax0/opendc", 8, "def")));
+        assert!(!wanted(current, &found(DEFAULT_REPO, 7, "abc")));
+        assert!(!wanted(current, &found(DEFAULT_REPO, 6, "def")));
+        // A fork counts its own builds.
+        assert!(wanted(current, &found("someone/fork", 1, "def")));
+        assert!(!wanted(current, &found("someone/fork", 99, "abc")));
+    }
+}

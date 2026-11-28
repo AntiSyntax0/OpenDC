@@ -43,6 +43,8 @@ impl Harness {
             walls: WallMode::Cutaway,
             day_night: true,
             scale_choice: None,
+            scale_percent: 100,
+            scale_trial: Some(9),
             tile: None,
             tool: self.tool.clone(),
             remove: false,
@@ -240,13 +242,17 @@ fn toggling_closes_only_the_front_window() {
 
 #[test]
 fn the_interface_scale_follows_the_display_but_keeps_windows_on_screen() {
-    assert_eq!(scale(None, 1.0, (1280, 800)), 1);
-    assert_eq!(scale(None, 1.0, (1920, 1017)), 2);
-    assert_eq!(scale(None, 1.5, (1920, 1017)), 2);
-    assert_eq!(scale(None, 2.0, (2560, 1600)), 2);
-    assert_eq!(scale(Some(3), 1.0, (2560, 1400)), 3);
-    assert_eq!(scale(Some(4), 1.0, (1280, 800)), 2);
-    assert_eq!(scale(Some(4), 1.0, (320, 200)), 1);
+    assert_eq!(scale(None, 1.0, (1280, 800)), 1.0);
+    assert_eq!(scale(None, 1.0, (1920, 1017)), 2.0);
+    assert_eq!(scale(None, 1.5, (1920, 1017)), 2.0);
+    assert_eq!(scale(None, 2.0, (2560, 1600)), 2.0);
+    assert_eq!(scale(None, 3.0, (640, 360)), 1.0);
+    // A size that is asked for is had, whether or not the windows fit.
+    assert_eq!(scale(Some(150), 2.0, (1280, 800)), 1.5);
+    assert_eq!(scale(Some(500), 1.0, (1280, 800)), 5.0);
+    assert!(!risky(200, (1280, 800)));
+    assert!(risky(210, (1280, 800)));
+    assert!(risky(90, (3840, 2160)));
 }
 
 /// The rack and power windows, looking at everything in two cabled racks.
@@ -386,4 +392,34 @@ fn the_tutorial_ticks_off_what_the_game_shows() {
     h.hud.tutorial.go(1);
     h.pass(Event::Idle, 0);
     assert_eq!(h.hud.tutorial.current(), Step::Done);
+}
+
+#[test]
+fn a_size_can_be_typed_into_the_settings() {
+    let mut h = Harness::new();
+    Screen::Settings.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    // Finds the box by pressing across the window until something takes the
+    // keyboard.
+    let found = (0..360).step_by(4).any(|y| {
+        (0..640).step_by(8).any(|x| {
+            h.ui.pointer_moved(Some((x, y)));
+            h.ui.owns_pointer() && {
+                h.pass(Event::Press, 0);
+                h.pass(Event::Release, 0);
+                let typing = h.ui.typing();
+                if !typing {
+                    Screen::Settings.open(&mut h.ui);
+                }
+                typing
+            }
+        })
+    });
+    assert!(found);
+    for c in "17x3".chars() {
+        assert_eq!(h.pass(Event::Type(c), 0), []);
+    }
+    let mut asked = h.pass(Event::Done, 0);
+    asked.extend(h.pass(Event::Idle, 0));
+    assert_eq!(asked, [Action::SetScale(Some(170))]);
 }

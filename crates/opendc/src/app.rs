@@ -1,5 +1,7 @@
 //! The windowed game loop.
 
+mod prefs;
+
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,7 +22,7 @@ use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{
     ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy, OwnedDisplayHandle,
 };
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 use crate::art::{Interface, Sprites};
@@ -181,7 +183,9 @@ struct App {
     interface: Interface,
     ui: Ui,
     hud: Hud,
-    scale_choice: Option<u32>,
+    prefs: prefs::Prefs,
+    updates: prefs::Updates,
+    modifiers: ModifiersState,
     registry: Registry,
     clock: Clock,
     /// Whether there is a game worth saving: one the player began or loaded.
@@ -426,10 +430,16 @@ impl App {
     }
 
     /// Screen pixels per interface pixel.
-    fn ui_scale(&self) -> u32 {
-        self.graphics.as_ref().map_or(1, |g| {
-            hud::scale(self.scale_choice, g.window.scale_factor(), g.viewport())
+    fn ui_scale(&self) -> f32 {
+        self.graphics.as_ref().map_or(1.0, |g| {
+            hud::scale(self.prefs.scale, g.window.scale_factor(), g.viewport())
         })
+    }
+
+    /// A point of the window, in the interface's pixels.
+    fn interface_point(&self, at: PhysicalPosition<f64>) -> (i32, i32) {
+        let scale = f64::from(self.ui_scale());
+        ((at.x / scale).floor() as i32, (at.y / scale).floor() as i32)
     }
 
     /// Tells the interface how big the window is and where the pointer is, both
@@ -439,12 +449,8 @@ impl App {
             return;
         };
         let scale = self.ui_scale();
-        self.ui
-            .set_screen(((viewport.0 / scale) as i32, (viewport.1 / scale) as i32));
-        let pointer = self.cursor.map(|c| {
-            let scale = f64::from(scale);
-            ((c.x / scale) as i32, (c.y / scale) as i32)
-        });
+        self.ui.set_screen(hud::room(scale, viewport));
+        let pointer = self.cursor.map(|c| self.interface_point(c));
         self.ui.pointer_moved(pointer);
     }
 
@@ -456,10 +462,11 @@ impl App {
         frame: &mut Frame,
     ) -> Vec<Action> {
         let scale = self.ui_scale();
-        let pointer = self.cursor.filter(|_| !self.ui.owns_pointer()).map(|c| {
-            let scale = f64::from(scale);
-            ((c.x / scale) as i32, (c.y / scale) as i32)
-        });
+        let pointer = self
+            .cursor
+            .filter(|_| !self.ui.owns_pointer())
+            .map(|c| self.interface_point(c));
+        self.hud.updates.view = self.update_view();
         let refused = self
             .refused
             .filter(|(_, when)| when.elapsed() < REFUSAL_SHOWS)
@@ -470,7 +477,9 @@ impl App {
             speed: self.clock.speed(),
             walls: self.walls,
             day_night: self.day_night,
-            scale_choice: self.scale_choice,
+            scale_choice: self.prefs.scale,
+            scale_percent: (scale * 100.0).round() as u16,
+            scale_trial: self.prefs.seconds_left(),
             tile: self.hover(),
             tool: self.tool.clone(),
             remove: self.remove,
@@ -596,9 +605,18 @@ impl App {
             Action::RotateRight => self.camera.rotation = self.camera.rotation.clockwise(),
             Action::ZoomIn => self.zoom_by(1, None),
             Action::ZoomOut => self.zoom_by(-1, None),
-            Action::SetWalls(walls) => self.walls = walls,
-            Action::SetDayNight(on) => self.day_night = on,
-            Action::SetScale(choice) => self.scale_choice = choice,
+            Action::SetWalls(walls) => {
+                self.walls = walls;
+                self.keep_settings();
+            }
+            Action::SetDayNight(on) => {
+                self.day_night = on;
+                self.keep_settings();
+            }
+            Action::SetScale(choice) => self.set_scale(choice),
+            Action::KeepScale => self.keep_scale(),
+            Action::RevertScale => self.revert_scale(),
+            Action::Update(action) => self.update(action),
             Action::Quit => self.quitting = true,
         }
         self.redraw_soon();
@@ -807,6 +825,9 @@ impl App {
             self.clock
                 .set_speed(&self.registry, Speed::Paused, Instant::now());
         }
+        if !self.options.demo {
+            self.check_at_start();
+        }
     }
 }
 
@@ -941,6 +962,19 @@ impl ApplicationHandler<Opened> for App {
                     }
                 }
             }
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            // The way out of a size that cannot be used.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && (self.modifiers.control_key() || self.modifiers.super_key())
+                    && matches!(
+                        event.physical_key,
+                        PhysicalKey::Code(KeyCode::Digit0 | KeyCode::Numpad0)
+                    ) =>
+            {
+                self.set_scale(None);
+                self.redraw_soon();
+            }
             WindowEvent::KeyboardInput { event, .. } if self.ui.typing() => {
                 if event.state == ElementState::Pressed {
                     self.type_key(event_loop, &event);
@@ -1008,10 +1042,18 @@ impl ApplicationHandler<Opened> for App {
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
         self.autosave();
+        // An update that is moving files must not be cut off.
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::update::install::settle();
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.pan_from_keys();
+        self.watch_trial();
+        self.watch_updates();
+        if self.quitting {
+            event_loop.exit();
+        }
         let now = Instant::now();
         if self.last_autosave.elapsed() >= AUTOSAVE_EVERY {
             self.autosave();
@@ -1059,6 +1101,7 @@ pub fn run(mut options: Options) -> Result<()> {
     let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
+    let prefs = prefs::Prefs::open(options.demo, options.ui_scale);
     let app = App {
         proxy: event_loop.create_proxy(),
         starting: false,
@@ -1068,7 +1111,8 @@ pub fn run(mut options: Options) -> Result<()> {
         ui: Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT),
         hud,
         registry: outcome.registry,
-        scale_choice: options.ui_scale,
+        updates: prefs::Updates::new(),
+        modifiers: ModifiersState::empty(),
         clock,
         playing: false,
         last_autosave: Instant::now(),
@@ -1077,8 +1121,14 @@ pub fn run(mut options: Options) -> Result<()> {
         remove: options.remove,
         drag: None,
         refused: None,
-        walls: options.walls,
-        day_night: options.day_night,
+        // What the command line asks for goes before what is kept.
+        walls: if options.walls == WallMode::default() {
+            prefs.kept.walls
+        } else {
+            options.walls
+        },
+        day_night: options.day_night && prefs.kept.day_night,
+        prefs,
         started: Instant::now(),
         next_animation: Instant::now(),
         crews_moving: false,
@@ -1100,6 +1150,9 @@ pub fn run(mut options: Options) -> Result<()> {
 #[cfg(not(target_arch = "wasm32"))]
 fn play(event_loop: EventLoop<Opened>, mut app: App) -> Result<()> {
     event_loop.run_app(&mut app)?;
+    if let Some(mut program) = app.updates.restart.take() {
+        program.spawn().context("could not start the new build")?;
+    }
     app.error.map_or(Ok(()), Err)
 }
 

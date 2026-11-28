@@ -17,10 +17,12 @@ mod mods;
 mod saves;
 mod scene;
 mod script;
+mod settings;
 mod site_life;
 mod street;
 mod strings;
 mod tools;
+mod update;
 mod walk;
 
 use std::fs::File;
@@ -172,10 +174,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
 
     let scale = hud::scale(options.ui_scale, 1.0, options.size);
     let mut ui = Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT);
-    ui.set_screen((
-        (options.size.0 / scale) as i32,
-        (options.size.1 / scale) as i32,
-    ));
+    ui.set_screen(hud::room(scale, options.size));
     for screen in &options.open {
         screen.open(&mut ui);
     }
@@ -186,8 +185,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         let folder = saves::folder();
         hud.show_saves(saves::list(&folder), &folder);
     }
-    let interface_point =
-        |(x, y): (i32, i32)| -> (i32, i32) { (x / scale as i32, y / scale as i32) };
+    let interface_point = |(x, y): (i32, i32)| -> (i32, i32) {
+        ((x as f32 / scale) as i32, (y as f32 / scale) as i32)
+    };
     ui.pointer_moved(options.pointer.map(interface_point));
     if options.rack.is_some() {
         hud::Screen::Rack.open(&mut ui);
@@ -210,6 +210,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         walls: options.walls,
         day_night: options.day_night,
         scale_choice: options.ui_scale,
+        scale_percent: (scale * 100.0).round() as u16,
+        scale_trial: Some(10),
         tile: options.hover,
         tool,
         remove: options.remove,
@@ -226,7 +228,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     };
     // A first pass notes what the pointer is on, so that by the second its
     // tooltip is due.
-    draw(0, &mut Frame::new(art::BACKGROUND, scale));
+    let mut first = Frame::new(art::BACKGROUND, 1);
+    first.zoom = scale;
+    draw(0, &mut first);
     frame.zoom = scale;
     draw(TOOLTIP_DELAY_MS, &mut frame);
     write_png(path, &render_offscreen(art.atlas, options.size, &frame)?)
@@ -259,6 +263,10 @@ fn main() -> Result<()> {
         Action::Version => println!("OpenDC {}", env!("CARGO_PKG_VERSION")),
         Action::Screenshot(path) => screenshot(&options, path)?,
         Action::CheckMods => mods::check(&options.mod_dirs)?,
+        Action::CheckUpdate => update::command::check()?,
+        Action::Update => update::command::update()?,
+        Action::RollBack => update::command::roll_back()?,
+        Action::UpdateManifest => update::command::manifest()?,
         Action::Window => app::run(options)?,
     }
     Ok(())

@@ -38,6 +38,31 @@ impl Slot {
     }
 }
 
+/// The game's own folder, which holds its settings and, unless told
+/// otherwise, its saves.
+fn root_for(
+    beside: Option<&Path>,
+    system: &str,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> PathBuf {
+    let set = |name: &str| var(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let portable = beside.filter(|d| d.join("saves").is_dir() || d.join("portable.txt").is_file());
+    if let Some(program) = portable {
+        return program.to_owned();
+    }
+    let usual = match system {
+        "windows" => set("APPDATA").map(|d| d.join("OpenDC")),
+        "macos" => set("HOME").map(|d| d.join("Library/Application Support/OpenDC")),
+        _ => set("XDG_DATA_HOME")
+            .filter(|d| d.is_absolute())
+            .or_else(|| set("HOME").map(|d| d.join(".local/share")))
+            .map(|d| d.join("opendc")),
+    };
+    usual
+        .or_else(|| beside.map(Path::to_owned))
+        .unwrap_or_default()
+}
+
 /// Where saves go, given where the program is and what the system says.
 fn folder_for(
     beside: Option<&Path>,
@@ -48,31 +73,50 @@ fn folder_for(
     if let Some(chosen) = set("OPENDC_SAVES") {
         return chosen;
     }
-    let portable = beside.map(|d| (d, d.join("saves")));
-    if let Some((program, saves)) = &portable
-        && (saves.is_dir() || program.join("portable.txt").is_file())
-    {
-        return saves.clone();
-    }
-    let usual = match system {
-        "windows" => set("APPDATA").map(|d| d.join("OpenDC")),
-        "macos" => set("HOME").map(|d| d.join("Library/Application Support/OpenDC")),
-        _ => set("XDG_DATA_HOME")
-            .filter(|d| d.is_absolute())
-            .or_else(|| set("HOME").map(|d| d.join(".local/share")))
-            .map(|d| d.join("opendc")),
-    };
-    match (usual, portable) {
-        (Some(usual), _) => usual.join("saves"),
-        (None, Some((_, saves))) => saves,
-        (None, None) => PathBuf::from("saves"),
-    }
+    root_for(beside, system, var).join("saves")
+}
+
+fn here<T>(work: impl FnOnce(Option<&Path>) -> T) -> T {
+    let program = std::env::current_exe().ok();
+    work(program.as_deref().and_then(Path::parent))
 }
 
 pub fn folder() -> PathBuf {
-    let program = std::env::current_exe().ok();
-    let beside = program.as_deref().and_then(Path::parent);
-    folder_for(beside, std::env::consts::OS, |name| std::env::var_os(name))
+    here(|beside| folder_for(beside, std::env::consts::OS, |name| std::env::var_os(name)))
+}
+
+/// The file that settings are kept in.
+pub fn settings_file() -> PathBuf {
+    here(|beside| {
+        root_for(beside, std::env::consts::OS, |name| std::env::var_os(name)).join("settings.toml")
+    })
+}
+
+/// Copies every save into a folder of its own beside the saves, before a build
+/// that cannot load them comes in. Returns the folder, if there were any.
+pub fn back_up(saves: &Path, label: &str) -> io::Result<Option<PathBuf>> {
+    let into = saves
+        .parent()
+        .unwrap_or(saves)
+        .join("save-backups")
+        .join(label);
+    let mut copied = false;
+    let entries = match fs::read_dir(saves) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.extension().is_some_and(|e| e == EXTENSION)
+            && let Some(name) = path.file_name()
+        {
+            fs::create_dir_all(&into)?;
+            fs::copy(&path, into.join(name))?;
+            copied = true;
+        }
+    }
+    Ok(copied.then_some(into))
 }
 
 /// A file name that is safe on every system, made from what the player typed.

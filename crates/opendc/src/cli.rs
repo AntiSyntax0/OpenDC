@@ -6,8 +6,9 @@ use anyhow::{Context, Result, bail};
 use opendc_render::iso::{Camera, Rotation};
 use opendc_sim::plant::End;
 
-use crate::hud::{MAX_SCALE, Screen};
+use crate::hud::Screen;
 use crate::scene::WallMode;
+use crate::settings::SCALE_RANGE;
 
 pub const HELP: &str = "\
 OpenDC - an open source data center building game
@@ -30,7 +31,8 @@ Usage: opendc [OPTIONS]
                           opens [default: 12:00 and 08:00]
   --walls <MODE>          cutaway, full or hidden [default: cutaway]
   --no-day-night          keep daylight around the clock
-  --ui-scale <1-4>        interface size [default: automatic]
+  --ui-scale <SIZE>       interface size, as 1 to 5 times or as 50% to 500%
+                          [default: automatic]
   --open <WINDOW>         start with a window open: build, utilities, servers,
                           rack, power, business, monitor, catalog, mods,
                           settings, saves, tutorial or new_game
@@ -48,6 +50,10 @@ Usage: opendc [OPTIONS]
                           tiles, in the screenshot
   --pointer <X,Y>         put the mouse pointer here in the screenshot
   --exit-after <FRAMES>   close the window after this many frames (smoke tests)
+  --check-update          say whether a newer build can be had
+  --update                install it
+  --rollback              go back to the build that an update replaced
+  --update-manifest       print what a release says about this build
   --check-mods            load all mods, print a report and exit; fails if any
                           mod could not be loaded
   --mods-dir <DIR>        also load mods from this folder (with --check-mods;
@@ -66,6 +72,10 @@ pub enum Action {
     Window,
     Screenshot(PathBuf),
     CheckMods,
+    CheckUpdate,
+    Update,
+    RollBack,
+    UpdateManifest,
 }
 
 #[derive(Debug, PartialEq)]
@@ -81,7 +91,8 @@ pub struct Options {
     pub time: Option<u32>,
     pub walls: WallMode,
     pub day_night: bool,
-    pub ui_scale: Option<u32>,
+    /// The size of the interface in percent.
+    pub ui_scale: Option<u16>,
     /// Windows open at the start.
     pub open: Vec<Screen>,
     /// The rack to show in the rack window.
@@ -110,6 +121,17 @@ pub struct Options {
 fn pair<T: std::str::FromStr>(text: &str, separator: char) -> Option<(T, T)> {
     let (a, b) = text.split_once(separator)?;
     Some((a.parse().ok()?, b.parse().ok()?))
+}
+
+/// A size of the interface, as times or as a percentage.
+fn scale(text: &str) -> Option<u16> {
+    let percent = match text.strip_suffix('%') {
+        Some(percent) => percent.parse().ok()?,
+        None => text.parse::<u16>().ok()?.checked_mul(100)?,
+    };
+    (SCALE_RANGE.0..=SCALE_RANGE.1)
+        .contains(&percent)
+        .then_some(percent)
 }
 
 /// A port written as `net:7:0`, counting ports from zero.
@@ -164,6 +186,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         demo: false,
     };
     let mut check_mods = false;
+    let mut updating = None;
     let mut headless = false;
     let mut screenshot = None;
     let mut args = args.into_iter();
@@ -181,6 +204,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             "--headless" => headless = true,
             "--demo" => options.demo = true,
             "--check-mods" => check_mods = true,
+            "--check-update" => updating = Some(Action::CheckUpdate),
+            "--update" => updating = Some(Action::Update),
+            "--rollback" => updating = Some(Action::RollBack),
+            "--update-manifest" => updating = Some(Action::UpdateManifest),
             "--mods-dir" => {
                 let directory = PathBuf::from(value()?);
                 options.mod_dirs.push(directory);
@@ -226,10 +253,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             }
             "--no-day-night" => options.day_night = false,
             "--ui-scale" => {
-                let scale: u32 = value()?.parse().context("--ui-scale expects a number")?;
-                if !(1..=MAX_SCALE).contains(&scale) {
-                    bail!("--ui-scale must be between 1 and {MAX_SCALE}");
-                }
+                let scale =
+                    scale(&value()?).context("--ui-scale expects 1 to 5, or 50% to 500%")?;
                 options.ui_scale = Some(scale);
             }
             "--open" => {
@@ -292,6 +317,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         (false, None) => {}
         _ => bail!("--headless and --screenshot must be used together"),
     }
+    if let Some(action) = updating {
+        if check_mods || options.action != Action::Window {
+            bail!("the update options go on their own");
+        }
+        options.action = action;
+    }
     if check_mods {
         if options.action != Action::Window {
             bail!("--check-mods cannot be combined with --headless");
@@ -339,10 +370,16 @@ mod tests {
         let line =
             "--ui-scale 2 --open mods --open servers --design a:server_design/b --pointer 30,10";
         let o = run(line).unwrap();
-        assert_eq!(o.ui_scale, Some(2));
+        assert_eq!(o.ui_scale, Some(200));
         assert_eq!(o.open, [Screen::Mods, Screen::Servers]);
         assert_eq!(o.design.as_deref(), Some("a:server_design/b"));
         assert_eq!(o.pointer, Some((30, 10)));
+    }
+
+    #[test]
+    fn sizes_can_be_times_or_percent() {
+        assert_eq!(run("--ui-scale 2").unwrap().ui_scale, Some(200));
+        assert_eq!(run("--ui-scale 150%").unwrap().ui_scale, Some(150));
     }
 
     #[test]
@@ -393,7 +430,9 @@ mod tests {
             "--time 24:00",
             "--time 9",
             "--walls low",
-            "--ui-scale 5",
+            "--ui-scale 6",
+            "--ui-scale 40%",
+            "--update --check-mods",
             "--open shop",
             "--design",
             "--pointer 3",

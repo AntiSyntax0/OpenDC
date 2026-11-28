@@ -136,6 +136,17 @@ pub fn load_bundled() -> Result<(LoadOutcome, Vec<String>)> {
     Ok((outcome, unreadable))
 }
 
+/// The fingerprint of the game's own content, without any other mods. A save
+/// made with it loads in a build that has the same.
+pub fn base_fingerprint() -> Result<u64> {
+    let (sources, _) = bundled_sources()?;
+    let base = sources
+        .into_iter()
+        .filter(|s| s.id().as_deref() == Some(BASE_MOD))
+        .collect();
+    Ok(load(base, None)?.registry.fingerprint())
+}
+
 /// Loads the bundled mods and any in `extra`, and prints what happened.
 pub fn check(extra: &[PathBuf]) -> Result<()> {
     let bundled = bundled_dir()?;

@@ -11,6 +11,8 @@ struct Instance {
     /// The part of the atlas shown, in texels.
     extent: [f32; 2],
     tint: [u8; 4],
+    /// Screen pixels per art pixel.
+    zoom: f32,
 }
 
 pub struct SpriteRenderer {
@@ -133,7 +135,7 @@ impl SpriteRenderer {
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Float32x2,
-                        4 => Unorm8x4
+                        4 => Unorm8x4, 5 => Float32
                     ],
                 })],
             },
@@ -189,13 +191,13 @@ impl SpriteRenderer {
                     Some((w, h)) => ((w as f32, h as f32), (1.0, 1.0)),
                     None => (natural, natural),
                 };
-                let zoom = quad.zoom as f32;
                 Instance {
-                    position: [quad.x as f32 * zoom, quad.y as f32 * zoom],
-                    size: [size.0 * zoom, size.1 * zoom],
+                    position: [quad.x as f32, quad.y as f32],
+                    size: [size.0, size.1],
                     origin: [region.x as f32, region.y as f32],
                     extent: [extent.0, extent.1],
                     tint: quad.tint,
+                    zoom: quad.zoom,
                 }
             })
             .collect();

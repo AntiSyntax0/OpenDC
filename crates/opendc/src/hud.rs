@@ -11,6 +11,10 @@ mod rack;
 mod saves;
 mod servers;
 mod tutorial;
+mod updates;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use updates::problem as update_problem;
 mod utilities;
 
 pub use servers::words;
@@ -26,8 +30,10 @@ use crate::art::Interface;
 use crate::catalog::{self, Category};
 use crate::clock::Speed;
 use crate::scene::WallMode;
+use crate::settings::{SCALE_STEP, nearest_scale};
 use crate::strings::Strings;
 use crate::tools::Tool;
+use crate::update::UpdateAction;
 
 pub use new_game::{starts, usual_region};
 #[cfg(test)]
@@ -35,17 +41,41 @@ pub use utilities::Tab;
 
 pub const TOOLBAR_HEIGHT: i32 = 22;
 pub const STATUS_HEIGHT: i32 = 14;
-pub const MAX_SCALE: u32 = 4;
+/// The largest size chosen without being asked.
+const MAX_AUTOMATIC: u32 = 4;
 /// The least room, in interface pixels, that every window fits in.
 const MIN_ROOM: (u32, u32) = (640, 360);
 
-/// How many screen pixels make one interface pixel. Without a choice it follows
-/// the display's own scaling, and is doubled on tall screens. Either way it is
-/// limited so that the windows fit.
-pub fn scale(choice: Option<u32>, display: f64, viewport: (u32, u32)) -> u32 {
+/// The largest whole size at which every window fits.
+fn fits(viewport: (u32, u32)) -> u32 {
+    (viewport.0 / MIN_ROOM.0)
+        .min(viewport.1 / MIN_ROOM.1)
+        .max(1)
+}
+
+/// How many screen pixels make one interface pixel. Without a choice, which is
+/// in percent, it follows the display's own scaling, is doubled on tall
+/// screens and is limited so that the windows fit.
+pub fn scale(choice: Option<u16>, display: f64, viewport: (u32, u32)) -> f32 {
+    if let Some(percent) = choice {
+        return f32::from(percent) / 100.0;
+    }
     let automatic = (display.round() as u32).max(if viewport.1 >= 1000 { 2 } else { 1 });
-    let fits = (viewport.0 / MIN_ROOM.0).min(viewport.1 / MIN_ROOM.1);
-    choice.unwrap_or(automatic).min(fits).clamp(1, MAX_SCALE)
+    automatic.min(fits(viewport)).clamp(1, MAX_AUTOMATIC) as f32
+}
+
+/// The size of the interface in its own pixels, on a screen of this many.
+pub fn room(scale: f32, viewport: (u32, u32)) -> (i32, i32) {
+    (
+        (viewport.0 as f32 / scale) as i32,
+        (viewport.1 as f32 / scale) as i32,
+    )
+}
+
+/// Whether a chosen size may leave the player unable to use the interface: too
+/// small to read, or too large for the windows.
+pub fn risky(percent: u16, viewport: (u32, u32)) -> bool {
+    percent < 100 || u32::from(percent) > fits(viewport) * 100
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,10 +93,13 @@ pub enum Screen {
     Monitor,
     Saves,
     Tutorial,
+    Updates,
+    /// Asks whether to keep a size of the interface that may not be usable.
+    KeepScale,
 }
 
 impl Screen {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -80,6 +113,8 @@ impl Screen {
         Self::Monitor,
         Self::Saves,
         Self::Tutorial,
+        Self::Updates,
+        Self::KeepScale,
     ];
 
     pub fn id(self) -> WindowId {
@@ -100,7 +135,10 @@ impl Screen {
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
-            Self::Settings => (330, 136),
+            Self::Settings => (330, 150),
+            Self::Updates => (440, 300),
+            // Small enough to be seen at the largest sizes.
+            Self::KeepScale => (200, 74),
         }
     }
 
@@ -119,6 +157,8 @@ impl Screen {
             Self::Monitor => "monitor",
             Self::Saves => "saves",
             Self::Tutorial => "tutorial",
+            Self::Updates => "updates",
+            Self::KeepScale => "keep_scale",
         }
     }
 
@@ -178,7 +218,12 @@ pub enum Action {
     ZoomOut,
     SetWalls(WallMode),
     SetDayNight(bool),
-    SetScale(Option<u32>),
+    /// The size of the interface in percent, or to follow the display.
+    SetScale(Option<u16>),
+    /// Settles on a size that was on trial, or goes back.
+    KeepScale,
+    RevertScale,
+    Update(UpdateAction),
     Quit,
 }
 
@@ -189,7 +234,11 @@ pub struct Info {
     pub speed: Speed,
     pub walls: WallMode,
     pub day_night: bool,
-    pub scale_choice: Option<u32>,
+    pub scale_choice: Option<u16>,
+    /// The size in use, in percent.
+    pub scale_percent: u16,
+    /// Seconds left to settle on a size that is on trial.
+    pub scale_trial: Option<u32>,
     /// The tile under the pointer.
     pub tile: Option<(i32, i32)>,
     pub tool: Option<Tool>,
@@ -235,6 +284,11 @@ pub struct Hud {
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
     tutorial: tutorial::TutorialState,
+    pub updates: updates::UpdatesState,
+    /// What is in the box for the size of the interface, and whether it was
+    /// being typed in.
+    scale_text: String,
+    scale_typed: bool,
     /// The cable whose way is lit up in the world.
     pub shown_link: Option<u32>,
     /// The region picked for the next new game.
@@ -297,6 +351,15 @@ fn text_area(pass: &mut Pass<'_>, id: WidgetId, rect: Rect, rows: &[(String, Rgb
     });
 }
 
+/// Wrapped text at the top of an area.
+fn wrapped_text(pass: &mut Pass<'_>, area: Rect, text: &str) {
+    let lines = pass.font().wrap(text, area.w - 4);
+    for (i, line) in lines.iter().enumerate() {
+        let y = area.y + 2 + Font::LINE * i as i32;
+        pass.text(area.x + 2, y, line, theme::TEXT);
+    }
+}
+
 /// Wraps text to an area that may have a scrollbar.
 fn wrapped(pass: &Pass<'_>, rect: Rect, text: &str, color: Rgba, rows: &mut Vec<(String, Rgba)>) {
     let lines = pass.font().wrap(text, rect.w - 18);
@@ -327,6 +390,9 @@ impl Hud {
             business: business::BusinessState::default(),
             saves: saves::SavesState::default(),
             tutorial: tutorial::TutorialState::default(),
+            updates: updates::UpdatesState::default(),
+            scale_text: String::new(),
+            scale_typed: false,
             shown_link: None,
             region: usual_region(),
             failures: 0,
@@ -374,6 +440,8 @@ impl Hud {
                 Screen::Catalog => self.catalog_window(pass),
                 Screen::Mods => self.mods_window(pass),
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
+                Screen::Updates => self.updates_window(pass, &mut actions),
+                Screen::KeepScale => self.keep_scale_window(pass, info, &mut actions),
                 Screen::Business => self.business_window(pass, world, &mut actions),
                 Screen::Monitor => self.monitor_window(pass, world),
                 Screen::Saves => self.saves_window(pass, &mut actions),
@@ -708,9 +776,10 @@ impl Hud {
         text_area(pass, WidgetId("mods.report", 0), area, &rows);
     }
 
-    fn settings_window(&self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {
+    fn settings_window(&mut self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {
         let title = self.strings.get("ui.window.settings");
         let area = pass.window(Screen::Settings.id(), &title, theme::TITLE_BLUE);
+        self.scale_row(pass, area, info, actions);
         let strings = &self.strings;
 
         // A labeled row of choices, one of which is pressed in.
@@ -730,16 +799,6 @@ impl Hud {
                 }
             }
         };
-
-        let scales: Vec<_> = std::iter::once(None)
-            .chain((1..=MAX_SCALE).map(Some))
-            .map(|choice| {
-                let text = choice
-                    .map_or_else(|| strings.get("ui.settings.auto"), |n: u32| format!("{n}x"));
-                (text, Action::SetScale(choice), info.scale_choice == choice)
-            })
-            .collect();
-        row(pass, 0, "settings.scale", "ui.settings.scale", &scales);
         let walls: Vec<_> = [WallMode::Cutaway, WallMode::Full, WallMode::Hidden]
             .map(|mode| {
                 let text = strings.get(&format!("ui.walls.{}", mode.name()));
@@ -759,16 +818,114 @@ impl Hud {
             &day_night,
         );
 
-        let note = strings.get("ui.settings.not_saved");
-        pass.text(area.x + 3, area.y + 68, &note, theme::TEXT_SOFT);
-        // A browser tab is closed by the browser.
+        // A browser tab keeps nothing, brings itself up to date and is closed
+        // by the browser.
         if self.demo {
+            let note = strings.get("ui.settings.not_saved");
+            pass.text(area.x + 3, area.y + 68, &note, theme::TEXT_SOFT);
             return;
+        }
+        let updates = Rect::new(area.x, area.bottom() - 18, 110, 16);
+        let label = strings.get("ui.settings.updates");
+        if pass.button(WidgetId("settings.updates", 0), updates, &label, false, "") {
+            actions.push(Action::Open(Screen::Updates));
         }
         let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
         let label = strings.get("ui.settings.quit");
         if pass.button(WidgetId("settings.quit", 0), quit, &label, false, "") {
             actions.push(Action::Quit);
+        }
+    }
+
+    /// The size of the interface: following the display, or typed in.
+    /// A line from the language files, with `value` where it leaves room.
+    pub fn text(&self, key: &str, value: &str) -> String {
+        self.strings.with(key, value)
+    }
+
+    fn scale_row(
+        &mut self,
+        pass: &mut Pass<'_>,
+        area: Rect,
+        info: &Info,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let y = area.y + 2;
+        pass.text(
+            area.x + 3,
+            y + 4,
+            &strings.get("ui.settings.scale"),
+            theme::TEXT,
+        );
+        let left = area.x + 96;
+        let auto = Rect::new(left, y, 70, 16);
+        let on = info.scale_choice.is_none();
+        let label = strings.get("ui.settings.auto");
+        if pass.button(WidgetId("settings.scale", 0), auto, &label, on, "") && !on {
+            actions.push(Action::SetScale(None));
+        }
+        let step = |pass: &mut Pass<'_>, i: u32, x: i32, label: &str, by: i32| {
+            let rect = Rect::new(x, y, 18, 16);
+            if !pass.button(WidgetId("settings.scale", i), rect, label, false, "") {
+                return None;
+            }
+            let next = i32::from(info.scale_percent) + by;
+            Some(nearest_scale(next.max(0) as u32))
+        };
+        let down = step(pass, 1, left + 76, "-", -i32::from(SCALE_STEP));
+        let field = Rect::new(left + 96, y + 1, 40, 14);
+        let up = step(pass, 2, left + 154, "+", i32::from(SCALE_STEP));
+        if let Some(percent) = down.or(up) {
+            actions.push(Action::SetScale(Some(percent)));
+        }
+        let tip = strings.get("ui.settings.scale_help");
+        let id = WidgetId("settings.scale_text", 0);
+        let typing = pass.text_field(id, field, &mut self.scale_text, 3, &tip);
+        pass.text(field.right() + 3, y + 4, "%", theme::TEXT);
+        if typing {
+            // Taking up the box empties it, ready for a new size.
+            if !std::mem::replace(&mut self.scale_typed, true) {
+                self.scale_text.clear();
+            }
+            self.scale_text.retain(|c| c.is_ascii_digit());
+        } else {
+            // What was typed takes hold on leaving the box.
+            if std::mem::take(&mut self.scale_typed)
+                && let Ok(percent) = self.scale_text.parse()
+            {
+                let percent = nearest_scale(percent);
+                if percent != info.scale_percent || info.scale_choice.is_none() {
+                    actions.push(Action::SetScale(Some(percent)));
+                }
+            }
+            self.scale_text = info.scale_percent.to_string();
+        }
+    }
+
+    fn keep_scale_window(&self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {
+        let strings = &self.strings;
+        let title = strings.get("ui.window.keep_scale");
+        let area = pass.window(Screen::KeepScale.id(), &title, theme::TITLE_BLUE);
+        let Some(seconds) = info.scale_trial else {
+            return;
+        };
+        let text = strings.with("ui.settings.trial", &seconds.to_string());
+        wrapped_text(pass, area, &text);
+        let half = (area.w - 2) / 2;
+        for (i, (key, action)) in [
+            ("ui.settings.keep", Action::KeepScale),
+            ("ui.settings.revert", Action::RevertScale),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = area.x + (half + 2) * i as i32;
+            let rect = Rect::new(x, area.bottom() - 16, half, 16);
+            let id = WidgetId("keep_scale", i as u32);
+            if pass.button(id, rect, &strings.get(key), false, "") {
+                actions.push(action);
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ and a downloadable build to play-test.
 - [x] Three-platform CI with downloadable builds
 - [x] A browser demo on GitHub Pages, published from `main` by CI
 - [ ] Play-test of the window on macOS and Windows
+- [x] Updating from inside the game, from testing or stable releases
 
 ## M1: Playable vertical slice
 
@@ -55,6 +56,9 @@ and a downloadable build to play-test.
   rivals, placement rules, difficulty settings, balance pass.
 - **M6:** Staff and operations: technicians, shifts, skills, tickets, spares,
   shipping lead times, maintenance.
+- **Mod repositories (idea):** players add repositories of mods and browse and
+  install from them in the game, like a workshop anyone can host. See
+  [the design notes](DESIGN.md#mod-repositories-idea-not-built).
 - **Toward 1.0 and after:** polish, translations, more music, packaging and
   signing; then historical and future eras, multiplayer and a mod browser.
 - **Ideas for after 1.0, most likely:** several regions with different

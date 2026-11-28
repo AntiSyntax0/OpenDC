@@ -1,0 +1,166 @@
+//! What the player has chosen, kept in a file beside their saves, so that it
+//! outlasts updates. The game that wrote a file may be newer or older than the
+//! one that reads it, so anything not understood is passed over.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use crate::scene::WallMode;
+use crate::update::{Channel, CheckMode, UpdateSettings, parse_repo};
+
+/// The smallest and largest size of the interface, and the step between, in
+/// percent. At 100 one pixel of the interface is one pixel of the screen.
+pub const SCALE_RANGE: (u16, u16) = (50, 500);
+pub const SCALE_STEP: u16 = 10;
+/// Larger files than this are not settings.
+const MOST_BYTES: u64 = 64 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// The size of the interface in percent, or none to follow the display.
+    pub ui_scale: Option<u16>,
+    pub walls: WallMode,
+    pub day_night: bool,
+    pub updates: UpdateSettings,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            ui_scale: None,
+            walls: WallMode::default(),
+            day_night: true,
+            updates: UpdateSettings::default(),
+        }
+    }
+}
+
+/// The nearest size of the interface that can be had.
+pub fn nearest_scale(percent: u32) -> u16 {
+    let step = u32::from(SCALE_STEP);
+    let rounded = percent.saturating_add(step / 2) / step * step;
+    rounded.clamp(SCALE_RANGE.0.into(), SCALE_RANGE.1.into()) as u16
+}
+
+const WALLS: [WallMode; 3] = [WallMode::Cutaway, WallMode::Full, WallMode::Hidden];
+
+impl Settings {
+    pub fn parse(text: &str) -> Self {
+        let mut settings = Self::default();
+        let Ok(table) = text.parse::<toml::Table>() else {
+            log::warn!("the settings file is damaged; using the usual settings");
+            return settings;
+        };
+        if let Some(percent) = table.get("ui_scale").and_then(toml::Value::as_integer) {
+            settings.ui_scale = u32::try_from(percent).ok().map(nearest_scale);
+        }
+        if let Some(name) = table.get("walls").and_then(toml::Value::as_str)
+            && let Some(mode) = WALLS.into_iter().find(|m| m.name() == name)
+        {
+            settings.walls = mode;
+        }
+        if let Some(on) = table.get("day_night").and_then(toml::Value::as_bool) {
+            settings.day_night = on;
+        }
+        let Some(updates) = table.get("updates").and_then(toml::Value::as_table) else {
+            return settings;
+        };
+        let text = |key: &str| updates.get(key).and_then(toml::Value::as_str);
+        if let Some(check) = text("check").and_then(CheckMode::named) {
+            settings.updates.check = check;
+        }
+        if let Some(channel) = text("channel").and_then(Channel::named) {
+            settings.updates.channel = channel;
+        }
+        if let Some(repo) = text("repository").and_then(parse_repo) {
+            settings.updates.repo = repo;
+        }
+        settings
+    }
+
+    pub fn write(&self) -> String {
+        let mut table = toml::Table::new();
+        if let Some(percent) = self.ui_scale {
+            table.insert("ui_scale".into(), i64::from(percent).into());
+        }
+        table.insert("walls".into(), self.walls.name().into());
+        table.insert("day_night".into(), self.day_night.into());
+        let mut updates = toml::Table::new();
+        updates.insert("check".into(), self.updates.check.name().into());
+        updates.insert("channel".into(), self.updates.channel.name().into());
+        updates.insert("repository".into(), self.updates.repo.as_str().into());
+        table.insert("updates".into(), updates.into());
+        table.to_string()
+    }
+
+    /// The settings in a file, or the usual ones where there is none.
+    pub fn load(file: &Path) -> Self {
+        let fits = fs::metadata(file).is_ok_and(|m| m.len() <= MOST_BYTES);
+        match fits.then(|| fs::read_to_string(file)) {
+            Some(Ok(text)) => Self::parse(&text),
+            _ => Self::default(),
+        }
+    }
+
+    /// Writes the file. The old one is only replaced once the new one is
+    /// whole.
+    pub fn save(&self, file: &Path) -> io::Result<()> {
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let new = file.with_extension("new");
+        fs::write(&new, self.write())?;
+        fs::rename(&new, file)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_written_comes_back() {
+        let settings = Settings {
+            ui_scale: Some(170),
+            walls: WallMode::Hidden,
+            day_night: false,
+            updates: UpdateSettings {
+                check: CheckMode::Manual,
+                channel: Channel::Stable,
+                repo: "someone/Fork".into(),
+            },
+        };
+        assert_eq!(Settings::parse(&settings.write()), settings);
+        assert_eq!(
+            Settings::parse(&Settings::default().write()),
+            Settings::default()
+        );
+    }
+
+    #[test]
+    fn what_is_not_understood_is_passed_over() {
+        let text = "ui_scale = 9000\nwalls = \"glass\"\nfrom_the_future = 1\n\
+                    [updates]\ncheck = \"auto\"\nrepository = \"../../etc\"\n";
+        let settings = Settings::parse(text);
+        assert_eq!(settings.ui_scale, Some(500));
+        assert_eq!(settings.walls, WallMode::Cutaway);
+        assert_eq!(settings.updates.check, CheckMode::Auto);
+        assert_eq!(settings.updates.repo, UpdateSettings::default().repo);
+        assert_eq!(Settings::parse("[[["), Settings::default());
+    }
+
+    #[test]
+    fn sizes_go_in_tens_from_50_to_500() {
+        for (asked, had) in [
+            (0, 50),
+            (54, 50),
+            (55, 60),
+            (144, 140),
+            (145, 150),
+            (999, 500),
+        ] {
+            assert_eq!(nearest_scale(asked), had, "{asked}");
+        }
+    }
+}

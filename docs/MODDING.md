@@ -8,7 +8,9 @@ add language files. Check them with `--check-mods`. The window loads every mod i
 the game's own `mods` folder: its parts show in the catalog, and its starts,
 building materials and utility plans can be played. Scripts, a
 user mods folder and the in-game mod manager are planned for M1 (see the
-[roadmap](ROADMAP.md)).
+[roadmap](ROADMAP.md)). Updating the game replaces only `mods/base`, so other
+mods in that folder stay. Do not edit the base mod in place: an update replaces
+it.
 
 The base game in [`mods/base`](../mods/base) is an ordinary mod and the best
 example.

@@ -195,10 +195,19 @@ any other folder.
 While the game is in early development, **a new build may refuse saves from an
 older one**.
 
+## Settings
+
+Press `O` or the gear button. **Interface size** follows your display, or type
+any size from 50% to 500% in steps of 10 and press `Enter`. A size that may be
+hard to use goes back after ten seconds unless you keep it.
+
+Settings are saved in `settings.toml` in the folder above `saves` (for example
+`%APPDATA%\OpenDC`), or beside the program in a portable copy.
+
 ## Controls
 
 The toolbar along the top does most of this too; rest the pointer on a button to
-see what it does. Drag a window by its title bar. Settings are not saved yet.
+see what it does. Drag a window by its title bar.
 
 | Input | Action |
 |---|---|
@@ -219,6 +228,7 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 | `B` | Parts catalog |
 | `M` | Mods report |
 | `O` | Settings |
+| `Ctrl`+`0` (`Cmd`+`0` on macOS) | Interface size back to automatic |
 | Right or middle drag, `WASD`, arrow keys | Pan; a right click during a tool drag cancels it |
 | Mouse wheel, trackpad scroll, `+` / `-` | Zoom; over a list, the wheel scrolls it |
 | `Q` / `E` | Rotate the view |
@@ -227,23 +237,56 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 | `Home` | Reset the view |
 | `Esc` | Cancel a drag, else put the tool away, else close the front window, else stop lighting a cable (quit from Settings or close the game window) |
 
-## Download a test build
+## Download
 
-Open the latest successful run on the
-[Actions page](https://github.com/AntiSyntax0/OpenDC/actions/workflows/ci.yml)
-and download the artifact for your system. You must be signed in to GitHub.
+Get the newest build from the
+[Releases page](https://github.com/AntiSyntax0/OpenDC/releases). No sign-in is
+needed. Builds marked **Pre-release** (`Test build N`) are made from every change
+that passes its checks, so expect rough edges. Stable releases will follow once
+the game is further along.
 
-The builds are not signed by a registered developer, so your system will warn you.
-Only bypass the warning for a build you downloaded from this repository.
-
-- **macOS:** unzip, then unpack the `.tar.gz`. Try to open `OpenDC.app` once, then
-  go to *System Settings → Privacy & Security* and choose *Open Anyway*. Or, in
-  Terminal, run `xattr -dr com.apple.quarantine OpenDC.app`.
-- **Windows:** unzip and run `OpenDC\opendc.exe`. If SmartScreen appears, choose
-  *More info → Run anyway*. A console window with log messages opens too.
-- **Linux:** unpack the `.tar.gz` and run `./opendc`.
+- **Windows:** `OpenDC-windows-x86_64.zip`. Unzip it into a folder of your own
+  (not `Program Files`) and run `OpenDC\opendc.exe`. If SmartScreen appears,
+  choose *More info → Run anyway*. A console window with log messages opens too.
+- **macOS:** `OpenDC-macos-arm64.tar.gz`. Unpack it, then **move `OpenDC.app`
+  in Finder** to a folder of your own, such as *Applications*. Try to open it
+  once, then go to *System Settings → Privacy & Security* and choose *Open
+  Anyway*. Or, in Terminal, run `xattr -dr com.apple.quarantine OpenDC.app`.
+- **Linux:** `OpenDC-linux-x86_64.tar.gz`. Unpack it and run `./opendc`.
 
 Keep the `mods` folder where it is; the game needs it.
+
+The builds are not signed by a registered developer, which is why your system
+warns you. Only bypass the warning for a build you downloaded from this
+repository.
+
+## Updating
+
+The game updates itself. Open **Settings → Updates**.
+
+- **Check:** at start and ask first (the default), install by itself, or only
+  when you press **Check now**. A check asks GitHub for the list of releases.
+- **Channel:** *Testing* (the default) or *Stable*. Until there is a stable
+  release, that channel has nothing.
+- **From GitHub:** to follow a fork, enter its `owner/name`. Updates are programs
+  that run with your access, so **only use a repository you trust**. Downloads
+  are checked against the release's SHA-256, but releases have no signature of
+  their own.
+- Saves, settings and mods you added stay as they are. If a new build cannot
+  load your saves, the game says so first and copies them to `save-backups`
+  beside the `saves` folder. It never installs such a build without asking.
+- The build you replace is kept (`previous-version`, or `OpenDC previous.app`
+  beside the app), and **Go back** returns to it.
+
+Downloads made by the game itself are not marked as coming from the internet, so
+macOS and Windows should not ask you to allow each update. Antivirus tools or
+workplace rules can still step in. From a terminal, `--check-update`, `--update`
+and `--rollback` do the same.
+
+If you maintain a fork, turn on GitHub Actions in it: its pushes to `main`
+publish test builds there, and its `v*` tags publish stable releases. To make it
+the default for your players, change `DEFAULT_REPO` in
+`crates/opendc/src/update/mod.rs`.
 
 ## Mods
 
@@ -286,7 +329,8 @@ web/build.sh dist/web                           # then serve the folder over HTT
 node web/smoke.mjs dist/web screenshot-web.png  # check both in headless Chrome
 ```
 
-A push to `main` publishes it to GitHub Pages once every check has passed.
+A push to `main` publishes it to GitHub Pages once every check has passed, and
+publishes the builds as a test release. A `v*` tag publishes a stable release.
 `cargo run --release -- --demo` shows the demo's interface in a window.
 
 Run with `--help` for all options.

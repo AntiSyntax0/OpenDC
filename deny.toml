@@ -20,6 +20,9 @@ allow = [
     "Unicode-3.0",
 ]
 confidence-threshold = 0.9
+# Certificates that the platform verifier would use in a browser or on
+# Android. The updater is in neither, so no build of the game holds them.
+exceptions = [{ crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] }]
 
 [bans]
 multiple-versions = "allow"

@@ -4,13 +4,16 @@ use crate::{Rgba, SpriteId};
 
 pub const WHITE: Rgba = [255; 4];
 
+/// The smallest a pixel of art can be drawn, in screen pixels.
+const MIN_ZOOM: f32 = 0.25;
+
 /// Multiplies two colors channel by channel.
 pub fn modulate(a: Rgba, b: Rgba) -> Rgba {
     std::array::from_fn(|i| ((u16::from(a[i]) * u16::from(b[i]) + 127) / 255) as u8)
 }
 
 /// One sprite to draw.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quad {
     pub sprite: SpriteId,
     /// Top-left corner in art pixels.
@@ -20,15 +23,15 @@ pub struct Quad {
     pub stretch: Option<(i32, i32)>,
     pub tint: Rgba,
     /// Screen pixels per art pixel.
-    pub zoom: u32,
+    pub zoom: f32,
 }
 
 /// Sprites to draw, back to front. Different parts of a frame, such as the
 /// world and the interface, can use different zoom levels.
 pub struct Frame {
     pub clear: Rgba,
-    /// Applies to what is drawn from now on.
-    pub zoom: u32,
+    /// Screen pixels per art pixel. Applies to what is drawn from now on.
+    pub zoom: f32,
     quads: Vec<Quad>,
 }
 
@@ -36,7 +39,7 @@ impl Frame {
     pub fn new(clear: Rgba, zoom: u32) -> Self {
         Self {
             clear,
-            zoom,
+            zoom: zoom as f32,
             quads: Vec::new(),
         }
     }
@@ -62,7 +65,7 @@ impl Frame {
             y,
             stretch,
             tint,
-            zoom: self.zoom.max(1),
+            zoom: self.zoom.max(MIN_ZOOM),
         });
     }
 

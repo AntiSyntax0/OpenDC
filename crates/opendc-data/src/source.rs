@@ -51,6 +51,16 @@ pub struct ModSource {
     pub(crate) images: BTreeMap<String, Vec<u8>>,
 }
 
+impl ModSource {
+    /// The ID its manifest gives, if that can be read.
+    pub fn id(&self) -> Option<String> {
+        let manifest = self.files.get("mod.toml")?;
+        crate::manifest::Manifest::parse(manifest)
+            .ok()
+            .map(|m| m.id)
+    }
+}
+
 /// Whether the loader reads this file. Other files are left for later use.
 fn is_wanted(path: &str) -> bool {
     path == "mod.toml"
