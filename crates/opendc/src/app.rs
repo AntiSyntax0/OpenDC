@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use opendc_data::{Id, Registry};
@@ -10,11 +10,16 @@ use opendc_render::iso::Camera;
 use opendc_render::{Atlas, Frame, SpriteRenderer, wgpu};
 use opendc_sim::{Command, CommandError, SaveHeader, decode, encode};
 use opendc_ui::{Event, Ui};
+use web_time::Instant;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+#[cfg(not(target_arch = "wasm32"))]
+use winit::dpi::LogicalSize;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::KeyEvent;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{
+    ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy, OwnedDisplayHandle,
+};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
@@ -39,8 +44,13 @@ const PAN_SPEED: f32 = 600.0;
 const REFUSAL_SHOWS: Duration = Duration::from_secs(4);
 /// How often a game in play saves itself.
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(5 * 60);
-/// Trackpad scroll distance, in logical pixels, for one zoom step.
-const SCROLL_PER_STEP: f64 = 40.0;
+/// Trackpad scroll distance, in logical pixels, for one zoom step. Browsers
+/// report a notch of a mouse wheel as about 100 pixels.
+const SCROLL_PER_STEP: f64 = if cfg!(target_arch = "wasm32") {
+    100.0
+} else {
+    40.0
+};
 
 struct Graphics {
     window: Arc<Window>,
@@ -52,22 +62,32 @@ struct Graphics {
 }
 
 impl Graphics {
-    fn new(event_loop: &ActiveEventLoop, window: Arc<Window>, atlas: Atlas) -> Result<Self> {
-        let display = Box::new(event_loop.owned_display_handle());
-        let instance = wgpu::Instance::new(
-            wgpu::InstanceDescriptor::new_with_display_handle_from_env(display),
-        );
+    /// A browser answers the requests made here later, so nothing may wait
+    /// for them by blocking.
+    async fn new(display: OwnedDisplayHandle, window: Arc<Window>, atlas: Atlas) -> Result<Self> {
+        let descriptor =
+            wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(display));
+        let instance = wgpu::Instance::new(descriptor);
         let surface = instance.create_surface(window.clone())?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))
-        .context("no graphics adapter can draw to this window")?;
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                compatible_surface: Some(&surface),
+                ..Default::default()
+            })
+            .await
+            .context("no graphics adapter can draw to this window")?;
         let info = adapter.get_info();
         log::info!("rendering on {} ({:?})", info.name, info.backend);
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .context("could not open the graphics device")?;
+        let mut wanted = wgpu::DeviceDescriptor::default();
+        if cfg!(target_arch = "wasm32") {
+            // WebGL 2 offers less than the usual minimum.
+            wanted.required_limits =
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
+        }
+        let (device, queue) = adapter
+            .request_device(&wanted)
+            .await
+            .context("could not open the graphics device")?;
 
         let size = window.inner_size();
         let mut config = surface
@@ -136,8 +156,17 @@ impl Graphics {
     }
 }
 
+/// What opening the graphics came to. A browser delivers it as an event.
+type Opened = Result<Graphics>;
+
 struct App {
     options: Options,
+    /// Only the browser needs it, to hand over the graphics.
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code))]
+    proxy: EventLoopProxy<Opened>,
+    /// Whether the windows asked for at the start are still to be opened,
+    /// which waits until the screen has a size.
+    starting: bool,
     graphics: Option<Graphics>,
     camera: Camera,
     cursor: Option<PhysicalPosition<f64>>,
@@ -367,7 +396,7 @@ impl App {
 
     fn autosave(&mut self) {
         self.last_autosave = Instant::now();
-        if self.playing {
+        if self.playing && !self.options.demo {
             self.save(saves::AUTOSAVE);
         }
     }
@@ -681,6 +710,7 @@ impl App {
             KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
             KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
             KeyCode::KeyI => Some(Action::Toggle(Screen::Monitor)),
+            KeyCode::KeyL | KeyCode::F5 | KeyCode::F9 if self.options.demo => None,
             KeyCode::KeyL => Some(Action::Toggle(Screen::Saves)),
             KeyCode::KeyH => Some(Action::Toggle(Screen::Tutorial)),
             KeyCode::F5 => {
@@ -739,48 +769,91 @@ impl App {
     }
 }
 
-impl ApplicationHandler for App {
+impl App {
+    fn graphics_ready(&mut self, event_loop: &ActiveEventLoop, opened: Opened) {
+        let mut graphics = match opened {
+            Ok(graphics) => graphics,
+            Err(error) => {
+                #[cfg(target_arch = "wasm32")]
+                web::fail(&format!("{error:#}"));
+                self.error = Some(error);
+                event_loop.exit();
+                return;
+            }
+        };
+        // Match the display density, so art is not tiny on Retina screens.
+        self.camera.zoom = self.options.zoom.unwrap_or_else(|| {
+            let scale = graphics.window.scale_factor().round() as u32;
+            (scale.max(1) * 2).min(Camera::MAX_ZOOM)
+        });
+        // The size may have changed while the graphics were being opened.
+        graphics.resize(graphics.window.inner_size());
+        graphics.window.request_redraw();
+        self.graphics = Some(graphics);
+        self.starting = true;
+    }
+
+    /// Opens the windows asked for, once the screen they are centered on has
+    /// a size.
+    fn open_first_windows(&mut self) {
+        self.starting = false;
+        self.sync_ui();
+        for screen in &self.options.open {
+            screen.open(&mut self.ui);
+        }
+        // Without a start on the command line, ask for one.
+        if self.options.start.is_none() && self.options.commands.is_empty() {
+            Screen::NewGame.open(&mut self.ui);
+            self.clock
+                .set_speed(&self.registry, Speed::Paused, Instant::now());
+        }
+    }
+}
+
+impl ApplicationHandler<Opened> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.graphics.is_some() {
             return;
         }
-        let attributes = Window::default_attributes()
-            .with_title(concat!("OpenDC ", env!("CARGO_PKG_VERSION")))
+        let Some(atlas) = self.atlas.take() else {
+            // The graphics are already being opened.
+            return;
+        };
+        let attributes =
+            Window::default_attributes().with_title(concat!("OpenDC ", env!("CARGO_PKG_VERSION")));
+        // In a browser the page decides the size of the canvas.
+        #[cfg(not(target_arch = "wasm32"))]
+        let attributes = attributes
             .with_inner_size(LogicalSize::new(1280.0, 800.0))
             .with_min_inner_size(LogicalSize::new(640.0, 400.0));
-        let result = event_loop
-            .create_window(attributes)
-            .context("could not create a window")
-            .and_then(|window| {
-                let atlas = self.atlas.take().context("the art was already used")?;
-                Graphics::new(event_loop, Arc::new(window), atlas)
-            });
-        match result {
-            Ok(graphics) => {
-                // Match the display density, so art is not tiny on Retina screens.
-                self.camera.zoom = self.options.zoom.unwrap_or_else(|| {
-                    let scale = graphics.window.scale_factor().round() as u32;
-                    (scale.max(1) * 2).min(Camera::MAX_ZOOM)
-                });
-                graphics.window.request_redraw();
-                self.graphics = Some(graphics);
-                // Windows are centered, so the screen size must be known first.
-                self.sync_ui();
-                for screen in &self.options.open {
-                    screen.open(&mut self.ui);
-                }
-                // Without a start on the command line, ask for one.
-                if self.options.start.is_none() && self.options.commands.is_empty() {
-                    Screen::NewGame.open(&mut self.ui);
-                    self.clock
-                        .set_speed(&self.registry, Speed::Paused, Instant::now());
-                }
-            }
+        #[cfg(target_arch = "wasm32")]
+        let attributes = {
+            use winit::platform::web::WindowAttributesExtWebSys;
+            attributes.with_append(true)
+        };
+        let window = match event_loop.create_window(attributes) {
+            Ok(window) => Arc::new(window),
             Err(error) => {
-                self.error = Some(error);
-                event_loop.exit();
+                let error = anyhow::Error::new(error).context("could not create a window");
+                self.graphics_ready(event_loop, Err(error));
+                return;
             }
+        };
+        let opening = Graphics::new(event_loop.owned_display_handle(), window, atlas);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.graphics_ready(event_loop, pollster::block_on(opening));
+        #[cfg(target_arch = "wasm32")]
+        {
+            let proxy = self.proxy.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                // This only fails once the game has gone.
+                let _ = proxy.send_event(opening.await);
+            });
         }
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, opened: Opened) {
+        self.graphics_ready(event_loop, opened);
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -896,6 +969,10 @@ impl ApplicationHandler for App {
                 let Some(viewport) = self.graphics.as_ref().map(Graphics::viewport) else {
                     return;
                 };
+                // A browser's canvas has no size until it is laid out.
+                if self.starting && viewport.0 > 1 && viewport.1 > 1 {
+                    self.open_first_windows();
+                }
                 let frame = self.compose(viewport);
                 let Some(graphics) = &mut self.graphics else {
                     return;
@@ -903,6 +980,10 @@ impl ApplicationHandler for App {
                 match graphics.draw(&frame) {
                     Ok(true) => {
                         self.frames += 1;
+                        #[cfg(target_arch = "wasm32")]
+                        if self.frames == 1 {
+                            web::running();
+                        }
                         if let Some(limit) = self.options.exit_after {
                             if self.frames >= limit {
                                 log::info!("drew {} frames; exiting", self.frames);
@@ -914,6 +995,8 @@ impl ApplicationHandler for App {
                     }
                     Ok(false) => {}
                     Err(error) => {
+                        #[cfg(target_arch = "wasm32")]
+                        web::fail(&format!("{error:#}"));
                         self.error = Some(error);
                         event_loop.exit();
                     }
@@ -969,11 +1052,16 @@ pub fn run(mut options: Options) -> Result<()> {
             options.open.push(Screen::Rack);
         }
     }
-    let event_loop = EventLoop::new().context("could not start the window system")?;
+    hud.demo = options.demo;
+    let event_loop = EventLoop::<Opened>::with_user_event()
+        .build()
+        .context("could not start the window system")?;
     let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
-    let mut app = App {
+    let app = App {
+        proxy: event_loop.create_proxy(),
+        starting: false,
         atlas: Some(art.atlas),
         sprites: art.sprites,
         interface: art.interface,
@@ -1006,6 +1094,49 @@ pub fn run(mut options: Options) -> Result<()> {
         frames: 0,
         error: None,
     };
+    play(event_loop, app)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn play(event_loop: EventLoop<Opened>, mut app: App) -> Result<()> {
     event_loop.run_app(&mut app)?;
     app.error.map_or(Ok(()), Err)
+}
+
+/// The browser runs the loop, so this returns at once.
+#[cfg(target_arch = "wasm32")]
+fn play(event_loop: EventLoop<Opened>, app: App) -> Result<()> {
+    use winit::platform::web::EventLoopExtWebSys;
+    event_loop.spawn_app(app);
+    Ok(())
+}
+
+/// Tells the page around the game how it is going. See `web/index.html`.
+#[cfg(target_arch = "wasm32")]
+pub mod web {
+    use web_sys::Document;
+
+    fn document() -> Option<Document> {
+        web_sys::window()?.document()
+    }
+
+    pub fn running() {
+        if let Some(body) = document().and_then(|d| d.body()) {
+            // Failing to say so only leaves the loading note up.
+            let _ = body.set_attribute("data-opendc", "running");
+        }
+    }
+
+    pub fn fail(why: &str) {
+        log::error!("{why}");
+        let Some(document) = document() else {
+            return;
+        };
+        if let Some(place) = document.get_element_by_id("failure-why") {
+            place.set_text_content(Some(why));
+        }
+        if let Some(body) = document.body() {
+            let _ = body.set_attribute("data-opendc", "failed");
+        }
+    }
 }

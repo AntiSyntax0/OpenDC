@@ -31,7 +31,17 @@ pollster = "1"
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
-wgpu = "30"
+web-time = "1"
+# Everything but browser WebGPU, which the demo does not use.
+wgpu = { version = "30", default-features = false, features = [
+    "std",
+    "parking_lot",
+    "dx12",
+    "metal",
+    "gles",
+    "vulkan",
+    "wgsl",
+] }
 winit = "0.30"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
@@ -42,6 +52,14 @@ unsafe_code = "forbid"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# The browser demo is downloaded before it runs, so it is built to be small.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+# wasm-bindgen reads what the compiler notes down, and strips the names itself.
+strip = "debuginfo"
 
 # Keep dependencies optimized so debug builds of the game stay responsive.
 [profile.dev.package."*"]

@@ -9,6 +9,7 @@ and a downloadable build to play-test.
 - [x] Isometric view with pan, zoom, rotation and tile picking
 - [x] Headless screenshots
 - [x] Three-platform CI with downloadable builds
+- [x] A browser demo on GitHub Pages, published from `main` by CI
 - [ ] Play-test of the window on macOS and Windows
 
 ## M1: Playable vertical slice

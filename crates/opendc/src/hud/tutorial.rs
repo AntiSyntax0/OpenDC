@@ -268,7 +268,12 @@ impl Hud {
 
         let foot = area.bottom() - 2 * BUTTON - 2;
         let mut y = area.y + Font::LINE + 4;
-        let body = strings.get(&format!("ui.tutorial.{}.body", step.key()));
+        // The last step speaks of saving, which the demo does not have.
+        let body = if self.demo && step == Step::Done {
+            strings.get("ui.tutorial.done.body_demo")
+        } else {
+            strings.get(&format!("ui.tutorial.{}.body", step.key()))
+        };
         for paragraph in body.split('\n') {
             for line in pass.font().wrap(paragraph, area.w - 4) {
                 if y + Font::LINE <= foot {

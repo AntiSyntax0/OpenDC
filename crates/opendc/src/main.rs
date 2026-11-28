@@ -1,5 +1,11 @@
+// The browser demo leaves out the command line's tools, which stay in the
+// build so that there is one program.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+
 mod app;
 mod art;
+#[cfg(any(target_arch = "wasm32", test))]
+mod bundled;
 mod catalog;
 mod cli;
 mod clock;
@@ -26,7 +32,9 @@ use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::{Frame, Image, render_offscreen};
 use opendc_ui::{Event, TOOLTIP_DELAY_MS, Ui};
 
-use crate::cli::{Action, Options};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::cli::Action;
+use crate::cli::Options;
 
 fn write_png(path: &Path, image: &Image) -> Result<()> {
     let file = File::create(path).with_context(|| format!("cannot create {}", path.display()))?;
@@ -141,6 +149,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         Some(tools::preview(clock.game(), registry, &command))
     });
     let mut hud = hud::Hud::new(&outcome, &unreadable);
+    hud.demo = options.demo;
     let world = hud::World {
         registry,
         game: clock.game(),
@@ -223,6 +232,22 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     write_png(path, &render_offscreen(art.atlas, options.size, &frame)?)
 }
 
+/// The browser demo. There is no command line, and nothing is saved.
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    console_error_panic_hook::set_once();
+    // Only fails if a logger is there already.
+    let _ = console_log::init_with_level(log::Level::Info);
+    let started = cli::parse(std::iter::empty()).and_then(|mut options| {
+        options.demo = true;
+        app::run(options)
+    });
+    if let Err(error) = started {
+        app::web::fail(&format!("{error:#}"));
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<()> {
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("warn,opendc=info,opendc_render=info"),

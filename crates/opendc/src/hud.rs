@@ -243,6 +243,8 @@ pub struct Hud {
     pub(crate) failures: usize,
     /// What the catalog says about each part.
     parts: BTreeMap<Id, catalog::Item>,
+    /// The browser demo: nothing about saving is offered.
+    pub demo: bool,
 }
 
 fn mod_report(outcome: &LoadOutcome, unreadable: &[String], strings: &Strings) -> Vec<Line> {
@@ -329,6 +331,7 @@ impl Hud {
             region: usual_region(),
             failures: 0,
             parts: catalog::by_id(registry, &strings),
+            demo: false,
             strings,
         }
     }
@@ -531,6 +534,9 @@ impl Hud {
         let mut number = 0;
         for group in groups {
             for (icon, tip, (action, on)) in group {
+                if self.demo && *action == Action::Toggle(Screen::Saves) {
+                    continue;
+                }
                 let rect = Rect::new(x, 2, 18, 18);
                 let tip = self.strings.get(tip);
                 if pass.icon_button(WidgetId("tool", number), rect, *icon, *on, &tip) {
@@ -755,6 +761,10 @@ impl Hud {
 
         let note = strings.get("ui.settings.not_saved");
         pass.text(area.x + 3, area.y + 68, &note, theme::TEXT_SOFT);
+        // A browser tab is closed by the browser.
+        if self.demo {
+            return;
+        }
         let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
         let label = strings.get("ui.settings.quit");
         if pass.button(WidgetId("settings.quit", 0), quit, &label, false, "") {

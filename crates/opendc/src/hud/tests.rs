@@ -217,6 +217,16 @@ fn settings_buttons_ask_for_changes() {
 }
 
 #[test]
+fn the_demo_has_no_quit_button() {
+    let mut h = Harness::new();
+    h.hud.demo = true;
+    Screen::Settings.open(&mut h.ui);
+    let window = h.ui.window_rect(Screen::Settings.id()).unwrap();
+    let quit = (window.right() - 20, window.bottom() - 12);
+    assert_eq!(h.click(quit), []);
+}
+
+#[test]
 fn toggling_closes_only_the_front_window() {
     let mut h = Harness::new();
     Screen::Catalog.toggle(&mut h.ui);

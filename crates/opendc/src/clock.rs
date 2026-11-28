@@ -1,12 +1,11 @@
 //! Runs the simulation at the speed the player chose.
 
-use std::time::Instant;
-
 use anyhow::{Context, Result};
 use opendc_data::{Id, Registry};
 use opendc_sim::{
     Command, CommandError, GameState, Money, NewGame, TICKS_PER_DAY, TICKS_PER_SECOND,
 };
+use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Speed {

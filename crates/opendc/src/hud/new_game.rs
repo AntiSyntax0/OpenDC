@@ -103,7 +103,11 @@ impl Hud {
             }
         }
         y += 17;
-        let half = (area.w - 8) / 2;
+        let half = if self.demo {
+            area.w - 6
+        } else {
+            (area.w - 8) / 2
+        };
         let teach = strings.get("ui.new_game.tutorial");
         let tip = strings.get("ui.new_game.tutorial.help");
         let rect = Rect::new(area.x + 3, y, half, 14);
@@ -115,14 +119,21 @@ impl Hud {
                 region: self.region.clone(),
             });
         }
-        let load = strings.get("ui.new_game.load");
-        let rect = Rect::new(area.x + 5 + half, y, half, 14);
-        if pass.button(WidgetId("new_game.load", 0), rect, &load, false, "") {
-            actions.push(Action::Open(Screen::Saves));
+        if !self.demo {
+            let load = strings.get("ui.new_game.load");
+            let rect = Rect::new(area.x + 5 + half, y, half, 14);
+            if pass.button(WidgetId("new_game.load", 0), rect, &load, false, "") {
+                actions.push(Action::Open(Screen::Saves));
+            }
         }
         y += 18;
 
-        let notes = [(strings.get("ui.new_game.choose"), theme::TEXT)];
+        let mut notes = vec![(strings.get("ui.new_game.choose"), theme::TEXT)];
+        if self.demo {
+            let build = option_env!("OPENDC_BUILD").unwrap_or("local");
+            let note = strings.with("ui.new_game.demo", build);
+            notes.push((note, theme::TEXT_SOFT));
+        }
         for (note, color) in notes {
             for line in pass.font().wrap(&note, area.w - 6) {
                 pass.text(area.x + 3, y, &line, color);

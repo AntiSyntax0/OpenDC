@@ -125,3 +125,53 @@ jobs:
         with:
           name: OpenDC-${{ matrix.name }}
           path: dist/
+
+  web:
+    name: Browser demo
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm32-unknown-unknown
+      - name: Install wasm-bindgen
+        # The command has to be of the same version as the library.
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          if [ "$(wasm-bindgen --version 2>/dev/null)" != "wasm-bindgen $version" ]; then
+            cargo install wasm-bindgen-cli --version "$version" --locked
+          fi
+      - run: >-
+          cargo clippy --locked --profile web --target wasm32-unknown-unknown
+          -p opendc -- -D warnings
+      - run: web/build.sh dist/web
+      - name: Open the demo in Chrome
+        run: node web/smoke.mjs dist/web screenshot-web.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshot-web
+          path: screenshot-web.png
+          if-no-files-found: ignore
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/web
+
+  # Publishes the demo, but only of main and only when every check passed. A
+  # failure leaves the demo that is online as it was.
+  deploy:
+    name: Publish the demo
+    needs: [checks, build, web]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

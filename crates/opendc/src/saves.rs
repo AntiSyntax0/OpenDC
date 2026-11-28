@@ -116,6 +116,8 @@ pub fn read(folder: &Path, file: &str) -> io::Result<Vec<u8>> {
 }
 
 /// Writes a slot. The old one is only replaced once the new one is whole.
+// A browser has no files to close; the demo never saves.
+#[cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
 pub fn write(folder: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let part = folder.join(format!("{file}.part"));

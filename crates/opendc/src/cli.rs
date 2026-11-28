@@ -16,6 +16,7 @@ Usage: opendc [OPTIONS]
 
   --headless              render without opening a window
   --screenshot <FILE>     write a PNG (requires --headless)
+  --demo                  show the browser demo's interface, which saves nothing
   --size <WxH>            screenshot size in pixels [default: 1280x800]
   --zoom <1-8>            starting zoom
   --rotation <0-3>        starting view rotation in quarter turns
@@ -102,6 +103,8 @@ pub struct Options {
     pub remove: bool,
     /// From and to, in tiles.
     pub drag: Option<[f32; 4]>,
+    /// The browser demo, which saves nothing.
+    pub demo: bool,
 }
 
 fn pair<T: std::str::FromStr>(text: &str, separator: char) -> Option<(T, T)> {
@@ -158,6 +161,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         tool: None,
         remove: false,
         drag: None,
+        demo: false,
     };
     let mut check_mods = false;
     let mut headless = false;
@@ -175,6 +179,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                 return Ok(options);
             }
             "--headless" => headless = true,
+            "--demo" => options.demo = true,
             "--check-mods" => check_mods = true,
             "--mods-dir" => {
                 let directory = PathBuf::from(value()?);

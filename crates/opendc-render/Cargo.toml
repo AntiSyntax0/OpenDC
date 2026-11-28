@@ -14,5 +14,9 @@ log.workspace = true
 pollster.workspace = true
 wgpu.workspace = true
 
+# The browser demo draws with WebGL 2, which nearly every browser has.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { workspace = true, features = ["webgl"] }
+
 [lints]
 workspace = true

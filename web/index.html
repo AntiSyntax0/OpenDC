@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-build="__BUILD__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDC: browser demo</title>
+<meta name="description" content="Play OpenDC, an open source data center building game, in your browser.">
+<style>
+  :root { --foot: 24px; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #14181c; color: #e4e0d4;
+    font: 14px/1.5 system-ui, sans-serif; }
+  /* The game sizes its canvas from these, whatever it sets itself. */
+  canvas { display: block; width: 100vw !important; height: calc(100vh - var(--foot)) !important;
+    image-rendering: pixelated; outline: none; touch-action: none; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; height: var(--foot); display: flex;
+    gap: 16px; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden;
+    background: #14181c; font-size: 12px; }
+  a { color: #9fd0ff; }
+  .cover { position: fixed; inset: 0 0 var(--foot) 0; display: none; align-items: center;
+    justify-content: center; background: #14181c; padding: 24px; text-align: center; }
+  .cover > div { max-width: 34em; }
+  body:not([data-opendc]) #loading { display: flex; }
+  body[data-opendc="failed"] #failure { display: flex; }
+  #failure-why { color: #ffb4a2; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="cover" id="loading"><div>
+  <h1>OpenDC</h1>
+  <p>Loading the demo&hellip;</p>
+  <p>It plays with a mouse and keyboard on a computer. <b>Nothing is saved:</b>
+  closing or reloading the page ends your game.</p>
+  <noscript><p>The demo needs JavaScript.</p></noscript>
+</div></div>
+<div class="cover" id="failure" role="alert"><div>
+  <h1>The demo cannot run</h1>
+  <p id="failure-why"></p>
+  <p>Try a current version of Chrome, Edge, Firefox or Safari, and check that
+  hardware (graphics) acceleration is on in the browser's settings. Remote
+  desktops and managed computers sometimes turn it off.</p>
+  <p>If the game stopped while you were playing, reload the page to start again.</p>
+</div></div>
+<footer>
+  <span>Early demo. Nothing is saved.</span>
+  <a href="https://github.com/AntiSyntax0/OpenDC/tree/__COMMIT__" target="_blank" rel="noopener">Source of build __BUILD__ (GPL-3.0)</a>
+  <a href="https://github.com/AntiSyntax0/OpenDC#download-a-test-build" target="_blank" rel="noopener">Download the game</a>
+  <a href="https://github.com/AntiSyntax0/OpenDC/issues" target="_blank" rel="noopener">Report a problem</a>
+</footer>
+<script src="start.js?v=__BUILD__" type="module"></script>
+</body>
+</html>

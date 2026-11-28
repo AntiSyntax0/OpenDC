@@ -4,7 +4,9 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use opendc_data::{BASE_MOD, Id, Limits, LoadOutcome, Registry, discover, load};
+use opendc_data::{
+    BASE_MOD, Id, Limits, LoadOutcome, ModSource, Registry, SourceError, discover, load,
+};
 use opendc_sim::server::Design;
 
 use crate::hud::words;
@@ -107,10 +109,21 @@ fn broken_designs(registry: &Registry, strings: &Strings) -> Vec<(Id, String)> {
         .collect()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn bundled_sources() -> Result<(Vec<ModSource>, Vec<SourceError>)> {
+    Ok(discover(&bundled_dir()?, Limits::default()))
+}
+
+/// A browser has no folders, so the base game is built into the demo.
+#[cfg(target_arch = "wasm32")]
+fn bundled_sources() -> Result<(Vec<ModSource>, Vec<SourceError>)> {
+    Ok((vec![crate::bundled::base()], Vec::new()))
+}
+
 /// Loads the mods that ship with the game, for playing. Also returns the
 /// reasons why any mod files could not be read.
 pub fn load_bundled() -> Result<(LoadOutcome, Vec<String>)> {
-    let (sources, errors) = discover(&bundled_dir()?, Limits::default());
+    let (sources, errors) = bundled_sources()?;
     let unreadable: Vec<String> = errors.iter().map(ToString::to_string).collect();
     for error in &unreadable {
         log::warn!("{}", printable(&format!("cannot read {error}")));
@@ -180,6 +193,24 @@ mod tests {
         let found = broken_designs(&registry, &strings);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, id);
+    }
+
+    #[test]
+    fn the_built_in_base_game_is_the_one_on_disk() {
+        let built_in = load(vec![crate::bundled::base()], None).unwrap();
+        let on_disk = load_bundled().unwrap().0;
+        assert!(built_in.report.disabled.is_empty());
+        assert_eq!(
+            built_in.registry.fingerprint(),
+            on_disk.registry.fingerprint()
+        );
+        assert_eq!(built_in.registry.counts(), on_disk.registry.counts());
+        assert!(
+            crate::art::build(&built_in.registry)
+                .unwrap()
+                .missing
+                .is_empty()
+        );
     }
 
     #[test]
