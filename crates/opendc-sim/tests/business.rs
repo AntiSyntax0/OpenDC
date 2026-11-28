@@ -778,3 +778,31 @@ fn every_new_service_has_software_and_can_be_sold() {
         sell(&mut world, terms);
     }
 }
+
+#[test]
+fn each_day_remembers_what_it_used_and_whether_clients_were_served() {
+    let mut room = selling();
+    let world = &mut room.world;
+    world.run(30 * 24 * 60);
+    let used: Vec<_> = world.game().history().filter_map(|d| d.usage).collect();
+    assert_eq!(used.len(), world.game().history().count());
+    let last = used.last().unwrap();
+    assert!(last.watts > 0 && last.power_percent > 0);
+    assert!(last.internet_kbps > 0);
+    let (owed, down) = world.game().service_record();
+    assert!(owed > 0);
+    assert_eq!(down, 0);
+    // A server pulled out of use shows as downtime.
+    let server = room.servers[0];
+    let world = &mut room.world;
+    let cables: Vec<u32> = world
+        .game()
+        .plant()
+        .links()
+        .filter(|(_, l)| l.a.gear() == Some(server) || l.b.gear() == Some(server))
+        .map(|(number, _)| number)
+        .collect();
+    world.apply(Command::Disconnect { links: cables });
+    world.run(24 * 60);
+    assert!(world.game().service_record().1 > 0);
+}

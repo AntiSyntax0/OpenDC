@@ -10,24 +10,102 @@ use super::words::fill;
 use super::{Hud, Screen, World, text_area, wrapped};
 use crate::catalog::{bandwidth, money};
 use crate::gear::label;
+use crate::strings::Strings;
 
 const TILE: i32 = 30;
-const CHARTS: i32 = 290;
+/// How wide each of the two columns of charts is.
+const CHARTS: i32 = 204;
 const SIDE: WidgetId = WidgetId("monitor.side", 0);
 /// The days a chart reaches back.
 const DAYS: usize = 90;
 /// Satisfaction at which clients are content, out of this.
 const SATISFIED: u32 = 1000;
 
-/// A chart of one figure a day, the newest at the right.
-fn chart(pass: &mut Pass<'_>, rect: Rect, title: &str, latest: &str, values: &[i64]) {
+/// A length of time in its two largest units.
+fn lasting(strings: &Strings, seconds: u64) -> String {
+    let (days, hours) = (seconds / 86_400, seconds / 3600 % 24);
+    let (minutes, seconds) = (seconds / 60 % 60, seconds % 60);
+    let parts = [
+        (days, "ui.monitor.days"),
+        (hours, "ui.monitor.hours"),
+        (minutes, "ui.monitor.minutes"),
+        (seconds, "ui.monitor.seconds"),
+    ];
+    let first = parts.iter().position(|(n, _)| *n > 0).unwrap_or(3);
+    parts[first..]
+        .iter()
+        .take(2)
+        .map(|(n, key)| strings.with(key, &n.to_string()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The share of the time owed to clients that they were served, in parts of a
+/// million. It only says all of it if they never went without.
+fn served_ppm((owed, down): (u64, u64)) -> Option<u64> {
+    (owed > 0).then(|| owed.saturating_sub(down) * 1_000_000 / owed)
+}
+
+/// Client uptime in large figures, and how long a day, a month and a year at
+/// that figure would be without service.
+fn uptime_panel(pass: &mut Pass<'_>, strings: &Strings, rect: Rect, record: (u64, u64)) {
+    let title = strings.get("ui.monitor.uptime");
+    pass.text(rect.x + 2, rect.y, &title, theme::HEADING);
+    let well = Rect::new(rect.x, rect.y + Font::LINE, rect.w, rect.h - Font::LINE);
+    pass.bevel(well, theme::WELL, false);
+    let Some(ppm) = served_ppm(record) else {
+        let text = strings.get("ui.monitor.no_uptime");
+        let lines = pass.font().wrap(&text, well.w - 8);
+        for (i, line) in lines.iter().enumerate() {
+            let y = well.y + 6 + Font::LINE * i as i32;
+            pass.text(well.x + 4, y, line, theme::TEXT_SOFT);
+        }
+        return;
+    };
+    let figure = format!("{}.{:03}%", ppm / 10_000, ppm % 10_000 / 10);
+    let scale = 3;
+    let width = pass.font().width(&figure) * scale;
+    let color = if ppm >= 999_000 {
+        theme::MONEY
+    } else if ppm >= 990_000 {
+        theme::TEXT
+    } else {
+        theme::WARNING
+    };
+    pass.text_scaled(
+        well.x + (well.w - width) / 2,
+        well.y + 5,
+        &figure,
+        color,
+        scale,
+    );
+    let mut y = well.y + 8 + Font::HEIGHT * scale;
+    let down = 1_000_000 - ppm;
+    if down == 0 {
+        let text = strings.get("ui.monitor.no_downtime");
+        let x = well.x + (well.w - pass.font().width(&text)) / 2;
+        pass.text(x, y + Font::LINE, &text, theme::TEXT);
+        return;
+    }
+    for (key, days) in [("per_day", 1), ("per_month", 30), ("per_year", 365)] {
+        let seconds = days * 86_400 * down / 1_000_000;
+        let text = strings.with(&format!("ui.monitor.{key}"), &lasting(strings, seconds));
+        let x = well.x + (well.w - pass.font().width(&text)) / 2;
+        pass.text(x, y, &text, theme::TEXT);
+        y += Font::LINE;
+    }
+}
+
+/// A chart of one figure a day, the newest at the right. The top of the chart
+/// is `full`, or the highest figure if that is more.
+fn chart(pass: &mut Pass<'_>, rect: Rect, title: &str, latest: &str, values: &[i64], full: i64) {
     pass.text(rect.x + 2, rect.y, title, theme::HEADING);
     let width = pass.font().width(latest);
     pass.text(rect.right() - width - 2, rect.y, latest, theme::TEXT);
     let well = Rect::new(rect.x, rect.y + Font::LINE, rect.w, rect.h - Font::LINE);
     pass.bevel(well, theme::WELL, false);
     let inner = well.inset(2);
-    let high = values.iter().copied().max().unwrap_or(0).max(0);
+    let high = values.iter().copied().max().unwrap_or(0).max(full);
     let low = values.iter().copied().min().unwrap_or(0).min(0);
     let span = i128::from(high) - i128::from(low);
     if span == 0 {
@@ -139,8 +217,32 @@ impl Hud {
             ),
         ] {
             let title = strings.with(&format!("ui.monitor.{key}"), &days);
-            chart(pass, rect(i), &title, &latest, values);
+            chart(pass, rect(i), &title, &latest, values, 0);
         }
+
+        // The utilities, as shares of what they can carry.
+        let beside = |i: i32| Rect::new(area.x + CHARTS + 4, top + each * i, CHARTS, each - 3);
+        let used: Vec<_> = history.iter().filter_map(|d| d.usage).collect();
+        let power_share: Vec<i64> = used.iter().map(|u| u.power_percent.into()).collect();
+        let net_share: Vec<i64> = used.iter().map(|u| u.internet_percent.into()).collect();
+        let latest = |text: Option<String>| text.unwrap_or_else(|| "-".to_owned());
+        let power_latest = latest(
+            used.last()
+                .map(|u| format!("{} W, {}%", u.watts, u.power_percent)),
+        );
+        let net_latest = latest(used.last().map(|u| {
+            let mbps = u32::try_from(u.internet_kbps.div_ceil(1000)).unwrap_or(u32::MAX);
+            format!("{}, {}%", bandwidth(mbps.into()), u.internet_percent)
+        }));
+        for (i, key, latest, values) in [
+            (0, "chart_power", power_latest, &power_share),
+            (1, "chart_internet", net_latest, &net_share),
+        ] {
+            let title = strings.get(&format!("ui.monitor.{key}"));
+            chart(pass, beside(i), &title, &latest, values, 100);
+        }
+        uptime_panel(pass, strings, beside(2), game.service_record());
+
         if history.is_empty() {
             let text = strings.get("ui.monitor.no_history");
             pass.text(area.x + 8, top + Font::LINE + 8, &text, theme::TEXT_SOFT);
@@ -148,9 +250,9 @@ impl Hud {
 
         // The side: what wants attention, then the site.
         let side = Rect::new(
-            area.x + CHARTS + 6,
+            area.x + CHARTS * 2 + 10,
             top,
-            area.w - CHARTS - 6,
+            area.w - CHARTS * 2 - 10,
             area.bottom() - top,
         );
         let mut rows = Vec::new();

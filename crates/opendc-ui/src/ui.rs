@@ -343,6 +343,15 @@ impl Pass<'_> {
         }
     }
 
+    /// Text at a whole multiple of the font's size, for a figure that should
+    /// stand out. Its corner is rounded down to a multiple of `scale`.
+    pub fn text_scaled(&mut self, x: i32, y: i32, text: &str, color: Rgba, scale: i32) {
+        let zoom = self.frame.zoom;
+        self.frame.zoom = zoom * scale as f32;
+        self.text(x / scale, y / scale, text, color);
+        self.frame.zoom = zoom;
+    }
+
     pub fn text_shadowed(&mut self, x: i32, y: i32, text: &str, color: Rgba) {
         self.text(x + 1, y + 1, text, theme::TEXT_SHADOW);
         self.text(x, y, text, color);

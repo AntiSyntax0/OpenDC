@@ -7,6 +7,7 @@ use opendc_data::defs::StaffJob;
 use opendc_data::{Date, Id, Registry, fnv1a64};
 use serde::{Deserialize, Serialize};
 
+use crate::business::DayUsage;
 use crate::business::{Business, Ground, Ledger};
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
@@ -54,6 +55,9 @@ pub struct DaySummary {
     pub closing_cash: Money,
     /// Clients in service as the day ended.
     pub clients: u32,
+    /// What the day used. Days saved by older builds have none.
+    #[serde(default)]
+    pub usage: Option<DayUsage>,
 }
 
 /// What the player chose on the new game screen.
@@ -237,6 +241,16 @@ impl GameState {
     }
 
     /// Past days, oldest first.
+    /// Minutes of service owed to clients over the last 30 days, today among
+    /// them, and how many of those they went without.
+    pub fn service_record(&self) -> (u64, u64) {
+        let past = self.history.iter().rev().take(29).filter_map(|d| d.usage);
+        past.chain([self.business.usage()])
+            .fold((0, 0), |(owed, down), day| {
+                (owed + day.service_minutes, down + day.down_minutes)
+            })
+    }
+
     pub fn history(&self) -> impl Iterator<Item = &DaySummary> {
         self.history.iter()
     }
@@ -327,6 +341,7 @@ impl GameState {
             ledger,
             closing_cash: self.company.cash,
             clients: self.business.in_service(),
+            usage: Some(self.business.close_usage()),
         });
         self.date = self.date.next();
     }

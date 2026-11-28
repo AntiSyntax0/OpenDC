@@ -630,6 +630,24 @@ Decided 2026-11-28, after 0.2.0 was released:
   last 30 days.
 - A feature that would stop older saves loading is held back and raised first.
 
+How they were built (numbers are first guesses, not yet play-tested):
+
+- **Managed:** tickets are due in half the time and late ones cost twice the
+  satisfaction. Maintenance comes every 14 days with 72 hours to do it; left
+  overdue it takes the system down for 4 hours. Other tickets come at 70% of
+  usual (it was 180%). The company desk and each hired support agent can look
+  after 15 clients, more for a faster one; beyond that all managed clients lose
+  satisfaction daily. Well-cared ones gain it and are half as likely to leave.
+- **Storage:** NVMe drives form arrays apart from SATA and SAS solid state ones.
+  Only NVMe meets a need for NVMe; faster space meets a need for slower.
+- **Services:** four new pool roles, each with a free and a paid system, a
+  service to sell, its own support tickets and ready-made plans.
+- **Small drives:** SATA ports on the storage boards do not take SAS disks.
+- **Monitor:** power and internet charts show each day's peak as a share of what
+  the supply can carry. Downtime counts every minute a client in service was
+  unreachable or waiting on overdue maintenance. Days from older saves have no
+  usage figures, so those charts and the uptime start from the update.
+
 ## Installers
 
 Answers from 2026-11-28:

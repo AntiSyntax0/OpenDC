@@ -192,8 +192,11 @@ Open **Business** (`T`) once a server is running and online.
 7. **Overview** shows your reputation, the accounts and why shoppers went
    elsewhere.
 
-The **Monitor** (`I`) charts cash, daily profit and clients, lists what needs
-attention and shows each server's load.
+The **Monitor** (`I`) charts cash, daily profit and clients, and the busiest
+moment of each day on the electricity supply and the internet lines, as shares of
+what they can carry. It shows **client uptime** over the last 30 days: how much of
+the time owed to clients they were served, and how long a day, month and year of
+that would be down. It also lists what needs attention and each server's load.
 
 When a drive dies, the technician fits a spare from the store and the array is
 rebuilt. Order spares from the pool's server or keep them in stock. The new game

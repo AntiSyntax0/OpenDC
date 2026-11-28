@@ -130,8 +130,50 @@ const fn usual() -> u16 {
     100
 }
 
+/// How much of its utilities the company used in a day, and how well its
+/// clients were served.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayUsage {
+    /// The most power drawn at once.
+    pub watts: u32,
+    /// The most of what the electricity supply can carry that was in use, in
+    /// percent, going by its busiest phase.
+    pub power_percent: u32,
+    /// The busiest hour on all internet lines together, in kilobits a second.
+    pub internet_kbps: u64,
+    /// That hour as a share of what the lines could carry, in percent.
+    pub internet_percent: u32,
+    /// Minutes that clients were owed service, added over all clients.
+    pub service_minutes: u64,
+    /// How many of those minutes they were without it.
+    pub down_minutes: u64,
+}
+
+impl DayUsage {
+    fn meter_power(&mut self, power: &PowerFlow) {
+        if let Some(panel) = &power.panel {
+            let busiest = panel.phase_ma.into_iter().max().unwrap_or(0);
+            let percent = u64::from(busiest) * 100 / u64::from(panel.rating_ma.max(1));
+            self.watts = self.watts.max(panel.watts);
+            self.power_percent = self
+                .power_percent
+                .max(u32::try_from(percent).unwrap_or(u32::MAX));
+        }
+    }
+
+    fn meter_internet(&mut self, line: traffic::LinkLoad) {
+        if line.kbps >= self.internet_kbps {
+            self.internet_kbps = line.kbps;
+            self.internet_percent = line.percent();
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Business {
+    /// What the day under way has used so far.
+    #[serde(default)]
+    usage: DayUsage,
     /// Days since the game began.
     day: u32,
     standing: i64,
@@ -197,6 +239,7 @@ impl Business {
     /// A company that has sold nothing yet. The seed is for the job board.
     pub(crate) fn new(seed: u64) -> Self {
         Self {
+            usage: DayUsage::default(),
             day: 0,
             standing: i64::from(START_REPUTATION) * STANDING,
             pools: Vec::new(),
@@ -311,13 +354,25 @@ impl Business {
             self.sample(ground, &power, &network);
             if minute.is_multiple_of(60) {
                 self.hour(ground, &network, minute / 60);
+                self.usage.meter_internet(self.traffic.internet);
             }
         }
         self.work_support(ground, minute);
     }
 
+    /// What the day under way has used so far.
+    pub fn usage(&self) -> DayUsage {
+        self.usage
+    }
+
+    /// Hands over the day's usage and starts the next day's.
+    pub(crate) fn close_usage(&mut self) -> DayUsage {
+        std::mem::take(&mut self.usage)
+    }
+
     fn sample(&mut self, ground: &mut Ground<'_>, power: &PowerFlow, network: &Network) {
         self.meter(power);
+        self.usage.meter_power(power);
         self.install_systems(ground.registry, ground.plant, network);
         self.rebuild(ground, network);
         self.watch_clients(ground, power, network);

@@ -563,7 +563,9 @@ impl Business {
                     }
                 }
                 ClientState::Active => {
+                    self.usage.service_minutes += u64::from(step);
                     if !up || client.unpatched > 0 {
+                        self.usage.down_minutes += u64::from(step);
                         client.down_minutes = (client.down_minutes + step).min(24 * 60);
                     }
                     client.unpatched = client.unpatched.saturating_sub(step);
