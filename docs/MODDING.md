@@ -149,11 +149,11 @@ basis points (hundredths of a percent).
 | `socket` | none |
 | `memory_type` | none |
 | `form_factor` | `applies_to`: `board` or `psu` |
-| `chassis` | `rack_units`, `board_form_factors`, `psu_form_factor`, `psu_bays`, `lff_bays?`, `sff_bays?`, `u2_bays?`, `expansion_slots`, `full_height_cards`, `max_card_length_mm`, `max_cooler_height_mm`, `airflow` (`low`, `high`), `fan_power_w` |
+| `chassis` | `rack_units`, `nodes?` ([see below](#chassis-with-several-nodes)), `board_form_factors`, `psu_form_factor`, `psu_bays`, `lff_bays?`, `sff_bays?`, `u2_bays?`, `expansion_slots`, `full_height_cards`, `max_card_length_mm`, `max_cooler_height_mm`, `airflow` (`low`, `high`), `fan_power_w` |
 | `motherboard` | `form_factor`, `socket`, `cpu_sockets`, `memory_type`, `dimm_slots`, `channels_per_cpu`, `max_dimm_gb`, `pcie_slots?` (`lanes`, `gen`, `needs_cpus?`), `sata_ports?`, `m2_slots?`, `u2_ports?`, `onboard_nics?` (port groups), `power_w`, `layout?` ([see below](#motherboard-layouts)) |
 | `cpu` | `socket`, `cores`, `threads`, `base_mhz`, `boost_mhz`, `idle_w`, `tdp_w`, `memory_types`, `memory_channels`, `max_sockets`, `pcie_lanes`, `pcie_gen`, `compute_score` |
 | `memory` | `memory_type`, `capacity_gb`, `speed_mt`, `power_mw` |
-| `drive` | `interface` (`sata`, `sas`, `nvme_u2`, `nvme_m2`), `form` (`lff`, `sff`, `m2`), `media` (`hdd`, `ssd`), `capacity_gb`, `read_mbs`, `write_mbs`, `iops`, `idle_mw`, `active_mw`, `endurance_tbw?` |
+| `drive` | `interface` (`sata`, `sas`, `nvme_u2`, `nvme_m2`), `form` (`lff`, `sff`, `m2`), `media` (`hdd`, `ssd`), `capacity_gb`, `read_mbs`, `write_mbs`, `iops`, `idle_mw`, `active_mw`, `endurance_tbw?`, `grade?` (`consumer`, `enterprise`, `performance`), `yearly_failure_bp?` (chance of dying within a year) |
 | `controller` | `mode` (`hba`, `raid`), `interfaces`, `drive_ports`, `raid_levels?` (`raid0`, `raid1`, `raid5`, `raid6`, `raid10`), `pcie_lanes`, `pcie_gen`, `power_w` |
 | `nic` | `ports` (a port group), `pcie_lanes`, `pcie_gen`, `low_profile`, `length_mm`, `power_w` |
 | `accelerator` | `pcie_lanes`, `pcie_gen`, `slots`, `low_profile`, `length_mm`, `memory_gb`, `idle_w`, `tdp_w`, `ai_score`, `video_score`, `aux_power` |
@@ -173,7 +173,7 @@ basis points (hundredths of a percent).
 | `panel` | `regions`, `main_amps`, `slots` (pole spaces), `store_units` |
 | `breaker` | `regions`, `amps`, `poles` |
 | `cable` | `medium` (`copper`, `dac`, `multimode`, `singlemode`, `cord`, `feed`), `lengths_m` (shortest first), `price_per_m`, `reach?` (copper: `speed_mbps` and `metres`), `port?` and `speed_mbps?` (DAC), `inlet?` (cords) |
-| `transceiver` | `port`, `speed_mbps`, `fiber` (`multimode`, `singlemode`), `reach_m` |
+| `transceiver` | `port`, `speed_mbps`, `fiber` (`multimode`, `singlemode`, or `copper` for a module that takes a copper cable), `reach_m` |
 | `provider` | none |
 | `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `handoff?` (a port group; internet only, copper gigabit if left out), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit) |
 
@@ -182,6 +182,13 @@ minutes up to a week (10080). With 0 it is built at once.
 
 A port group is `{ count = 2, speed_mbps = 10000, port = "sfp_plus" }`, where
 `port` is `rj45`, `sfp_plus`, `sfp28`, `qsfp28`, `qsfp56` or `qsfp112`.
+
+### Chassis with several nodes
+
+A `chassis` with `nodes` above 1 holds that many servers, which share its power
+supplies. A design describes one node and every node is built the same, so the
+bays and card slots are those of one node. Each node takes its own network
+cables.
 
 ### Motherboard layouts
 
@@ -243,30 +250,59 @@ take the fields for parts above. A cable's `price` is paid per cable, plus
 ### Selling
 
 These kinds hold everything the game sells and who buys it, so a mod can add
-systems, services, add-ons, kinds of client, tickets and ready-made plans. Fields
-ending in `_cents` are in hundredths of a currency unit. Contracts are not here
+systems, services, add-ons, kinds of client, tickets, staff and ready-made plans.
+Fields ending in `_cents` are in hundredths of a currency unit. Contracts are not here
 yet.
 
 | Kind | Fields (`?` marks optional ones) |
 |---|---|
-| `os` | `role` (`bare_metal`, `hypervisor`, `storage`, `web`), `monthly_fee?` (whole currency units for each server), `install_minutes`, `memory_gb` (kept for itself), `supported?` |
+| `os` | `role` (`bare_metal`, `hypervisor`, `storage`, `web`), `fee_cents?` (a month, for each unit of `licence`), `licence?` (`server`, `core`, `client`, `terabyte`; `server` if left out), `licence_min?` (fewest units billed for a server), `ticket_percent?`, `memory_percent?` (memory it can sell; above 100 shares it), `software_raid?` (RAID levels it builds without a card), `install_minutes`, `memory_gb` (kept for itself), `supported?` |
 | `service_type` | `role` (the pools it runs on), `thread_milli` (thousandths of a processor thread that an account keeps busy at most), `memory_mb`, `base_cents` and `per_100gb_cents` (the going monthly rate) |
-| `market` | `product` (`dedicated`, `vps`, `service`, `colo`), `base_cents`, and rates `core_cents?`, `memory_gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`, `port_100mbps_cents?`, `unit_cents?`, `watts_100_cents?`, `traffic_tb_cents?`. A service takes its rate from its `service_type`. |
+| `market` | `product` (`dedicated`, `vps`, `service`, `colo`), `base_cents`, and rates `core_cents?`, `memory_gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`, `port_100mbps_cents?`, `unit_cents?`, `watts_100_cents?`, `traffic_tb_cents?`, `commit_100mbps_cents?`. A service takes its rate from its `service_type`. |
 | `addon` | `products`, `market_cents` (what clients expect to pay a month), `cost_cents` (what it costs you for each client), `backup_percent?` (storage taken, as a share of the plan's disk), `ticket_percent?` (100 is usual) |
 | `segment` | `min_reputation?`, `price_percent`, `uptime_percent`, `speed_percent` (how much each matters; 100 is usual), `supported_os?`, `patience` (0 to 1000), `tickets_milli` (thousandths of a ticket for each client a month), `cpu_percent`, `memory_percent`, `disk_percent` (use at busy times), `peak_hour`, `term_weights` (monthly, quarterly, yearly), `wants`, `addons?` (each an `addon` and a `percent` chance), `names` |
-| `ticket` | `products`, `cause` (`routine`, `slow`, `down`, `upgrade`), `hands_on?`, `minutes`, `due_hours`, `weight`, `late_penalty` (satisfaction of 1000 lost for each day late), `automate_fee?` (leave out if it cannot be automated), `automate_monthly?` |
-| `plan_template` | `product`, `service?`, `size`, `price_cents`, `setup_cents?`, `overage_tb_cents?`, `overage_kwh_cents?`, `addons?` (each an `addon` and its `price_cents`) |
+| `ticket` | `products`, `cause` (`routine`, `slow`, `down`, `upgrade`), `hands_on?`, `minutes`, `due_hours`, `weight`, `late_penalty` (satisfaction of 1000 lost for each day late), `automate_fee?` (leave out if it cannot be automated), `automate_monthly?`, `cases?` ([see below](#tickets-answered-by-hand)) |
+| `staff` | `about`, `job` (`support`, `night_support`, `technician`, `logistics`, `sales`), `power`, `hire_fee`, `monthly` (whole currency units) |
+| `plan_template` | `product`, `service?`, `size`, `price_cents`, `setup_cents?`, `overage_tb_cents?`, `overage_mbps_cents?` (burstable), `overage_kwh_cents?`, `addons?` (each an `addon` and its `price_cents`), `upgrades?`, `sell_smaller?` (on if left out) |
 
 A segment's `wants` are each a `product`, a `service?`, `leads_milli`
 (thousandths of a shopper a month, for a middling reputation) and `sizes`. A size,
 here and in a plan template, has any of `cores`, `memory_gb`, `ssd_gb`, `hdd_gb`,
-`port_mbps`, `traffic_gb` (0 is unmetered), `units`, `cage_racks` and `watts`.
+`port_mbps`, `traffic_gb` (0 is unmetered, or burstable with a commit),
+`commit_mbps` (burstable: the 95th percentile rate included), `units`,
+`cage_racks` and `watts`.
+
+A plan template's `upgrades` are monthly prices for going beyond its size:
+`core_cents?`, `memory_gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`,
+`traffic_tb_cents?`, `watts_100_cents?` and `commit_100mbps_cents?`. What is left
+out is not offered. With `sell_smaller`, a shopper who wants less than the plan
+may buy it cut down for less.
+
+A staff member's `power` is a support desk's speed in percent of the company
+desk's, or for the others the percent added to the technician's speed, taken off
+delivery times or added to the number of shoppers.
+
+### Tickets answered by hand
+
+A ticket's `cases` are how it can read when the player answers it. Each has
+`says` (the client's message), `right` (the answer that closes it) and `wrong`
+(exactly two answers that do not):
+
+```toml
+[[ticket.cases]]
+says = "My server stopped answering. Even ping gets nothing."
+right = "Power cycle it from the management controller"
+wrong = ["Raise their bandwidth limit", "Reset their control panel password"]
+```
+
+A ticket without cases is always left to the desk.
 
 See [`segments.toml`](../mods/base/data/segments.toml),
 [`systems.toml`](../mods/base/data/systems.toml),
 [`plans.toml`](../mods/base/data/plans.toml),
 [`addons.toml`](../mods/base/data/addons.toml),
-[`tickets.toml`](../mods/base/data/tickets.toml) and
+[`tickets.toml`](../mods/base/data/tickets.toml),
+[`staff.toml`](../mods/base/data/staff.toml) and
 [`market.toml`](../mods/base/data/market.toml).
 
 ## Sprites
@@ -373,8 +409,17 @@ Interface text uses keys starting with `ui.`; see
 value. The parts catalog labels a data field with `ui.field.<name>` and names a
 fixed choice with `ui.value.<choice>`.
 
+The tutorial's text is under `ui.tutorial.`. It names some base parts and
+buttons, so a mod that removes those may want to change it.
+
 Entry names and descriptions are written in English inside the entries.
 Translating them, and choosing a language, will come later.
+
+## Saves
+
+A save records a fingerprint of the game data it was made with, and opens only
+with the same data. Adding, removing or updating a mod that changes content makes
+earlier saves refuse to open. Repainting sprites does not.
 
 ## Limits
 

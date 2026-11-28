@@ -8,10 +8,11 @@ it powered and cooled, sell hosting and take on client contracts. The whole game
 is meant to be moddable.
 
 > **Status: early development.** You can build a campus, design servers, rack,
-> power and cable your equipment, and sell dedicated servers, virtual servers,
-> services and colocation to clients. There are no contracts or hardware failures
-> yet, cooling is not simulated and games cannot be saved. All prices are
-> placeholders and the economy is not balanced. See the
+> power and cable your equipment, sell dedicated servers, virtual servers,
+> services and colocation to clients, deal with drive failures and support
+> tickets, hire staff and save your game. There are no contracts yet and cooling
+> is not simulated. All prices are placeholders and the economy is not balanced.
+> See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -22,6 +23,8 @@ the game *Dead Sector*, which is one of its inspirations.
 
 When the game opens, pick how to begin: a small room with savings, or empty land
 with a large loan. The game starts paused; you can build while paused.
+**Play the tutorial** on that screen leads you from an empty room to your first
+sale. `H` shows or hides it.
 
 - **Build** (`G`): choose land, flooring, a wall, a door, a cable tray or shelving, then
   click or drag on the map. The cost, or the reason it cannot be done, shows
@@ -64,6 +67,11 @@ Open **Servers** (`V`).
   it in every empty slot that takes it. The tabs under the picture list problems
   and warnings, and the server's figures.
 - **Parts:** racks, switches, power gear, panels, breakers, cables and modules.
+- **Names:** click the name field in the builder to call a design what you like.
+  Pools and plans can be renamed too.
+- **Dense cases** hold two, four or eight servers that share power supplies. You
+  design one, and every node is built the same. Each node needs its own network
+  cable.
 - **Orders:** designs cost nothing; ordering one pays for its parts. A truck
   brings the goods after hours or days, depending on the slowest part, and they
   wait in the store. You can cancel until they arrive.
@@ -101,18 +109,34 @@ opendc --start base:start/starter_room --commands docs/examples/racks.toml
 Open **Business** (`T`) once a server is running and online.
 
 1. **Pools:** make a pool and choose its system: whole servers, virtual servers,
-   web hosting or storage. Add servers to it. Installing takes a while. A pool
-   can sell more than its servers have; busy hours may then run slow.
+   web hosting or storage. Systems differ in how their licence is counted (per
+   server, core, client or terabyte). Choose a RAID level and whether to keep hot
+   spares, then add servers. Installing takes a while. A pool can sell more than
+   its servers have; busy hours may then run slow.
 2. **Plans:** start from a ready-made plan, then set its price, size, limits,
    add-ons, discounts and promotion. The window shows the going rate. When you
-   change a plan, clients can keep their old prices.
+   change a plan, clients can keep their old prices. A plan can also be sold cut
+   down for less or with paid upgrades. Traffic can be unmetered, a monthly
+   allowance, or burstable: billed only if the 95th percentile of the month is
+   above the committed rate.
 3. **Clients** sign up by themselves when a plan suits them. Virtual servers and
    services start on their own if the pool has room. A plan can ask you to
    approve each order.
 4. **Tickets:** clients ask for help. The support desk does remote work and the
-   technician hands-on work. Set which come first, and pay to automate some.
-5. **Overview** shows your reputation, the accounts and why shoppers went
+   technician hands-on work. Set which come first, and pay to automate some. To
+   answer tickets yourself, click one and pick an answer; you can also stand the
+   company desk down so that they wait for you.
+5. **Staff:** hire support for day or night, technicians, logistics and sales.
+   Wages are paid each day.
+6. **Overview** shows your reputation, the accounts and why shoppers went
    elsewhere.
+
+The **Monitor** (`I`) charts cash, daily profit and clients, lists what needs
+attention and shows each server's load.
+
+When a drive dies, the technician fits a spare from the store and the array is
+rebuilt. Order spares from the pool's server or keep them in stock. The new game
+screen sets how often drives fail: at a realistic rate you will rarely see one.
 
 For **colocation**, open a rack, switch on *Rent out free space* and sell a
 colocation plan. The client's equipment comes by truck, and the technician racks
@@ -135,6 +159,25 @@ opendc --start base:start/starter_room --commands docs/examples/racks.toml \
 Floored tiles count as indoors. Trays only go indoors, and under-floor trays need
 a raised floor.
 
+## Saving
+
+Press `L` or the disk button to save and load by name. `F5` quicksaves and `F9`
+loads the quicksave. A game in progress is also saved to `Autosave` every five
+minutes and when you quit. Loading always leaves the game paused.
+
+Saves are kept in:
+
+- **Windows:** `%APPDATA%\OpenDC\saves`
+- **macOS:** `~/Library/Application Support/OpenDC/saves`
+- **Linux:** `~/.local/share/opendc/saves` (or under `$XDG_DATA_HOME`)
+
+For a portable copy, put a `saves` folder or an empty `portable.txt` file beside
+the program, and saves stay there. The environment variable `OPENDC_SAVES` names
+any other folder.
+
+While the game is in early development, **a new build may refuse saves from an
+older one**.
+
 ## Controls
 
 The toolbar along the top does most of this too; rest the pointer on a button to
@@ -151,6 +194,10 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 | `K` | Racks window; finishes choosing a cable's way |
 | `P` | Electrical panel window |
 | `T` | Business window |
+| `I` | Monitor |
+| `L` | Save and load window |
+| `F5` / `F9` | Quicksave, load the quicksave |
+| `H` | Tutorial |
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
 | `M` | Mods report |

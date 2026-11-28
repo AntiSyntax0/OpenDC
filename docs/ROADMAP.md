@@ -31,11 +31,14 @@ and a downloadable build to play-test.
      tickets, metered network traffic, daily money with a measured power bill,
      reputation unlocks
    - 7b. [ ] Job board and repeat clients, batch, burst, hosting and storage
-     contracts, SLAs, RAID, drive failures and backups
-8. [ ] Saves, settings (including a complexity setting), sandbox, mod manager,
+     contracts, SLAs
+   - Done early, after play-testing 7a: [x] RAID, hot spares and drive failures,
+     burstable traffic, hiring staff, answering tickets by hand, dense chassis,
+     a monitor window
+8. [ ] Saves (done: [x] save slots, autosave, quicksave), settings (including a complexity setting), sandbox, mod manager,
        first script hooks, example mod, `MODDING.md`
 9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
-       and a short tutorial
+       and a short tutorial (done early: [x] tutorial)
 
 ## Later milestones
 
