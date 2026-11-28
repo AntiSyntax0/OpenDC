@@ -157,10 +157,17 @@ impl Hud {
         let plant = game.plant();
         let power = game.power_flow(world.registry);
         let network = game.network(world.registry);
+        let company = strings.get("ui.problems.company");
         let alerts: Vec<String> = trouble::find(world, strings)
             .into_iter()
             .filter(|p| p.level != Level::Money || p.gear.is_none())
-            .map(|p| format!("{}: {}", p.subject, p.text))
+            .map(|p| {
+                if p.subject == company {
+                    p.text
+                } else {
+                    format!("{}: {}", p.subject, p.text)
+                }
+            })
             .collect();
         let internet = business.traffic().internet;
 

@@ -10,8 +10,9 @@ is meant to be moddable.
 > **Status: early development.** You can build a campus, design servers, rack,
 > power and cable your equipment, sell dedicated servers, virtual servers,
 > services and colocation to clients, deal with drive failures and support
-> tickets, take and bid for contracts, hire staff and save your game. Cooling is
-> not simulated yet. All prices are placeholders and the economy is not balanced.
+> tickets, take and bid for contracts, hire staff, save your game and add mods.
+> The first playable milestone (M1) is built and waits for play-testing before
+> it is released as 0.2.0. Cooling is not simulated yet. All prices are placeholders and the economy is not balanced.
 > See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
@@ -24,7 +25,8 @@ the game *Dead Sector*, which is one of its inspirations.
 ## Play in your browser
 
 **[Play the demo](https://antisyntax0.github.io/OpenDC/demo/)**, with nothing to
-download or install. It is the whole game as it is on `main`, except that
+download or install. It stays at the first milestone, version 0.2.0, to stay
+light; later milestones are in the download only. In the demo
 **nothing is saved** (closing or reloading the page ends your game) and only the
 base game's content is in it. It needs a computer with a mouse and keyboard, and
 a browser with WebGL 2. Some workplaces and remote desktops block the site or

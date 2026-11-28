@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # The browser demo stays at the first milestone, to stay light. Once this
+  # release is tagged the demo is built from it; until then, from main. The
+  # website around it always comes from main.
+  DEMO_TAG: v0.2.0
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -332,6 +338,30 @@ jobs:
           cargo clippy --locked --profile web --target wasm32-unknown-unknown
           -p opendc -- -D warnings
       - run: web/build.sh dist/web
+      - name: Look for the release the demo stays at
+        id: demo
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$DEMO_TAG" >/dev/null; then
+            echo "tagged=true" >>"$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.demo.outputs.tagged == 'true'
+        with:
+          ref: ${{ env.DEMO_TAG }}
+          path: demo-release
+      # Built by that release's own script, with the tools it asks for.
+      - name: Put the demo of that release in place
+        if: steps.demo.outputs.tagged == 'true'
+        run: |
+          out=$GITHUB_WORKSPACE/dist/demo-release
+          cd demo-release
+          rustup toolchain install && rustup target add wasm32-unknown-unknown
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          if [ "$(wasm-bindgen --version)" != "wasm-bindgen $version" ]; then
+            cargo install wasm-bindgen-cli --version "$version" --locked --force
+          fi
+          GITHUB_SHA=$(git rev-parse HEAD) web/build.sh "$out"
+          cp -R "$out/demo/." "$GITHUB_WORKSPACE/dist/web/demo/"
       - name: Open the website and the demo in Chrome
         run: node web/smoke.mjs dist/web screenshot-web.png
       - uses: actions/upload-artifact@v7

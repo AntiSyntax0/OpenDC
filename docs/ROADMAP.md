@@ -18,6 +18,9 @@ previews and moving equipment, as test builds. 0.2.0 is the finished M1 and the 
 
 ## M1: Playable vertical slice
 
+All of it is built (2026-11-28) and published as test builds. It becomes the
+stable 0.2.0 after play-testing.
+
 1. [x] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
 2. [x] Renderer and sprite generator: generated PNG art that mods can repaint,
        walls with cutaway, racks with live contents, day and night
