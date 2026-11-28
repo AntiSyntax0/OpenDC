@@ -213,3 +213,35 @@ addons = [
     { addon = "base:addon/ddos", price_cents = 900 },
     { addon = "base:addon/remote_hands", price_cents = 2000 },
 ]
+
+# Burstable plans bill by the 95th percentile: the port may run flat out for
+# one hour in twenty before it counts. 100 Mb/s flat all month is 32.4 TB.
+
+[[plan_template]]
+id = "vps_burst"
+name = "VPS Burst"
+product = "vps"
+size = { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, commit_mbps = 100 }
+price_cents = 6600
+overage_mbps_cents = 25
+upgrades = { core_cents = 500, memory_gb_cents = 300, ssd_100gb_cents = 700, hdd_100gb_cents = 200, commit_100mbps_cents = 900 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+]
+
+[[plan_template]]
+id = "dedicated_burst"
+name = "Dedicated Burst"
+product = "dedicated"
+size = { cores = 6, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, commit_mbps = 200 }
+price_cents = 27000
+setup_cents = 5000
+overage_mbps_cents = 40
+upgrades = { memory_gb_cents = 200, ssd_100gb_cents = 450, hdd_100gb_cents = 70, commit_100mbps_cents = 2000 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+]

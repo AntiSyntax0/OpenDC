@@ -1,7 +1,9 @@
 //! The plans on sale and their price books.
 
 use opendc_data::defs::{ProductKind, Sizing, Upgrades};
-use opendc_sim::business::{PlanAddon, PlanTerms, Promo, going_rate, rate_of, terms_from_template};
+use opendc_sim::business::{
+    GB_PER_MBPS, PlanAddon, PlanTerms, Promo, going_rate, rate_of, terms_from_template,
+};
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -34,6 +36,7 @@ const PORTS: &[u32] = &[100, 1000, 2500, 10_000, 25_000, 40_000, 100_000];
 const TRAFFIC: &[u32] = &[
     0, 500, 1000, 2000, 3000, 5000, 10_000, 20_000, 50_000, 100_000,
 ];
+const COMMITS: &[u32] = &[0, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000];
 const UNITS: &[u32] = &[1, 2, 4, 10, 21, 42];
 const CAGES: &[u32] = &[0, 1, 2, 3, 4, 6, 8];
 const WATTS: &[u32] = &[
@@ -129,7 +132,9 @@ enum Field {
     Traffic,
     Price,
     Setup,
+    Commit,
     OverageTb,
+    OverageMbps,
     OverageKwh,
     Quarterly,
     Annual,
@@ -153,6 +158,7 @@ enum Extra {
     Ssd,
     Hdd,
     Traffic,
+    Commit,
     Watts,
 }
 
@@ -164,6 +170,7 @@ impl Extra {
             Self::Ssd => "up_ssd",
             Self::Hdd => "up_hdd",
             Self::Traffic => "up_traffic",
+            Self::Commit => "up_commit",
             Self::Watts => "up_watts",
         }
     }
@@ -175,6 +182,7 @@ impl Extra {
             Self::Ssd => &mut upgrades.ssd_100gb_cents,
             Self::Hdd => &mut upgrades.hdd_100gb_cents,
             Self::Traffic => &mut upgrades.traffic_tb_cents,
+            Self::Commit => &mut upgrades.commit_100mbps_cents,
             Self::Watts => &mut upgrades.watts_100_cents,
         }
     }
@@ -188,6 +196,7 @@ impl Extra {
             Self::Ssd => one.ssd_gb = 100,
             Self::Hdd => one.hdd_gb = 100,
             Self::Traffic => one.traffic_gb = 1000,
+            Self::Commit => one.commit_mbps = 100,
             Self::Watts => one.watts = 100,
         }
         let rate = |size: &Sizing| {
@@ -196,7 +205,21 @@ impl Extra {
         (rate(&one) - rate(&Sizing::default())).max(25)
     }
 
-    fn offered(product: ProductKind) -> &'static [Self] {
+    /// The upgrades that mean something for a plan, by how it bills traffic.
+    fn offered(terms: &PlanTerms) -> impl Iterator<Item = Self> {
+        let burstable = terms.size.commit_mbps > 0;
+        let metered = terms.size.traffic_gb > 0;
+        Self::for_product(terms.product)
+            .iter()
+            .copied()
+            .filter(move |&extra| match extra {
+                Self::Traffic => metered,
+                Self::Commit => burstable,
+                _ => true,
+            })
+    }
+
+    fn for_product(product: ProductKind) -> &'static [Self] {
         match product {
             ProductKind::Vps => &[
                 Self::Core,
@@ -204,11 +227,18 @@ impl Extra {
                 Self::Ssd,
                 Self::Hdd,
                 Self::Traffic,
+                Self::Commit,
             ],
             // A whole server has the processors it has.
-            ProductKind::Dedicated => &[Self::Memory, Self::Ssd, Self::Hdd, Self::Traffic],
+            ProductKind::Dedicated => &[
+                Self::Memory,
+                Self::Ssd,
+                Self::Hdd,
+                Self::Traffic,
+                Self::Commit,
+            ],
             ProductKind::Service => &[Self::Ssd, Self::Hdd],
-            ProductKind::Colo => &[Self::Watts, Self::Traffic],
+            ProductKind::Colo => &[Self::Watts, Self::Traffic, Self::Commit],
         }
     }
 }
@@ -226,12 +256,21 @@ fn fields(terms: &PlanTerms, addons: usize) -> Vec<Field> {
         ProductKind::Service => [F::Ssd, F::Hdd].as_slice(),
         ProductKind::Colo => [F::Units, F::Cage, F::Watts].as_slice(),
     });
-    out.extend([F::Port, F::Traffic, F::OverageTb]);
+    out.extend([F::Port, F::Traffic]);
+    // Traffic is billed by what is moved, or by the 95th percentile.
+    if terms.product != ProductKind::Service {
+        out.push(F::Commit);
+    }
+    out.push(if terms.size.commit_mbps > 0 {
+        F::OverageMbps
+    } else {
+        F::OverageTb
+    });
     if terms.product == ProductKind::Colo {
         out.push(F::OverageKwh);
     }
     out.push(F::SellSmaller);
-    out.extend(Extra::offered(terms.product).iter().map(|&e| F::Upgrade(e)));
+    out.extend(Extra::offered(terms).map(F::Upgrade));
     out.extend((0..addons).map(F::Addon));
     out.extend([F::Quarterly, F::Annual, F::Promo]);
     if terms.promo.is_some() {
@@ -269,9 +308,20 @@ fn shown(world: &World<'_>, strings: &Strings, terms: &PlanTerms, field: Field) 
         F::Cage => [text("cage"), size.cage_racks.to_string()],
         F::Watts => [text("watts"), quantity("w", size.watts.into())],
         F::Port => [text("port"), bandwidth(size.port_mbps.into())],
+        F::Commit => [
+            text("commit"),
+            if size.commit_mbps == 0 {
+                strings.get("ui.off")
+            } else {
+                bandwidth(size.commit_mbps.into())
+            },
+        ],
+        F::OverageMbps => [text("overage_mbps"), money(terms.overage_mbps)],
         F::Traffic => [
             text("traffic"),
-            if size.traffic_gb == 0 {
+            if size.commit_mbps > 0 {
+                strings.get("ui.business.by_percentile")
+            } else if size.traffic_gb == 0 {
                 strings.get("ui.business.unmetered")
             } else {
                 words::gigabytes(size.traffic_gb.into())
@@ -381,8 +431,30 @@ fn change(world: &World<'_>, terms: &mut PlanTerms, field: Field, up: bool) {
             sizing.units = u8::from(sizing.cage_racks == 0);
         }
         F::Watts => size(&mut sizing.watts, WATTS),
-        F::Port => size(&mut sizing.port_mbps, PORTS),
-        F::Traffic => size(&mut sizing.traffic_gb, TRAFFIC),
+        F::Port => {
+            size(&mut sizing.port_mbps, PORTS);
+            sizing.commit_mbps = sizing.commit_mbps.min(sizing.port_mbps);
+        }
+        F::Traffic => {
+            // Choosing an allowance turns burstable billing off.
+            if sizing.commit_mbps > 0 {
+                sizing.commit_mbps = 0;
+                sizing.traffic_gb = 1000;
+            } else {
+                size(&mut sizing.traffic_gb, TRAFFIC);
+            }
+        }
+        F::Commit => {
+            size(&mut sizing.commit_mbps, COMMITS);
+            sizing.commit_mbps = sizing.commit_mbps.min(sizing.port_mbps);
+            if sizing.commit_mbps > 0 {
+                sizing.traffic_gb = 0;
+                if terms.overage_mbps == Money::ZERO {
+                    terms.overage_mbps = Money::from_cents(25);
+                }
+            }
+        }
+        F::OverageMbps => terms.overage_mbps = moved(terms.overage_mbps, 5, up),
         F::Price => terms.price = price_moved(terms.price, up),
         F::Setup => terms.setup = price_moved(terms.setup, up),
         F::OverageTb => terms.overage_tb = moved(terms.overage_tb, 100, up),
@@ -725,6 +797,34 @@ impl Hud {
         let color = if dear { theme::WARNING } else { theme::TEXT };
         column.text(pass, &text, color);
         column.gap();
+        let size = &terms.size;
+        if size.commit_mbps > 0 {
+            let flat = words::gigabytes(u64::from(size.commit_mbps) * u64::from(GB_PER_MBPS));
+            let text = fill(
+                strings,
+                "ui.business.burst_help",
+                &[
+                    &bandwidth(size.commit_mbps.into()),
+                    &bandwidth(size.port_mbps.into()),
+                    &flat,
+                ],
+            );
+            column.text(pass, &text, theme::TEXT_SOFT);
+            column.gap();
+        } else if size.traffic_gb > 0 {
+            // The steady rate that would just use the allowance up.
+            let flat = (size.traffic_gb / GB_PER_MBPS).max(1);
+            let text = fill(
+                strings,
+                "ui.business.transfer_help",
+                &[
+                    &words::gigabytes(size.traffic_gb.into()),
+                    &bandwidth(flat.into()),
+                ],
+            );
+            column.text(pass, &text, theme::TEXT_SOFT);
+            column.gap();
+        }
         for addon in &terms.addons {
             if let Some(entry) = world.registry.addon.get(&addon.addon) {
                 let cost = money(Money::from_cents(entry.spec.cost_cents));

@@ -201,6 +201,7 @@ names = [
 product = "vps"
 leads_milli = 3500
 sizes = [
+    { cores = 4, memory_gb = 8, ssd_gb = 80, port_mbps = 1000, commit_mbps = 50 },
     { cores = 4, memory_gb = 8, ssd_gb = 80, port_mbps = 1000, traffic_gb = 3000 },
     { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 5000 },
 ]
@@ -209,6 +210,7 @@ sizes = [
 product = "dedicated"
 leads_milli = 1500
 sizes = [
+    { cores = 6, memory_gb = 32, ssd_gb = 480, port_mbps = 1000, commit_mbps = 100 },
     { cores = 6, memory_gb = 32, ssd_gb = 480, port_mbps = 1000, traffic_gb = 10000 },
     { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, traffic_gb = 10000 },
 ]
@@ -249,6 +251,7 @@ names = [
 product = "vps"
 leads_milli = 3000
 sizes = [
+    { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, commit_mbps = 50 },
     { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 },
     { cores = 4, memory_gb = 16, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 },
     { cores = 8, memory_gb = 16, ssd_gb = 320, port_mbps = 1000, traffic_gb = 5000 },

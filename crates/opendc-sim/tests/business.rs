@@ -6,7 +6,8 @@ use common::*;
 use opendc_data::Id;
 use opendc_data::geom::Rect;
 use opendc_sim::business::{
-    ClientState, Oversell, PlanTerms, Priority, buy_chance, fit, going_rate, terms_from_template,
+    ClientState, Oversell, PlanTerms, Priority, buy_chance, commit_for, fit, going_rate,
+    terms_from_template,
 };
 use opendc_sim::plant::{Kind, Place};
 use opendc_sim::{Command, CommandError as E, Money};
@@ -457,4 +458,24 @@ fn print_economy() {
         );
     }
     println!("cash {}", room.world.game().company().cash);
+}
+
+#[test]
+fn burstable_plans_and_allowances_suit_the_right_people() {
+    let world = World::new("na");
+    let burst = template(&world, "vps_burst", None);
+    let medium = template(&world, "vps_medium", None);
+    // 100 Mb/s flat for thirty days is 32.4 TB, and half of that is a fair
+    // allowance for a committed rate that bursts.
+    assert_eq!(commit_for(16_200), 100);
+    let mut need = burst.size;
+    need.commit_mbps = 0;
+    need.traffic_gb = 3000;
+    let sold = fit(&world.registry, &burst, &need).unwrap();
+    assert_eq!((sold.size.commit_mbps, sold.size.traffic_gb), (20, 0));
+    assert!(sold.price < burst.price);
+    need = medium.size;
+    need.traffic_gb = 0;
+    need.commit_mbps = 50;
+    assert!(fit(&world.registry, &medium, &need).is_none());
 }

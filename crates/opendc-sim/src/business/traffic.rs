@@ -8,12 +8,14 @@ use opendc_data::defs::{ProductKind, Service};
 use serde::{Deserialize, Serialize};
 
 use super::pools::demand_of;
-use super::{Business, Client, ClientState, Ground};
+use super::{Business, Client, ClientState, GB_PER_MBPS, Ground};
 use crate::campus::Campus;
 use crate::plant::{End, Network, Plant};
 
 /// Seconds in the thirty days a traffic allowance covers.
 const MONTH_SECONDS: u64 = 30 * 24 * 60 * 60;
+/// The chance that an hour of burstable traffic is a rush.
+const BURST_PERCENT: u32 = 2;
 /// How long a client's disk takes to fill up, in days.
 const FILL_DAYS: u32 = 180;
 
@@ -83,7 +85,11 @@ fn percent(amount: u64, of: u64) -> u32 {
 
 /// The traffic a client sends in a month, in gigabytes.
 fn monthly_gb(client: &Client) -> u64 {
+    let committed = u64::from(client.need.commit_mbps) * u64::from(GB_PER_MBPS);
     let said = match client.need.traffic_gb {
+        // Busy hours make the 95th percentile nearly twice the average, so
+        // someone averaging a bit over half their committed rate fits it.
+        0 if committed > 0 => committed * 55 / 100,
         0 => u64::from(client.need.ssd_gb + client.need.hdd_gb) * 4 / 10,
         gb => gb.into(),
     };
@@ -138,8 +144,16 @@ impl Business {
             let usual = monthly_gb(client) * 8_000_000 / MONTH_SECONDS;
             let port = u64::from(client.terms.size.port_mbps) * 1000;
             let mut kbps = usual * curve / 100;
+            // Burstable traffic comes in rushes.
+            let burstable = client.terms.size.commit_mbps > 0;
+            if burstable && ground.rng.below(100) < BURST_PERCENT {
+                kbps = kbps.saturating_mul(u64::from(3 + ground.rng.below(10)));
+            }
             if port > 0 {
                 kbps = kbps.min(port);
+            }
+            if burstable {
+                client.sample(kbps);
             }
             client.month_traffic_mb += kbps * 3600 / 8 / 1000;
             for &gear in &machines {

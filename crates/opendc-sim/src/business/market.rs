@@ -70,7 +70,15 @@ fn pull(reputation: u32) -> u64 {
 /// Whether a plan has everything a shopper needs.
 pub(super) fn covers(plan: &PlanTerms, need: &Sizing) -> bool {
     let have = &plan.size;
-    let traffic = have.traffic_gb == 0 || have.traffic_gb >= need.traffic_gb;
+    let unmetered = have.traffic_gb == 0 && have.commit_mbps == 0;
+    let traffic = unmetered
+        || if need.commit_mbps > 0 {
+            have.commit_mbps >= need.commit_mbps
+        } else if have.commit_mbps > 0 {
+            have.commit_mbps >= super::commit_for(need.traffic_gb)
+        } else {
+            have.traffic_gb >= need.traffic_gb
+        };
     let port = have.port_mbps >= need.port_mbps;
     if !traffic || !port {
         return false;

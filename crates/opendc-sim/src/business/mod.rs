@@ -25,7 +25,8 @@ pub use colo::units_of;
 pub use market::{Lost, Unmet, buy_chance};
 pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
 pub use plans::{
-    MAX_PLANS, Plan, PlanAddon, PlanTerms, Promo, fit, going_rate, rate_of, terms_from_template,
+    GB_PER_MBPS, MAX_PLANS, Plan, PlanAddon, PlanTerms, Promo, commit_for, fit, going_rate,
+    rate_of, terms_from_template,
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
 pub use support::{Priority, SUPPORT_HOURS, Ticket};

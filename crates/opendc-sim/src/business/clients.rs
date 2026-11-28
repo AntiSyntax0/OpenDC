@@ -67,6 +67,9 @@ pub enum Waiting {
     Funds,
 }
 
+/// Enough to find the 95th percentile of the longest month.
+const PEAKS_KEPT: usize = 40;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Client {
     pub number: u32,
@@ -110,6 +113,10 @@ pub struct Client {
     /// Whether they have been slow in the hour being measured.
     pub slow_now: bool,
     pub month_traffic_mb: u64,
+    /// Burstable plans: how many hours of this month have been measured, and
+    /// the busiest of them in kilobits a second, busiest first.
+    pub(super) samples: u16,
+    pub(super) peaks: Vec<u32>,
     pub(super) month_watt_minutes: u64,
     pub(super) month_minutes: u32,
     pub(super) pay_remainder: u32,
@@ -133,6 +140,26 @@ impl Client {
             .fold(self.terms.price, |sum, a| sum.plus(a.price));
         let off = i64::from(self.terms.discount(self.months));
         Money::from_cents(full.cents().saturating_mul(100 - off) / 100)
+    }
+
+    /// Takes note of an hour's traffic, for the 95th percentile.
+    pub(super) fn sample(&mut self, kbps: u64) {
+        let kbps = u32::try_from(kbps).unwrap_or(u32::MAX);
+        self.samples = self.samples.saturating_add(1);
+        let at = self.peaks.partition_point(|&p| p >= kbps);
+        if at < PEAKS_KEPT {
+            self.peaks.insert(at, kbps);
+            self.peaks.truncate(PEAKS_KEPT);
+        }
+    }
+
+    /// The 95th percentile of this month's hours so far, in kilobits a second:
+    /// the busiest one hour in twenty is thrown away, and this is the busiest
+    /// of the rest.
+    pub fn percentile_95(&self) -> u32 {
+        let thrown = usize::from(self.samples / 20);
+        let at = thrown.min(self.peaks.len().saturating_sub(1));
+        self.peaks.get(at).copied().unwrap_or(0)
     }
 
     /// What they pay a month today.
@@ -161,6 +188,7 @@ impl Client {
         let same = new == (self.terms.price, self.terms.addons.clone());
         self.next_price = (!keep_old_prices && !same).then_some(new);
         self.terms.overage_tb = plan.overage_tb;
+        self.terms.overage_mbps = plan.overage_mbps;
         self.terms.overage_kwh = plan.overage_kwh;
     }
 
@@ -322,6 +350,8 @@ impl Business {
             slow_hours: 0,
             slow_now: false,
             month_traffic_mb: 0,
+            samples: 0,
+            peaks: Vec::new(),
             month_watt_minutes: 0,
             month_minutes: 0,
             pay_remainder: 0,

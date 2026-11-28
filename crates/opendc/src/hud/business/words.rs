@@ -108,6 +108,10 @@ pub fn size(strings: &Strings, of: ProductKind, size: &Sizing) -> String {
     if size.port_mbps > 0 {
         parts.push(bandwidth(size.port_mbps.into()));
     }
+    if size.commit_mbps > 0 {
+        let commit = bandwidth(size.commit_mbps.into());
+        parts.push(strings.with("ui.business.size.commit", &commit));
+    }
     if size.traffic_gb > 0 {
         let traffic = gigabytes(size.traffic_gb.into());
         parts.push(strings.with("ui.business.size.traffic", &traffic));

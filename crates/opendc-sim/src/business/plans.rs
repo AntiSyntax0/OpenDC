@@ -47,6 +47,9 @@ pub struct PlanTerms {
     pub setup: Money,
     /// For each terabyte over the included traffic.
     pub overage_tb: Money,
+    /// Burstable: a month, for each megabit a second that the 95th percentile
+    /// is over the committed rate.
+    pub overage_mbps: Money,
     /// Colocation: for each kilowatt hour over the included power.
     pub overage_kwh: Money,
     pub addons: Vec<PlanAddon>,
@@ -102,6 +105,7 @@ pub fn terms_from_template(registry: &Registry, template: &Id) -> Option<PlanTer
         price: cents(spec.price_cents),
         setup: cents(spec.setup_cents),
         overage_tb: cents(spec.overage_tb_cents),
+        overage_mbps: cents(spec.overage_mbps_cents),
         overage_kwh: cents(spec.overage_kwh_cents),
         addons: spec
             .addons
@@ -148,7 +152,8 @@ pub fn rate_of(
     let m = &market.spec;
     let mut cents = m.base_cents
         + per(size.port_mbps, 100, m.port_100mbps_cents)
-        + per(size.traffic_gb, 1000, m.traffic_tb_cents);
+        + per(size.traffic_gb, 1000, m.traffic_tb_cents)
+        + per(size.commit_mbps, 100, m.commit_100mbps_cents);
     if product == ProductKind::Colo {
         cents += per(units_of(size), 1, m.unit_cents) + per(size.watts, 100, m.watts_100_cents);
     } else {
@@ -165,6 +170,16 @@ pub fn going_rate(registry: &Registry, terms: &PlanTerms) -> Money {
     rate_of(registry, terms.product, terms.service.as_ref(), &terms.size)
 }
 
+/// What a flat megabit a second moves in a thirty day month, in gigabytes.
+pub const GB_PER_MBPS: u32 = 324;
+
+/// The committed rate that suits someone who thinks in terms of this much
+/// traffic a month, in megabits a second. Real traffic comes and goes, so its
+/// 95th percentile is about twice its average.
+pub fn commit_for(traffic_gb: u32) -> u32 {
+    (traffic_gb.div_ceil(GB_PER_MBPS / 2)).next_multiple_of(10)
+}
+
 /// A plan as it would be sold to someone who needs a certain size: cut down if
 /// they need less and the plan allows it, with paid upgrades where they need
 /// more. Nothing if the plan cannot be made to do.
@@ -174,6 +189,20 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
     if need.port_mbps > have.port_mbps {
         return None;
     }
+    let burstable = have.commit_mbps > 0;
+    let unmetered = have.traffic_gb == 0 && !burstable;
+    // Someone who wants to burst will not take an allowance that runs out.
+    if need.commit_mbps > 0 && !burstable && !unmetered {
+        return None;
+    }
+    // The committed rate that does for what they want.
+    let commit = if need.commit_mbps > 0 {
+        need.commit_mbps
+    } else if need.traffic_gb > 0 {
+        commit_for(need.traffic_gb)
+    } else {
+        have.commit_mbps
+    };
     if colo {
         let space = if need.cage_racks > 0 {
             have.cage_racks >= need.cage_racks
@@ -210,6 +239,9 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
         }
         if have.traffic_gb > 0 {
             size.traffic_gb = cut(have.traffic_gb, need.traffic_gb);
+        }
+        if burstable {
+            size.commit_mbps = cut(have.commit_mbps, commit);
         }
         if sold.size != have {
             let product = plan.product;
@@ -260,6 +292,14 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
         let cents = offered.traffic_tb_cents;
         more(&mut size.traffic_gb, need.traffic_gb, 1000, cents)?;
     }
+    if burstable {
+        let cents = offered.commit_100mbps_cents;
+        more(&mut size.commit_mbps, commit, 100, cents)?;
+        // The port has to carry what is committed.
+        if size.commit_mbps > size.port_mbps {
+            return None;
+        }
+    }
     sold.price = Money::from_cents(price);
     Some(sold)
 }
@@ -287,10 +327,12 @@ impl Business {
             terms.price,
             terms.setup,
             terms.overage_tb,
+            terms.overage_mbps,
             terms.overage_kwh,
         ];
         let u = terms.upgrades;
         let upgrades = [
+            u.commit_100mbps_cents,
             u.core_cents,
             u.memory_gb_cents,
             u.ssd_100gb_cents,
@@ -323,7 +365,9 @@ impl Business {
             && size.traffic_gb <= 1 << 24
             && size.units <= 48
             && size.cage_racks <= 8
-            && size.watts <= 1_000_000;
+            && size.watts <= 1_000_000
+            && (size.commit_mbps == 0
+                || (size.traffic_gb == 0 && size.commit_mbps <= size.port_mbps));
         let promo_ok = terms.promo.is_none_or(|p| {
             (1..=MAX_DISCOUNT).contains(&p.percent)
                 && (1..=12).contains(&p.months)

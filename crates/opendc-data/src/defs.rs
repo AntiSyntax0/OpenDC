@@ -735,8 +735,13 @@ pub struct Sizing {
     pub ssd_gb: u32,
     pub hdd_gb: u32,
     pub port_mbps: u32,
-    /// Traffic included each month. Zero is unmetered.
+    /// Traffic included each month. Zero is unmetered, or burstable if there
+    /// is a committed rate.
     pub traffic_gb: u32,
+    /// Burstable traffic: the rate in megabits a second that the 95th
+    /// percentile of a month may reach before anything more is charged. Zero
+    /// is not burstable.
+    pub commit_mbps: u32,
     /// Rack units of colocation space.
     pub units: u8,
     /// Racks in a private cage. Zero is space in shared racks.
@@ -758,6 +763,8 @@ pub struct Upgrades {
     pub traffic_tb_cents: i64,
     /// Colocation: each 100 watts.
     pub watts_100_cents: i64,
+    /// Burstable plans: each 100 Mb/s more of committed rate.
+    pub commit_100mbps_cents: i64,
 }
 
 spec! {
@@ -800,6 +807,9 @@ spec! {
         /// Added for each terabyte of included traffic.
         #[serde(default)]
         pub traffic_tb_cents: i64,
+        /// Added for each 100 Mb/s committed on a burstable plan.
+        #[serde(default)]
+        pub commit_100mbps_cents: i64,
     }
 }
 
@@ -936,6 +946,10 @@ spec! {
         /// Charged for each terabyte over the included traffic.
         #[serde(default)]
         pub overage_tb_cents: i64,
+        /// Burstable: charged a month for each megabit a second that the 95th
+        /// percentile is over the committed rate.
+        #[serde(default)]
+        pub overage_mbps_cents: i64,
         /// Colocation: charged for each kilowatt hour over the included power.
         #[serde(default)]
         pub overage_kwh_cents: i64,

@@ -7,7 +7,7 @@ use opendc_sim::business::{Client, ClientState, Waiting};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{BUTTON, TALL_ROW, command_button, words};
-use crate::catalog::money;
+use crate::catalog::{bandwidth, money};
 use crate::gear::label_of;
 use crate::hud::column::Column;
 use crate::hud::servers::{row_colors, tall_row};
@@ -94,6 +94,16 @@ fn about(world: &World<'_>, strings: &Strings, client: &Client) -> Vec<(String, 
         }
         let sent = words::gigabytes(client.month_traffic_mb / 1000);
         lines.push((strings.with("ui.business.traffic_month", &sent), false));
+        let commit = client.terms.size.commit_mbps;
+        if commit > 0 {
+            let mbps = client.percentile_95().div_ceil(1000);
+            let line = fill(
+                strings,
+                "ui.business.percentile_month",
+                &[&bandwidth(mbps.into()), &bandwidth(commit.into())],
+            );
+            lines.push((line, mbps > commit));
+        }
     }
     if let Some(host) = client.host {
         let name = label_of(strings, world.game, host);

@@ -256,6 +256,13 @@ impl Business {
                 let cents = u128::from(over) * terms.overage_tb.cents().max(0) as u128 / 1_000_000;
                 total = total.plus(Money::from_cents(cents as i64));
             }
+            let commit = u64::from(terms.size.commit_mbps) * 1000;
+            if commit > 0 {
+                let over = u64::from(client.percentile_95()).saturating_sub(commit);
+                let each = terms.overage_mbps.cents().max(0) as u128;
+                let cents = u128::from(over) * each / 1000;
+                total = total.plus(Money::from_cents(cents as i64));
+            }
             if terms.product == ProductKind::Colo {
                 let included = u64::from(terms.size.watts) * u64::from(client.month_minutes);
                 let over = client.month_watt_minutes.saturating_sub(included);
@@ -264,6 +271,8 @@ impl Business {
                 total = total.plus(Money::from_cents(cents as i64));
             }
             client.month_traffic_mb = 0;
+            client.samples = 0;
+            client.peaks.clear();
             client.month_watt_minutes = 0;
             client.month_minutes = 0;
             client.month_down = 0;

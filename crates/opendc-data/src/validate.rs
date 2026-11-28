@@ -240,8 +240,13 @@ impl Checker<'_> {
                 && size.traffic_gb <= 1 << 24
                 && size.units <= MAX_RACK_UNITS
                 && size.cage_racks <= 16
-                && size.watts <= 1_000_000,
+                && size.watts <= 1_000_000
+                && size.commit_mbps <= 1_000_000,
             "a size is out of range",
+        );
+        self.require(
+            size.commit_mbps == 0 || (size.traffic_gb == 0 && size.commit_mbps <= size.port_mbps),
+            "a committed rate needs a port at least as fast, and no traffic allowance",
         );
     }
 
@@ -779,6 +784,7 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             m.unit_cents,
             m.watts_100_cents,
             m.traffic_tb_cents,
+            m.commit_100mbps_cents,
         ]);
         check.require(
             m.product != ProductKind::Service,
@@ -874,6 +880,7 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             p.price_cents,
             p.setup_cents,
             p.overage_tb_cents,
+            p.overage_mbps_cents,
             p.overage_kwh_cents,
         ]);
         for offer in &p.addons {

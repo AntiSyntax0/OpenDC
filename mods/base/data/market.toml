@@ -13,6 +13,7 @@ ssd_100gb_cents = 400
 hdd_100gb_cents = 60
 port_100mbps_cents = 80
 traffic_tb_cents = 200
+commit_100mbps_cents = 2000
 
 [[market]]
 id = "vps"
@@ -25,6 +26,7 @@ ssd_100gb_cents = 600
 hdd_100gb_cents = 150
 port_100mbps_cents = 30
 traffic_tb_cents = 200
+commit_100mbps_cents = 900
 
 [[market]]
 id = "colo"
@@ -35,6 +37,7 @@ unit_cents = 3500
 watts_100_cents = 1400
 port_100mbps_cents = 120
 traffic_tb_cents = 250
+commit_100mbps_cents = 2500
 
 [[service_type]]
 id = "web"
