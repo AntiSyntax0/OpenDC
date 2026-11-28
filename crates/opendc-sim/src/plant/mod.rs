@@ -25,6 +25,7 @@ pub use power::{
     CircuitLoad, DeviceLoad, DeviceState, PanelLoad, PowerFlow, TRIP_HEAT, heat_per_minute,
 };
 pub use route::{MAX_VIA, Route, RouteProblem};
+pub(crate) use specs::nodes_of;
 pub use specs::{
     DevicePort, InletInfo, LinkClass, Outlet, cage_fits, device_inlets, device_outlets,
     device_ports,

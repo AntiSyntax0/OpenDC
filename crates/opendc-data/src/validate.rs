@@ -402,6 +402,7 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
     each!(chassis, |check, c| {
         check.positive(&[
             ("rack_units", c.rack_units.into()),
+            ("nodes", c.nodes.into()),
             ("psu_bays", c.psu_bays.into()),
         ]);
         check.require(

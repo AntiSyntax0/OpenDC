@@ -1,5 +1,6 @@
 //! Saved designs and everything on order.
 
+use opendc_data::defs::SlotKind;
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -173,10 +174,27 @@ fn check_part(
 
 /// What every part of a design costs together, if all of them exist.
 pub fn price(registry: &Registry, design: &Design) -> Option<Money> {
-    parts_of(design).try_fold(Money::ZERO, |sum, id| {
-        let listing = part_listing(registry, id)?;
-        Some(sum.plus(Money::from_units(listing.price)))
-    })
+    let nodes = registry
+        .chassis
+        .get(&design.chassis)
+        .map_or(1, |c| i64::from(c.spec.item.nodes.max(1)));
+    // One case and one set of supplies. Everything else, once for each node.
+    let shared =
+        std::iter::once((&design.chassis, 1)).chain(std::iter::once((&design.board, nodes)));
+    let fitted = design.parts().iter().map(|fit| {
+        let count = if fit.slot.kind == SlotKind::Psu {
+            1
+        } else {
+            nodes
+        };
+        (&fit.part, count)
+    });
+    shared
+        .chain(fitted)
+        .try_fold(Money::ZERO, |sum, (id, count)| {
+            let listing = part_listing(registry, id)?;
+            Some(sum.plus(Money::from_units(listing.price.saturating_mul(count))))
+        })
 }
 
 /// How long from ordering to delivery. The part that takes longest to come

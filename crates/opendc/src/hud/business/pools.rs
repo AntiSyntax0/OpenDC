@@ -338,7 +338,16 @@ impl Hud {
                 let (right, under, warn): (String, String, bool) = match business.member(id) {
                     Some(m) if here => {
                         let clients = business.hosted(id).count().to_string();
-                        let right = strings.with("ui.business.on_it", &clients);
+                        let mut right = strings.with("ui.business.on_it", &clients);
+                        if m.nodes > 1 {
+                            let values = [&m.wired.to_string(), &m.nodes.to_string()];
+                            let cabled = fill(
+                                strings,
+                                "ui.business.nodes_cabled",
+                                &values.map(String::as_str),
+                            );
+                            right = format!("{cabled}, {right}");
+                        }
                         if business.faults_on(id).any(|(_, f)| !f.swapped) {
                             (right, strings.get("ui.business.has_dead_drive"), true)
                         } else if !online.contains_key(&id) {

@@ -298,6 +298,9 @@
 "ui.figure.wall" = "From the wall {}"
 "ui.figure.supplies" = "Supplies give {}"
 "ui.figure.height" = "Height {}U"
+"ui.figure.nodes" = "{} servers in the case. Power is for all of them; other figures and the parts listed are for each one. Each needs its own network cable, and their ports come one server after another."
+"ui.spec.chassis_nodes" = "{} servers,"
+"ui.business.nodes_cabled" = "{} of {} cabled"
 
 "ui.change.price" = "price {}"
 "ui.change.power" = "power {}"
@@ -646,6 +649,7 @@
 "ui.field.psu_bays" = "Power supply bays"
 "ui.field.psu_form_factor" = "Power supply type"
 "ui.field.rack_units" = "Rack units"
+"ui.field.nodes" = "Servers in the case"
 "ui.field.raid_levels" = "RAID levels"
 "ui.field.read_mbs" = "Read speed"
 "ui.field.sata_ports" = "SATA ports"

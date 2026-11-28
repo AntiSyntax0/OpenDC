@@ -49,6 +49,9 @@ pub struct Figures {
     /// The most the fitted supplies can deliver together.
     pub supply_w: u32,
     pub rack_units: u8,
+    /// Servers in the case. Power is for them all; every other figure is for
+    /// one.
+    pub nodes: u8,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -142,6 +145,7 @@ pub fn report(registry: &Registry, design: &Design) -> Report {
 
     let mut figures = Figures {
         rack_units: chassis.rack_units,
+        nodes: chassis.nodes.max(1),
         ..Figures::default()
     };
     // Power in thousandths of a watt, so small parts add up.
@@ -395,6 +399,10 @@ pub fn report(registry: &Registry, design: &Design) -> Report {
         .filter_map(|f| registry.psu.get(&f.part))
         .collect();
     let to_watts = |mw: u64| u32::try_from(mw.div_ceil(1000)).unwrap_or(u32::MAX);
+    // The fans belong to the case. Everything else is in each server.
+    let extra = u64::from(figures.nodes) - 1;
+    max_mw += (max_mw - fans_mw) * extra;
+    idle_mw += (idle_mw - fans_mw / 2) * extra;
     figures.max_w = to_watts(max_mw);
     figures.idle_w = to_watts(idle_mw);
     if let Some(first) = supplies.first() {

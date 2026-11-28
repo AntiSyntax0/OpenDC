@@ -440,6 +440,7 @@ impl Business {
         } else if client.terms.product == ProductKind::Dedicated
             && let Some(host) = client.host
             && client.state == ClientState::Active
+            && self.hosted(host).next().is_none()
         {
             // The next one gets a clean machine.
             self.wipe(ground.registry, host);
@@ -696,6 +697,7 @@ impl Business {
         if dedicated
             && let Some(from) = old.0
             && from != lodging.host
+            && self.hosted(from).next().is_none()
         {
             self.wipe(ground.registry, from);
         }

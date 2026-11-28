@@ -74,6 +74,14 @@ pub fn cage_fits(module: PortType, cage: PortType) -> bool {
     }
 }
 
+/// How many servers share a design's case.
+pub(crate) fn nodes_of(registry: &Registry, design: &crate::server::Design) -> u8 {
+    registry
+        .chassis
+        .get(&design.chassis)
+        .map_or(1, |c| c.spec.item.nodes.max(1))
+}
+
 /// The network ports of a server or switch. A server's come in the order of
 /// those on its board, then its cards by slot.
 pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
@@ -90,6 +98,10 @@ pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
                     expand(std::slice::from_ref(&nic.spec.item.ports), &mut ports);
                 }
             }
+            // Each node of a dense case has the same ports, one set after
+            // another.
+            let nodes = nodes_of(registry, design);
+            ports = ports.repeat(usize::from(nodes));
         }
         Kind::Switch(part) => {
             if let Some(switch) = registry.switch.get(part) {

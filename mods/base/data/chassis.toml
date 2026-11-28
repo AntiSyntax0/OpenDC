@@ -200,3 +200,69 @@ max_card_length_mm = 330
 max_cooler_height_mm = 160
 airflow = "low"
 fan_power_w = 24
+
+# Dense cases: several small servers sharing one case and one pair of supplies.
+# The bays and card slots are those of each server in it.
+
+[[chassis]]
+id = "t102"
+name = "Halvard Twin T102"
+description = "Two servers side by side in 1U, sharing the supplies. Each has two small bays."
+price = 760
+lead_hours = 24
+rack_units = 1
+nodes = 2
+board_form_factors = ["base:form_factor/matx"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 0
+sff_bays = 2
+u2_bays = 0
+expansion_slots = 1
+full_height_cards = false
+max_card_length_mm = 170
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 45
+
+[[chassis]]
+id = "q204"
+name = "Halvard Quad Q204"
+description = "Four servers in 2U, each with three small bays. The most servers for the rack space and the cabling to go with them."
+price = 1450
+lead_hours = 48
+rack_units = 2
+nodes = 4
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 0
+sff_bays = 2
+u2_bays = 1
+expansion_slots = 1
+full_height_cards = false
+max_card_length_mm = 170
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 90
+
+[[chassis]]
+id = "m308"
+name = "Halvard Micro M308"
+description = "Eight little servers in 3U, one large drive each. Made for renting out whole machines."
+price = 1900
+lead_hours = 48
+rack_units = 3
+nodes = 8
+board_form_factors = ["base:form_factor/matx"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 1
+sff_bays = 1
+u2_bays = 0
+expansion_slots = 1
+full_height_cards = false
+max_card_length_mm = 170
+max_cooler_height_mm = 28
+airflow = "high"
+fan_power_w = 120

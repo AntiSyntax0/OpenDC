@@ -97,6 +97,11 @@ spec! {
 spec! {
     pub struct Chassis {
         pub rack_units: u8,
+        /// How many servers share the case and its power supplies. A design
+        /// describes one of them, and every one is built the same. The drive
+        /// bays and card slots are those of each.
+        #[serde(default = "one")]
+        pub nodes: u8,
         pub board_form_factors: Vec<Id>,
         pub psu_form_factor: Id,
         pub psu_bays: u8,

@@ -306,7 +306,8 @@ impl Business {
         let memory = u8::from(software.count() > 0);
         let (ssd, hdd) = (usable(Media::Ssd), usable(Media::Hdd));
         if let Some(member) = self.members.get_mut(&gear) {
-            (member.ssd_gb, member.hdd_gb) = (ssd, hdd);
+            let nodes = u32::from(member.nodes.max(1));
+            (member.ssd_gb, member.hdd_gb) = (ssd.saturating_mul(nodes), hdd.saturating_mul(nodes));
             member.raid_memory_gb = memory;
             member.raid_threads = u8::from(parity);
         }
@@ -338,7 +339,9 @@ impl Business {
                     .drive
                     .get(&part)
                     .map_or(0, |d| u64::from(d.spec.item.yearly_failure_bp));
-                let odds = rate * age * u64::from(self.failure_percent);
+                // A dense case has one of these in every node.
+                let nodes = self.members.get(&gear).map_or(1, |m| m.nodes.max(1));
+                let odds = rate * u64::from(nodes) * age * u64::from(self.failure_percent);
                 let roll = u128::from(ground.rng.below(u32::MAX)) * u128::from(CHANCES);
                 if roll < u128::from(odds) * u128::from(u32::MAX) {
                     self.fail_drive(ground, gear, slot);
@@ -436,6 +439,20 @@ impl Business {
             {
                 homeless.push(client.number);
             }
+        }
+        // In a dense case the dead drive was in one node, so only one of the
+        // whole-server clients there loses anything.
+        let whole: Vec<u32> = gone
+            .iter()
+            .copied()
+            .filter(|&n| {
+                self.client(n)
+                    .is_some_and(|c| c.terms.product == opendc_data::defs::ProductKind::Dedicated)
+            })
+            .collect();
+        if whole.len() > 1 {
+            let one = whole[ground.rng.below(whole.len() as u32) as usize];
+            gone.retain(|&n| n == one || !whole.contains(&n));
         }
         let mut leaving = Vec::new();
         for number in gone {

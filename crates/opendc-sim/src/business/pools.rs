@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Business, Client, PlanTerms};
 use crate::command::valid_name;
-use crate::plant::{Kind, Network, Place, Plant};
+use crate::plant::{End, Kind, Network, Place, Plant};
 use crate::{CommandError as E, Money, server};
 
 pub const MAX_POOLS: usize = 30;
@@ -63,6 +63,55 @@ pub struct Member {
     /// What the system's own RAID keeps for itself.
     pub raid_memory_gb: u8,
     pub raid_threads: u8,
+    /// Servers in its case, and how many of them have a network cable. The
+    /// amounts above are for all of them together.
+    pub nodes: u8,
+    pub wired: u8,
+}
+
+impl Member {
+    /// Of an amount for the whole case, what the nodes that can be reached
+    /// have between them.
+    fn reachable(&self, amount: u64) -> u64 {
+        if self.nodes <= 1 {
+            amount
+        } else {
+            amount * u64::from(self.wired) / u64::from(self.nodes)
+        }
+    }
+
+    /// Whole-server clients it can take.
+    pub fn places(&self) -> u8 {
+        if self.nodes <= 1 { 1 } else { self.wired }
+    }
+}
+
+/// How many nodes of a server have a cable in one of their ports.
+fn wired_nodes(registry: &Registry, plant: &Plant, gear: u32) -> u8 {
+    let Some(item) = plant.item(gear) else {
+        return 0;
+    };
+    let Kind::Server { design, .. } = &item.kind else {
+        return 0;
+    };
+    let nodes = crate::plant::nodes_of(registry, design);
+    if nodes <= 1 {
+        return 1;
+    }
+    let each = (crate::plant::device_ports(registry, &item.kind).len() / usize::from(nodes)).max(1);
+    let mut cabled = vec![false; usize::from(nodes)];
+    for (_, link) in plant.links() {
+        for end in [link.a, link.b] {
+            if let End::Net { gear: at, port } = end
+                && at == gear
+                && link.installed
+                && let Some(node) = cabled.get_mut(usize::from(port) / each)
+            {
+                *node = true;
+            }
+        }
+    }
+    cabled.iter().map(|&c| u8::from(c)).sum()
 }
 
 /// Amounts of what clients take up. Processor time is in thousandths of a
@@ -166,7 +215,7 @@ impl Business {
             return Money::ZERO;
         };
         let units = match os.spec.licence {
-            LicenceUnit::Server => 1,
+            LicenceUnit::Server => u64::from(member.nodes.max(1)),
             LicenceUnit::Core => u64::from(member.cores),
             LicenceUnit::Client => self.hosted(gear).count() as u64,
             // Whole terabytes, any part counting as one.
@@ -189,18 +238,24 @@ impl Business {
         let os = registry.os.get(&pool.system);
         let kept = os.map_or(0, |o| o.spec.memory_gb);
         let shared = os.map_or(100, |o| o.spec.memory_percent);
-        let over = |amount: u64, percent: u16| amount * u64::from(percent) / 100;
+        let over = |amount: u64, percent: u16| member.reachable(amount) * u64::from(percent) / 100;
         let oversell = pool.oversell;
+        // Each node runs a system of its own.
+        let nodes = u32::from(member.nodes.max(1));
         Resources {
             cpu_milli: over(
-                u64::from(member.threads.saturating_sub(member.raid_threads.into())) * 1000,
+                u64::from(
+                    member
+                        .threads
+                        .saturating_sub(u32::from(member.raid_threads) * nodes),
+                ) * 1000,
                 oversell.cpu,
             ),
             memory_mb: over(
                 u64::from(
                     member
                         .memory_gb
-                        .saturating_sub(kept + u32::from(member.raid_memory_gb)),
+                        .saturating_sub((kept + u32::from(member.raid_memory_gb)) * nodes),
                 ) * 1024
                     * u64::from(shared)
                     / 100,
@@ -255,12 +310,17 @@ impl Business {
         let Some(m) = self.members.get(&gear) else {
             return false;
         };
-        m.cores >= size.cores
-            && m.memory_gb >= size.memory_gb
-            && m.ssd_gb >= size.ssd_gb
-            && m.hdd_gb >= size.hdd_gb
+        let nodes = u32::from(m.nodes.max(1));
+        let shared = self
+            .hosted(gear)
+            .any(|c| c.terms.product != ProductKind::Dedicated);
+        m.cores / nodes >= size.cores
+            && m.memory_gb / nodes >= size.memory_gb
+            && m.ssd_gb / nodes >= size.ssd_gb
+            && m.hdd_gb / nodes >= size.hdd_gb
             && m.port_mbps >= size.port_mbps
-            && self.hosted(gear).next().is_none()
+            && !shared
+            && self.hosted(gear).count() < usize::from(m.places())
     }
 
     /// A place for backups: a mounted server of a storage pool with the room.
@@ -310,13 +370,21 @@ impl Business {
                 .map(|(&g, _)| g)?
         } else {
             let wanted = demand_of(registry, terms);
+            // Whatever is sold has to fit inside one node.
+            let fits_a_node = |m: &Member| {
+                let nodes = u32::from(m.nodes.max(1));
+                nodes == 1
+                    || (wanted.memory_mb <= u64::from(m.memory_gb / nodes) * 1024
+                        && wanted.ssd_gb <= u64::from(m.ssd_gb / nodes)
+                        && wanted.hdd_gb <= u64::from(m.hdd_gb / nodes))
+            };
             // Spread them out: the emptiest first, ready ones before others.
             candidates
                 .filter_map(|(&g, m)| {
                     let room = self.room_on(registry, g);
                     let taken = self.taken_on(registry, g);
                     let free = room.memory_mb.saturating_sub(taken.memory_mb);
-                    wanted.fits(taken, room).then_some((
+                    (wanted.fits(taken, room) && fits_a_node(m)).then_some((
                         m.install_left == 0,
                         free,
                         std::cmp::Reverse(g),
@@ -443,12 +511,16 @@ impl Business {
             .iter()
             .map(|p| p.speed_mbps)
             .max();
+        let nodes = figures.nodes.max(1);
+        let all = u32::from(nodes);
         let member = Member {
             pool,
+            nodes,
+            wired: wired_nodes(registry, plant, gear),
             install_left: os.spec.install_minutes,
-            cores: figures.cores,
-            threads: figures.threads,
-            memory_gb: figures.memory_gb,
+            cores: figures.cores * all,
+            threads: figures.threads * all,
+            memory_gb: figures.memory_gb * all,
             ssd_gb: 0,
             hdd_gb: 0,
             port_mbps: fastest.unwrap_or(0),
@@ -475,7 +547,17 @@ impl Business {
     }
 
     /// Systems install over the network.
-    pub(super) fn install_systems(&mut self, network: &Network) {
+    pub(super) fn install_systems(
+        &mut self,
+        registry: &Registry,
+        plant: &Plant,
+        network: &Network,
+    ) {
+        for (&gear, member) in &mut self.members {
+            if member.nodes > 1 {
+                member.wired = wired_nodes(registry, plant, gear);
+            }
+        }
         for (gear, member) in &mut self.members {
             if member.install_left > 0 && network.online.contains_key(gear) {
                 member.install_left = member

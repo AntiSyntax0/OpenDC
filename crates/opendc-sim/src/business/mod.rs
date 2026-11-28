@@ -216,7 +216,7 @@ impl Business {
 
     fn sample(&mut self, ground: &mut Ground<'_>, power: &PowerFlow, network: &Network) {
         self.meter(power);
-        self.install_systems(network);
+        self.install_systems(ground.registry, ground.plant, network);
         self.rebuild(ground, network);
         self.watch_clients(ground, power, network);
     }

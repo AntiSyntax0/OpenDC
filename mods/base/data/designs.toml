@@ -46,3 +46,17 @@ parts = [
     { slot = "sff_bay", part = "base:drive/ssd_sata_1t9", count = 2 },
     { slot = "psu", part = "base:psu/crps_800", count = 2 },
 ]
+
+[[server_design]]
+id = "twin"
+name = "Twin rental node"
+description = "Two small DDR3 servers in one 1U case. Everything listed is for each of them, apart from the two shared power supplies."
+chassis = "base:chassis/t102"
+board = "base:motherboard/tern_m20m"
+parts = [
+    { slot = "cpu", part = "base:cpu/bedrock_2420" },
+    { slot = "cooler", part = "base:cooler/m20_1u" },
+    { slot = "memory", part = "base:memory/ddr3r_16", count = 4 },
+    { slot = "m2_slot", part = "base:drive/m2_480" },
+    { slot = "psu", part = "base:psu/crps_800", count = 2 },
+]

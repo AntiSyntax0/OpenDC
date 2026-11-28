@@ -94,7 +94,11 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
             &number(bays),
             &number(c.expansion_slots.into()),
         ];
-        let text = fill(strings, "ui.spec.chassis", &values.map(String::as_str));
+        let mut text = fill(strings, "ui.spec.chassis", &values.map(String::as_str));
+        if c.nodes > 1 {
+            let each = strings.with("ui.spec.chassis_nodes", &number(c.nodes.into()));
+            text = format!("{each} {text}");
+        }
         return (text, u64::from(c.rack_units) * 1000 + bays);
     }
     if let Some(e) = registry.motherboard.get(id) {
@@ -300,6 +304,9 @@ pub fn figures(strings: &Strings, f: &Figures) -> Vec<String> {
     add("ui.figure.wall", &[&watts(f.wall_w)]);
     add("ui.figure.supplies", &[&watts(f.supply_w)]);
     add("ui.figure.height", &[&f.rack_units.to_string()]);
+    if f.nodes > 1 {
+        add("ui.figure.nodes", &[&f.nodes.to_string()]);
+    }
     lines
 }
 
