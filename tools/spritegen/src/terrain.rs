@@ -84,3 +84,31 @@ pub fn highlight() -> Drawing {
     });
     canvas.finish()
 }
+
+/// An arrow lying on the tile in front of a rack that is being placed,
+/// pointing the way its front looks: toward +x on screen, then +y, -x and -y.
+pub fn front_arrow(direction: usize) -> Drawing {
+    // Whether a point is on the arrow. `along` runs away from the rack.
+    let on = |along: f32, across: f32, grow: f32| {
+        let shaft = (0.1 - grow..0.5).contains(&along) && across <= 0.07 + grow;
+        let head = (0.5 - grow..0.9 + grow).contains(&along)
+            && across <= (0.9 - along) * 0.65 + grow * 1.5;
+        shaft || head
+    };
+    let mut canvas = Canvas::new();
+    canvas.floor(TILE, |_, _, u, v| {
+        let (along, across) = match direction {
+            0 => (u, v),
+            1 => (v, u),
+            2 => (1.0 - u, v),
+            _ => (1.0 - v, u),
+        };
+        let across = (across - 0.5).abs();
+        if on(along, across, 0.0) {
+            Some(rgb(0xfcfcf4))
+        } else {
+            on(along, across, 0.04).then_some(rgb(0x1c1812))
+        }
+    });
+    canvas.finish()
+}

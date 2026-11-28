@@ -43,6 +43,12 @@ fn terrain_drawings() -> Vec<(String, Drawing)> {
     list.push(("pull_over".into(), terrain::pull_over()));
     list.push(("floor".into(), terrain::floor()));
     list.push(("highlight".into(), terrain::highlight()));
+    for direction in 0..4 {
+        list.push((
+            format!("front_arrow_{direction}"),
+            terrain::front_arrow(direction),
+        ));
+    }
     list
 }
 

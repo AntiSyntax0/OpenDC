@@ -8,7 +8,7 @@ use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{BUTTON, TALL_ROW, command_button, words};
-use crate::catalog::{bandwidth, money, quantity};
+use crate::catalog::{bandwidth, money, parse_money, quantity};
 use crate::hud::column::Column;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{fill, name_of};
@@ -48,6 +48,18 @@ const PROMOS: &[u32] = &[0, 10, 15, 20, 25, 30, 40, 50, 75];
 const PROMO_MONTHS: &[u32] = &[1, 2, 3, 6, 12];
 const PROMO_DAYS: &[u32] = &[7, 14, 30, 60, 90, 180, 365];
 
+/// The most characters a typed price can have.
+const MOST_PRICE: usize = 14;
+
+/// A price that is being typed.
+struct Typing {
+    field: Field,
+    text: String,
+    /// The terms as they were when the box was taken up, which come back if
+    /// what is typed is no price.
+    before: PlanTerms,
+}
+
 /// The plan being worked on: a copy that is saved when the player says so.
 struct Draft {
     number: u32,
@@ -59,6 +71,7 @@ struct Draft {
 #[derive(Default)]
 pub struct PlansState {
     draft: Option<Draft>,
+    typing: Option<Typing>,
     /// Whether the ready-made plans are shown, to make a new one.
     pub(super) adding: bool,
     template: usize,
@@ -70,6 +83,11 @@ pub struct PlansState {
 }
 
 impl PlansState {
+    #[cfg(test)]
+    pub fn drafted_price(&self) -> Option<Money> {
+        self.draft.as_ref().map(|d| d.terms.price)
+    }
+
     pub fn open(&mut self, number: u32) {
         self.wanted = Some(number);
         self.adding = false;
@@ -399,6 +417,55 @@ fn suitable_pools(world: &World<'_>, terms: &PlanTerms) -> Vec<u32> {
         .filter(|p| world.registry.os.get(&p.system).map(|o| o.spec.role) == role)
         .map(|p| p.number)
         .collect()
+}
+
+/// The amount a field holds, if it is one that is typed as a price. Nothing
+/// means that what it is for is not offered.
+fn amount(world: &World<'_>, terms: &PlanTerms, field: Field) -> Option<Option<Money>> {
+    use Field as F;
+    Some(match field {
+        F::Price => Some(terms.price),
+        F::Setup => Some(terms.setup),
+        F::OverageTb => Some(terms.overage_tb),
+        F::OverageMbps => Some(terms.overage_mbps),
+        F::OverageKwh => Some(terms.overage_kwh),
+        F::Upgrade(extra) => {
+            let mut upgrades = terms.upgrades;
+            let cents = *extra.price(&mut upgrades);
+            (cents != 0).then(|| Money::from_cents(cents))
+        }
+        F::Addon(i) => {
+            let (id, _) = offered(world, terms.product).nth(i)?;
+            terms.addon(id).map(|a| a.price)
+        }
+        _ => return None,
+    })
+}
+
+/// Sets a field to a price that was typed.
+fn set_amount(world: &World<'_>, terms: &mut PlanTerms, field: Field, price: Money) {
+    use Field as F;
+    match field {
+        F::Price => terms.price = price,
+        F::Setup => terms.setup = price,
+        F::OverageTb => terms.overage_tb = price,
+        F::OverageMbps => terms.overage_mbps = price,
+        F::OverageKwh => terms.overage_kwh = price,
+        F::Upgrade(extra) => *extra.price(&mut terms.upgrades) = price.cents(),
+        F::Addon(i) => {
+            let Some((id, _)) = offered(world, terms.product).nth(i) else {
+                return;
+            };
+            match terms.addons.iter_mut().find(|a| &a.addon == id) {
+                Some(addon) => addon.price = price,
+                None => terms.addons.push(PlanAddon {
+                    addon: id.clone(),
+                    price,
+                }),
+            }
+        }
+        _ => {}
+    }
 }
 
 /// One press on a field, up or down.
@@ -754,6 +821,11 @@ impl Hud {
         let rows = fields(&draft.terms, addons);
         let list = Rect::new(area.x, area.y, area.w - SIDE - 4, area.h);
         let mut pressed = None;
+        // The box that has the keyboard after this pass, and whether what is
+        // in it has changed.
+        let mut typed: Option<(Field, String, bool)> = None;
+        let typing = state.typing.as_ref();
+        let tip = strings.get("ui.business.price_help");
         let terms = &draft.terms;
         let was = &draft.was;
         pass.list(FIELDS, list, ROW, rows.len(), None, |pass, i, row, _| {
@@ -763,10 +835,32 @@ impl Hud {
             let name = pass.font().fit(&name, row.w - 130);
             pass.text(row.x + 3, row.y + 4, &name, theme::TEXT);
             let (less, more) = (row.right() - 124, row.right() - 16);
-            let value = pass.font().fit(&value, more - less - 18);
-            let x = (less + 14 + more - pass.font().width(&value)) / 2;
             let color = if changed { theme::HEADING } else { theme::TEXT };
-            pass.text(x, row.y + 4, &value, color);
+            if amount(world, terms, field).is_some() {
+                let held = typing.filter(|t| t.field == field);
+                let mut text = held.map_or_else(|| value.clone(), |t| t.text.clone());
+                let was = text.clone();
+                let id = WidgetId("business.price", i as u32);
+                let rect = Rect::new(less + 16, row.y + 1, more - less - 18, ROW - 2);
+                if pass.text_field(id, rect, &mut text, MOST_PRICE, &tip) {
+                    match held {
+                        // Taking up the box empties it, ready for a price.
+                        None => typed = Some((field, String::new(), false)),
+                        Some(_) => {
+                            text.retain(|c| c.is_ascii_digit() || ".,$".contains(c));
+                            let changed = text != was;
+                            typed = Some((field, text, changed));
+                        }
+                    }
+                }
+                if changed {
+                    pass.fill(Rect::new(rect.x - 1, rect.bottom(), rect.w + 2, 1), color);
+                }
+            } else {
+                let value = pass.font().fit(&value, more - less - 18);
+                let x = (less + 14 + more - pass.font().width(&value)) / 2;
+                pass.text(x, row.y + 4, &value, color);
+            }
             for (up, x, sign) in [(false, less, "<"), (true, more, ">")] {
                 let id = WidgetId("business.field", (i * 2 + usize::from(up)) as u32);
                 let rect = Rect::new(x, row.y + 1, 14, ROW - 2);
@@ -775,6 +869,26 @@ impl Hud {
                 }
             }
         });
+        match typed {
+            Some((field, text, changed)) => {
+                let before = match state.typing.take() {
+                    Some(held) if held.field == field => held.before,
+                    _ => draft.terms.clone(),
+                };
+                if changed {
+                    draft.terms.clone_from(&before);
+                    if let Some(price) = parse_money(&text) {
+                        set_amount(world, &mut draft.terms, field, price);
+                    }
+                }
+                state.typing = Some(Typing {
+                    field,
+                    text,
+                    before,
+                });
+            }
+            None => state.typing = None,
+        }
         if let Some((field, up)) = pressed {
             change(world, &mut draft.terms, field, up);
         }

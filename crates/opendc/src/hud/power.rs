@@ -13,6 +13,7 @@ use super::words::{fill, name_of};
 use super::{Action, Hud, Screen, World};
 use crate::catalog::money;
 use crate::gear::{label, label_of, tech_status, wait_label};
+use crate::tools::Tool;
 
 /// The width of the side that shows the panel as it is.
 const LEFT: i32 = 372;
@@ -120,8 +121,19 @@ impl Hud {
         };
         let region = registry.region.get(plant.region());
         let continuous = region.map_or(80, |r| r.spec.continuous_percent);
-        let heading = pass.font().fit(name_of(registry, part), area.w - 4);
+        let heading = pass.font().fit(name_of(registry, part), area.w - 118);
         pass.text(area.x + 2, area.y + 2, &heading, theme::HEADING);
+        let rect = Rect::new(area.right() - 110, area.y + 1, 110, BUTTON);
+        let text = strings.get("ui.move.panel");
+        let tip = strings.get("ui.move.panel_tip");
+        if pass.button(WidgetId("power.move", 0), rect, &text, false, &tip) {
+            let tool = Tool::Move {
+                gear: panel,
+                wall: true,
+            };
+            actions.push(Action::PickTool(Some(tool)));
+            actions.push(Action::Close(Screen::Power));
+        }
         let volts = region.map_or_else(String::new, |r| {
             fill(
                 strings,

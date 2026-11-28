@@ -38,6 +38,8 @@ const LED_BAD: opendc_render::Rgba = [230, 60, 40, 255];
 const LED_OFF: opendc_render::Rgba = [90, 90, 90, 255];
 const EMPTY_UNIT: opendc_render::Rgba = [150, 142, 124, 255];
 const RENTED: opendc_render::Rgba = [128, 108, 84, 255];
+const TARGET: opendc_render::Rgba = [96, 150, 74, 255];
+const NO_TARGET: opendc_render::Rgba = [168, 72, 58, 255];
 
 /// What has been clicked on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +63,8 @@ pub struct RackState {
     /// racks.
     pub first: Option<End>,
     pub second: Option<End>,
+    /// Equipment that is being moved to another place in a rack.
+    pub moving: Option<u32>,
     /// Tiles the cable being planned must run through, in order.
     pub via: Vec<Tile>,
     /// The chosen way of joining the two ports.
@@ -185,6 +189,12 @@ impl Hud {
         };
         if gone {
             state.selection = Selection::Rack;
+        }
+        if state
+            .moving
+            .is_some_and(|id| plant.item(id).is_none_or(|g| g.place == Place::Store))
+        {
+            state.moving = None;
         }
         let usable = |end: End| {
             let there = match end {
@@ -326,6 +336,20 @@ impl Hud {
             .map(|unit| context::rented_by(world.game, rack, unit))
             .collect();
 
+        // Where the thing being moved would go, and whether it could.
+        let target = self.racks.moving.and_then(|id| {
+            let Selection::Unit(unit) = self.racks.selection else {
+                return None;
+            };
+            let height = plant.height_of(world.registry, plant.item(id)?).max(1);
+            let command = Command::Move {
+                gear: id,
+                place: Place::Rack { rack, unit },
+            };
+            let fits = world.game.quote(world.registry, &command).error.is_none();
+            Some((unit, unit.saturating_add(height), fits))
+        });
+
         let selection = self.racks.selection;
         let selected_row = match selection {
             Selection::Unit(unit) if unit <= units => Some(usize::from(units - unit)),
@@ -348,6 +372,13 @@ impl Hud {
                 pass.text(x, row.y + 3, &number, theme::TEXT_SOFT);
                 let slab = Rect::new(row.x + NAME_AT - 2, row.y, row.w - NAME_AT + 2, row.h);
                 let Some((id, gear, height)) = filled[usize::from(unit)] else {
+                    if let Some((low, end, fits)) = target
+                        && (low..end).contains(&unit)
+                    {
+                        let face = if fits { TARGET } else { NO_TARGET };
+                        pass.fill(Rect::new(slab.x, row.y, slab.w, row.h - 1), face);
+                        return;
+                    }
                     let Some(name) = rented[usize::from(unit)] else {
                         pass.fill(Rect::new(slab.x, row.bottom() - 1, slab.w, 1), EMPTY_UNIT);
                         return;

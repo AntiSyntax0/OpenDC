@@ -6,6 +6,7 @@ mod edit;
 mod net;
 mod plan;
 mod power;
+mod relocate;
 mod route;
 mod specs;
 mod tech;
@@ -24,6 +25,7 @@ pub use net::{Fault, Network, Offline};
 pub use power::{
     CircuitLoad, DeviceLoad, DeviceState, PanelLoad, PowerFlow, TRIP_HEAT, heat_per_minute,
 };
+pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
 pub(crate) use specs::nodes_of;
 pub use specs::{
@@ -418,8 +420,7 @@ impl Plant {
         u32::from(self.free_store) + campus.shelf_room(registry)
     }
 
-    /// Room taken by what is in the store and by everything on order.
-    pub fn store_used(&self, registry: &Registry, shop: &Shop) -> u32 {
+    fn stored_bulk(&self, registry: &Registry) -> Bulk {
         let mut bulk = Bulk::default();
         for (_, gear) in self.stored() {
             bulk.add(bulk_of(registry, &goods_of(gear)), 1);
@@ -427,6 +428,17 @@ impl Plant {
         for &count in self.spares.values() {
             bulk.add(Bulk { units: 0, small: 1 }, count);
         }
+        bulk
+    }
+
+    /// Room taken by what is in the store now.
+    pub fn stored_room(&self, registry: &Registry) -> u32 {
+        self.stored_bulk(registry).total()
+    }
+
+    /// Room taken by what is in the store and by everything on order.
+    pub fn store_used(&self, registry: &Registry, shop: &Shop) -> u32 {
+        let mut bulk = self.stored_bulk(registry);
         for line in shop.orders().iter().flat_map(|o| &o.lines) {
             bulk.add(bulk_of(registry, &line.goods), line.count.into());
         }

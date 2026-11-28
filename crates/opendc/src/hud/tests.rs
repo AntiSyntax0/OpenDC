@@ -43,6 +43,7 @@ impl Harness {
             walls: WallMode::Cutaway,
             day_night: true,
             scale_choice: None,
+            turn_with: TurnWith::default(),
             scale_percent: 100,
             scale_trial: Some(9),
             tile: None,
@@ -50,6 +51,7 @@ impl Harness {
             remove: false,
             shown: None,
             quote: None,
+            moving: None,
             refused: None,
             notice: None,
             pointer: None,
@@ -91,14 +93,18 @@ fn toolbar_buttons_ask_for_their_actions() {
     );
     assert_eq!(
         h.click((3 + 8 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Business)]
+        [Action::Toggle(Screen::Inventory)]
     );
     assert_eq!(
         h.click((3 + 9 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Monitor)]
+        [Action::Toggle(Screen::Business)]
     );
     assert_eq!(
         h.click((3 + 10 * 19 + 10 + 9, 11)),
+        [Action::Toggle(Screen::Monitor)]
+    );
+    assert_eq!(
+        h.click((3 + 11 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -299,6 +305,19 @@ fn racks_and_the_panel_have_all_of_their_text() {
     h.hud.racks.via = vec![(22, 33)];
     h.pass(Event::Idle, 0);
     h.hud.racks.cancel_cable();
+
+    // Something being moved, before and after a new place is picked.
+    h.hud.racks.moving = Some(server);
+    for selection in [Selection::Rack, Selection::Unit(30), Selection::Side(0)] {
+        h.hud.racks.selection = selection;
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.racks.moving, Some(server));
+    Screen::Rack.open(&mut h.ui);
+    h.ui.close(Screen::Rack.id());
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.racks.moving, None);
+    Screen::Rack.open(&mut h.ui);
 
     Screen::Power.open(&mut h.ui);
     h.pass(Event::Idle, 0);

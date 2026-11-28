@@ -9,7 +9,7 @@ use super::install::{self, Layout};
 use super::{Build, Found, Problem, Status, UpdateSettings, wanted};
 
 enum Message {
-    Checked(Result<Found, Problem>),
+    Checked(Result<Box<Found>, Problem>),
     Arrived(u8),
     Installed(Result<u64, Problem>),
 }
@@ -85,7 +85,7 @@ impl Updater {
         self.begin(Status::Checking, move |to| {
             let found = github::find(&Web::new(), &repo, on, &system);
             // Nobody may be listening any more.
-            let _ = to.send(Message::Checked(found));
+            let _ = to.send(Message::Checked(found.map(Box::new)));
         });
     }
 
@@ -160,7 +160,7 @@ impl Updater {
             match message {
                 Message::Checked(Ok(found)) => {
                     self.status = if wanted(self.build, &found) {
-                        Status::Available(Box::new(found))
+                        Status::Available(found)
                     } else {
                         Status::UpToDate
                     };

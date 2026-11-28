@@ -110,6 +110,7 @@ fn found(build: u64, package: &[u8], shelf: &mut Shelf) -> Found {
         repo: "a/b".into(),
         manifest: Manifest {
             format: MANIFEST_FORMAT,
+            version: String::new(),
             build,
             commit: "c".into(),
             save_version: 2,
@@ -146,6 +147,7 @@ fn says(build: u64) -> impl Fn(&Path) -> Result<Manifest, Problem> {
         assert!(program.is_file());
         Ok(Manifest {
             format: MANIFEST_FORMAT,
+            version: String::new(),
             build,
             commit: String::new(),
             save_version: 2,

@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use opendc_data::{Id, Registry};
 use opendc_render::iso::Camera;
 use opendc_render::{Atlas, Frame, SpriteRenderer, wgpu};
+use opendc_sim::plant::{Facing, Place};
 use opendc_sim::{Command, CommandError, SaveHeader, decode, encode};
 use opendc_ui::{Event, Ui};
 use web_time::Instant;
@@ -33,6 +34,7 @@ use crate::daylight;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
 use crate::saves;
 use crate::scene::{self, View, WallMode};
+use crate::settings::TurnWith;
 use crate::site_life::{self, Look};
 use crate::tools::{self, Drag, Preview, Tool};
 
@@ -203,6 +205,8 @@ struct App {
     tool: Option<Tool>,
     /// Whether the tool takes away instead of building.
     remove: bool,
+    /// How the next rack is to be turned, kept from one to the next.
+    facing: Facing,
     /// Where in the world the button went down with a tool.
     drag: Option<(f32, f32)>,
     refused: Option<(CommandError, Instant)>,
@@ -241,12 +245,46 @@ impl App {
             from: self.drag.unwrap_or(to),
             to,
         };
-        tools::command(&self.registry, tool, self.remove, drag)
+        tools::command(&self.registry, tool, self.remove, drag, self.turned())
+    }
+
+    /// The way a rack will face, when keys turn it.
+    fn turned(&self) -> Option<Facing> {
+        (self.prefs.kept.turn_with != TurnWith::Pointer).then_some(self.facing)
+    }
+
+    /// Turns the rack in hand, if this key does that. Returns whether it did.
+    fn turn_key(&mut self, code: KeyCode) -> bool {
+        if !matches!(
+            self.tool,
+            Some(Tool::Place { wall: false, .. } | Tool::Move { wall: false, .. })
+        ) {
+            return false;
+        }
+        let clockwise = match (self.prefs.kept.turn_with, code) {
+            (TurnWith::KeyR, KeyCode::KeyR) => !self.modifiers.shift_key(),
+            (TurnWith::QAndE, KeyCode::KeyQ) => false,
+            (TurnWith::QAndE, KeyCode::KeyE) => true,
+            _ => return false,
+        };
+        // Three quarter turns one way make one the other way.
+        self.facing = if clockwise {
+            self.facing.next()
+        } else {
+            self.facing.next().next().next()
+        };
+        true
     }
 
     fn preview(&self) -> Option<Preview> {
         let command = self.pending_command()?;
-        Some(tools::preview(self.clock.game(), &self.registry, &command))
+        let pointer = self.turned().is_none();
+        Some(tools::preview(
+            self.clock.game(),
+            &self.registry,
+            &command,
+            pointer,
+        ))
     }
 
     fn issue(&mut self, command: &Command) -> bool {
@@ -270,8 +308,8 @@ impl App {
         if let Some(command) = command
             && self.issue(&command)
         {
-            if matches!(command, Command::OrderHookup { .. }) {
-                // A connection is ordered once.
+            if matches!(command, Command::OrderHookup { .. } | Command::Move { .. }) {
+                // A connection is ordered once, and a thing moved once.
                 self.tool = None;
             }
             if let Some(Tool::Place { wall, .. }) = self.tool {
@@ -486,6 +524,7 @@ impl App {
             walls: self.walls,
             day_night: self.day_night,
             scale_choice: self.prefs.scale,
+            turn_with: self.prefs.kept.turn_with,
             scale_percent: (scale * 100.0).round() as u16,
             scale_trial: self.prefs.seconds_left(),
             tile: self.hover(),
@@ -496,6 +535,7 @@ impl App {
                 game: self.clock.game(),
             }),
             quote: preview.and_then(Preview::label),
+            moving: preview.and_then(|p| p.moving),
             refused,
             notice: self
                 .notice
@@ -594,9 +634,20 @@ impl App {
             }
             Action::PickTool(tool) => {
                 self.drop_tool();
+                // A rack picked up to be moved starts the way it faces.
+                if let Some(Tool::Move { gear, .. }) = tool
+                    && let Some(Place::Floor { facing, .. }) =
+                        self.clock.game().plant().item(gear).map(|g| g.place)
+                {
+                    self.facing = facing;
+                }
                 self.tool = tool;
             }
             Action::SetRemove(remove) => self.remove = remove,
+            Action::SetTurnWith(with) => {
+                self.prefs.kept.turn_with = with;
+                self.keep_settings();
+            }
             Action::Issue(command) => {
                 self.issue(&command);
             }
@@ -656,6 +707,7 @@ impl App {
             },
             hover,
             marks: &marks,
+            ghosts: preview.as_ref().map_or(&[], |p| &p.ghosts),
             life: &life,
         };
         let campus = self.clock.game().campus();
@@ -716,6 +768,10 @@ impl App {
         if repeat {
             return;
         }
+        if self.turn_key(code) {
+            self.redraw_soon();
+            return;
+        }
         let speed = |speed| Some(Action::SetSpeed(speed));
         let action = match code {
             KeyCode::Space => {
@@ -733,6 +789,7 @@ impl App {
                 None
             }
             KeyCode::KeyK => Some(Action::Toggle(Screen::Rack)),
+            KeyCode::KeyJ => Some(Action::Toggle(Screen::Inventory)),
             KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
             KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
             KeyCode::KeyI => Some(Action::Toggle(Screen::Monitor)),
@@ -1134,6 +1191,7 @@ pub fn run(mut options: Options) -> Result<()> {
         notice: None,
         tool,
         remove: options.remove,
+        facing: options.facing.unwrap_or(Facing::PosY),
         drag: None,
         refused: None,
         // What the command line asks for goes before what is kept.

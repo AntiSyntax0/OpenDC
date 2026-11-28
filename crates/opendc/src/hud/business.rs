@@ -88,6 +88,11 @@ impl BusinessState {
         self.plans.open(number);
     }
 
+    /// The price in the plan that is being worked on.
+    pub fn drafted_price(&self) -> Option<opendc_sim::Money> {
+        self.plans.drafted_price()
+    }
+
     pub fn show_client(&mut self, number: u32) {
         self.tab = Tab::Clients;
         self.client = Some(number);

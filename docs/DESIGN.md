@@ -398,6 +398,62 @@ How it works, and choices made while building it:
 - Bump `SAVE_VERSION` whenever the layout of saves changes; the warning relies
   on it and on the content fingerprint.
 
+## Versions and releases
+
+Decided 2026-11-28:
+
+- Test builds carry the version being worked on. Patch versions (such as 0.1.1)
+  only ever go out as test builds.
+- Stable releases are major and minor versions only (x.y.0), to keep the
+  releases page small. The owner says when; CI refuses a tag that is not
+  `v` followed by the version in `Cargo.toml`, or that names a patch version.
+- 0.1.1: typed plan prices, the inventory window, placement previews, and
+  moving equipment.
+  0.2.0 is the finished M1.
+
+## 0.1.1: prices, inventory, placing and moving
+
+- Every price in a plan can be typed as well as stepped.
+- The store has its own window, the Inventory, in place of the list in the
+  Servers window.
+- Every build tool shows what it would put in the world, see-through and tinted
+  by whether it can go there. A rack in hand has an arrow for its front, and is
+  turned with R (the default), with Q and E, or by the pointer as before. A
+  panel goes on whichever wall is pointed at.
+- Equipment in place can be moved without going through the store: racks (with
+  what is in them), the panel, and anything mounted in a rack. Rules chosen
+  while building it:
+  - Turning a rack where it stands is instant, free and keeps it running.
+  - Any other move is technician work, and what moves is out of service until
+    it is done.
+  - Cables inside a moved rack stay. Cables that leave it are run again, of the
+    same kind, at the length the new place needs; old ones become spares and are
+    reused first. A cable with no way there comes out. The cost and the number of
+    such cables are shown before the move.
+  - Equipment that clients own, and racks with space sold to clients, stay put.
+  - Walls, floors, trays and shelving are removed and built again. Utility and
+    internet connections are not moved.
+
+## M1 step 8 answers (for 0.2.0, not built yet)
+
+Answers from 2026-11-28:
+
+- **Complexity:** three levels, Technician, Engineer and Expert, from simplest
+  to most detailed. It can be changed at any time, unless the change would
+  break what has already been built.
+- **Currency:** fixed exchange rates. The symbol is chosen in settings, or comes
+  from the system's locale if locale support is added.
+- **Difficulty:** Easy, Normal, Hard and Sandbox. It sets how hard the market
+  presses on plan prices, how often drives fail, what parts cost, and the like.
+  It replaces the drive failure setting of new games.
+- **Mods:** a manager to turn mods on and off and order them, a user mods folder,
+  changes applied after a restart, and a warning for saves made with other mods.
+  Scripts can react to events, show messages, post work, and change money and
+  equipment. Mods can add new components, equipment and buildable things; the
+  example mod could add colored walls.
+- **Saved server designs** are shared by all games.
+- **Browser demo:** perhaps stop it at M1, to keep it light (not final).
+
 ## Installers
 
 Answers from 2026-11-28:
@@ -431,8 +487,9 @@ about which repositories to trust, all the more once mods carry scripts.
 A setting for players who are not network or power engineers, to arrive with
 settings in M1 step 8. Until then everything plays in full detail.
 
-- Presets such as Relaxed and Engineer, over a separate level for each area
-  (networking and power first, others as they are built).
+- Three levels: Technician, Engineer and Expert (see the step 8 answers). It
+  was first sketched with a separate level for each area, networking and power
+  first.
 - Later features, VLANs among them, are designed with both levels.
 - On the simple level the game picks cable types and transceivers, picks
   breakers, can cable a racked server by itself, and only warns about overloads

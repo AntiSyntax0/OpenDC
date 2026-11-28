@@ -16,12 +16,37 @@ pub const SCALE_STEP: u16 = 10;
 /// Larger files than this are not settings.
 const MOST_BYTES: u64 = 64 * 1024;
 
+/// How a rack that is about to be placed is turned.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TurnWith {
+    /// R turns it a quarter, and Shift and R the other way.
+    #[default]
+    KeyR,
+    /// Q and E turn it, in place of turning the view while it is in hand.
+    QAndE,
+    /// Its front goes to the side of the tile nearest the pointer.
+    Pointer,
+}
+
+impl TurnWith {
+    pub const ALL: [Self; 3] = [Self::KeyR, Self::QAndE, Self::Pointer];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::KeyR => "r",
+            Self::QAndE => "q_e",
+            Self::Pointer => "pointer",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// The size of the interface in percent, or none to follow the display.
     pub ui_scale: Option<u16>,
     pub walls: WallMode,
     pub day_night: bool,
+    pub turn_with: TurnWith,
     pub updates: UpdateSettings,
 }
 
@@ -31,6 +56,7 @@ impl Default for Settings {
             ui_scale: None,
             walls: WallMode::default(),
             day_night: true,
+            turn_with: TurnWith::default(),
             updates: UpdateSettings::default(),
         }
     }
@@ -63,6 +89,11 @@ impl Settings {
         if let Some(on) = table.get("day_night").and_then(toml::Value::as_bool) {
             settings.day_night = on;
         }
+        if let Some(name) = table.get("turn_with").and_then(toml::Value::as_str)
+            && let Some(with) = TurnWith::ALL.into_iter().find(|t| t.name() == name)
+        {
+            settings.turn_with = with;
+        }
         let Some(updates) = table.get("updates").and_then(toml::Value::as_table) else {
             return settings;
         };
@@ -86,6 +117,7 @@ impl Settings {
         }
         table.insert("walls".into(), self.walls.name().into());
         table.insert("day_night".into(), self.day_night.into());
+        table.insert("turn_with".into(), self.turn_with.name().into());
         let mut updates = toml::Table::new();
         updates.insert("check".into(), self.updates.check.name().into());
         updates.insert("channel".into(), self.updates.channel.name().into());
@@ -125,6 +157,7 @@ mod tests {
             ui_scale: Some(170),
             walls: WallMode::Hidden,
             day_night: false,
+            turn_with: TurnWith::QAndE,
             updates: UpdateSettings {
                 check: CheckMode::Manual,
                 channel: Channel::Stable,

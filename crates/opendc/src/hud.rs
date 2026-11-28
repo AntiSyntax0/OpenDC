@@ -3,6 +3,7 @@
 mod build;
 mod business;
 mod column;
+pub mod inventory;
 mod monitor;
 mod new_game;
 mod pointing;
@@ -23,6 +24,7 @@ use std::collections::BTreeMap;
 
 use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::Rgba;
+use opendc_sim::plant::MoveReport;
 use opendc_sim::{Command, CommandError, GameState, Money, Quote};
 use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
 
@@ -30,7 +32,7 @@ use crate::art::Interface;
 use crate::catalog::{self, Category};
 use crate::clock::Speed;
 use crate::scene::WallMode;
-use crate::settings::{SCALE_STEP, nearest_scale};
+use crate::settings::{SCALE_STEP, TurnWith, nearest_scale};
 use crate::strings::Strings;
 use crate::tools::Tool;
 use crate::update::UpdateAction;
@@ -84,6 +86,7 @@ pub enum Screen {
     Utilities,
     Servers,
     Rack,
+    Inventory,
     Power,
     NewGame,
     Catalog,
@@ -99,11 +102,12 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
         Self::Rack,
+        Self::Inventory,
         Self::Power,
         Self::NewGame,
         Self::Catalog,
@@ -127,6 +131,7 @@ impl Screen {
             Self::Utilities => (560, 264),
             Self::Servers => (632, 322),
             Self::Rack => (632, 322),
+            Self::Inventory => (568, 300),
             Self::Power => (632, 300),
             Self::Business => (632, 322),
             Self::Monitor => (632, 322),
@@ -135,7 +140,7 @@ impl Screen {
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
-            Self::Settings => (330, 150),
+            Self::Settings => (330, 170),
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
@@ -148,6 +153,7 @@ impl Screen {
             Self::Utilities => "utilities",
             Self::Servers => "servers",
             Self::Rack => "rack",
+            Self::Inventory => "inventory",
             Self::Power => "power",
             Self::NewGame => "new_game",
             Self::Catalog => "catalog",
@@ -193,6 +199,7 @@ pub enum Action {
     Open(Screen),
     PickTool(Option<Tool>),
     SetRemove(bool),
+    SetTurnWith(TurnWith),
     /// Something for the simulation to do.
     Issue(Command),
     /// Begin again from the start with this ID, on the mains of a region.
@@ -235,6 +242,7 @@ pub struct Info {
     pub walls: WallMode,
     pub day_night: bool,
     pub scale_choice: Option<u16>,
+    pub turn_with: TurnWith,
     /// The size in use, in percent.
     pub scale_percent: u16,
     /// Seconds left to settle on a size that is on trial.
@@ -247,6 +255,8 @@ pub struct Info {
     pub shown: Option<String>,
     /// What the tool would do here: its price and any new trench.
     pub quote: Option<(Quote, Option<usize>)>,
+    /// What a move would do to cables.
+    pub moving: Option<MoveReport>,
     /// Why the last thing asked for was refused.
     pub refused: Option<CommandError>,
     /// News of a save or a load, and whether it failed.
@@ -279,6 +289,7 @@ pub struct Hud {
     build_items: Vec<build::BuildItem>,
     pub utilities: utilities::UtilitiesState,
     pub servers: servers::ServersState,
+    pub inventory: inventory::InventoryState,
     pub racks: rack::RackState,
     power: power::PowerState,
     pub business: business::BusinessState,
@@ -385,6 +396,7 @@ impl Hud {
             build_items: build::items(registry, &strings),
             utilities: utilities::UtilitiesState::default(),
             servers: servers::ServersState::default(),
+            inventory: inventory::InventoryState::default(),
             racks: rack::RackState::default(),
             power: power::PowerState::default(),
             business: business::BusinessState::default(),
@@ -424,6 +436,11 @@ impl Hud {
     ) -> Vec<Action> {
         let mut actions = Vec::new();
         self.tutorial.follow(world);
+        let racks_open = pass.windows().contains(&Screen::Rack.id());
+        if !racks_open {
+            // A move that was not finished is forgotten with the window.
+            self.racks.moving = None;
+        }
         self.toolbar(pass, art, info, &mut actions);
         self.status_bar(pass, info, world);
         for id in pass.windows() {
@@ -435,6 +452,7 @@ impl Hud {
                 Screen::Utilities => self.utilities_window(pass, world, &mut actions),
                 Screen::Servers => self.servers_window(pass, world, &mut actions),
                 Screen::Rack => self.rack_window(pass, world, &mut actions),
+                Screen::Inventory => self.inventory_window(pass, world, &mut actions),
                 Screen::Power => self.power_window(pass, world, &mut actions),
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
                 Screen::Catalog => self.catalog_window(pass),
@@ -453,7 +471,14 @@ impl Hud {
     }
 
     /// What the tool would cost, in words, and whether it is allowed.
-    fn cost_text(&self, quote: Quote, trench: Option<usize>) -> (String, bool) {
+    /// The price and what comes with it, and whether there is nothing to be
+    /// warned of.
+    fn cost_text(
+        &self,
+        quote: Quote,
+        trench: Option<usize>,
+        moving: Option<MoveReport>,
+    ) -> (String, bool) {
         let mut text = match quote.error {
             None => utilities::charge(&self.strings, quote.cost),
             // The price is still worth knowing.
@@ -472,7 +497,14 @@ impl Hud {
                 self.strings.with("ui.cost.trench", &tiles.to_string())
             );
         }
-        (text, quote.error.is_none())
+        let mut fine = quote.error.is_none();
+        if let Some(report) = moving {
+            for line in cable_lines(&self.strings, report) {
+                text = format!("{text}. {line}");
+            }
+            fine &= report.dropped == 0;
+        }
+        (text, fine)
     }
 
     /// The price of what the tool would do, beside the pointer.
@@ -480,7 +512,7 @@ impl Hud {
         let (Some((quote, trench)), Some((x, y))) = (info.quote, info.pointer) else {
             return;
         };
-        let (text, allowed) = self.cost_text(quote, trench);
+        let (text, allowed) = self.cost_text(quote, trench, info.moving);
         let (width, height) = pass.screen();
         let w = pass.font().width(&text) + 6;
         let x = (x + 12).min(width - w - 1).max(0);
@@ -535,6 +567,11 @@ impl Hud {
                     icons.racks,
                     "ui.tool.racks",
                     (Action::Toggle(Screen::Rack), false),
+                ),
+                (
+                    icons.inventory,
+                    "ui.tool.inventory",
+                    (Action::Toggle(Screen::Inventory), false),
                 ),
                 (
                     icons.business,
@@ -627,16 +664,23 @@ impl Hud {
         pass.text(cash_x, y, &info.cash, theme::MONEY);
         // The middle shows the most important thing to say.
         let message = if let Some((quote, trench)) = info.quote {
-            let (text, allowed) = self.cost_text(quote, trench);
+            let (text, allowed) = self.cost_text(quote, trench, info.moving);
             let color = if allowed { theme::TEXT } else { theme::WARNING };
             Some((text, color))
         } else if let Some(error) = info.refused {
             Some((self.strings.get(error.key()), theme::WARNING))
         } else if matches!(info.tool, Some(Tool::Hookup { .. })) {
             Some((self.strings.get("ui.status.place_hookup"), theme::HEADING))
-        } else if matches!(info.tool, Some(Tool::Place { wall: false, .. })) {
-            Some((self.strings.get("ui.status.place_rack"), theme::HEADING))
-        } else if matches!(info.tool, Some(Tool::Place { wall: true, .. })) {
+        } else if matches!(
+            info.tool,
+            Some(Tool::Place { wall: false, .. } | Tool::Move { wall: false, .. })
+        ) {
+            let key = format!("ui.status.place_rack.{}", info.turn_with.name());
+            Some((self.strings.get(&key), theme::HEADING))
+        } else if matches!(
+            info.tool,
+            Some(Tool::Place { wall: true, .. } | Tool::Move { wall: true, .. })
+        ) {
             Some((self.strings.get("ui.status.place_panel"), theme::HEADING))
         } else if matches!(info.tool, Some(Tool::Via)) {
             Some((self.strings.get("ui.status.via"), theme::HEADING))
@@ -817,12 +861,17 @@ impl Hud {
             "ui.settings.day_night",
             &day_night,
         );
+        let turns = TurnWith::ALL.map(|with| {
+            let text = strings.get(&format!("ui.turn_with.{}", with.name()));
+            (text, Action::SetTurnWith(with), info.turn_with == with)
+        });
+        row(pass, 3, "settings.turn", "ui.settings.turn", &turns);
 
         // A browser tab keeps nothing, brings itself up to date and is closed
         // by the browser.
         if self.demo {
             let note = strings.get("ui.settings.not_saved");
-            pass.text(area.x + 3, area.y + 68, &note, theme::TEXT_SOFT);
+            pass.text(area.x + 3, area.y + 88, &note, theme::TEXT_SOFT);
             return;
         }
         let updates = Rect::new(area.x, area.bottom() - 18, 110, 16);
@@ -928,6 +977,18 @@ impl Hud {
             }
         }
     }
+}
+
+/// What a move does to cables, in words.
+fn cable_lines(strings: &Strings, report: MoveReport) -> Vec<String> {
+    [
+        ("ui.move.rerun", report.rerun),
+        ("ui.move.dropped", report.dropped),
+    ]
+    .into_iter()
+    .filter(|&(_, count)| count > 0)
+    .map(|(key, count)| strings.with(key, &count.to_string()))
+    .collect()
 }
 
 #[cfg(test)]

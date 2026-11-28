@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::business::{Business, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
-use crate::plant::{LinkSpec, MAX_GEAR, Placement, Plant};
+use crate::plant::{LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
 use crate::server::{Design, Shop};
 use crate::{GameState, Money};
 
@@ -244,6 +244,12 @@ pub enum Command {
     /// Lets someone go, by their number.
     Dismiss {
         number: u32,
+    },
+    /// Moves equipment that is in place. A rack goes with what is in it, and
+    /// cables follow where they can.
+    Move {
+        gear: u32,
+        place: Place,
     },
 }
 
@@ -608,7 +614,8 @@ impl GameState {
             | Command::ResetBreaker { .. }
             | Command::SwitchBreaker { .. }
             | Command::ResetMain { .. }
-            | Command::SetLoadTest { .. } => unreachable!("handled by the plant"),
+            | Command::SetLoadTest { .. }
+            | Command::Move { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
             | Command::DeletePool { .. }
@@ -828,6 +835,29 @@ impl GameState {
         )
     }
 
+    /// Moves equipment in copies of the plant and the shop.
+    fn moved(
+        &self,
+        registry: &Registry,
+        plant: &mut Plant,
+        shop: &mut Shop,
+        placement: Placement,
+    ) -> Result<(Money, MoveReport), CommandError> {
+        // What clients have paid for stays where it is.
+        let rented = self.business.spans_in(placement.gear).next().is_some();
+        require(!rented, CommandError::RackRented)?;
+        let when = (self.date(), self.tick());
+        plant.relocate(registry, &self.campus, shop, when, placement)
+    }
+
+    /// What a move would do to the cables, if it can be done at all.
+    pub fn move_report(&self, registry: &Registry, placement: Placement) -> Option<MoveReport> {
+        let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
+        self.moved(registry, &mut plant, &mut shop, placement)
+            .ok()
+            .map(|(_, report)| report)
+    }
+
     /// [`GameState::prepare`] for commands about equipment and cables.
     fn prepare_plant(
         &self,
@@ -842,7 +872,8 @@ impl GameState {
             | Command::ResetBreaker { .. }
             | Command::SwitchBreaker { .. }
             | Command::ResetMain { .. }
-            | Command::SetLoadTest { .. } => self.plant.clone(),
+            | Command::SetLoadTest { .. }
+            | Command::Move { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
         let mut shop = self.shop.clone();
@@ -862,6 +893,11 @@ impl GameState {
                 cost = plant.connect(registry, &self.campus, &mut shop, when, links)?;
             }
             Command::Disconnect { links } => plant.disconnect(links)?,
+            &Command::Move { gear, place } => {
+                let placement = Placement { gear, place };
+                (cost, _) = self.moved(registry, &mut plant, &mut shop, placement)?;
+                business.check_spaces(registry, &plant, &[placement])?;
+            }
             &Command::ResetBreaker { link } => {
                 let tripped = plant.link(link).is_some_and(|l| l.trip.tripped);
                 require(tripped, CommandError::NothingToDo)?;

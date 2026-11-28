@@ -1,13 +1,14 @@
 //! Building with the mouse: what is selected, and the command that a click or
 //! drag in the world stands for.
 
+use opendc_data::defs::TrayMount;
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
-use opendc_sim::campus::MAX_PIECES;
-use opendc_sim::plant::{Facing, Kind, Place, Placement};
+use opendc_sim::campus::{MAX_PIECES, TraySlot};
+use opendc_sim::plant::{Facing, Kind, MoveReport, Place, Placement};
 use opendc_sim::{Command, CommandError, GameState, Quote};
 
-use crate::scene::Mark;
+use crate::scene::{Ghost, Mark, Shape};
 
 const ALLOWED: [u8; 4] = [120, 230, 90, 255];
 const REFUSED: [u8; 4] = [240, 70, 50, 255];
@@ -28,6 +29,11 @@ pub enum Tool {
     Shelving(Id),
     /// Stands a rack from the store on the floor, or hangs a panel on a wall.
     Place {
+        gear: u32,
+        wall: bool,
+    },
+    /// Moves a rack that stands, or a panel that hangs, somewhere else.
+    Move {
         gear: u32,
         wall: bool,
     },
@@ -146,14 +152,16 @@ fn area(drag: Drag) -> Rect {
     Rect::spanning(tile(drag.from), tile(drag.to))
 }
 
-/// Where something would stand with the pointer here: on the tile under it,
-/// turned to the nearest side.
-fn standing_place(wall: bool, at: (f32, f32)) -> Place {
+/// Where something would stand with the pointer here: on the tile under it. A
+/// rack faces the way it has been turned, or without one, the nearest side of
+/// the tile. A panel hangs on the wall nearest the pointer.
+fn standing_place(wall: bool, at: (f32, f32), turned: Option<Facing>) -> Place {
     let (tile, edge) = (tile(at), nearest_edge(at));
-    let facing = Facing::ALL
+    let nearest = Facing::ALL
         .into_iter()
         .find(|f| f.edge_of(tile) == edge)
         .expect("the nearest side is one of the tile's own");
+    let facing = turned.filter(|_| !wall).unwrap_or(nearest);
     if wall {
         Place::Wall { tile, side: facing }
     } else {
@@ -162,7 +170,13 @@ fn standing_place(wall: bool, at: (f32, f32)) -> Place {
 }
 
 /// What releasing the button would ask the simulation to do.
-pub fn command(registry: &Registry, tool: &Tool, remove: bool, drag: Drag) -> Option<Command> {
+pub fn command(
+    registry: &Registry,
+    tool: &Tool,
+    remove: bool,
+    drag: Drag,
+    turned: Option<Facing>,
+) -> Option<Command> {
     Some(match tool {
         Tool::Land if remove => Command::SellLand { area: area(drag) },
         Tool::Land => Command::BuyLand { area: area(drag) },
@@ -218,8 +232,12 @@ pub fn command(registry: &Registry, tool: &Tool, remove: bool, drag: Drag) -> Op
         Tool::Place { gear, wall } => Command::Install {
             items: vec![Placement {
                 gear: *gear,
-                place: standing_place(*wall, drag.to),
+                place: standing_place(*wall, drag.to, turned),
             }],
+        },
+        Tool::Move { gear, wall } => Command::Move {
+            gear: *gear,
+            place: standing_place(*wall, drag.to, turned),
         },
         Tool::Via => return None,
         Tool::Hookup { plan, express } => Command::OrderHookup {
@@ -247,8 +265,12 @@ pub fn next_to_place(game: &GameState, wall: bool) -> Option<Tool> {
 pub struct Preview {
     pub quote: Quote,
     pub marks: Vec<Mark>,
+    /// What would be put there, to be drawn see-through.
+    pub ghosts: Vec<Ghost>,
     /// Tiles of trench a new connection would need.
     pub trench: Option<usize>,
+    /// What a move would do to the cables.
+    pub moving: Option<MoveReport>,
 }
 
 impl Preview {
@@ -260,7 +282,9 @@ impl Preview {
     }
 }
 
-pub fn preview(game: &GameState, registry: &Registry, command: &Command) -> Preview {
+/// Whether the tool's keys turn what it places. With `pointer`, the pointer
+/// does it, so the side the front goes to is marked.
+pub fn preview(game: &GameState, registry: &Registry, command: &Command, pointer: bool) -> Preview {
     let quote = game.quote(registry, command);
     let color = match quote.error {
         None => ALLOWED,
@@ -268,6 +292,23 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command) -> Prev
         Some(_) => REFUSED,
     };
     let mut trench = None;
+    let ghosts = if quote.error == Some(CommandError::NothingToDo) {
+        Vec::new()
+    } else {
+        ghosts(game, registry, command)
+    };
+    let moving = match command {
+        &Command::Move { gear, place } if quote.error.is_none() => {
+            game.move_report(registry, Placement { gear, place })
+        }
+        _ => None,
+    };
+    // Equipment being put somewhere, new or moved.
+    let standing = match command {
+        Command::Install { items } => items.clone(),
+        &Command::Move { gear, place } => vec![Placement { gear, place }],
+        _ => Vec::new(),
+    };
     let marks = match command {
         Command::BuyLand { area }
         | Command::SellLand { area }
@@ -280,6 +321,8 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command) -> Prev
                 .map(|t| Mark::Tile(t, color))
                 .collect()
         }
+        // The walls themselves show where they would go.
+        Command::BuildWalls { .. } if !ghosts.is_empty() => Vec::new(),
         Command::BuildWalls { edges, .. } | Command::RemoveWalls { edges } => edges
             .iter()
             .take(MAX_PIECES)
@@ -291,15 +334,18 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command) -> Prev
         Command::LayShelving { tiles, .. } | Command::RemoveShelving { tiles } => {
             tiles.iter().map(|&t| Mark::Tile(t, color)).collect()
         }
-        Command::Install { items } => items
+        Command::Install { .. } | Command::Move { .. } => standing
             .iter()
             .flat_map(|item| match item.place {
-                // The rack's front is marked on the floor.
-                Place::Floor { tile, facing } => vec![
+                // When the pointer turns the rack, the side its front would
+                // go to is marked.
+                Place::Floor { tile, facing } if pointer => vec![
                     Mark::Tile(tile, color),
                     Mark::Edge(facing.edge_of(tile), color),
                 ],
-                Place::Wall { tile, side } => vec![Mark::Edge(side.edge_of(tile), color)],
+                Place::Floor { tile, .. } => vec![Mark::Tile(tile, color)],
+                // The panel itself shows which wall it would hang on.
+                Place::Wall { tile, .. } => vec![Mark::Tile(tile, color)],
                 Place::Store | Place::Rack { .. } | Place::Side { .. } => Vec::new(),
             })
             .collect(),
@@ -316,7 +362,128 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command) -> Prev
     Preview {
         quote,
         marks,
+        ghosts: ghosts
+            .into_iter()
+            .map(|g| g.colored(quote.error.is_none()))
+            .collect(),
         trench,
+        moving,
+    }
+}
+
+/// A rack or panel where it would be.
+fn standing_ghost(game: &GameState, item: Placement) -> Option<Ghost> {
+    let gear = game.plant().item(item.gear)?;
+    let shape = match (&gear.kind, item.place) {
+        (Kind::Rack(part), Place::Floor { tile, facing }) => Shape::Rack {
+            tile,
+            facing,
+            part: part.clone(),
+        },
+        (Kind::Panel(_), Place::Wall { tile, side }) => Shape::Panel {
+            edge: side.edge_of(tile),
+        },
+        _ => return None,
+    };
+    Some(Ghost {
+        shape,
+        allowed: true,
+    })
+}
+
+/// What a command would put in the world.
+fn ghosts(game: &GameState, registry: &Registry, command: &Command) -> Vec<Ghost> {
+    let campus = game.campus();
+    let shape = |shape| Ghost {
+        shape,
+        allowed: true,
+    };
+    match command {
+        Command::LayFloor { area, kind } => area
+            .tiles()
+            .filter(|&t| campus.contains(t) && campus.floor(t).is_none_or(|f| &f.kind != kind))
+            .take(MAX_PIECES)
+            .map(|tile| {
+                shape(Shape::Floor {
+                    tile,
+                    kind: kind.clone(),
+                })
+            })
+            .collect(),
+        Command::BuildWalls { edges, kind } => edges
+            .iter()
+            .filter(|&&e| campus.wall(e).is_none_or(|w| &w.kind != kind))
+            .take(MAX_PIECES)
+            .map(|&edge| {
+                shape(Shape::Wall {
+                    edge,
+                    kind: kind.clone(),
+                })
+            })
+            .collect(),
+        Command::LayTrays { tiles, kind } => {
+            let Some(spec) = registry.tray.get(kind).map(|t| &t.spec) else {
+                return Vec::new();
+            };
+            let laid = |tile| {
+                let slot = TraySlot {
+                    tile,
+                    mount: spec.mount,
+                    carries: spec.carries,
+                };
+                tiles.contains(&tile) || campus.tray(slot).is_some()
+            };
+            tiles
+                .iter()
+                .map(|&tile| {
+                    let (x, y) = tile;
+                    // Toward +x, +y, -x and -y.
+                    let joined = [(x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)].map(laid);
+                    shape(Shape::Tray {
+                        tile,
+                        kind: kind.clone(),
+                        overhead: spec.mount == TrayMount::Overhead,
+                        joined,
+                    })
+                })
+                .collect()
+        }
+        Command::LayShelving { tiles, kind } => {
+            // Shelving runs the way it was dragged.
+            let along_x = tiles
+                .first()
+                .zip(tiles.last())
+                .is_none_or(|(a, b)| (b.0 - a.0).abs() >= (b.1 - a.1).abs());
+            tiles
+                .iter()
+                .map(|&tile| {
+                    shape(Shape::Shelving {
+                        tile,
+                        kind: kind.clone(),
+                        along_x,
+                    })
+                })
+                .collect()
+        }
+        Command::Install { items } => items
+            .iter()
+            .filter_map(|item| standing_ghost(game, *item))
+            .collect(),
+        &Command::Move { gear, place } => standing_ghost(game, Placement { gear, place })
+            .into_iter()
+            .collect(),
+        Command::OrderHookup { plan, edge, .. } => registry
+            .utility_plan
+            .get(plan)
+            .map(|p| {
+                shape(Shape::Hookup {
+                    edge: *edge,
+                    service: p.spec.service,
+                })
+            })
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -351,7 +518,7 @@ mod tests {
 
     #[test]
     fn racks_stand_on_the_tile_with_their_front_to_the_nearest_side() {
-        let place = standing_place(false, (3.9, 7.5));
+        let place = standing_place(false, (3.9, 7.5), None);
         assert_eq!(
             place,
             Place::Floor {
@@ -359,7 +526,17 @@ mod tests {
                 facing: Facing::PosX
             }
         );
-        let place = standing_place(true, (3.5, 7.1));
+        let turned = standing_place(false, (3.9, 7.5), Some(Facing::NegX));
+        assert_eq!(
+            turned,
+            Place::Floor {
+                tile: (3, 7),
+                facing: Facing::NegX
+            }
+        );
+        // A panel goes on the wall that is pointed at, however racks are
+        // turned.
+        let place = standing_place(true, (3.5, 7.1), Some(Facing::PosX));
         assert_eq!(
             place,
             Place::Wall {

@@ -3,7 +3,7 @@
 use opendc_data::defs::PortType;
 use opendc_data::geom::Tile;
 use opendc_sim::plant::{DeviceState, End, Gear, Kind, Link, LinkClass, Place, Placement, Task};
-use opendc_sim::{Command, GameState, Money};
+use opendc_sim::{Command, CommandError, GameState, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::cabling::{self, Choices};
@@ -73,6 +73,10 @@ impl Hud {
         actions: &mut Vec<Action>,
     ) {
         let mut column = Column::new(area);
+        if let Some(id) = self.racks.moving {
+            self.moving_gear(pass, world, &mut column, rack, id, actions);
+            return;
+        }
         match (self.racks.first, self.racks.second) {
             (Some(a), Some(b)) => self.cable_choices(pass, world, &mut column, a, b, actions),
             (Some(a), None) => self.first_end(pass, world, &mut column, a),
@@ -104,6 +108,70 @@ impl Hud {
                     self.about_link(pass, world, &mut column, id, live, actions);
                 }
             },
+        }
+    }
+
+    /// Choosing where in a rack to move something, and what that would do.
+    fn moving_gear(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        column: &mut Column,
+        rack: u32,
+        id: u32,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let Some(gear) = world.game.plant().item(id) else {
+            return;
+        };
+        let heading = strings.with("ui.move.heading", &label(strings, gear));
+        column.text(pass, &heading, theme::HEADING);
+        column.text(pass, model(world.registry, gear), theme::TEXT_SOFT);
+        column.gap();
+        let place = match self.racks.selection {
+            Selection::Unit(unit) => Some(Place::Rack { rack, unit }),
+            Selection::Side(slot) => Some(Place::Side { rack, slot }),
+            _ => None,
+        };
+        let mut done = false;
+        if let Some(place) = place {
+            let command = Command::Move { gear: id, place };
+            let quote = world.game.quote(world.registry, &command);
+            let report = world
+                .game
+                .move_report(world.registry, Placement { gear: id, place });
+            let text = strings.with("ui.move.here", &money(quote.cost));
+            let key = WidgetId("rack.move_here", 0);
+            if column.button(pass, key, &text, quote.error.is_none(), "") {
+                actions.push(Action::Issue(command));
+                done = true;
+            }
+            match (quote.error, report) {
+                (Some(error), _) => {
+                    column.text(pass, &strings.get(error.key()), theme::WARNING);
+                }
+                (None, Some(report)) => {
+                    for line in crate::hud::cable_lines(strings, report) {
+                        let color = if report.dropped > 0 {
+                            theme::WARNING
+                        } else {
+                            theme::TEXT
+                        };
+                        column.text(pass, &line, color);
+                    }
+                }
+                (None, None) => {}
+            }
+        } else {
+            column.text(pass, &strings.get("ui.move.pick_unit"), theme::TEXT);
+        }
+        column.gap();
+        let text = strings.get("ui.move.cancel");
+        let cancel = column.button(pass, WidgetId("rack.move_cancel", 0), &text, true, "");
+        if done || cancel {
+            self.racks.moving = None;
+            self.racks.selection = Selection::Gear(id);
         }
     }
 
@@ -208,6 +276,22 @@ impl Hud {
                 gear: rack,
                 on: !testing,
             }));
+        }
+        // Offered wherever it stands, unless clients are in it.
+        let rented = world.game.business().spans_in(rack).next().is_some();
+        let tip = if rented {
+            strings.get(CommandError::RackRented.key())
+        } else {
+            strings.get("ui.move.rack_tip")
+        };
+        let text = strings.get("ui.move.rack");
+        if column.button(pass, WidgetId("rack.move", 0), &text, !rented, &tip) {
+            let tool = Tool::Move {
+                gear: rack,
+                wall: false,
+            };
+            actions.push(Action::PickTool(Some(tool)));
+            actions.push(Action::Close(Screen::Rack));
         }
         let id = WidgetId("rack.remove", 0);
         let command = Command::Remove { gear: vec![rack] };
@@ -347,6 +431,17 @@ impl Hud {
                 }));
             }
         }
+        if own {
+            let text = strings.get("ui.move.gear");
+            let tip = strings.get("ui.move.gear_tip");
+            if column.button(pass, WidgetId("rack.move", 1), &text, true, &tip) {
+                self.racks.moving = Some(id);
+                // Nothing is picked as the new place yet.
+                self.racks.cancel_cable();
+                self.racks.selection = Selection::Rack;
+            }
+        }
+        let strings = &self.strings;
         let command = Command::Remove { gear: vec![id] };
         let error = world.game.quote(registry, &command).error;
         let tip = match error {

@@ -144,14 +144,22 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     } else {
         daylight::NOON
     };
-    let tool = chosen_tool(registry, options)?;
+    let tool = match options.tool.as_deref() {
+        // The next rack or panel in the store, as a game would have it.
+        Some(name @ ("rack" | "panel")) => {
+            let found = tools::next_to_place(clock.game(), name == "panel");
+            Some(found.with_context(|| format!("there is no {name} in the store"))?)
+        }
+        _ => chosen_tool(registry, options)?,
+    };
     let dragged = options.drag.map(|[a, b, c, d]| tools::Drag {
         from: (a, b),
         to: (c, d),
     });
     let preview = tool.as_ref().zip(dragged).and_then(|(tool, drag)| {
-        let command = tools::command(registry, tool, options.remove, drag)?;
-        Some(tools::preview(clock.game(), registry, &command))
+        let command = tools::command(registry, tool, options.remove, drag, options.facing)?;
+        let pointer = options.facing.is_none();
+        Some(tools::preview(clock.game(), registry, &command, pointer))
     });
     let mut hud = hud::Hud::new(&outcome, &unreadable);
     hud.demo = options.demo;
@@ -171,6 +179,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         light,
         hover: options.hover,
         marks: &marks,
+        ghosts: preview.as_ref().map_or(&[], |p| &p.ghosts),
         life: &life,
     };
     let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
@@ -213,6 +222,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         walls: options.walls,
         day_night: options.day_night,
         scale_choice: options.ui_scale,
+        turn_with: settings::TurnWith::default(),
         scale_percent: (scale * 100.0).round() as u16,
         scale_trial: Some(10),
         tile: options.hover,
@@ -220,6 +230,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         remove: options.remove,
         shown: hud.shown_text(&world),
         quote: preview.as_ref().and_then(tools::Preview::label),
+        moving: preview.as_ref().and_then(|p| p.moving),
         refused: None,
         notice: None,
         pointer: drag_end,

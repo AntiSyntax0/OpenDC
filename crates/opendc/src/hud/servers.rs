@@ -3,7 +3,6 @@
 mod board;
 mod builder;
 mod parts;
-mod store;
 pub mod words;
 
 #[cfg(test)]
@@ -11,21 +10,20 @@ mod tests;
 
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
-use opendc_sim::campus::Caller;
 use opendc_sim::server::{
     Design, MAX_ORDER_COUNT, delivery_minutes, price, report, trusted_with, unavailable,
 };
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
-use super::{Action, Hud, Screen, World, text_area, wrapped};
+use super::{Action, Hud, Screen, World, inventory, text_area, wrapped};
 use crate::catalog::money;
 use crate::strings::Strings;
 use builder::Builder;
 use words::{duration, name_of, say};
 
 const BUTTON: i32 = 16;
-const TALL_ROW: i32 = 22;
+pub const TALL_ROW: i32 = 22;
 const LIST_WIDTH: i32 = 220;
 const DESIGNS: WidgetId = WidgetId("servers.designs", 0);
 const DETAILS: WidgetId = WidgetId("servers.details", 0);
@@ -62,8 +60,6 @@ pub struct ServersState {
     /// How many to order, less one.
     extra: u8,
     parts: parts::PartsState,
-    /// The chosen piece of gear in the store.
-    stored: Option<u32>,
     builder: Option<Builder>,
     /// The chosen order, by its number.
     order: Option<u32>,
@@ -139,7 +135,7 @@ pub fn row_colors(selected: bool) -> [Rgba; 2] {
 }
 
 /// A design's parts, counted, in the order they sit in the server.
-fn parts_list(registry: &Registry, design: &Design) -> Vec<(Id, u32)> {
+pub(super) fn parts_list(registry: &Registry, design: &Design) -> Vec<(Id, u32)> {
     let mut found: Vec<(Id, u32)> = vec![(design.chassis.clone(), 1), (design.board.clone(), 1)];
     for fit in design.parts() {
         match found.iter_mut().find(|(id, _)| *id == fit.part) {
@@ -207,6 +203,7 @@ impl Hud {
     /// Drops what refers to the game that has ended.
     pub fn forget_game(&mut self) {
         self.servers = ServersState::default();
+        self.inventory = Default::default();
         self.racks = super::rack::RackState::default();
         self.power = super::power::PowerState::default();
         self.business = super::business::BusinessState::default();
@@ -505,8 +502,7 @@ impl Hud {
         actions: &mut Vec<Action>,
     ) {
         let strings = &self.strings;
-        let shop = world.game.shop();
-        let orders = shop.orders();
+        let orders = world.game.shop().orders();
         let half = area.w / 2 - 2;
         pass.text(
             area.x + 3,
@@ -520,7 +516,6 @@ impl Hud {
             .order
             .and_then(|n| orders.iter().position(|o| o.number == n))
             .unwrap_or(0);
-        let now = world.game.tick();
         let clicked = pass.list(
             ORDERS,
             list,
@@ -529,28 +524,19 @@ impl Hud {
             Some(chosen),
             |pass, i, row, _| {
                 let order = &orders[i];
-                let name = store::order_name(strings, world.registry, order);
-                let wait = duration(strings, order.arrives_tick.saturating_sub(now));
-                // Behind other trucks, the time can only be a lower bound.
-                let waiting = world
-                    .game
-                    .street()
-                    .is_waiting(Caller::Delivery(order.number));
-                let key = if waiting {
-                    "ui.servers.in_line"
-                } else {
-                    "ui.servers.arrives"
-                };
-                let under = strings.with(key, &wait);
+                let name = inventory::order_name(strings, world.registry, order);
+                let under = inventory::arrival(strings, world, order);
                 let paid = money(order.paid());
                 tall_row(pass, row, row_colors(i == chosen), [&name, &paid], &under);
             },
         );
         if let Some(index) = clicked {
             self.servers.order = Some(orders[index].number);
+            pass.scroll_to_top(DETAILS);
         }
+        let picked = orders.get(clicked.unwrap_or(chosen));
         let bottom = Rect::new(list.x, list.bottom() + 3, half, BUTTON);
-        match orders.get(clicked.unwrap_or(chosen)) {
+        match picked {
             // Parts that a job sent for come whatever happens.
             Some(order) if order.supplies => {
                 let note = strings.get("ui.servers.supplies_stay");
@@ -571,8 +557,20 @@ impl Hud {
             }
         }
 
+        // What is in the order that is picked, and the way to the store.
         let x = area.right() - half;
-        let rect = Rect::new(x, area.y, half, area.h);
-        self.store_side(pass, world, rect, actions);
+        let details = Rect::new(x, list.y, half, list.h);
+        let mut rows = Vec::new();
+        if let Some(order) = picked {
+            for line in inventory::order_lines(world.registry, order) {
+                wrapped(pass, details, &line, theme::TEXT, &mut rows);
+            }
+        }
+        text_area(pass, DETAILS, details, &rows);
+        let open = Rect::new(x, bottom.y, half, BUTTON);
+        let label = strings.get("ui.servers.open_inventory");
+        if pass.button(WidgetId("servers.inventory", 0), open, &label, false, "") {
+            actions.push(Action::Open(Screen::Inventory));
+        }
     }
 }

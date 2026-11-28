@@ -336,6 +336,7 @@ fn disk_image() -> Image {
             "utilities",
             "servers",
             "racks",
+            "inventory",
             "business",
             "monitor",
             "catalog",

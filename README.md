@@ -86,6 +86,8 @@ Open **Servers** (`V`).
 - **Orders:** designs cost nothing; ordering one pays for its parts. A truck
   brings the goods after hours or days, depending on the slowest part, and they
   wait in the store. You can cancel until they arrive.
+- **Inventory** (`J`): equipment, cables and spare parts in the store, what is
+  on the way, and how much room is left.
 
 ### Racks, power and cables
 
@@ -94,8 +96,11 @@ Open **Servers** (`V`).
    racks will stand. Cables between racks only go along trays.
 3. **Order** what you need in Servers: a rack, a wall panel, breakers, power
    strips (PDUs), a switch and servers.
-4. **Place** a rack on the floor and the panel on a wall (**Racks**, `K`).
-   Click a rack in the map to open it, then click a unit to mount equipment.
+4. **Place** a rack on the floor and the panel on a wall: open the
+   **Inventory** (`J`), pick it and press **Place**. A see-through copy follows
+   the pointer, green where it can go and red where it cannot, and an arrow
+   shows which way a rack's front faces. Press `R` to turn it. Then click a rack
+   in the map to open it, and click a unit to mount equipment.
 5. **Power:** open the panel (`P`, or click it) to give each strip a breaker.
    Then, on a rack's rear, plug each server and switch into an outlet.
 6. **Network:** on the rear, click a port, then a port that lights up, and pick
@@ -108,6 +113,16 @@ and stays off until you reset it. A load test shows what a rack draws when busy.
 Click a tray to light up the cables in it, and use **Choose way** when a cable
 should take a particular route. See [the electrical notes](docs/ELECTRICAL.md);
 the values are a game's, not an installation guide.
+
+**Moving things:** click a rack in the map and press **Move rack**, or open the
+panel and press **Move panel**, then point at the new place. Press `R` to turn a
+rack; turning it where it stands is instant and free. A server, switch or power
+strip has a **Move** button in the rack window: pick a unit or side slot, in the
+same rack or another. What is in a rack goes with it. A technician puts it up
+again and re-runs its cables along the trays, buying longer ones if needed.
+Before you commit, the game says what it costs and how many cables cannot reach;
+those come out and become spares. Whatever is being moved is out of service
+until the work is done. Racks with clients' equipment in them cannot be moved.
 
 To see two racks already cabled, run:
 
@@ -125,7 +140,7 @@ Open **Business** (`T`) once a server is running and online.
    spares, then add servers. Installing takes a while. A pool can sell more than
    its servers have; busy hours may then run slow.
 2. **Plans:** start from a ready-made plan, then set its price, size, limits,
-   add-ons, discounts and promotion. The window shows the going rate. When you
+   add-ons, discounts and promotion. Click any price to type it. The window shows the going rate. When you
    change a plan, clients can keep their old prices. A plan can also be sold cut
    down for less or with paid upgrades. Traffic can be unmetered, a monthly
    allowance, or burstable: billed only if the 95th percentile of the month is
@@ -218,6 +233,7 @@ see what it does. Drag a window by its title bar.
 | `U` | Utilities window |
 | `V` | Servers window |
 | `K` | Racks window; finishes choosing a cable's way |
+| `J` | Inventory |
 | `P` | Electrical panel window |
 | `T` | Business window |
 | `I` | Monitor |
@@ -232,6 +248,7 @@ see what it does. Drag a window by its title bar.
 | Right or middle drag, `WASD`, arrow keys | Pan; a right click during a tool drag cancels it |
 | Mouse wheel, trackpad scroll, `+` / `-` | Zoom; over a list, the wheel scrolls it |
 | `Q` / `E` | Rotate the view |
+| `R`, `Shift`+`R` | Turn the rack you are placing (Settings can change this to `Q` / `E`, or to the pointer) |
 | `C` | Walls: cutaway, full height, hidden |
 | `N` | Day and night tint on or off |
 | `Home` | Reset the view |
@@ -241,9 +258,11 @@ see what it does. Drag a window by its title bar.
 
 Get the newest build from the
 [Releases page](https://github.com/AntiSyntax0/OpenDC/releases). No sign-in is
-needed. Builds marked **Pre-release** (`Test build N`) are made from every change
-that passes its checks, so expect rough edges. Only the ten newest are kept. Stable releases will follow once
-the game is further along.
+needed. Builds marked **Pre-release** (such as `OpenDC 0.1.1, test build N`) are
+made from every change that passes its checks, so expect rough edges. Only the
+ten newest are kept. Stable releases will follow once the game is further along:
+versions ending in `.0`, such as 0.2.0. The versions in between, such as 0.1.1,
+come out as test builds only.
 
 ### Windows (x86-64)
 

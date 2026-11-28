@@ -8,7 +8,8 @@ use super::servers::action_button;
 use super::{Action, Hud, Screen, text_area, wrapped};
 use crate::strings::Strings;
 use crate::update::{
-    Channel, CheckMode, DEFAULT_REPO, Problem, Status, UpdateAction, UpdateView, parse_repo,
+    Channel, CheckMode, DEFAULT_REPO, Problem, Status, UpdateAction, UpdateView, VERSION,
+    parse_repo,
 };
 
 /// The longest address that can be typed or pasted.
@@ -97,9 +98,10 @@ impl Hud {
         let strings = &self.strings;
         let build = view.build;
         let this = if build.number == 0 {
-            strings.get("ui.updates.own_build")
+            strings.with("ui.updates.own_build", VERSION)
         } else {
-            let text = strings.with("ui.updates.build", &build.number.to_string());
+            let text = strings.with("ui.updates.build", VERSION);
+            let text = text.replacen("{}", &build.number.to_string(), 1);
             format!("{text} ({})", build.short_commit())
         };
         pass.text(area.x + 2, area.y + 2, &this, theme::HEADING);
@@ -242,7 +244,12 @@ impl Hud {
                 }
                 Status::Available(found) => {
                     let number = found.manifest.build.to_string();
-                    let text = strings.with("ui.updates.available", &number);
+                    let text = match found.manifest.said_version() {
+                        Some(version) => strings
+                            .with("ui.updates.available_version", version)
+                            .replacen("{}", &number, 1),
+                        None => strings.with("ui.updates.available", &number),
+                    };
                     add(pass, &text, theme::HEADING);
                     if !view.keeps_saves {
                         let text = strings.get("ui.updates.saves_warning");
@@ -355,6 +362,7 @@ mod tests {
             repo: DEFAULT_REPO.into(),
             manifest: Manifest {
                 format: 1,
+                version: "0.2.0".into(),
                 build: 9,
                 commit: "abc".into(),
                 save_version: 2,

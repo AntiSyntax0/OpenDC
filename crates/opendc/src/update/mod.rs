@@ -21,6 +21,20 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+/// The version of this game. A change of the last number goes out as test
+/// builds. Only a change of the first two is released as stable.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+impl Manifest {
+    /// Its version, if it says one that looks like one.
+    pub fn said_version(&self) -> Option<&str> {
+        let plain = |c: char| c.is_ascii_alphanumeric() || ".-+".contains(c);
+        let version = self.version.as_str();
+        (!version.is_empty() && version.len() <= 24 && version.chars().all(plain))
+            .then_some(version)
+    }
+}
+
 /// Where updates come from unless the player names another place.
 pub const DEFAULT_REPO: &str = "AntiSyntax0/OpenDC";
 /// The name of the manifest among a release's files.
@@ -161,6 +175,10 @@ pub struct Asset {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     pub format: u32,
+    /// Its version, such as `0.1.1`. Releases made before this was said have
+    /// none.
+    #[serde(default)]
+    pub version: String,
     pub build: u64,
     pub commit: String,
     /// The layout of its saves, and the fingerprint of its content. A save
@@ -301,6 +319,7 @@ pub fn own_manifest(content: u64) -> Manifest {
     let build = Build::this();
     Manifest {
         format: MANIFEST_FORMAT,
+        version: VERSION.into(),
         build: build.number,
         commit: build.commit.into(),
         save_version: opendc_sim::SAVE_VERSION,
@@ -348,6 +367,7 @@ mod tests {
             repo: repo.into(),
             manifest: Manifest {
                 format: MANIFEST_FORMAT,
+                version: String::new(),
                 build,
                 commit: commit.into(),
                 save_version: 2,

@@ -3,11 +3,13 @@
 use std::collections::BTreeMap;
 
 use opendc_data::Id;
+use opendc_data::defs::Service;
 use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_render::iso::{self, Camera, MapSize, Rotation, TILE_H, TILE_W, project};
 use opendc_render::rack::{self as pixels, Side};
 use opendc_render::{Frame, Rgba, WHITE, modulate};
 use opendc_sim::campus::{Campus, TraySlot};
+use opendc_sim::plant::Facing;
 
 use crate::art::{self, Placed, Sprites, TrayLook};
 use crate::daylight::Light;
@@ -60,6 +62,87 @@ pub enum Mark {
     Trench(Tile),
 }
 
+/// Something that is not there yet, drawn where a tool would put it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ghost {
+    pub shape: Shape,
+    /// Whether it could be put there. It is tinted to say.
+    pub allowed: bool,
+}
+
+impl Ghost {
+    pub fn colored(self, allowed: bool) -> Self {
+        Self { allowed, ..self }
+    }
+
+    fn tint(&self) -> Rgba {
+        if self.allowed {
+            [190, 255, 170, 190]
+        } else {
+            [255, 110, 90, 190]
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Floor {
+        tile: Tile,
+        kind: Id,
+    },
+    Wall {
+        edge: Edge,
+        kind: Id,
+    },
+    Tray {
+        tile: Tile,
+        kind: Id,
+        overhead: bool,
+        /// Toward +x, +y, -x and -y on the map.
+        joined: [bool; 4],
+    },
+    Shelving {
+        tile: Tile,
+        kind: Id,
+        along_x: bool,
+    },
+    Rack {
+        tile: Tile,
+        facing: Facing,
+        part: Id,
+    },
+    Panel {
+        edge: Edge,
+    },
+    Hookup {
+        edge: Edge,
+        service: Service,
+    },
+}
+
+impl Shape {
+    /// The tile it is drawn with, for those that stand or lie on one.
+    fn tile(&self) -> Option<Tile> {
+        match *self {
+            Self::Floor { tile, .. }
+            | Self::Tray { tile, .. }
+            | Self::Shelving { tile, .. }
+            | Self::Rack { tile, .. } => Some(tile),
+            Self::Wall { .. } | Self::Panel { .. } | Self::Hookup { .. } => None,
+        }
+    }
+
+    /// The edge it is drawn with, for those on one.
+    fn edge(&self) -> Option<Edge> {
+        match *self {
+            Self::Wall { edge, .. } | Self::Panel { edge } | Self::Hookup { edge, .. } => {
+                Some(edge)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// How the campus is being looked at.
 #[derive(Clone, Copy)]
 pub struct View<'a> {
@@ -68,6 +151,8 @@ pub struct View<'a> {
     /// The tile under the pointer, when no tool is showing something else.
     pub hover: Option<Tile>,
     pub marks: &'a [Mark],
+    /// What a tool would put there.
+    pub ghosts: &'a [Ghost],
     /// What the construction crews are doing.
     pub life: &'a SiteLife,
 }
@@ -346,6 +431,62 @@ impl Painter<'_> {
         }
     }
 
+    /// Draws whatever a tool would put on a tile, on the floor or above it.
+    fn ghosts_on(&mut self, at: (i32, i32), tile: Tile, overhead: bool) {
+        let steps = arm_steps(self.rotation);
+        let (sprites, turned) = (self.sprites, self.rotation.quarter_turns() % 2 == 1);
+        let ghosts = self.view.ghosts;
+        for ghost in ghosts.iter().filter(|g| g.shape.tile() == Some(tile)) {
+            let tint = ghost.tint();
+            match &ghost.shape {
+                Shape::Tray {
+                    kind,
+                    overhead: high,
+                    joined,
+                    ..
+                } if *high == overhead => {
+                    // The arms as they are seen from here.
+                    let seen = steps.map(|step| {
+                        let world = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+                        world
+                            .iter()
+                            .position(|&w| w == step)
+                            .is_some_and(|i| joined[i])
+                    });
+                    self.tray_look(at, kind, seen, tint);
+                }
+                Shape::Shelving { kind, along_x, .. } if !overhead => {
+                    sprites
+                        .shelving(kind, *along_x == turned)
+                        .draw(&mut self.frame, at, tint);
+                }
+                Shape::Rack { facing, part, .. } if !overhead => {
+                    let facing = steps.iter().position(|&s| s == facing.step()).unwrap_or(0);
+                    sprites.rack(part, facing).draw(&mut self.frame, at, tint);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Draws whatever a tool would put on the edge seen here.
+    fn ghosts_along(&mut self, at: (i32, i32), seen: Edge, map: MapSize, low: bool) {
+        let (sprites, rotation) = (self.sprites, self.rotation);
+        let ghosts = self.view.ghosts;
+        for ghost in ghosts {
+            if ghost.shape.edge().map(|e| view_edge(map, rotation, e)) != Some(seen) {
+                continue;
+            }
+            let sprite = match &ghost.shape {
+                Shape::Wall { kind, .. } => sprites.wall(kind, seen.axis, low),
+                Shape::Panel { .. } => sprites.panel(seen.axis),
+                Shape::Hookup { service, .. } => sprites.entry(*service, seen.axis),
+                _ => continue,
+            };
+            sprite.draw(&mut self.frame, at, ghost.tint());
+        }
+    }
+
     fn mark_tile(&mut self, at: (i32, i32), tile: Tile) {
         for mark in self.view.marks {
             match *mark {
@@ -486,6 +627,15 @@ pub fn build_frame(
             if !campus.is_road(tile) {
                 painter.trench(at, tile);
             }
+            for ghost in view.ghosts {
+                if let Shape::Floor { tile: there, kind } = &ghost.shape
+                    && *there == tile
+                {
+                    sprites
+                        .floor(kind)
+                        .draw(&mut painter.frame, at, ghost.tint());
+                }
+            }
         }
     }
     for &spot in &order {
@@ -576,6 +726,7 @@ pub fn build_frame(
                         .draw(&mut painter.frame, at, color);
                 }
             }
+            painter.ghosts_along(at, seen_edge, map, low);
         }
         let Some(tile) = tile_at(spot) else {
             continue;
@@ -588,6 +739,7 @@ pub fn build_frame(
             sprites.highlight.draw(&mut painter.frame, at, WHITE);
         }
         painter.mark_tile(at, tile);
+        painter.ghosts_on(at, tile, false);
         if let Some(kind) = campus.tree(tile) {
             painter.lit(sprites.trees[usize::from(kind) % sprites.trees.len()], at);
         } else if is_lamp(campus, tile) {
@@ -619,6 +771,24 @@ pub fn build_frame(
         }
         painter.trays(at, tile, true);
         painter.bundles(at, tile, true);
+        painter.ghosts_on(at, tile, true);
+    }
+    // Which way a rack in hand faces must show even when it hides the floor
+    // there, so it goes over everything.
+    for ghost in view.ghosts {
+        if let Shape::Rack { tile, facing, .. } = ghost.shape {
+            let step = facing.step();
+            let front = (tile.0 + step.0, tile.1 + step.1);
+            let seen = arm_steps(rotation);
+            let way = seen.iter().position(|&s| s == step).unwrap_or(0);
+            let at = place(map.rotate_tile(rotation, front));
+            let color = if ghost.allowed {
+                [150, 255, 120, 255]
+            } else {
+                [255, 110, 90, 255]
+            };
+            painter.sprites.front_arrows[way].draw(&mut painter.frame, at, color);
+        }
     }
     painter.frame
 }

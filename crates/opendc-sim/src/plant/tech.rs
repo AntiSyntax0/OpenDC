@@ -162,7 +162,9 @@ impl Plant {
 
     /// Why a task cannot be done yet, if something stands in its way.
     pub fn waits_for(&self, campus: &Campus, task: Task) -> Option<Wait> {
-        let installed = |id: u32| self.item(id).is_some_and(|g| g.installed);
+        // What is in a rack that is being moved waits for the rack.
+        let up = |id: u32| self.item(id).is_some_and(|g| g.installed);
+        let installed = |id: u32| up(id) && self.rack_of(id).is_none_or(up);
         match task {
             Task::Ticket { gear, .. } | Task::Swap { gear, .. } => {
                 (!installed(gear)).then_some(Wait::Equipment)

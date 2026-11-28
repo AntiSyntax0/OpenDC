@@ -56,9 +56,10 @@ pub struct Icons {
     pub monitor: SpriteId,
     pub saves: SpriteId,
     pub help: SpriteId,
+    pub inventory: SpriteId,
 }
 
-const ICON_NAMES: [&str; 22] = [
+const ICON_NAMES: [&str; 23] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -81,6 +82,7 @@ const ICON_NAMES: [&str; 22] = [
     "monitor",
     "saves",
     "help",
+    "inventory",
 ];
 
 /// The names of the pictures of equipment in a rack, without the side.
@@ -162,6 +164,8 @@ pub struct Sprites {
     pub pull_over: Placed,
     lane_lines: [Placed; 2],
     pub highlight: Placed,
+    /// Pointing toward +x on screen, then +y, -x and -y.
+    pub front_arrows: [Placed; 4],
     pub trench: Placed,
     /// The line around the company's land, running along x and along y.
     boundaries: [Placed; 2],
@@ -335,6 +339,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let grass = [get("grass_0"), get("grass_1"), get("grass_2")];
     let [asphalt, highlight, trench] = ["asphalt", "highlight", "trench"].map(&mut get);
     let pull_over = get("pull_over");
+    let front_arrows = [0, 1, 2, 3].map(|d| get(&format!("front_arrow_{d}")));
     let lane_lines = ["lane_line_x", "lane_line_y"].map(&mut get);
     let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
     let entries = ["power", "internet"]
@@ -405,7 +410,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         })
         .collect();
 
-    let icons: [usize; 22] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    let icons: [usize; 23] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -451,6 +456,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         pull_over: placed(pull_over),
         lane_lines: lane_lines.map(placed),
         highlight: placed(highlight),
+        front_arrows: front_arrows.map(placed),
         trench: placed(trench),
         crew: CrewSprites {
             trucks: trucks.map(|t| t.map(placed)),
@@ -537,6 +543,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         monitor,
         saves,
         help,
+        inventory,
     ] = rest;
     let glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
@@ -575,6 +582,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             monitor,
             saves,
             help,
+            inventory,
         },
     };
     Ok(Art {

@@ -61,6 +61,49 @@ pub fn money(amount: Money) -> String {
     out
 }
 
+/// A price as a player types one: `1200`, `$1,200.50` or `9,99`. Nothing for
+/// what is not a price, such as a fraction of a cent.
+pub fn parse_money(text: &str) -> Option<Money> {
+    let text = text.trim().trim_start_matches('$');
+    // A lone comma with one or two digits after it stands for the point.
+    let comma_is_point = !text.contains('.')
+        && text.matches(',').count() == 1
+        && text
+            .split_once(',')
+            .is_some_and(|(_, after)| after.len() <= 2);
+    let (whole, part) = if comma_is_point {
+        text.split_once(',')?
+    } else {
+        text.split_once('.').unwrap_or((text, ""))
+    };
+    let mut groups = whole.split(',');
+    let first = groups.next()?;
+    let mut digits = first.to_owned();
+    for group in groups {
+        // Commas only come between thousands.
+        if group.len() != 3 || first.is_empty() || first.len() > 3 {
+            return None;
+        }
+        digits.push_str(group);
+    }
+    let all_digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    if !all_digits(&digits) || !all_digits(part) || part.len() > 2 {
+        return None;
+    }
+    if digits.is_empty() && part.is_empty() {
+        return None;
+    }
+    let units: i64 = if digits.is_empty() {
+        0
+    } else {
+        digits.parse().ok()?
+    };
+    let cents: i64 = format!("{part:0<2}").parse().ok()?;
+    Some(Money::from_cents(
+        units.checked_mul(100)?.checked_add(cents)?,
+    ))
+}
+
 fn grouped(number: u64) -> String {
     let digits = number.to_string();
     let mut out = String::new();
@@ -259,6 +302,37 @@ pub fn build(registry: &Registry, strings: &Strings) -> Vec<Category> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_prices_are_read() {
+        for (text, cents) in [
+            ("0", 0),
+            ("12", 1200),
+            ("$12.5", 1250),
+            ("12.", 1200),
+            (".75", 75),
+            ("9,99", 999),
+            ("1,200", 120_000),
+            ("$1,234,567.08", 123_456_708),
+        ] {
+            assert_eq!(parse_money(text), Some(Money::from_cents(cents)), "{text}");
+        }
+        for text in [
+            "",
+            "$",
+            ".",
+            "-5",
+            "1.234",
+            "1,23,456",
+            "12,3456",
+            "1.2.3",
+            "ten",
+            ",500",
+            "99999999999999999999",
+        ] {
+            assert_eq!(parse_money(text), None, "{text}");
+        }
+    }
     use crate::mods;
 
     #[test]

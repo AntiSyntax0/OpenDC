@@ -75,7 +75,8 @@ impl Step {
     fn window(self) -> Option<Screen> {
         match self {
             Self::Welcome | Self::Done => None,
-            Self::Rack | Self::Kit | Self::Server | Self::Place => Some(Screen::Servers),
+            Self::Rack | Self::Kit | Self::Server => Some(Screen::Servers),
+            Self::Place => Some(Screen::Inventory),
             Self::Mount | Self::Cords | Self::Cabling => Some(Screen::Rack),
             Self::Trays => Some(Screen::Build),
             Self::Circuit => Some(Screen::Power),

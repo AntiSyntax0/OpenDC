@@ -77,6 +77,42 @@ width = 62
 height = 32
 anchor = [31, 0]
 
+[[sprite]]
+id = "front_arrow_0"
+image = "base:image/terrain"
+x = 0
+y = 33
+width = 32
+height = 17
+anchor = [17, -7]
+
+[[sprite]]
+id = "front_arrow_1"
+image = "base:image/terrain"
+x = 33
+y = 33
+width = 32
+height = 17
+anchor = [15, -7]
+
+[[sprite]]
+id = "front_arrow_2"
+image = "base:image/terrain"
+x = 66
+y = 33
+width = 32
+height = 17
+anchor = [15, -8]
+
+[[sprite]]
+id = "front_arrow_3"
+image = "base:image/terrain"
+x = 99
+y = 33
+width = 32
+height = 17
+anchor = [17, -8]
+
 [[image]]
 id = "walls"
 file = "sprites/walls.png"
@@ -2878,7 +2914,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_business"
+id = "icon_inventory"
 image = "base:image/icons"
 x = 221
 y = 0
@@ -2887,7 +2923,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_monitor"
+id = "icon_business"
 image = "base:image/icons"
 x = 234
 y = 0
@@ -2896,7 +2932,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_saves"
+id = "icon_monitor"
 image = "base:image/icons"
 x = 247
 y = 0
@@ -2905,7 +2941,7 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_help"
+id = "icon_saves"
 image = "base:image/icons"
 x = 260
 y = 0
@@ -2914,9 +2950,18 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_new_game"
+id = "icon_help"
 image = "base:image/icons"
 x = 273
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_new_game"
+image = "base:image/icons"
+x = 286
 y = 0
 width = 12
 height = 12

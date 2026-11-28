@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use opendc_render::iso::{Camera, Rotation};
-use opendc_sim::plant::End;
+use opendc_sim::plant::{End, Facing};
 
 use crate::hud::Screen;
 use crate::scene::WallMode;
@@ -34,7 +34,8 @@ Usage: opendc [OPTIONS]
   --ui-scale <SIZE>       interface size, as 1 to 5 times or as 50% to 500%
                           [default: automatic]
   --open <WINDOW>         start with a window open: build, utilities, servers,
-                          rack, power, business, monitor, catalog, mods,
+                          rack, inventory, power, business, monitor, catalog,
+                          mods,
                           settings, saves, tutorial or new_game
                           (may be repeated)
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
@@ -45,6 +46,8 @@ Usage: opendc [OPTIONS]
   --design <ID>           open the server builder on a ready-made design
   --tool <NAME>           select a tool: land, or the ID of a flooring, wall,
                           tray or utility plan
+                          (in a screenshot, also rack or panel from the store)
+  --facing <0-3>          which way a rack in the screenshot is turned
   --remove                start with the tool set to remove
   --drag <X,Y,X,Y>        show the tool being dragged between two points, in
                           tiles, in the screenshot
@@ -112,6 +115,7 @@ pub struct Options {
     pub advance: u32,
     pub tool: Option<String>,
     pub remove: bool,
+    pub facing: Option<Facing>,
     /// From and to, in tiles.
     pub drag: Option<[f32; 4]>,
     /// The browser demo, which saves nothing.
@@ -182,6 +186,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         advance: 0,
         tool: None,
         remove: false,
+        facing: None,
         drag: None,
         demo: false,
     };
@@ -299,6 +304,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             }
             "--tool" => options.tool = Some(value()?),
             "--remove" => options.remove = true,
+            "--facing" => {
+                let turns: usize = value()?.parse().context("--facing expects 0-3")?;
+                let facing = Facing::ALL.get(turns).context("--facing expects 0-3")?;
+                options.facing = Some(*facing);
+            }
             "--drag" => {
                 let text = value()?;
                 let numbers: Option<Vec<f32>> = text.split(',').map(|n| n.parse().ok()).collect();

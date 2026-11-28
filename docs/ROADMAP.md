@@ -13,6 +13,9 @@ and a downloadable build to play-test.
 - [ ] Play-test of the window on macOS and Windows
 - [x] Updating from inside the game, from testing or stable releases
 
+Versions: 0.1.1 adds typed plan prices, the inventory window, placement
+previews and moving equipment, as test builds. 0.2.0 is the finished M1 and the next stable release.
+
 ## M1: Playable vertical slice
 
 1. [x] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
@@ -41,6 +44,9 @@ and a downloadable build to play-test.
        first script hooks, example mod, `MODDING.md`
 9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
        and a short tutorial (done early: [x] tutorial)
+
+Perhaps (suggested 2026-11-28, not final): the browser demo stops at M1, to stay
+light. It would then be built from the 0.2.0 release and no longer from `main`.
 
 ## Later milestones
 

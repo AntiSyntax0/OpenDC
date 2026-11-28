@@ -85,20 +85,32 @@ fn require(ok: bool, error: E) -> Result<(), E> {
 }
 
 impl Plant {
-    /// Whether something could be put somewhere.
+    /// Whether something could be put somewhere from the store.
     pub fn check_place(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        placement: Placement,
+    ) -> Result<(), E> {
+        let gear = self.item(placement.gear).ok_or(E::NoSuchGear)?;
+        require(gear.place == Place::Store, E::NotInStore)?;
+        self.check_spot(registry, campus, placement)
+    }
+
+    /// Whether there is room for a piece of gear somewhere, not counting what
+    /// it takes up itself.
+    pub(super) fn check_spot(
         &self,
         registry: &Registry,
         campus: &Campus,
         Placement { gear: id, place }: Placement,
     ) -> Result<(), E> {
         let gear = self.item(id).ok_or(E::NoSuchGear)?;
-        require(gear.place == Place::Store, E::NotInStore)?;
+        let others = || self.gear().filter(move |&(other, _)| other != id);
         match (&gear.kind, place) {
             (Kind::Rack(_), Place::Floor { tile, .. }) => {
                 require(campus.floor(tile).is_some(), E::NeedsFloor)?;
-                let taken = self
-                    .gear()
+                let taken = others()
                     .any(|(_, g)| matches!(g.place, Place::Floor { tile: t, .. } if t == tile));
                 require(!taken && campus.shelf(tile).is_none(), E::SpaceTaken)
             }
@@ -108,9 +120,7 @@ impl Plant {
                     panel.spec.item.regions.contains(&self.region),
                     E::WrongRegion,
                 )?;
-                let one = self
-                    .gear()
-                    .any(|(_, g)| matches!(g.place, Place::Wall { .. }));
+                let one = others().any(|(_, g)| matches!(g.place, Place::Wall { .. }));
                 require(!one, E::OnePanel)?;
                 require(campus.floor(tile).is_some(), E::NeedsFloor)?;
                 let edge = side.edge_of(tile);
@@ -124,11 +134,11 @@ impl Plant {
                     Place::Side { rack, slot } if pdu.spec.item.rack_units == 0 => {
                         let spec = self.rack_spec(registry, rack)?;
                         require(slot < spec.side_slots, E::DoesNotFit)?;
-                        let taken = self.gear().any(|(_, g)| g.place == place);
+                        let taken = others().any(|(_, g)| g.place == place);
                         require(!taken, E::SpaceTaken)
                     }
                     Place::Rack { rack, unit } if pdu.spec.item.rack_units > 0 => {
-                        self.check_units(registry, gear, rack, unit)
+                        self.check_units(registry, (id, gear), rack, unit)
                     }
                     _ => Err(E::DoesNotFit),
                 }
@@ -136,7 +146,7 @@ impl Plant {
             (
                 Kind::Server { .. } | Kind::Switch(_) | Kind::Client(_),
                 Place::Rack { rack, unit },
-            ) => self.check_units(registry, gear, rack, unit),
+            ) => self.check_units(registry, (id, gear), rack, unit),
             _ => Err(E::DoesNotFit),
         }
     }
@@ -154,12 +164,18 @@ impl Plant {
         }
     }
 
-    fn check_units(&self, registry: &Registry, gear: &Gear, rack: u32, unit: u8) -> Result<(), E> {
+    fn check_units(
+        &self,
+        registry: &Registry,
+        (id, gear): (u32, &Gear),
+        rack: u32,
+        unit: u8,
+    ) -> Result<(), E> {
         let units = u16::from(self.rack_spec(registry, rack)?.units);
         let (low, tall) = (u16::from(unit), u16::from(self.height_of(registry, gear)));
         require(low >= 1 && low + tall <= units + 1, E::DoesNotFit)?;
-        let clash = self.mounted(rack).any(|(_, other)| match other.place {
-            Place::Rack { unit, .. } => {
+        let clash = self.mounted(rack).any(|(number, other)| match other.place {
+            Place::Rack { unit, .. } if number != id => {
                 let from = u16::from(unit);
                 low < from + u16::from(self.height_of(registry, other)) && from < low + tall
             }
@@ -232,7 +248,7 @@ impl Plant {
         }
     }
 
-    fn unplug(&mut self, id: u32) {
+    pub(super) fn unplug(&mut self, id: u32) {
         if let Some(link) = self.links.remove(&id) {
             if link.has_parts {
                 for stock in link_goods(&link) {
@@ -276,6 +292,21 @@ impl Plant {
             self.links.insert(id, link);
             tasks.push(Task::Cable(id));
         }
+        let cost = self.order_missing(registry, campus, shop, (date, now))?;
+        self.add_work(registry, tasks);
+        self.claim();
+        Ok(cost)
+    }
+
+    /// Orders what waiting cables need that is neither spare nor on its way,
+    /// and returns what that costs.
+    pub(super) fn order_missing(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        shop: &mut Shop,
+        (date, now): (Date, u64),
+    ) -> Result<Money, E> {
         let short: Vec<(Goods, u16)> = self
             .shortage(shop)
             .into_iter()
@@ -293,8 +324,6 @@ impl Plant {
             let room = self.store_capacity(registry, campus);
             require(self.store_used(registry, shop) <= room, E::StorageFull)?;
         }
-        self.add_work(registry, tasks);
-        self.claim();
         Ok(cost)
     }
 

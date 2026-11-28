@@ -1,3 +1,4 @@
+use opendc_sim::Money;
 use opendc_ui::Event;
 
 use super::Tab;
@@ -103,5 +104,49 @@ fn every_tab_has_all_of_its_text() {
     h.hud.business.plans.adding = true;
     h.hud.business.tab = Tab::Plans;
     h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+/// Types into whatever box has the keyboard.
+fn type_in(h: &mut Harness, text: &str) {
+    for c in text.chars() {
+        h.pass(Event::Type(c), 0);
+    }
+}
+
+#[test]
+fn a_price_can_be_typed() {
+    let mut h = Harness::new();
+    trading(&mut h);
+    Screen::Business.open(&mut h.ui);
+    let number = h.clock.game().business().plans()[0].number;
+    let old = h.clock.game().business().plans()[0].terms.price;
+    h.hud.business.show_plan(number);
+    h.pass(Event::Idle, 0);
+    // The price is the first line. Its box is between the two arrows, at the
+    // right of the list.
+    let window = h.ui.window_rect(Screen::Business.id()).unwrap();
+    let side = window.right() - 4 - 156 - 4;
+    let y = window.y + 16 + 20 + 8;
+    let at = (side - 60, y);
+    h.click(at);
+    h.pass(Event::Idle, 0);
+    assert!(h.ui.typing(), "no box at {at:?}");
+    let price = |h: &Harness| h.hud.business.drafted_price().unwrap();
+    assert_eq!(price(&h), old, "taking the box up changes nothing");
+    type_in(&mut h, "1x2,5a");
+    assert_eq!(price(&h), Money::from_cents(1250));
+    // What is no price leaves the one there was.
+    type_in(&mut h, ".55");
+    assert_eq!(price(&h), old);
+    for _ in 0..10 {
+        h.pass(Event::Backspace, 0);
+    }
+    assert_eq!(price(&h), old);
+    type_in(&mut h, "42.75");
+    h.pass(Event::Done, 0);
+    assert!(!h.ui.typing());
+    h.pass(Event::Idle, 0);
+    assert_eq!(price(&h), Money::from_cents(4275));
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
