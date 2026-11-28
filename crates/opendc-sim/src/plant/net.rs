@@ -34,6 +34,8 @@ pub enum Fault {
     WrongCable,
     /// Its cables only lead to servers, which pass nothing on.
     NoSwitch,
+    /// A switch with servers on it and no cable leading further.
+    NoUplink,
     /// The internet line it is plugged into is not in service.
     NoService,
 }
@@ -119,6 +121,9 @@ impl Plant {
         // Every piece of equipment met on the way out, nearest first.
         let mut queue = vec![gear];
         let mut found: Vec<Offline> = Vec::new();
+        // Places the way simply stops. They only explain it if nothing on the
+        // way is broken.
+        let mut ends: Vec<Offline> = Vec::new();
         let mut next = 0;
         while let Some(&at) = queue.get(next) {
             next += 1;
@@ -135,11 +140,17 @@ impl Plant {
                 continue;
             }
             // A server further along passes nothing on.
-            if at != gear && !matches!(item.kind, Kind::Switch(_)) {
-                wrong(Fault::NoSwitch);
+            let switch = matches!(item.kind, Kind::Switch(_));
+            if at != gear && !switch {
+                ends.push(Offline {
+                    fault: Fault::NoSwitch,
+                    at,
+                });
                 continue;
             }
             let mut ways = 0;
+            // Cables that could carry traffic further.
+            let mut onward = 0;
             for link in self.links.values() {
                 let other = match (link.a, link.b) {
                     (End::Net { gear, .. }, other) if gear == at => other,
@@ -152,6 +163,13 @@ impl Plant {
                     continue;
                 }
                 ways += 1;
+                let server = |g| {
+                    self.item(g)
+                        .is_some_and(|i| !matches!(i.kind, Kind::Switch(_)))
+                };
+                if !matches!(other, End::Net { gear, .. } if server(gear)) {
+                    onward += 1;
+                }
                 if !link.installed {
                     wrong(Fault::CableWaiting);
                 } else if self.link_speed(registry, campus, link).is_none() {
@@ -167,12 +185,19 @@ impl Plant {
                     }
                 }
             }
-            if ways == 0 {
+            if ways == 0 && (at == gear || !switch) {
                 wrong(Fault::NoCable);
+            } else if switch && onward == 0 {
+                ends.push(Offline {
+                    fault: Fault::NoUplink,
+                    at,
+                });
             }
         }
         // The last found is the furthest along.
-        found.last().copied().unwrap_or(Offline {
+        let uplink = ends.iter().rfind(|e| e.fault == Fault::NoUplink);
+        let end = uplink.or(ends.last()).copied();
+        found.last().copied().or(end).unwrap_or(Offline {
             fault: Fault::NoCable,
             at: gear,
         })

@@ -775,6 +775,7 @@ pub fn offline_reason(
         Fault::CableWaiting => "cable_waiting",
         Fault::WrongCable => "wrong_cable",
         Fault::NoSwitch => "no_switch",
+        Fault::NoUplink => "no_uplink",
         Fault::NoService => "no_service",
     };
     match plant.item(why.at).filter(|_| why.at != gear) {

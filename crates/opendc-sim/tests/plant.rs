@@ -2,7 +2,7 @@
 
 use opendc_data::defs::{TrayCarries, TrayMount};
 use opendc_data::geom::{Axis, Edge};
-use opendc_sim::plant::{DeviceState, End, Facing, LinkSpec, Place, Placement};
+use opendc_sim::plant::{DeviceState, End, Facing, Fault, LinkSpec, Place, Placement};
 use opendc_sim::server::{Design, Goods};
 use opendc_sim::{Command, CommandError as E, GameState, Replay};
 
@@ -541,4 +541,114 @@ fn a_cable_between_racks_follows_the_trays() {
     assert_eq!(direct.length_m, 7);
     world.connect(vec![spec]);
     world.settle();
+}
+
+#[test]
+fn copper_goes_into_a_cage_through_a_module() {
+    let mut room = room("na");
+    let world = &mut room.world;
+    // The switch's first SFP+ cage follows its 24 copper ports.
+    let mut spec = LinkSpec::new(
+        End::Net {
+            gear: room.servers[0],
+            port: 1,
+        },
+        End::Net {
+            gear: room.switch,
+            port: 24,
+        },
+        id("cable/cat6"),
+    );
+    let connect = |spec: &LinkSpec| Command::Connect {
+        links: vec![spec.clone()],
+    };
+    assert_eq!(world.refused(connect(&spec)), E::PortsDoNotMatch);
+    spec.modules = vec![id("transceiver/sfpp_sr")];
+    assert_eq!(world.refused(connect(&spec)), E::ModuleMismatch);
+    spec.modules = vec![id("transceiver/sfp_t")];
+    world.connect(vec![spec.clone()]);
+    world.settle();
+    let game = world.game();
+    let (number, _) = game
+        .plant()
+        .link_at(End::Net {
+            gear: room.switch,
+            port: 24,
+        })
+        .unwrap();
+    assert_eq!(
+        game.network(&world.registry).links.get(&number),
+        Some(&1000)
+    );
+}
+
+#[test]
+fn a_cable_that_no_longer_fits_its_port_has_no_link_and_says_so() {
+    let mut room = room("na");
+    let world = &mut room.world;
+    let server = room.servers[0];
+    assert!(
+        world
+            .game()
+            .network(&world.registry)
+            .online
+            .contains_key(&server)
+    );
+    // The line's port changes under the cable, as with a new internet plan
+    // that is handed over on fiber cages.
+    let game = world.game();
+    let line = &game.campus().hookup(room.uplink).unwrap().active;
+    let plan = line.as_ref().unwrap().plan.clone();
+    let handoff = world.registry.utility_plan[&id("utility_plan/palisade_10g")]
+        .spec
+        .handoff
+        .clone();
+    world
+        .registry
+        .utility_plan
+        .get_mut(&plan)
+        .unwrap()
+        .spec
+        .handoff = handoff;
+    let game = world.game();
+    assert!(game.network(&world.registry).online.is_empty());
+    let power = game.power_flow(&world.registry);
+    let offline = game
+        .plant()
+        .why_offline(&world.registry, game.campus(), &power, server);
+    assert_eq!(
+        (offline.fault, offline.at),
+        (Fault::WrongCable, room.switch)
+    );
+}
+
+#[test]
+fn an_offline_server_says_what_is_wrong() {
+    let mut room = room("na");
+    let world = &mut room.world;
+    let server = room.servers[0];
+    let why = |world: &World| {
+        let game = world.game();
+        let power = game.power_flow(&world.registry);
+        let offline = game
+            .plant()
+            .why_offline(&world.registry, game.campus(), &power, server);
+        (offline.fault, offline.at)
+    };
+    let end = |gear, port| End::Net { gear, port };
+    let uplink = world
+        .game()
+        .plant()
+        .link_at(end(room.switch, 23))
+        .unwrap()
+        .0;
+    world.apply(Command::Disconnect {
+        links: vec![uplink],
+    });
+    world.settle();
+    assert_eq!(why(world), (Fault::NoUplink, room.switch));
+    let own = world.game().plant().link_at(end(server, 0)).unwrap().0;
+    world.apply(Command::Disconnect { links: vec![own] });
+    world.settle();
+    assert_eq!(why(world), (Fault::NoCable, server));
 }
