@@ -421,6 +421,7 @@
 "ui.business.automate_free" = "Free"
 "ui.business.automate_none" = "By hand"
 "ui.builder.complete" = "Finish it"
+"ui.servers.not_shared" = "The designs could not be kept for other games."
 "ui.builder.complete_tip" = "Fits what is missing with parts that work together and raise no risks."
 "ui.builder.complete_none" = "No parts on sale would finish this design without risks."
 "error.risky_design" = "At the expert level, a design with cooling, memory, slot or power headroom risks cannot be ordered."

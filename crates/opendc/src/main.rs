@@ -16,6 +16,7 @@ mod daylight;
 mod fixtures;
 mod gear;
 mod hud;
+mod library;
 mod locale;
 mod mods;
 mod saves;

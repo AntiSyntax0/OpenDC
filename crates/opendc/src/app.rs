@@ -32,6 +32,7 @@ use crate::clock::{Clock, Speed};
 use crate::daylight;
 use crate::hud::Setup;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
+use crate::library::Library;
 use crate::locale;
 use crate::saves;
 use crate::scene::{self, View, WallMode};
@@ -196,6 +197,7 @@ struct App {
     hud: Hud,
     prefs: prefs::Prefs,
     countries: locale::Countries,
+    library: Library,
     updates: prefs::Updates,
     modifiers: ModifiersState,
     registry: Registry,
@@ -290,8 +292,19 @@ impl App {
     }
 
     fn issue(&mut self, command: &Command) -> bool {
+        let designs = matches!(
+            command,
+            Command::SaveDesign { .. } | Command::DeleteDesign { .. }
+        );
+        let before = designs.then(|| self.clock.game().shop().designs().to_vec());
         match self.clock.apply(&self.registry, command) {
             Ok(()) => {
+                if let Some(before) = before {
+                    let written = self
+                        .library
+                        .follow(&before, self.clock.game().shop().designs());
+                    self.designs_written(written);
+                }
                 self.playing = true;
                 self.refused = None;
                 true
@@ -389,6 +402,7 @@ impl App {
                 self.camera = camera;
                 self.drop_tool();
                 self.hud.forget_game();
+                self.share_designs();
                 self.ui.close(Screen::NewGame.id());
                 self.playing = true;
                 self.last_autosave = Instant::now();
@@ -399,6 +413,26 @@ impl App {
                 log::error!("{error:#}");
                 false
             }
+        }
+    }
+
+    /// Gives a game that has just been begun or loaded the shared designs.
+    fn share_designs(&mut self) {
+        let (commands, written) = self.library.adopt(self.clock.game().shop().designs());
+        for command in commands {
+            // One that this game has no room for stays in the library.
+            if let Err(error) = self.clock.apply(&self.registry, &command) {
+                log::warn!("a shared design was left out: {error:?}");
+            }
+        }
+        self.designs_written(written);
+    }
+
+    fn designs_written(&mut self, written: std::io::Result<()>) {
+        if let Err(error) = written {
+            log::warn!("could not keep the server designs: {error}");
+            let text = self.hud.text("ui.servers.not_shared", "");
+            self.notify((text, true));
         }
     }
 
@@ -437,6 +471,7 @@ impl App {
                 self.camera = camera;
                 self.drop_tool();
                 self.hud.forget_game();
+                self.share_designs();
                 self.ui.close(Screen::NewGame.id());
                 self.ui.close(Screen::Saves.id());
                 self.playing = true;
@@ -1194,7 +1229,8 @@ pub fn run(mut options: Options) -> Result<()> {
     let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
-    let prefs = prefs::Prefs::open(options.demo, options.ui_scale);
+    let demo = options.demo;
+    let prefs = prefs::Prefs::open(demo, options.ui_scale);
     let mut app = App {
         proxy: event_loop.create_proxy(),
         starting: false,
@@ -1224,6 +1260,7 @@ pub fn run(mut options: Options) -> Result<()> {
         day_night: options.day_night && prefs.kept.day_night,
         prefs,
         countries: locale::Countries::of_this_computer(),
+        library: Library::open((!demo).then(saves::designs_file)),
         started: Instant::now(),
         next_animation: Instant::now(),
         crews_moving: false,

@@ -565,6 +565,15 @@ Numbers and rules chosen while building, open to change:
   currencies with higher rates, where round amounts still come back exactly.
 - Descriptions written in data files keep the units they were written with.
 
+## M1 step 8: shared server designs
+
+Saved designs are shared between all games (answered earlier: "shared server
+designs across saves"). They are kept in `designs.toml` beside the settings,
+known by name. A game is brought into step when it is begun or loaded: designs
+only it has are taken in, deleted names stay deleted, and otherwise the shared
+copy wins over an older one in a save. The browser demo keeps them only until
+the page is closed.
+
 ## Installers
 
 Answers from 2026-11-28:

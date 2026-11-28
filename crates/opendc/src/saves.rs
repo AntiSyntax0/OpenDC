@@ -105,6 +105,11 @@ pub fn settings_file() -> PathBuf {
     })
 }
 
+/// The file that server designs are shared through, beside the settings.
+pub fn designs_file() -> PathBuf {
+    settings_file().with_file_name("designs.toml")
+}
+
 /// Copies every save into a folder of its own beside the saves, before a build
 /// that cannot load them comes in. Returns the folder, if there were any.
 pub fn back_up(saves: &Path, label: &str) -> io::Result<Option<PathBuf>> {

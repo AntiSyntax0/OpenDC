@@ -41,7 +41,7 @@ previews and moving equipment, as test builds. 0.2.0 is the finished M1 and the 
      burstable traffic, hiring staff, answering tickets by hand, dense chassis,
      a monitor window
 8. [ ] Saves (done: [x] save slots, autosave, quicksave), settings (done: [x]
-       complexity, difficulty and sandbox, [x] currency and units), designs
+       complexity, difficulty and sandbox, [x] currency and units), [x] designs
        shared between saves, mod manager, first script hooks, example mod,
        `MODDING.md`
 9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
