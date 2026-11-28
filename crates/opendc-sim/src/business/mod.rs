@@ -148,6 +148,13 @@ impl Default for Business {
 }
 
 impl Business {
+    /// How many clients are being served.
+    pub fn in_service(&self) -> u32 {
+        self.clients()
+            .filter(|c| c.state == ClientState::Active)
+            .count() as u32
+    }
+
     pub fn reputation(&self) -> u32 {
         u32::try_from(self.standing / STANDING).unwrap_or(0)
     }

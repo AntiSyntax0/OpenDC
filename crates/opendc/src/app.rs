@@ -573,6 +573,7 @@ impl App {
             KeyCode::KeyK => Some(Action::Toggle(Screen::Rack)),
             KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
             KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
+            KeyCode::KeyI => Some(Action::Toggle(Screen::Monitor)),
             KeyCode::KeyX => Some(Action::SetRemove(!self.remove)),
             KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
             KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),

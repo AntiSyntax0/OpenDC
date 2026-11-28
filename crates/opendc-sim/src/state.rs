@@ -41,6 +41,8 @@ pub struct DaySummary {
     pub date: Date,
     pub ledger: Ledger,
     pub closing_cash: Money,
+    /// Clients in service as the day ended.
+    pub clients: u32,
 }
 
 /// What the player chose on the new game screen.
@@ -276,6 +278,7 @@ impl GameState {
             date: self.date,
             ledger,
             closing_cash: self.company.cash,
+            clients: self.business.in_service(),
         });
         self.date = self.date.next();
     }

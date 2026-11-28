@@ -3,6 +3,7 @@
 mod build;
 mod business;
 mod column;
+mod monitor;
 mod new_game;
 mod pointing;
 mod power;
@@ -57,10 +58,11 @@ pub enum Screen {
     Mods,
     Settings,
     Business,
+    Monitor,
 }
 
 impl Screen {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -71,6 +73,7 @@ impl Screen {
         Self::Mods,
         Self::Settings,
         Self::Business,
+        Self::Monitor,
     ];
 
     pub fn id(self) -> WindowId {
@@ -85,6 +88,7 @@ impl Screen {
             Self::Rack => (632, 322),
             Self::Power => (632, 300),
             Self::Business => (632, 322),
+            Self::Monitor => (632, 322),
             Self::NewGame => (330, 210),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
@@ -104,6 +108,7 @@ impl Screen {
             Self::Mods => "mods",
             Self::Settings => "settings",
             Self::Business => "business",
+            Self::Monitor => "monitor",
         }
     }
 
@@ -325,6 +330,7 @@ impl Hud {
                 Screen::Mods => self.mods_window(pass),
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
                 Screen::Business => self.business_window(pass, world, &mut actions),
+                Screen::Monitor => self.monitor_window(pass, world),
             }
         }
         self.cost_label(pass, info);
@@ -419,6 +425,11 @@ impl Hud {
                     icons.business,
                     "ui.tool.business",
                     (Action::Toggle(Screen::Business), false),
+                ),
+                (
+                    icons.monitor,
+                    "ui.tool.monitor",
+                    (Action::Toggle(Screen::Monitor), false),
                 ),
                 (
                     icons.catalog,

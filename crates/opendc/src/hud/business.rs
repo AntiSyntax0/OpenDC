@@ -5,6 +5,7 @@ mod clients;
 mod overview;
 mod plans;
 mod pools;
+pub(super) use pools::offline_reason;
 mod tickets;
 mod words;
 

@@ -31,7 +31,8 @@ Usage: opendc [OPTIONS]
   --no-day-night          keep daylight around the clock
   --ui-scale <1-4>        interface size [default: automatic]
   --open <WINDOW>         start with a window open: build, utilities, servers,
-                          rack, power, catalog, mods, settings or new_game
+                          rack, power, business, monitor, catalog, mods,
+                          settings or new_game
                           (may be repeated)
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
   --front                 with --rack, see the front instead
