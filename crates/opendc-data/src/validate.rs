@@ -861,7 +861,20 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.require(wish.percent <= 100, "an add-on wish is above 100 percent");
         }
     });
+    plain!(staff, |check, s| {
+        check.require(
+            (1..=500).contains(&s.power),
+            "'power' must be from 1 to 500",
+        );
+        check.money(&[s.hire_fee, s.monthly]);
+    });
     plain!(ticket, |check, t| {
+        let said = t.cases.iter().all(|c| {
+            [&c.says, &c.right, &c.wrong[0], &c.wrong[1]]
+                .iter()
+                .all(|text| !text.is_empty())
+        });
+        check.require(said, "a case has an empty line");
         check.require(!t.products.is_empty(), "goes with no product");
         check.positive(&[
             ("minutes", t.minutes.into()),

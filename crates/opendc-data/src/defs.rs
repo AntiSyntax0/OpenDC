@@ -941,6 +941,37 @@ spec! {
         pub automate_fee: Option<i64>,
         #[serde(default)]
         pub automate_monthly: i64,
+        /// What clients say when they open one, for answering it by hand.
+        #[serde(default)]
+        pub cases: Vec<TicketCase>,
+    }
+}
+
+/// One way a ticket can read, with what puts it right and two things that do
+/// not.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TicketCase {
+    pub says: String,
+    pub right: String,
+    pub wrong: [String; 2],
+}
+
+choice! {
+    pub enum StaffJob { Support, NightSupport, Technician, Logistics, Sales, }
+}
+
+spec! {
+    /// Someone who can be hired. `hire_fee` and `monthly` are in whole
+    /// currency units.
+    pub struct Staff {
+        pub about: String,
+        pub job: StaffJob,
+        /// A desk's speed in percent of the usual, or percent more from the
+        /// technician, off delivery times or on top of the shoppers.
+        pub power: u16,
+        pub hire_fee: i64,
+        pub monthly: i64,
     }
 }
 

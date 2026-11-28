@@ -1,0 +1,67 @@
+# People who can be hired. `hire_fee` and `monthly` are in whole currency
+# units, scaled to the game's economy rather than to real salaries. `power` is
+# a desk's speed in percent of the usual, or percent more from the technician,
+# off delivery times or on top of the shoppers.
+
+[[staff]]
+id = "support"
+name = "Support agent"
+about = "A second desk by day, 08:00 to 22:00, as quick as the first."
+job = "support"
+power = 100
+hire_fee = 300
+monthly = 450
+
+[[staff]]
+id = "senior_support"
+name = "Senior support agent"
+about = "A desk by day that works much faster."
+job = "support"
+power = 175
+hire_fee = 600
+monthly = 800
+
+[[staff]]
+id = "night_support"
+name = "Night support agent"
+about = "Answers tickets from 22:00 to 08:00, when nobody else does."
+job = "night_support"
+power = 100
+hire_fee = 350
+monthly = 550
+
+[[staff]]
+id = "technician"
+name = "Junior technician"
+about = "Helps on site: installs, cabling, repairs and drive swaps go 50% faster."
+job = "technician"
+power = 50
+hire_fee = 400
+monthly = 700
+
+[[staff]]
+id = "senior_technician"
+name = "Senior technician"
+about = "Helps on site: installs, cabling, repairs and drive swaps go twice as fast."
+job = "technician"
+power = 100
+hire_fee = 800
+monthly = 1200
+
+[[staff]]
+id = "logistics"
+name = "Logistics coordinator"
+about = "Deliveries come 25% sooner, and a spare is ordered for each dead drive that has none."
+job = "logistics"
+power = 25
+hire_fee = 300
+monthly = 400
+
+[[staff]]
+id = "sales"
+name = "Sales representative"
+about = "Brings 20% more shoppers. Worth it only if you have room to sell."
+job = "sales"
+power = 20
+hire_fee = 500
+monthly = 650

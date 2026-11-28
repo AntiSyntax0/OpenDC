@@ -202,6 +202,25 @@ pub enum Command {
         rack: u32,
         on: bool,
     },
+    /// Answers a support ticket by hand, with one of its three answers
+    /// counted from zero.
+    AnswerTicket {
+        ticket: u32,
+        choice: u8,
+    },
+    /// Stands the company desk down so that tickets wait to be answered by
+    /// hand, or puts it back to work. Hired desks carry on either way.
+    SetDeskByHand {
+        on: bool,
+    },
+    /// Takes someone on.
+    Hire {
+        role: Id,
+    },
+    /// Lets someone go, by their number.
+    Dismiss {
+        number: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,6 +230,7 @@ pub enum CommandError {
     OverLoanLimit,
     OverRepayment,
     NotEnoughCash,
+    NotForTheDesk,
     NothingToDo,
     TooMuchAtOnce,
     UnknownItem,
@@ -297,6 +317,7 @@ impl CommandError {
             Self::OverLoanLimit => "error.over_loan_limit",
             Self::OverRepayment => "error.over_repayment",
             Self::NotEnoughCash => "error.not_enough_cash",
+            Self::NotForTheDesk => "error.not_for_the_desk",
             Self::NothingToDo => "error.nothing_to_do",
             Self::TooMuchAtOnce => "error.too_much_at_once",
             Self::UnknownItem => "error.unknown_item",
@@ -558,7 +579,11 @@ impl GameState {
             | Command::DropClient { .. }
             | Command::SetTicketPriority { .. }
             | Command::SetAutomation { .. }
-            | Command::SetColoRack { .. } => unreachable!("handled by the business"),
+            | Command::SetColoRack { .. }
+            | Command::AnswerTicket { .. }
+            | Command::SetDeskByHand { .. }
+            | Command::Hire { .. }
+            | Command::Dismiss { .. } => unreachable!("handled by the business"),
         };
         // Nothing may be built over, or taken from under, what is installed.
         self.plant.check_campus(&campus)?;
@@ -590,6 +615,10 @@ impl GameState {
                 | Command::SetTicketPriority { .. }
                 | Command::SetAutomation { .. }
                 | Command::SetColoRack { .. }
+                | Command::AnswerTicket { .. }
+                | Command::SetDeskByHand { .. }
+                | Command::Hire { .. }
+                | Command::Dismiss { .. }
         );
         if !selling {
             return Ok(None);
@@ -633,6 +662,12 @@ impl GameState {
             &Command::SetColoRack { rack, on } => {
                 business.set_colo_rack(ground.plant, rack, on)?;
             }
+            &Command::AnswerTicket { ticket, choice } => {
+                business.answer_ticket(&mut ground, ticket, choice)?;
+            }
+            &Command::SetDeskByHand { on } => business.set_desk_by_hand(on)?,
+            Command::Hire { role } => cost = business.hire(&mut ground, role)?,
+            &Command::Dismiss { number } => business.dismiss(&mut ground, number)?,
             _ => unreachable!("matched above"),
         }
         Ok(Some(Work {

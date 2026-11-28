@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 
+use opendc_data::defs::StaffJob;
 use opendc_data::{Date, Id, Registry, fnv1a64};
 use serde::{Deserialize, Serialize};
 
@@ -220,7 +221,10 @@ impl GameState {
         if !delivered.is_empty() {
             self.plant.claim();
         }
-        let done = self.plant.step_tech(&self.campus, now, &mut self.street);
+        let helpers = self.business.staff_power(registry, StaffJob::Technician);
+        let done = self
+            .plant
+            .step_tech(&self.campus, (now, helpers), &mut self.street);
         self.plant.step_power(registry, &self.campus);
         let (business, mut ground) = self.ground(registry);
         match done {

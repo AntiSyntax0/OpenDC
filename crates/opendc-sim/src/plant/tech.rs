@@ -291,7 +291,7 @@ impl Plant {
     pub(crate) fn step_tech(
         &mut self,
         campus: &Campus,
-        now: u64,
+        (now, helpers): (u64, u32),
         street: &mut Street,
     ) -> Option<Done> {
         let task = self.next_task(campus);
@@ -344,17 +344,21 @@ impl Plant {
             (tech.from, tech.at) = (tech.at, tile);
             tech.moved_tick = now;
         }
-        self.work_on(task)
+        // Technicians on the payroll make the work go faster: `helpers` is
+        // percent more of it each minute.
+        let more = u64::from(helpers);
+        let minutes = 1 + now * more / 100 - now.saturating_sub(1) * more / 100;
+        self.work_on(task, minutes as u16)
     }
 
-    fn work_on(&mut self, task: Task) -> Option<Done> {
+    fn work_on(&mut self, task: Task, minutes: u16) -> Option<Done> {
         let left = self
             .jobs
             .iter_mut()
             .flat_map(|w| &mut w.tasks)
             .find(|(t, _)| *t == task);
         let (_, left) = left?;
-        *left = left.saturating_sub(1);
+        *left = left.saturating_sub(minutes);
         if *left > 0 {
             return None;
         }

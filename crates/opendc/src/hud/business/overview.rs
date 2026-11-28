@@ -19,7 +19,7 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 9] = [
+const LINES: [Line; 10] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
@@ -28,6 +28,7 @@ const LINES: [Line; 9] = [
     ("licences", |l| l.licences, false),
     ("addons", |l| l.addons, false),
     ("automation", |l| l.automation, false),
+    ("wages", |l| l.wages, false),
     ("interest", |l| l.interest, false),
 ];
 

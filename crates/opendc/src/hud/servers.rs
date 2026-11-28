@@ -382,7 +382,13 @@ impl Hud {
             .replacen("{}", &price_of(registry, design), 1)
             .replacen(
                 "{}",
-                &duration(strings, delivery_minutes(registry, design)),
+                &duration(
+                    strings,
+                    world
+                        .game
+                        .shop()
+                        .hurried(delivery_minutes(registry, design)),
+                ),
                 1,
             );
         wrapped(pass, details, &cost, theme::MONEY, &mut rows);

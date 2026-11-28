@@ -36,6 +36,8 @@ pub struct Ledger {
     /// What add-ons cost to provide.
     pub addons: Money,
     pub automation: Money,
+    /// Pay, and the fees for finding people.
+    pub wages: Money,
     pub interest: Money,
 }
 
@@ -51,6 +53,7 @@ impl Ledger {
             self.licences,
             self.addons,
             self.automation,
+            self.wages,
             self.interest,
         ]
         .into_iter()
@@ -71,6 +74,7 @@ impl Ledger {
         sum(&mut self.licences, other.licences);
         sum(&mut self.addons, other.addons);
         sum(&mut self.automation, other.automation);
+        sum(&mut self.wages, other.wages);
         sum(&mut self.interest, other.interest);
     }
 }
@@ -92,9 +96,9 @@ pub(super) struct Books {
     months: VecDeque<MonthSummary>,
     /// Electricity used today.
     watt_minutes: u64,
-    /// Parts of a cent still owed: electricity, licences, add-ons and
-    /// automation.
-    owed: [u64; 4],
+    /// Parts of a cent still owed: electricity, licences, add-ons,
+    /// automation and wages.
+    owed: [u64; 5],
     days_in_debt: u16,
     /// Whether today is already counted in a filed month.
     filed: bool,
@@ -204,12 +208,15 @@ impl Business {
             .map(|t| monthly(t.spec.automate_monthly * 100))
             .sum();
         let tools = settle(&mut self.books.owed[3], tools, DAYS_PER_YEAR);
+        let wages = monthly(self.monthly_wages(registry).cents());
+        let wages = settle(&mut self.books.owed[4], wages, DAYS_PER_YEAR);
         let today = &mut self.books.today;
         today.power = today.power.plus(power);
         today.licences = today.licences.plus(licences);
         today.addons = today.addons.plus(addons);
         today.automation = today.automation.plus(tools);
-        let total = [power, licences, addons, tools]
+        today.wages = today.wages.plus(wages);
+        let total = [power, licences, addons, tools, wages]
             .into_iter()
             .fold(Money::ZERO, Money::plus);
         ground.company.cash = ground.company.cash.minus(total);

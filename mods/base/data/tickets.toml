@@ -1,6 +1,7 @@
 # Support tickets. Remote work is done by the support queue, between 08:00 and
 # 22:00, and hands-on work by the technician. `automate_fee` and
-# `automate_monthly` are in whole currency units.
+# `automate_monthly` are in whole currency units. `cases` are how a ticket can
+# read when the player answers it by hand.
 
 [[ticket]]
 id = "reboot"
@@ -14,6 +15,22 @@ late_penalty = 50
 automate_fee = 400
 automate_monthly = 10
 
+[[ticket.cases]]
+says = "My server stopped answering. Even ping gets nothing."
+right = "Power cycle it from the management controller"
+wrong = [
+    "Raise their bandwidth limit",
+    "Reset their control panel password",
+]
+
+[[ticket.cases]]
+says = "The machine froze during an update and has sat there for an hour."
+right = "Force a restart, then check that it boots"
+wrong = [
+    "Order a spare drive for it",
+    "Tell them to clear the browser cache",
+]
+
 [[ticket]]
 id = "reinstall"
 name = "Reinstall a system"
@@ -25,6 +42,22 @@ weight = 20
 late_penalty = 30
 automate_fee = 700
 automate_monthly = 15
+
+[[ticket.cases]]
+says = "I broke the system beyond repair. Please start me over."
+right = "Confirm data loss is fine, then reinstall the system"
+wrong = [
+    "Reboot until it comes right",
+    "Restore last week's backup unasked",
+]
+
+[[ticket.cases]]
+says = "I want to change to a different release of my system."
+right = "Check they have a copy of their data, then reinstall"
+wrong = [
+    "Upgrade their plan",
+    "Replace the memory",
+]
 
 [[ticket]]
 id = "access"
@@ -38,6 +71,22 @@ late_penalty = 25
 automate_fee = 250
 automate_monthly = 5
 
+[[ticket.cases]]
+says = "I have lost my password and cannot log in."
+right = "Verify who they are, then send a reset link"
+wrong = [
+    "Email them a new password right away",
+    "Turn off the login check for them",
+]
+
+[[ticket.cases]]
+says = "Your system says my address is blocked after too many tries."
+right = "Verify the owner and unblock that one address"
+wrong = [
+    "Switch the whole firewall off",
+    "Reinstall their system",
+]
+
 [[ticket]]
 id = "question"
 name = "Question about the account"
@@ -47,6 +96,22 @@ minutes = 15
 due_hours = 24
 weight = 30
 late_penalty = 15
+
+[[ticket.cases]]
+says = "Why is my bill higher this month?"
+right = "Go through the invoice and explain each extra charge"
+wrong = [
+    "Say the price is the price",
+    "Reboot their server",
+]
+
+[[ticket.cases]]
+says = "Can I get more room on my plan later on?"
+right = "Explain the bigger plans and how a move works"
+wrong = [
+    "Move them to the biggest plan today",
+    "Ask them to open a new account",
+]
 
 [[ticket]]
 id = "site_help"
@@ -58,6 +123,30 @@ due_hours = 12
 weight = 25
 late_penalty = 30
 
+[[ticket.cases]]
+says = "My website shows 'connection refused' since this morning."
+right = "Check that the web service runs and restart it"
+wrong = [
+    "Renew their domain for another year",
+    "Replace the network cable",
+]
+
+[[ticket.cases]]
+says = "Every page says the disk quota is full."
+right = "Show what fills the space and help clear old logs"
+wrong = [
+    "Delete their whole mail folder",
+    "Raise the processor limit",
+]
+
+[[ticket.cases]]
+says = "Browsers warn visitors that my site is not secure."
+right = "Renew the expired certificate"
+wrong = [
+    "Tell visitors to ignore the warning",
+    "Move the site to another disk",
+]
+
 [[ticket]]
 id = "restore"
 name = "Restore deleted files"
@@ -67,6 +156,22 @@ minutes = 40
 due_hours = 12
 weight = 10
 late_penalty = 35
+
+[[ticket.cases]]
+says = "I deleted a folder by mistake. Can you get it back?"
+right = "Restore just that folder from backup, beside the live files"
+wrong = [
+    "Roll the whole server back a week",
+    "Defragment their disk",
+]
+
+[[ticket.cases]]
+says = "An import wiped half of my database tables."
+right = "Restore to a copy and bring back the lost tables"
+wrong = [
+    "Overwrite the live database at once",
+    "Reboot and hope they return",
+]
 
 [[ticket]]
 id = "console"
@@ -111,6 +216,22 @@ due_hours = 12
 weight = 1
 late_penalty = 30
 
+[[ticket.cases]]
+says = "Pages that took a second now take ten. What changed?"
+right = "Check load on the host and ease whatever is saturated"
+wrong = [
+    "Blame their home connection and close it",
+    "Reset their password",
+]
+
+[[ticket.cases]]
+says = "Everything crawls in the evenings."
+right = "Compare evening graphs for processor, memory and traffic"
+wrong = [
+    "Reboot every night without looking",
+    "Reinstall their system",
+]
+
 [[ticket]]
 id = "outage"
 name = "Complaint: it is down"
@@ -120,6 +241,22 @@ minutes = 20
 due_hours = 2
 weight = 1
 late_penalty = 60
+
+[[ticket.cases]]
+says = "We are completely offline and losing orders!"
+right = "Reply at once, find the fault and give honest updates"
+wrong = [
+    "Wait until it is fixed to answer",
+    "Say everything looks fine here",
+]
+
+[[ticket.cases]]
+says = "Is something wrong on your side? Nothing loads."
+right = "Check power and network, then tell them what you find"
+wrong = [
+    "Ask them to reinstall their browser",
+    "Close it as a duplicate",
+]
 
 [[ticket]]
 id = "upgrade"
@@ -132,3 +269,11 @@ weight = 1
 late_penalty = 20
 automate_fee = 800
 automate_monthly = 10
+
+[[ticket.cases]]
+says = "We keep hitting the limits of our plan. We want the next one up."
+right = "Confirm the new price and a time, then move them"
+wrong = [
+    "Give them the bigger plan free and unannounced",
+    "Suggest they use their service less",
+]

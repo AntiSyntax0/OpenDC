@@ -940,7 +940,11 @@ impl Hud {
         };
         let (draws, gives) = (found.figures.max_w, found.figures.supply_w);
         let cost = price_of(registry, &design);
-        let wait = duration(strings, delivery_minutes(registry, &design));
+        let wait = world
+            .game
+            .shop()
+            .hurried(delivery_minutes(registry, &design));
+        let wait = duration(strings, wait);
         let draws = draws.to_string();
         let facts = if gives == 0 {
             fill(

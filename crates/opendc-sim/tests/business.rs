@@ -479,3 +479,60 @@ fn burstable_plans_and_allowances_suit_the_right_people() {
     need.commit_mbps = 50;
     assert!(fit(&world.registry, &medium, &need).is_none());
 }
+
+#[test]
+fn a_ticket_answered_right_closes_and_a_wrong_answer_makes_work() {
+    let mut room = selling();
+    let world = &mut room.world;
+    let answerable = |world: &World| {
+        let business = world.game().business();
+        let found = business
+            .tickets()
+            .iter()
+            .find(|t| t.case(&world.registry).is_some());
+        found.map(|t| (t.number, t.client, t.left))
+    };
+    let mut hours = 0;
+    let (number, client, left) = loop {
+        if let Some(found) = answerable(world) {
+            break found;
+        }
+        world.run(60);
+        hours += 1;
+        assert!(hours < 24 * 90, "no ticket came");
+    };
+    let mood = |world: &World| world.game().business().client(client).unwrap().satisfaction;
+    // Try the answers in turn until one closes it.
+    let before = mood(world);
+    let mut wrong = 0;
+    for choice in 0..3 {
+        world.apply(Command::AnswerTicket {
+            ticket: number,
+            choice,
+        });
+        let tickets = world.game().business().tickets();
+        let Some(ticket) = tickets.iter().find(|t| t.number == number) else {
+            break;
+        };
+        wrong += 1;
+        assert!(ticket.left > left);
+        assert_ne!(ticket.tried & (1 << choice), 0);
+        let again = Command::AnswerTicket {
+            ticket: number,
+            choice,
+        };
+        assert_eq!(world.refused(again), E::NothingToDo);
+    }
+    assert!(wrong <= 2);
+    assert!(
+        world
+            .game()
+            .business()
+            .tickets()
+            .iter()
+            .all(|t| t.number != number)
+    );
+    if wrong > 0 {
+        assert!(mood(world) < before);
+    }
+}

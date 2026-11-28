@@ -1,6 +1,7 @@
 //! The support queue, and how each kind of ticket is handled.
 
 use opendc_data::Id;
+use opendc_data::defs::StaffJob;
 use opendc_sim::Command;
 use opendc_sim::business::{Priority, SUPPORT_HOURS, Ticket};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -11,6 +12,7 @@ use crate::hud::column::Column;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{duration, fill, name_of};
 use crate::hud::{Action, Hud, World};
+use crate::strings::Strings;
 
 const QUEUE: i32 = 270;
 const TICKETS: WidgetId = WidgetId("business.tickets", 0);
@@ -22,6 +24,71 @@ fn priority_key(priority: Priority) -> &'static str {
         Priority::Normal => "ui.business.priority.normal",
         Priority::Low => "ui.business.priority.low",
     }
+}
+
+/// One ticket, and the ways to answer it. Returns whether to go back.
+fn answer_panel(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    ticket: &Ticket,
+    side: Rect,
+    actions: &mut Vec<Action>,
+) -> bool {
+    let (registry, business) = (world.registry, world.game.business());
+    let mut column = Column::new(Rect::new(side.x, side.y, side.w, side.h - BUTTON - 2));
+    column.text(pass, name_of(registry, &ticket.kind), theme::HEADING);
+    let who = business
+        .client(ticket.client)
+        .map_or("?", |c| c.name.as_str());
+    column.text(pass, who, theme::TEXT_SOFT);
+    column.gap();
+    let case = ticket.case(registry);
+    if business.is_automated(&ticket.kind) {
+        let text = strings.get("ui.business.ticket.by_tools");
+        column.text(pass, &text, theme::TEXT);
+    } else if ticket.hands_on {
+        let text = strings.get("ui.business.ticket.hands_on");
+        column.text(pass, &text, theme::TEXT);
+    } else if let Some(case) = case {
+        column.text(pass, &format!("\"{}\"", case.says), theme::TEXT);
+        column.gap();
+        let text = strings.get("ui.business.ticket.what");
+        column.text(pass, &text, theme::HEADING);
+        column.gap();
+        for (i, answer) in case.answers.into_iter().enumerate() {
+            let wrong = ticket.tried & (1 << i) != 0;
+            // An answer may take two lines, so each is text with a button.
+            column.text(
+                pass,
+                &format!("{}. {answer}", i + 1),
+                if wrong { theme::TEXT_SOFT } else { theme::TEXT },
+            );
+            let rect = Rect::new(side.x + 12, column.y + 1, 150, BUTTON);
+            column.y += BUTTON + 6;
+            let label = if wrong {
+                strings.get("ui.business.ticket.not_that")
+            } else {
+                strings.with("ui.business.ticket.reply", &(i + 1).to_string())
+            };
+            let command = Command::AnswerTicket {
+                ticket: ticket.number,
+                choice: i as u8,
+            };
+            let id = WidgetId("business.answer", i as u32);
+            if crate::hud::servers::action_button(pass, id, rect, &label, !wrong, "") {
+                actions.push(Action::Issue(command));
+            }
+        }
+        let text = strings.get("ui.business.ticket.help");
+        column.text(pass, &text, theme::TEXT_SOFT);
+    } else {
+        let text = strings.get("ui.business.ticket.no_case");
+        column.text(pass, &text, theme::TEXT);
+    }
+    let rect = Rect::new(side.x, side.bottom() - BUTTON, side.w, BUTTON);
+    let label = strings.get("ui.business.ticket.back");
+    pass.button(WidgetId("business.ticket_back", 0), rect, &label, false, "")
 }
 
 impl Hud {
@@ -50,16 +117,24 @@ impl Hud {
         );
         column.text(pass, &hours, theme::TEXT_SOFT);
         column.gap();
+        let by_hand = business.desk_by_hand();
+        let label = strings.get("ui.business.desk_by_hand");
+        if column.toggle(pass, WidgetId("business.by_hand", 0), &label, by_hand) {
+            actions.push(Action::Issue(Command::SetDeskByHand { on: !by_hand }));
+        }
         let list = column.rest(0);
+        let chosen = self.business.ticket;
+        let selected = queue.iter().position(|t| Some(t.number) == chosen);
+        let mut picked = None;
         if queue.is_empty() {
             column.text(pass, &strings.get("ui.business.no_tickets"), theme::TEXT);
         } else {
-            pass.list(
+            picked = pass.list(
                 TICKETS,
                 list,
                 TALL_ROW,
                 queue.len(),
-                None,
+                selected.or(Some(usize::MAX)),
                 |pass, i, row, _| {
                     let ticket = queue[i];
                     let who = business
@@ -69,6 +144,10 @@ impl Hud {
                         "ui.business.by.tools"
                     } else if ticket.hands_on {
                         "ui.business.by.technician"
+                    } else if business.desk_by_hand()
+                        && business.staff_power(registry, StaffJob::Support) == 0
+                    {
+                        "ui.business.by.you"
                     } else {
                         "ui.business.by.desk"
                     });
@@ -78,8 +157,8 @@ impl Hud {
                         let left = duration(strings, ticket.due - now);
                         strings.with("ui.business.due_in", &left)
                     };
-                    let mut colors = row_colors(false);
-                    if ticket.late {
+                    let mut colors = row_colors(selected == Some(i));
+                    if ticket.late && selected != Some(i) {
                         colors[1] = theme::WARNING;
                     }
                     let name = name_of(registry, &ticket.kind);
@@ -89,9 +168,21 @@ impl Hud {
             );
         }
 
-        // How each kind is handled.
+        let picked = picked.map(|i| queue[i].number);
         let x = area.x + QUEUE + 4;
         let side = Rect::new(x, area.y, area.right() - x, area.h);
+        // The chosen ticket, to be answered, or else how each kind is
+        // handled.
+        let chosen = picked.or(self.business.ticket);
+        self.business.ticket = chosen;
+        if let Some(ticket) = queue.iter().find(|t| Some(t.number) == chosen) {
+            if answer_panel(pass, strings, world, ticket, side, actions) {
+                self.business.ticket = None;
+            }
+            return;
+        }
+
+        // How each kind is handled.
         let mut column = Column::new(side);
         column.text(
             pass,

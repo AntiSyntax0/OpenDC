@@ -5,6 +5,7 @@ mod clients;
 mod overview;
 mod plans;
 mod pools;
+mod staff;
 pub(super) use pools::offline_reason;
 mod tickets;
 mod words;
@@ -29,15 +30,17 @@ pub enum Tab {
     Plans,
     Clients,
     Tickets,
+    Staff,
 }
 
 impl Tab {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Overview,
         Self::Pools,
         Self::Plans,
         Self::Clients,
         Self::Tickets,
+        Self::Staff,
     ];
 
     pub fn name(self) -> &'static str {
@@ -47,6 +50,7 @@ impl Tab {
             Self::Plans => "plans",
             Self::Clients => "clients",
             Self::Tickets => "tickets",
+            Self::Staff => "staff",
         }
     }
 }
@@ -56,6 +60,9 @@ pub struct BusinessState {
     pub tab: Tab,
     pools: pools::PoolsState,
     plans: plans::PlansState,
+    staff: staff::StaffState,
+    /// The ticket being answered, by number.
+    ticket: Option<u32>,
     /// The chosen client, by number.
     client: Option<u32>,
     /// The client whose service is to be ended, once asked twice.
@@ -150,6 +157,7 @@ impl Hud {
             Tab::Plans => self.plans_tab(pass, world, body, actions),
             Tab::Clients => self.clients_tab(pass, world, body, actions),
             Tab::Tickets => self.tickets_tab(pass, world, body, actions),
+            Tab::Staff => self.staff_tab(pass, world, body, actions),
         }
     }
 }

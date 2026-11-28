@@ -1,6 +1,6 @@
 //! Support tickets: what clients ask for, who sees to it and how quickly.
 
-use opendc_data::defs::{ProductKind, TicketCause};
+use opendc_data::defs::{ProductKind, StaffJob, TicketCause};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +12,10 @@ use crate::{CommandError as E, Money};
 pub const SUPPORT_HOURS: (u32, u32) = (8, 22);
 /// How long automation takes over a ticket.
 const AUTOMATED_MINUTES: u16 = 5;
+/// Satisfaction, of 1000, gained by a client answered right by hand, and
+/// lost by one given a wrong answer.
+const THANKS: i64 = 10;
+const MISSTEP: i64 = 20;
 /// Routine tickets a client may have open at once.
 const OPEN_PER_CLIENT: usize = 2;
 /// Chances of a routine ticket are in this many parts for each hour.
@@ -40,6 +44,56 @@ pub struct Ticket {
     pub late: bool,
     /// For a move to a bigger plan, which one.
     pub upgrade: Option<u32>,
+    /// The wrong answers already given, a bit for each.
+    pub tried: u8,
+}
+
+/// A ticket as someone answering it by hand sees it.
+#[derive(Clone, Copy, Debug)]
+pub struct Case<'a> {
+    pub says: &'a str,
+    pub answers: [&'a str; 3],
+    right: u8,
+}
+
+impl Ticket {
+    /// How this ticket reads, if its kind can be answered by hand. Which
+    /// reading, and where the right answer stands, go by its number.
+    pub fn case<'a>(&self, registry: &'a Registry) -> Option<Case<'a>> {
+        let spec = &registry.ticket.get(&self.kind)?.spec;
+        let count = u32::try_from(spec.cases.len()).ok()?;
+        if spec.hands_on || count == 0 {
+            return None;
+        }
+        // Scrambled, so that neighboring numbers do not give a pattern away.
+        let mixed = self.number.wrapping_mul(0x9e37_79b1) >> 8;
+        let case = &spec.cases[(mixed % count) as usize];
+        let right = (mixed / count) % 3;
+        let mut wrong = [&case.wrong[0], &case.wrong[1]];
+        if (mixed / count / 3) % 2 == 1 {
+            wrong.swap(0, 1);
+        }
+        let mut wrong = wrong.into_iter();
+        let answers = std::array::from_fn(|i| {
+            if i == right as usize {
+                case.right.as_str()
+            } else {
+                wrong.next().map_or("", String::as_str)
+            }
+        });
+        Some(Case {
+            says: &case.says,
+            answers,
+            right: right as u8,
+        })
+    }
+}
+
+/// The minutes of work that a desk at `speed` percent gets through in the
+/// minute `now`.
+fn share(now: u64, speed: u16) -> u16 {
+    let speed = u64::from(speed);
+    ((now + 1) * speed / 100 - now * speed / 100) as u16
 }
 
 impl Business {
@@ -144,6 +198,7 @@ impl Business {
             hands_on,
             late: false,
             upgrade,
+            tried: 0,
         });
     }
 
@@ -273,27 +328,94 @@ impl Business {
                 }
             }
         }
+        // The desk that comes with the company keeps the day's hours. People
+        // hired for the desk add to it, or watch through the night.
         let hour = minute / 60;
-        if (SUPPORT_HOURS.0..SUPPORT_HOURS.1).contains(&hour) {
+        let desks = if (SUPPORT_HOURS.0..SUPPORT_HOURS.1).contains(&hour) {
+            let mut desks = Vec::new();
+            if !self.desk_by_hand {
+                desks.push(100);
+            }
+            desks.extend(self.desks(ground.registry, StaffJob::Support));
+            desks
+        } else {
+            self.desks(ground.registry, StaffJob::NightSupport)
+        };
+        let mut taken = Vec::new();
+        for speed in desks {
             let (automated, priorities) = (&self.automated, &self.priorities);
             let next = self
                 .tickets
                 .iter_mut()
                 .filter(|t| !t.hands_on && !automated.contains(&t.kind))
+                .filter(|t| !taken.contains(&t.number))
                 .min_by_key(|t| {
                     let priority = priorities.get(&t.kind).copied().unwrap_or_default();
                     (priority, t.due, t.number)
                 });
-            if let Some(ticket) = next {
-                ticket.left = ticket.left.saturating_sub(1);
-                if ticket.left == 0 {
-                    done.push(ticket.number);
-                }
+            let Some(ticket) = next else {
+                break;
+            };
+            taken.push(ticket.number);
+            ticket.left = ticket.left.saturating_sub(share(ground.now, speed));
+            if ticket.left == 0 {
+                done.push(ticket.number);
             }
         }
         for number in done {
             self.resolve(ground, number);
         }
+    }
+
+    pub fn desk_by_hand(&self) -> bool {
+        self.desk_by_hand
+    }
+
+    pub(crate) fn set_desk_by_hand(&mut self, on: bool) -> Result<(), E> {
+        if self.desk_by_hand == on {
+            return Err(E::NothingToDo);
+        }
+        self.desk_by_hand = on;
+        Ok(())
+    }
+
+    /// Answers a ticket by hand. The right answer closes it at once and goes
+    /// down well; a wrong one costs patience and makes more work.
+    pub(crate) fn answer_ticket(
+        &mut self,
+        ground: &mut Ground<'_>,
+        number: u32,
+        choice: u8,
+    ) -> Result<(), E> {
+        let automated = &self.automated;
+        let ticket = self
+            .tickets
+            .iter_mut()
+            .find(|t| t.number == number)
+            .ok_or(E::NothingToDo)?;
+        let case = ticket
+            .case(ground.registry)
+            .filter(|_| !ticket.hands_on && !automated.contains(&ticket.kind))
+            .ok_or(E::NotForTheDesk)?;
+        if choice > 2 || ticket.tried & (1 << choice) != 0 {
+            return Err(E::NothingToDo);
+        }
+        let client = ticket.client;
+        if choice == case.right {
+            if let Some(client) = self.clients.get_mut(&client) {
+                client.please(THANKS);
+            }
+            self.resolve(ground, number);
+        } else {
+            ticket.tried |= 1 << choice;
+            let minutes = ground.registry.ticket.get(&ticket.kind);
+            let more = minutes.map_or(0, |k| k.spec.minutes / 2);
+            ticket.left = ticket.left.saturating_add(more);
+            if let Some(client) = self.clients.get_mut(&client) {
+                client.upset(MISSTEP);
+            }
+        }
+        Ok(())
     }
 
     /// Closes a ticket that has been seen to.

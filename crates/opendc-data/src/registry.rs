@@ -230,6 +230,7 @@ registry! {
         addon: Addon,
         segment: Segment,
         ticket: Ticket,
+        staff: Staff,
         plan_template: PlanTemplate,
     }
     parts {

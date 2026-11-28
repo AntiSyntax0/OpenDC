@@ -87,6 +87,8 @@ pub struct Shop {
     orders: Vec<Order>,
     /// The last number given to a design or an order.
     numbered: u32,
+    /// Percent taken off the wait for deliveries.
+    haste: u8,
 }
 
 fn times(amount: Money, count: u16) -> Money {
@@ -214,6 +216,15 @@ impl Shop {
         self.numbered
     }
 
+    /// A wait for a delivery, as short as logistics can make it.
+    pub fn hurried(&self, minutes: u64) -> u64 {
+        minutes * u64::from(100 - self.haste.min(90)) / 100
+    }
+
+    pub(crate) fn set_haste(&mut self, percent: u8) {
+        self.haste = percent;
+    }
+
     /// Saves a new design, or replaces the one with the given number. A design
     /// need not be finished to be saved.
     pub(crate) fn save(
@@ -329,7 +340,7 @@ impl Shop {
         count: u16,
     ) -> Result<Money, CommandError> {
         let paid_each = goods_price(registry, &goods).ok_or(CommandError::UnknownItem)?;
-        let arrives_tick = now.saturating_add(goods_minutes(registry, &goods));
+        let arrives_tick = now.saturating_add(self.hurried(goods_minutes(registry, &goods)));
         let number = self.next_number();
         self.orders.push(Order {
             number,
@@ -363,7 +374,8 @@ impl Shop {
             }
             let paid_each = goods_price(registry, goods).ok_or(CommandError::UnknownItem)?;
             cost = cost.plus(times(paid_each, *count));
-            arrives = arrives.max(now.saturating_add(goods_minutes(registry, goods)));
+            let minutes = self.hurried(goods_minutes(registry, goods));
+            arrives = arrives.max(now.saturating_add(minutes));
             lines.push(Line {
                 goods: goods.clone(),
                 count: *count,

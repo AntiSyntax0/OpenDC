@@ -1,6 +1,6 @@
 //! Shoppers: who comes looking, what they compare and whether they buy.
 
-use opendc_data::defs::{ProductKind, Segment, Sizing, Want};
+use opendc_data::defs::{ProductKind, Segment, Sizing, StaffJob, Want};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -163,6 +163,7 @@ impl Business {
             return;
         }
         let reputation = self.reputation();
+        let selling = u64::from(100 + self.staff_power(ground.registry, StaffJob::Sales));
         let mut coming = Vec::new();
         for (id, entry) in &ground.registry.segment {
             let segment = &entry.spec;
@@ -172,6 +173,7 @@ impl Business {
             for want in &segment.wants {
                 // A month is thirty days here.
                 let chance = u64::from(want.leads_milli) * 1000 * pull(reputation) / 100 / 720;
+                let chance = chance * selling / 100;
                 let mut count = chance / MILLION;
                 if u64::from(ground.rng.below(MILLION as u32)) < chance % MILLION {
                     count += 1;

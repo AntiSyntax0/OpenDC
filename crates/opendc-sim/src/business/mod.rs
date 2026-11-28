@@ -7,6 +7,7 @@ mod market;
 mod money;
 mod plans;
 mod pools;
+mod staff;
 mod storage;
 mod support;
 mod traffic;
@@ -30,7 +31,9 @@ pub use plans::{
     rate_of, terms_from_template,
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
+pub use staff::{Employee, MAX_STAFF};
 pub use storage::{DriveFault, Group, layout};
+pub use support::Case;
 pub use support::{Priority, SUPPORT_HOURS, Ticket};
 pub use traffic::{HostLoad, LinkLoad, Traffic, hour_percent};
 
@@ -106,6 +109,9 @@ pub struct Business {
     born: BTreeMap<u32, u32>,
     /// How often drives fail, in percent of what is true to life.
     failure_percent: u16,
+    staff: Vec<Employee>,
+    /// Whether the company desk leaves tickets to be answered by hand.
+    desk_by_hand: bool,
 }
 
 /// The rest of the game, as the business sees and changes it.
@@ -143,6 +149,8 @@ impl Default for Business {
             failed: BTreeMap::new(),
             born: BTreeMap::new(),
             failure_percent: 100,
+            staff: Vec::new(),
+            desk_by_hand: false,
         }
     }
 }
@@ -217,6 +225,7 @@ impl Business {
         self.settle_debt(ground);
         self.check_swaps(ground.plant);
         self.fit_spares(ground);
+        self.restock(ground);
         self.arrange_colo(ground);
         self.measure_traffic(ground, network, hour);
         self.raise_tickets(ground);
