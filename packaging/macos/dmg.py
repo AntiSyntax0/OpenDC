@@ -29,4 +29,3 @@ icon_locations = {
     os.path.basename(app): (170, 188),
     "Applications": (470, 188),
 }
-hide_extensions = [os.path.basename(app)]
