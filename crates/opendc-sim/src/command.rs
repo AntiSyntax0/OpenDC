@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use opendc_data::defs::{TrayCarries, TrayMount};
+use opendc_data::defs::{RaidLevel, TrayCarries, TrayMount};
 use opendc_data::geom::{Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
@@ -154,6 +154,15 @@ pub enum Command {
     SetOversell {
         pool: u32,
         oversell: Oversell,
+    },
+    /// Sets how the drives of a pool's servers are joined. Nobody may be on
+    /// them.
+    SetPoolStorage {
+        pool: u32,
+        #[serde(default)]
+        raid: Option<RaidLevel>,
+        #[serde(default)]
+        hot_spare: bool,
     },
     /// Puts a server in a pool, or takes it out of the one it is in.
     AssignServer {
@@ -541,6 +550,7 @@ impl GameState {
             | Command::RenamePool { .. }
             | Command::DeletePool { .. }
             | Command::SetOversell { .. }
+            | Command::SetPoolStorage { .. }
             | Command::AssignServer { .. }
             | Command::SavePlan { .. }
             | Command::DeletePlan { .. }
@@ -571,6 +581,7 @@ impl GameState {
                 | Command::RenamePool { .. }
                 | Command::DeletePool { .. }
                 | Command::SetOversell { .. }
+                | Command::SetPoolStorage { .. }
                 | Command::AssignServer { .. }
                 | Command::SavePlan { .. }
                 | Command::DeletePlan { .. }
@@ -611,6 +622,13 @@ impl GameState {
             }
             Command::SetAutomation { kind, on } => {
                 cost = business.set_automation(registry, ground.plant, kind, *on)?;
+            }
+            &Command::SetPoolStorage {
+                pool,
+                raid,
+                hot_spare,
+            } => {
+                business.set_pool_storage(registry, ground.plant, pool, raid, hot_spare)?;
             }
             &Command::SetColoRack { rack, on } => {
                 business.set_colo_rack(ground.plant, rack, on)?;

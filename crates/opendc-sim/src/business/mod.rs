@@ -7,6 +7,7 @@ mod market;
 mod money;
 mod plans;
 mod pools;
+mod storage;
 mod support;
 mod traffic;
 
@@ -29,6 +30,7 @@ pub use plans::{
     rate_of, terms_from_template,
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
+pub use storage::{DriveFault, Group, layout};
 pub use support::{Priority, SUPPORT_HOURS, Ticket};
 pub use traffic::{HostLoad, LinkLoad, Traffic, hour_percent};
 
@@ -66,6 +68,14 @@ pub enum Event {
     /// Utilities were disconnected over unpaid bills.
     CutOff,
     Reconnected,
+    /// For news about drives, the client's name is the server's.
+    DriveFailed,
+    /// A server's array is whole again.
+    Rebuilt,
+    /// A client's data was lost, and brought back from backups.
+    Restored,
+    /// A client's data was lost for good.
+    DataLost,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +100,12 @@ pub struct Business {
     news: VecDeque<News>,
     /// The last number given to a pool, plan, client or ticket.
     numbered: u32,
+    /// Dead drives, by server and slot.
+    failed: BTreeMap<(u32, crate::server::Slot), DriveFault>,
+    /// The day each pooled server's drives were first in service.
+    born: BTreeMap<u32, u32>,
+    /// How often drives fail, in percent of what is true to life.
+    failure_percent: u16,
 }
 
 /// The rest of the game, as the business sees and changes it.
@@ -124,6 +140,9 @@ impl Default for Business {
             unmet: VecDeque::new(),
             news: VecDeque::new(),
             numbered: 0,
+            failed: BTreeMap::new(),
+            born: BTreeMap::new(),
+            failure_percent: 100,
         }
     }
 }
@@ -183,11 +202,14 @@ impl Business {
     fn sample(&mut self, ground: &mut Ground<'_>, power: &PowerFlow, network: &Network) {
         self.meter(power);
         self.install_systems(network);
+        self.rebuild(ground, network);
         self.watch_clients(ground, power, network);
     }
 
     fn hour(&mut self, ground: &mut Ground<'_>, network: &Network, hour: u32) {
         self.settle_debt(ground);
+        self.check_swaps(ground.plant);
+        self.fit_spares(ground);
         self.arrange_colo(ground);
         self.measure_traffic(ground, network, hour);
         self.raise_tickets(ground);
@@ -197,6 +219,7 @@ impl Business {
     /// Settles the day that is ending. Called at midnight, before the date
     /// moves on.
     pub(crate) fn end_day(&mut self, ground: &mut Ground<'_>) {
+        self.age_drives(ground);
         self.age_tickets(ground);
         self.bill_clients(ground);
         self.judge_clients(ground);

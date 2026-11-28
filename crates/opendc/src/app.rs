@@ -291,9 +291,9 @@ impl App {
         }
     }
 
-    fn new_game(&mut self, start: &Id, region: &Id) {
+    fn new_game(&mut self, start: &Id, region: &Id, failures: u16) {
         let minute = self.options.time.unwrap_or(8 * 60);
-        match Clock::new(&self.registry, start, region, minute) {
+        match Clock::new(&self.registry, start, region, failures, minute) {
             Ok(clock) => {
                 self.clock = clock;
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
@@ -449,7 +449,11 @@ impl App {
             Action::Issue(command) => {
                 self.issue(&command);
             }
-            Action::NewGame { start, region } => self.new_game(&start, &region),
+            Action::NewGame {
+                start,
+                region,
+                failures,
+            } => self.new_game(&start, &region, failures),
             Action::RotateLeft => {
                 self.camera.rotation = self.camera.rotation.counter_clockwise();
             }

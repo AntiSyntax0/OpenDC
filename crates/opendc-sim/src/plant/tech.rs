@@ -7,15 +7,17 @@ use opendc_data::defs::TrayCarries;
 use opendc_data::geom::Tile;
 use serde::{Deserialize, Serialize};
 
-use super::{End, Kind, Place, Plant};
+use super::{End, Kind, Place, Plant, Stock};
 use crate::campus::{
     CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Caller, Campus, CrewPhase,
     Piece, Street, TraySlot,
 };
+use crate::server::Slot;
 
 pub const INSTALL_MINUTES_RACK: u16 = 45;
 pub const INSTALL_MINUTES_PANEL: u16 = 3 * 60;
 const INSTALL_MINUTES_DEVICE: u16 = 10;
+const SWAP_MINUTES: u16 = 20;
 const CABLE_MINUTES: u16 = 4;
 const CORD_MINUTES: u16 = 2;
 const FEED_MINUTES: u16 = 60;
@@ -28,6 +30,15 @@ pub enum Task {
     Cable(u32),
     /// A support ticket that needs hands on a machine.
     Ticket { number: u32, gear: u32 },
+    /// Fitting a new drive in place of a dead one.
+    Swap { gear: u32, slot: Slot },
+}
+
+/// Something the technician finished that others need to hear of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Done {
+    Ticket(u32),
+    Swap { gear: u32, slot: Slot },
 }
 
 /// One job: what the player asked for at once.
@@ -74,6 +85,7 @@ impl Plant {
         match task {
             // Ticket work comes with its own length.
             Task::Ticket { .. } => 0,
+            Task::Swap { .. } => SWAP_MINUTES,
             Task::Install(id) => match self.item(id).map(|g| &g.kind) {
                 Some(Kind::Rack(_)) => INSTALL_MINUTES_RACK,
                 Some(Kind::Panel(_)) => INSTALL_MINUTES_PANEL,
@@ -103,6 +115,35 @@ impl Plant {
         });
     }
 
+    /// Adds a job to fit a new drive.
+    pub(crate) fn add_swap_work(&mut self, gear: u32, slot: Slot) {
+        let task = Task::Swap { gear, slot };
+        let number = self.next_number();
+        self.jobs.push_back(Work {
+            number,
+            tasks: vec![(task, SWAP_MINUTES)],
+        });
+    }
+
+    pub(crate) fn has_swap_work(&self, gear: u32, slot: Slot) -> bool {
+        let wanted = Task::Swap { gear, slot };
+        self.jobs
+            .iter()
+            .any(|w| w.tasks.iter().any(|&(t, _)| t == wanted))
+    }
+
+    /// Takes one of a kind of spare, if there is one.
+    pub(crate) fn take_spare(&mut self, stock: &Stock) -> bool {
+        let Some(count) = self.spares.get_mut(stock) else {
+            return false;
+        };
+        *count -= 1;
+        if *count == 0 {
+            self.spares.remove(stock);
+        }
+        true
+    }
+
     /// Calls off the work on a ticket.
     pub(crate) fn drop_ticket_work(&mut self, number: u32) {
         for work in &mut self.jobs {
@@ -123,7 +164,9 @@ impl Plant {
     pub fn waits_for(&self, campus: &Campus, task: Task) -> Option<Wait> {
         let installed = |id: u32| self.item(id).is_some_and(|g| g.installed);
         match task {
-            Task::Ticket { gear, .. } => (!installed(gear)).then_some(Wait::Equipment),
+            Task::Ticket { gear, .. } | Task::Swap { gear, .. } => {
+                (!installed(gear)).then_some(Wait::Equipment)
+            }
             Task::Install(id) => match self.item(id)?.place {
                 Place::Floor { tile, .. } => {
                     let built = campus.floor(tile).is_some_and(|f| f.todo == 0);
@@ -190,7 +233,9 @@ impl Plant {
     /// Where the work of a task is done.
     pub fn task_tile(&self, campus: &Campus, task: Task) -> Option<Tile> {
         match task {
-            Task::Install(id) | Task::Ticket { gear: id, .. } => self.tile_of(id),
+            Task::Install(id) | Task::Ticket { gear: id, .. } | Task::Swap { gear: id, .. } => {
+                self.tile_of(id)
+            }
             Task::Cable(id) => {
                 let link = self.link(id)?;
                 [link.a, link.b].into_iter().find_map(|end| match end {
@@ -242,13 +287,13 @@ impl Plant {
     }
 
     /// One minute of the technician's time, after the trucks have moved.
-    /// Returns the number of a ticket finished in it.
+    /// Returns anything finished in it that others need to hear of.
     pub(crate) fn step_tech(
         &mut self,
         campus: &Campus,
         now: u64,
         street: &mut Street,
-    ) -> Option<u32> {
+    ) -> Option<Done> {
         let task = self.next_task(campus);
         let tile = task.and_then(|t| self.task_tile(campus, t));
         let Some(tech) = &mut self.tech else {
@@ -302,7 +347,7 @@ impl Plant {
         self.work_on(task)
     }
 
-    fn work_on(&mut self, task: Task) -> Option<u32> {
+    fn work_on(&mut self, task: Task) -> Option<Done> {
         let left = self
             .jobs
             .iter_mut()
@@ -325,7 +370,8 @@ impl Plant {
                     link.installed = true;
                 }
             }
-            Task::Ticket { number, .. } => return Some(number),
+            Task::Ticket { number, .. } => return Some(Done::Ticket(number)),
+            Task::Swap { gear, slot } => return Some(Done::Swap { gear, slot }),
         }
         None
     }

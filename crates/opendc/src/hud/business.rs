@@ -67,6 +67,7 @@ impl BusinessState {
         self.tab = Tab::Pools;
         self.pools.pool = Some(number);
         self.pools.server = server;
+        self.pools.about_server = server.is_some();
     }
 
     pub fn show_plan(&mut self, number: u32) {

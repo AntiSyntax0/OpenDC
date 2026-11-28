@@ -29,7 +29,7 @@ pub use specs::{
     DevicePort, InletInfo, LinkClass, Outlet, cage_fits, device_inlets, device_outlets,
     device_ports,
 };
-pub use tech::{INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
+pub use tech::{Done, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
 
 /// A piece of a colocation client's own hardware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

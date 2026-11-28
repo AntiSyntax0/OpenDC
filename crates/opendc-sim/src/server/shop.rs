@@ -147,6 +147,8 @@ fn check_part(
         registry.breaker.contains_key(part),
         registry.cable.contains_key(part),
         registry.transceiver.contains_key(part),
+        // Spares, for when one dies.
+        registry.drive.contains_key(part),
     ];
     if !sold.contains(&true) {
         return Err(CommandError::UnknownItem);

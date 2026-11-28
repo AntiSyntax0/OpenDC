@@ -24,7 +24,7 @@ impl Harness {
         let registry = outcome.registry;
         let start = starts(&registry)[0].clone();
         let region = crate::usual_region();
-        let clock = Clock::new(&registry, &start, &region, 8 * 60).unwrap();
+        let clock = Clock::new(&registry, &start, &region, 100, 8 * 60).unwrap();
         Self {
             ui,
             hud,
@@ -184,6 +184,7 @@ fn choosing_a_start_asks_for_a_new_game() {
         [Action::NewGame {
             start: second,
             region: usual_region(),
+            failures: 100,
         }]
     );
 }

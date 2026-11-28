@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::business::{Business, Ground, Ledger};
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
-use crate::plant::{Network, Plant, PowerFlow};
+use crate::plant::{Done, Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Money, Rng};
 
@@ -51,6 +51,13 @@ pub struct NewGame {
     pub region: Id,
     pub company_name: String,
     pub seed: u64,
+    /// How often drives fail, in percent of what is true to life.
+    #[serde(default = "true_to_life")]
+    pub failure_percent: u16,
+}
+
+const fn true_to_life() -> u16 {
+    100
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,6 +116,8 @@ impl GameState {
         // The countryside has its own stream, so planting it cannot shift
         // anything that happens during play.
         let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
+        let mut business = Business::default();
+        business.set_failure_percent(options.failure_percent);
         Ok(Self {
             tick: 0,
             date: start.date,
@@ -125,7 +134,7 @@ impl GameState {
             campus,
             shop: Shop::default(),
             plant: Plant::new(options.region.clone(), start.free_store_units),
-            business: Business::default(),
+            business,
             street: Street::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
@@ -209,11 +218,13 @@ impl GameState {
         if !delivered.is_empty() {
             self.plant.claim();
         }
-        let ticket = self.plant.step_tech(&self.campus, now, &mut self.street);
+        let done = self.plant.step_tech(&self.campus, now, &mut self.street);
         self.plant.step_power(registry, &self.campus);
         let (business, mut ground) = self.ground(registry);
-        if let Some(number) = ticket {
-            business.resolve(&mut ground, number);
+        match done {
+            Some(Done::Ticket(number)) => business.resolve(&mut ground, number),
+            Some(Done::Swap { gear, slot }) => business.swap_done(&mut ground, gear, slot),
+            None => {}
         }
         business.step(&mut ground);
     }

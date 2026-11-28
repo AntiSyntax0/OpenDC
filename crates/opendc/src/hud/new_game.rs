@@ -9,6 +9,8 @@ use crate::catalog::money;
 
 const STARTS: WidgetId = WidgetId("new_game.starts", 0);
 const ROW: i32 = 52;
+/// How often drives fail, in percent of what is true to life.
+pub(super) const FAILURES: [(&str, u16); 3] = [("real", 100), ("often", 2500), ("never", 0)];
 
 /// The region a new game is in unless the player picks another.
 pub fn usual_region() -> Id {
@@ -57,6 +59,7 @@ impl Hud {
             actions.push(Action::NewGame {
                 start: ids[index].clone(),
                 region: self.region.clone(),
+                failures: FAILURES[self.failures].1,
             });
         }
         let strings = &self.strings;
@@ -88,6 +91,18 @@ impl Hud {
             }
         }
         y += 4;
+        let label = strings.get("ui.new_game.failures");
+        pass.text(area.x + 3, y + 3, &label, theme::TEXT);
+        for (i, (key, _)) in FAILURES.into_iter().enumerate() {
+            let rect = Rect::new(area.x + 82 + i as i32 * 78, y, 76, 13);
+            let name = strings.get(&format!("ui.new_game.failures.{key}"));
+            let tip = strings.get(&format!("ui.new_game.failures.{key}.help"));
+            let id = WidgetId("new_game.failures", i as u32);
+            if pass.button(id, rect, &name, self.failures == i, &tip) {
+                self.failures = i;
+            }
+        }
+        y += 17;
 
         let notes = [
             (strings.get("ui.new_game.choose"), theme::TEXT),

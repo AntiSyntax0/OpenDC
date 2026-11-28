@@ -84,7 +84,7 @@ pub fn chosen_region(registry: &Registry, options: &Options) -> Result<Id> {
 pub fn new_clock(registry: &Registry, options: &Options, minute: u32) -> Result<clock::Clock> {
     let start = chosen_start(registry, options)?;
     let region = chosen_region(registry, options)?;
-    let mut clock = clock::Clock::new(registry, &start, &region, minute)?;
+    let mut clock = clock::Clock::new(registry, &start, &region, 100, minute)?;
     for path in &options.commands {
         script::run(registry, &mut clock, path)?;
     }

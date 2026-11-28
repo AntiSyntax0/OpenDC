@@ -55,6 +55,7 @@ fn options() -> NewGame {
         start: "base:start/test".parse::<Id>().unwrap(),
         region: "base:region/na".parse().unwrap(),
         company_name: "Test Co".into(),
+        failure_percent: 100,
         seed: 7,
     }
 }
@@ -285,7 +286,7 @@ fn the_scripted_game_has_the_same_hash_everywhere() {
     );
 }
 
-const GOLDEN_HASH: u64 = 0x7bdc7447d696ba58;
+const GOLDEN_HASH: u64 = 0x41a3c81180c7f7e4;
 
 #[test]
 fn tampered_replays_are_detected() {

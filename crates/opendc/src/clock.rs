@@ -42,11 +42,18 @@ pub struct Clock {
 
 impl Clock {
     /// Starts a game and runs it up to the given time of its first day.
-    pub fn new(registry: &Registry, start: &Id, region: &Id, minute_of_day: u32) -> Result<Self> {
+    pub fn new(
+        registry: &Registry,
+        start: &Id,
+        region: &Id,
+        failure_percent: u16,
+        minute_of_day: u32,
+    ) -> Result<Self> {
         let options = NewGame {
             start: start.clone(),
             region: region.clone(),
             company_name: "OpenDC".into(),
+            failure_percent,
             seed: 1,
         };
         let mut game = GameState::new(registry, &options).context("could not start a game")?;
@@ -157,7 +164,7 @@ mod tests {
     fn clock() -> (Registry, Clock) {
         let registry = mods::load_bundled().unwrap().0.registry;
         let start = crate::starts(&registry)[0].clone();
-        let clock = Clock::new(&registry, &start, &crate::usual_region(), 8 * 60).unwrap();
+        let clock = Clock::new(&registry, &start, &crate::usual_region(), 100, 8 * 60).unwrap();
         (registry, clock)
     }
 

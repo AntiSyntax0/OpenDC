@@ -141,6 +141,8 @@ pub enum Action {
     NewGame {
         start: Id,
         region: Id,
+        /// How often drives fail, in percent of what is true to life.
+        failures: u16,
     },
     RotateLeft,
     RotateRight,
@@ -205,6 +207,8 @@ pub struct Hud {
     pub shown_link: Option<u32>,
     /// The region picked for the next new game.
     pub region: Id,
+    /// Which rate of failures is picked for it.
+    pub(crate) failures: usize,
     /// What the catalog says about each part.
     parts: BTreeMap<Id, catalog::Item>,
 }
@@ -289,6 +293,7 @@ impl Hud {
             business: business::BusinessState::default(),
             shown_link: None,
             region: usual_region(),
+            failures: 0,
             parts: catalog::by_id(registry, &strings),
             strings,
         }

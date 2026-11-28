@@ -1,7 +1,7 @@
 //! Pools of servers: what system they run, how far they are oversold and how
 //! much room they have left.
 
-use opendc_data::defs::{LicenceUnit, ProductKind, Role, Sizing};
+use opendc_data::defs::{LicenceUnit, ProductKind, RaidLevel, Role, Sizing};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +40,11 @@ pub struct Pool {
     /// The operating system its servers run.
     pub system: Id,
     pub oversell: Oversell,
+    /// How the drives of each server are joined, as far as it and the system
+    /// can.
+    pub raid: Option<RaidLevel>,
+    /// Whether each array keeps a drive standing by.
+    pub hot_spare: bool,
 }
 
 /// A server that belongs to a pool.
@@ -55,6 +60,9 @@ pub struct Member {
     pub ssd_gb: u32,
     pub hdd_gb: u32,
     pub port_mbps: u32,
+    /// What the system's own RAID keeps for itself.
+    pub raid_memory_gb: u8,
+    pub raid_threads: u8,
 }
 
 /// Amounts of what clients take up. Processor time is in thousandths of a
@@ -184,9 +192,18 @@ impl Business {
         let over = |amount: u64, percent: u16| amount * u64::from(percent) / 100;
         let oversell = pool.oversell;
         Resources {
-            cpu_milli: over(u64::from(member.threads) * 1000, oversell.cpu),
+            cpu_milli: over(
+                u64::from(member.threads.saturating_sub(member.raid_threads.into())) * 1000,
+                oversell.cpu,
+            ),
             memory_mb: over(
-                u64::from(member.memory_gb.saturating_sub(kept)) * 1024 * u64::from(shared) / 100,
+                u64::from(
+                    member
+                        .memory_gb
+                        .saturating_sub(kept + u32::from(member.raid_memory_gb)),
+                ) * 1024
+                    * u64::from(shared)
+                    / 100,
                 oversell.memory,
             ),
             ssd_gb: over(member.ssd_gb.into(), oversell.disk),
@@ -344,6 +361,8 @@ impl Business {
             name: name.to_owned(),
             system: system.clone(),
             oversell: Oversell::default(),
+            raid: None,
+            hot_spare: false,
         });
         Ok(())
     }
@@ -424,18 +443,20 @@ impl Business {
             .iter()
             .map(|p| p.speed_mbps)
             .max();
-        let gb = |gb: u64| u32::try_from(gb).unwrap_or(u32::MAX);
         let member = Member {
             pool,
             install_left: os.spec.install_minutes,
             cores: figures.cores,
             threads: figures.threads,
             memory_gb: figures.memory_gb,
-            ssd_gb: gb(figures.ssd_gb),
-            hdd_gb: gb(figures.hdd_gb),
+            ssd_gb: 0,
+            hdd_gb: 0,
             port_mbps: fastest.unwrap_or(0),
+            raid_memory_gb: 0,
+            raid_threads: 0,
         };
         self.members.insert(gear, member);
+        self.measure(registry, plant, gear);
         Ok(())
     }
 

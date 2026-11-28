@@ -1,6 +1,8 @@
 //! The clients: signing them up, getting them going, keeping them content and
 //! seeing them off.
 
+use std::collections::BTreeSet;
+
 use opendc_data::defs::{ProductKind, Sizing};
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
@@ -465,6 +467,11 @@ impl Business {
     ) {
         let step = super::SAMPLE_MINUTES as u16;
         let mut ready = Vec::new();
+        let broken: BTreeSet<u32> = self
+            .failed_drives()
+            .filter(|(.., f)| f.lost && !f.swapped)
+            .map(|(gear, ..)| gear)
+            .collect();
         for client in self.clients.values_mut() {
             if client.state == ClientState::Requested {
                 continue;
@@ -482,6 +489,7 @@ impl Business {
             } else {
                 let up = client.host.is_some_and(|host| {
                     network.online.contains_key(&host)
+                        && !broken.contains(&host)
                         && self.members.get(&host).is_some_and(|m| m.install_left == 0)
                 });
                 (up, 0)

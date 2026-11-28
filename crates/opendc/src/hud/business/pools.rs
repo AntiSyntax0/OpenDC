@@ -1,8 +1,10 @@
 //! Pools of servers: making them, filling them and overselling them.
 
 use opendc_data::Id;
+use opendc_data::defs::{Media, RaidLevel};
 use opendc_sim::business::{Oversell, Pool, Resources};
 use opendc_sim::plant::{Fault, Kind, PowerFlow};
+use opendc_sim::server::Goods;
 use opendc_sim::{Command, MAX_NAME_CHARS};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -32,6 +34,8 @@ pub struct PoolsState {
     system: Option<Id>,
     /// The chosen server.
     pub server: Option<u32>,
+    /// Whether the side shows the chosen server rather than the pool.
+    pub(super) about_server: bool,
     /// A pool's name as it is being typed.
     renaming: Option<(u32, String)>,
     /// Where in the list a pool that was just asked for will be.
@@ -155,6 +159,7 @@ impl Hud {
             state.pool = Some(pools[i].number);
             state.adding = false;
             state.server = None;
+            state.about_server = false;
         }
         let new = Rect::new(area.x, list.bottom() + 2, LIST, BUTTON);
         let label = strings.get("ui.business.new_pool");
@@ -334,7 +339,9 @@ impl Hud {
                     Some(m) if here => {
                         let clients = business.hosted(id).count().to_string();
                         let right = strings.with("ui.business.on_it", &clients);
-                        if !online.contains_key(&id) {
+                        if business.faults_on(id).any(|(_, f)| !f.swapped) {
+                            (right, strings.get("ui.business.has_dead_drive"), true)
+                        } else if !online.contains_key(&id) {
                             (right, offline_reason(strings, world, &power, id), true)
                         } else if m.install_left > 0 {
                             let left = duration(strings, m.install_left.into());
@@ -375,6 +382,7 @@ impl Hud {
         );
         if let Some(i) = clicked {
             state.server = Some(servers[i].0);
+            state.about_server = true;
         }
         let Some(server) = state.server else {
             return;
@@ -445,10 +453,20 @@ impl Hud {
 
         // The server that is picked, if it is one of the pool's.
         let server = self.business.pools.server;
-        let here = server.filter(|&s| business.member(s).is_some_and(|m| m.pool == number));
+        let here = server
+            .filter(|_| self.business.pools.about_server)
+            .filter(|&s| business.member(s).is_some_and(|m| m.pool == number));
         if let Some(server) = here
             && let Some(m) = business.member(server)
         {
+            let back = strings.get("ui.business.back_to_pool");
+            let id = WidgetId("business.back_to_pool", 0);
+            let foot = Rect::new(area.x, area.bottom() - BUTTON, area.w, BUTTON);
+            if pass.button(id, foot, &back, false, "") {
+                self.business.pools.about_server = false;
+            }
+            let mut column =
+                Column::new(Rect::new(area.x, column.y, area.w, foot.y - column.y - 2));
             let has = fill(
                 strings,
                 "ui.business.server_has",
@@ -477,7 +495,10 @@ impl Hud {
                 column.text(pass, &why, theme::WARNING);
             }
             column.gap();
+            server_disks(pass, strings, world, &mut column, server, actions);
+            return;
         }
+        storage_choice(pass, strings, world, &mut column, pool, actions);
         if os.spec.role == opendc_data::defs::Role::BareMetal {
             column.text(pass, &strings.get("ui.business.whole_servers"), theme::TEXT);
             return;
@@ -548,6 +569,184 @@ impl Hud {
             Command::DeletePool { pool: number },
             actions,
         );
+    }
+}
+
+/// How the drives of a pool's servers are to be joined.
+fn storage_choice(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    pool: &Pool,
+    actions: &mut Vec<Action>,
+) {
+    const LEVELS: [Option<RaidLevel>; 6] = [
+        None,
+        Some(RaidLevel::Raid0),
+        Some(RaidLevel::Raid1),
+        Some(RaidLevel::Raid5),
+        Some(RaidLevel::Raid6),
+        Some(RaidLevel::Raid10),
+    ];
+    let area = column.area;
+    let at = LEVELS.iter().position(|&l| l == pool.raid).unwrap_or(0);
+    let name = match pool.raid {
+        Some(level) => words::raid_levels(&[level]),
+        None => strings.get("ui.business.raid_none"),
+    };
+    let y = column.y;
+    pass.text(area.x + 2, y + 4, &name, theme::HEADING);
+    for (j, (sign, step)) in [("<", LEVELS.len() - 1), (">", 1)].into_iter().enumerate() {
+        let x = area.right() - 38 + j as i32 * 20;
+        command_button(
+            pass,
+            strings,
+            world,
+            (
+                WidgetId("business.raid", j as u32),
+                Rect::new(x, y, 18, BUTTON),
+            ),
+            sign,
+            Command::SetPoolStorage {
+                pool: pool.number,
+                raid: LEVELS[(at + step) % LEVELS.len()],
+                hot_spare: pool.hot_spare,
+            },
+            actions,
+        );
+    }
+    column.y += BUTTON + 1;
+    let spare = strings.get("ui.business.hot_spare");
+    let tip = strings.get("ui.business.hot_spare_help");
+    if pool.raid.is_some_and(|r| r != RaidLevel::Raid0) {
+        let id = WidgetId("business.hot_spare", 0);
+        if column.button(pass, id, &spare_label(&spare, pool.hot_spare), true, &tip) {
+            actions.push(Action::Issue(Command::SetPoolStorage {
+                pool: pool.number,
+                raid: pool.raid,
+                hot_spare: !pool.hot_spare,
+            }));
+        }
+    }
+    let help = match pool.raid {
+        None => "ui.business.raid_help.none",
+        Some(RaidLevel::Raid0) => "ui.business.raid_help.raid0",
+        Some(RaidLevel::Raid1) => "ui.business.raid_help.raid1",
+        Some(RaidLevel::Raid5) => "ui.business.raid_help.raid5",
+        Some(RaidLevel::Raid6) => "ui.business.raid_help.raid6",
+        Some(RaidLevel::Raid10) => "ui.business.raid_help.raid10",
+    };
+    column.text(pass, &strings.get(help), theme::TEXT_SOFT);
+    column.gap();
+}
+
+fn spare_label(name: &str, on: bool) -> String {
+    format!("{name}: {}", if on { "[x]" } else { "[ ]" })
+}
+
+/// A server's arrays and its dead drives.
+fn server_disks(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    server: u32,
+    actions: &mut Vec<Action>,
+) {
+    let business = world.game.business();
+    let wanted = business
+        .member(server)
+        .and_then(|m| business.pool(m.pool))
+        .and_then(|p| p.raid);
+    for group in business.arrays(world.registry, world.game.plant(), server) {
+        let media = strings.get(match group.media {
+            Media::Hdd => "ui.business.media.hdd",
+            Media::Ssd => "ui.business.media.ssd",
+        });
+        let how = match group.level {
+            Some(level) => {
+                let by = strings.get(if group.hardware {
+                    "ui.business.by_card"
+                } else {
+                    "ui.business.by_system"
+                });
+                format!("{} {by}", words::raid_levels(&[level]))
+            }
+            None => strings.get("ui.business.raid_none"),
+        };
+        let line = fill(
+            strings,
+            "ui.business.array",
+            &[
+                &group.drives.len().to_string(),
+                &media,
+                &how,
+                &words::gigabytes(group.usable_gb),
+            ],
+        );
+        column.text(pass, &line, theme::TEXT);
+        if wanted.is_some() && group.level != wanted {
+            let text = strings.get("ui.business.raid_not_here");
+            column.text(pass, &text, theme::WARNING);
+        }
+    }
+    let mut offered = Vec::new();
+    for (_, fault) in business.faults_on(server) {
+        column.gap();
+        let drive = name_of(world.registry, &fault.part);
+        let text = strings.with("ui.business.drive_dead", drive);
+        column.text(pass, &text, theme::WARNING);
+        let state = if fault.queued {
+            strings.get("ui.business.drive.queued")
+        } else if let Some(left) = fault.rebuild.filter(|&m| m > 0) {
+            strings.with(
+                "ui.business.drive.rebuilding",
+                &duration(strings, left.into()),
+            )
+        } else if fault.swapped {
+            continue;
+        } else if fault.covered {
+            strings.get("ui.business.drive.covered")
+        } else {
+            strings.get("ui.business.drive.waiting")
+        };
+        column.text(pass, &state, theme::TEXT);
+        if !fault.queued && !fault.swapped && !offered.contains(&fault.part) {
+            offered.push(fault.part.clone());
+        }
+    }
+    for (i, part) in offered.into_iter().enumerate() {
+        let price = world
+            .registry
+            .listing(&part)
+            .map_or_else(opendc_sim::Money::default, |l| {
+                opendc_sim::Money::from_units(l.price)
+            });
+        let on_way = world
+            .game
+            .shop()
+            .orders()
+            .iter()
+            .flat_map(|o| &o.lines)
+            .any(|l| matches!(&l.goods, Goods::Part { part: p, .. } if *p == part));
+        if on_way {
+            let text = strings.get("ui.business.spare_coming");
+            column.text(pass, &text, theme::TEXT);
+            continue;
+        }
+        let command = Command::OrderParts {
+            part,
+            length_m: 0,
+            count: 1,
+        };
+        let error = super::refusal(world, &command);
+        let label = strings.with("ui.business.order_spare", &money(price));
+        let tip = error.map_or_else(String::new, |e| strings.get(e.key()));
+        let id = WidgetId("business.order_spare", i as u32);
+        if column.button(pass, id, &label, error.is_none(), &tip) {
+            actions.push(Action::Issue(command));
+        }
     }
 }
 

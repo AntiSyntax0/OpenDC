@@ -36,6 +36,7 @@ fn options(start: &str) -> NewGame {
         start: id(&format!("base:start/{start}")),
         region: "base:region/na".parse().unwrap(),
         company_name: "Test Co".into(),
+        failure_percent: 100,
         seed: 1,
     }
 }

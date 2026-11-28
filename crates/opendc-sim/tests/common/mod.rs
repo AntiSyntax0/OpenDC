@@ -35,6 +35,7 @@ pub fn options(region: &str) -> NewGame {
         start: id("start/starter_room"),
         region: id(&format!("region/{region}")),
         company_name: "Test".into(),
+        failure_percent: 100,
         seed: 3,
     }
 }
@@ -47,8 +48,12 @@ pub struct World {
 
 impl World {
     pub fn new(region: &str) -> Self {
+        Self::with(options(region))
+    }
+
+    pub fn with(options: NewGame) -> Self {
         let registry = registry();
-        let session = Session::new(&registry, options(region)).unwrap();
+        let session = Session::new(&registry, options).unwrap();
         Self { registry, session }
     }
 
@@ -181,7 +186,13 @@ pub struct Room {
 }
 
 pub fn room(region: &str) -> Room {
-    let mut world = World::new(region);
+    room_with(options(region))
+}
+
+pub fn room_with(options: NewGame) -> Room {
+    let region = options.region.name().to_owned();
+    let region = region.as_str();
+    let mut world = World::with(options);
     let pdu_part = if region == "na" {
         "pdu/na_120v_20a"
     } else {

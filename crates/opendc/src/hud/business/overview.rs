@@ -44,6 +44,10 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::Left(Leaving::Dropped) => ("dropped", theme::TEXT_SOFT),
         Event::CutOff => ("cut_off", theme::WARNING),
         Event::Reconnected => ("reconnected", theme::MONEY),
+        Event::DriveFailed => ("drive_failed", theme::WARNING),
+        Event::Rebuilt => ("rebuilt", theme::MONEY),
+        Event::Restored => ("restored", theme::WARNING),
+        Event::DataLost => ("data_lost", theme::WARNING),
     };
     let key = format!("ui.business.news.{key}");
     let text = fill(strings, &key, &[&news.client, &news.plan]);

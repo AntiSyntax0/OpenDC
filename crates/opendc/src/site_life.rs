@@ -749,6 +749,7 @@ mod tests {
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
+            failure_percent: 100,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -844,6 +845,7 @@ mod tests {
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
+            failure_percent: 100,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -881,6 +883,7 @@ mod tests {
         let options = NewGame {
             start: crate::starts(&registry)[0].clone(),
             company_name: "Test".into(),
+            failure_percent: 100,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -989,6 +992,7 @@ mod tests {
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
+            failure_percent: 100,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -1012,6 +1016,7 @@ mod tests {
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
+            failure_percent: 100,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
