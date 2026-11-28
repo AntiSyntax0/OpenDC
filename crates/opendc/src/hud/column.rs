@@ -1,11 +1,14 @@
 //! A panel filled from the top down with text and buttons.
 
 use opendc_render::Rgba;
+use opendc_sim::MAX_NAME_CHARS;
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
 use super::servers::action_button;
 
 const BUTTON: i32 = 16;
+
+const FIELD: i32 = 16;
 
 pub struct Column {
     pub area: Rect,
@@ -32,6 +35,22 @@ impl Column {
             pass.text(self.area.x + 2, self.y + 1, &line, color);
             self.y += Font::LINE;
         }
+    }
+
+    /// A box to type a name into. Returns whether it has the keyboard.
+    pub fn field(
+        &mut self,
+        pass: &mut Pass<'_>,
+        id: WidgetId,
+        text: &mut String,
+        tooltip: &str,
+    ) -> bool {
+        if self.room() < FIELD {
+            return false;
+        }
+        let rect = Rect::new(self.area.x, self.y, self.area.w, FIELD - 2);
+        self.y += FIELD;
+        pass.text_field(id, rect, text, MAX_NAME_CHARS, tooltip)
     }
 
     pub fn gap(&mut self) {

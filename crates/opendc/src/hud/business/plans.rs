@@ -782,8 +782,10 @@ impl Hud {
         let x = list.right() + 4;
         let side = Rect::new(x, area.y, area.right() - x, area.h);
         let mut column = Column::new(side);
+        let tip = strings.get("ui.business.rename_plan");
+        let id = WidgetId("business.plan_name", draft.number);
+        column.field(pass, id, &mut draft.terms.name, &tip);
         let terms = &draft.terms;
-        column.text(pass, &terms.name, theme::HEADING);
         let what = words::kind(
             world.registry,
             strings,

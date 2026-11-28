@@ -5,11 +5,11 @@ use std::cmp::Reverse;
 
 use opendc_data::Id;
 use opendc_data::defs::SlotKind;
-use opendc_sim::Command;
 use opendc_sim::server::{
     Design, Report, Shop, Slot, board_fits, check, delivery_minutes, fitting_order, price, report,
     slot_count,
 };
+use opendc_sim::{Command, MAX_NAME_CHARS};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::words::{self, duration, fill, name_of, say, slot_name, summary};
@@ -25,6 +25,7 @@ const COMPARE: WidgetId = WidgetId("builder.compare", 0);
 const PANEL: i32 = 214;
 const FRAME_LIST: i32 = 300;
 const SMALL: i32 = 13;
+const NAME_WIDTH: i32 = 200;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Stage {
@@ -314,14 +315,24 @@ impl Hud {
             return;
         };
         if builder.design.is_some() {
-            let mut name = builder.name.clone();
+            let width = (beside.w - 6).min(NAME_WIDTH);
+            let field = Rect::new(beside.right() - width - 3, beside.y, width, BUTTON);
             if builder.number.is_none() || builder.unsaved() {
-                name = self.strings.with("ui.builder.not_saved", &name);
+                let mark = self.strings.get("ui.builder.unsaved_mark");
+                let x = field.x - pass.font().width(&mark) - 6;
+                if x > beside.x {
+                    pass.text(x, beside.y + 4, &mark, theme::HEADING);
+                }
             }
-            let name = pass.font().fit(&name, beside.w - 6);
-            let x = beside.right() - pass.font().width(&name) - 3;
-            pass.text(x, beside.y + 4, &name, theme::HEADING);
+            let tip = self.strings.get("ui.builder.name_help");
+            if let Some(builder) = &mut self.servers.builder {
+                let id = WidgetId("builder.name", 0);
+                pass.text_field(id, field, &mut builder.name, MAX_NAME_CHARS, &tip);
+            }
         }
+        let Some(builder) = &self.servers.builder else {
+            return;
+        };
         match builder.stage {
             Stage::Case | Stage::Board => self.frame_stage(pass, world, area),
             Stage::Parts => self.parts_stage(pass, world, area, actions),
@@ -954,7 +965,8 @@ impl Hud {
             (builder.candidate, builder.pinned) = (None, None);
             pass.scroll_to_top(CANDIDATES);
         }
-        let changed = builder.number.is_none() || builder.unsaved();
+        let changed =
+            !builder.name.trim().is_empty() && (builder.number.is_none() || builder.unsaved());
         let id = WidgetId("builder.save", 0);
         let label = strings.get("ui.builder.save");
         if action_button(pass, id, place(140, 54), &label, changed, "") {

@@ -196,3 +196,40 @@ fn text_is_wrapped_and_cut_to_width() {
     assert_eq!(font.fit("abcdefgh", 29), "ab...");
     assert_eq!(font.fit("abcdefgh", 2), "");
 }
+
+#[test]
+fn a_text_field_takes_the_keyboard_when_clicked() {
+    let mut h = Harness::new();
+    let field = Rect::new(100, 100, 80, 14);
+    let mut text = String::from("Web");
+    let run = |h: &mut Harness, event, text: &mut String| {
+        h.run(event, 0, |pass| {
+            pass.text_field(WidgetId("f", 0), field, text, 5, "")
+        })
+    };
+    run(&mut h, Event::Type('x'), &mut text);
+    assert_eq!((text.as_str(), h.ui.typing()), ("Web", false));
+    // Fields live in windows or bars, so give it a bar to be on.
+    let run = |h: &mut Harness, event, text: &mut String| {
+        h.run(event, 0, |pass| {
+            pass.bar(0, Rect::new(0, 0, 400, 20));
+            pass.text_field(WidgetId("f", 0), Rect::new(10, 2, 80, 14), text, 5, "")
+        })
+    };
+    h.ui.pointer_moved(Some((20, 8)));
+    assert!(run(&mut h, Event::Press, &mut text));
+    run(&mut h, Event::Release, &mut text);
+    for c in "abc".chars() {
+        run(&mut h, Event::Type(c), &mut text);
+    }
+    assert_eq!(text, "Webab", "no longer than allowed");
+    run(&mut h, Event::Backspace, &mut text);
+    assert_eq!(text, "Weba");
+    assert!(!run(&mut h, Event::Done, &mut text));
+    assert!(!h.ui.typing());
+    // A field that is not drawn gives the keyboard back.
+    run(&mut h, Event::Press, &mut text);
+    assert!(h.ui.typing());
+    h.run(Event::Idle, 0, |_| {});
+    assert!(!h.ui.typing());
+}

@@ -40,6 +40,12 @@ pub enum Event {
     Release,
     /// Wheel steps; positive moves toward the start of a list.
     Scroll(i32),
+    /// A character typed into the text field that has the keyboard.
+    Type(char),
+    /// Takes away the last character typed.
+    Backspace,
+    /// Leaves the text field.
+    Done,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +69,8 @@ pub struct Ui {
     /// Whether the button went down on the interface, until it comes up.
     captured: bool,
     scroll: BTreeMap<Key, i32>,
+    /// The text field that has the keyboard.
+    typing: Option<Key>,
     /// The widget under the pointer and since when.
     resting: Option<(Key, u64)>,
 }
@@ -190,6 +198,12 @@ impl Ui {
         }
     }
 
+    /// Whether a text field has the keyboard, so that keys are letters and
+    /// not shortcuts.
+    pub fn typing(&self) -> bool {
+        self.typing.is_some()
+    }
+
     /// Forgets held buttons, for when the game loses focus.
     pub fn release_all(&mut self) {
         self.dragging = None;
@@ -241,6 +255,11 @@ impl Ui {
                 }
             }
         }
+        // A press anywhere leaves the text field; pressing a field takes it
+        // up again.
+        if event == Event::Press {
+            self.typing = None;
+        }
         let hovered_surface = self
             .pointer
             .and_then(|p| self.surface_at(p))
@@ -256,6 +275,7 @@ impl Ui {
             hovered: None,
             tooltip: None,
             closing: Vec::new(),
+            typing_seen: false,
         };
         let result = build(&mut pass);
         pass.finish();
@@ -276,6 +296,8 @@ pub struct Pass<'a> {
     hovered: Option<Key>,
     tooltip: Option<String>,
     closing: Vec<WindowId>,
+    /// Whether the field with the keyboard was drawn.
+    typing_seen: bool,
 }
 
 impl Pass<'_> {
@@ -411,6 +433,67 @@ impl Pass<'_> {
             icon,
         );
         clicked
+    }
+
+    /// A box that text can be typed into, holding no more than `most`
+    /// characters. Clicking it takes the keyboard; Enter, Escape or a click
+    /// elsewhere gives it back. Returns whether it has the keyboard.
+    pub fn text_field(
+        &mut self,
+        id: WidgetId,
+        rect: Rect,
+        text: &mut String,
+        most: usize,
+        tooltip: &str,
+    ) -> bool {
+        let key = (self.surface, id);
+        let (hovered, _, _) = self.interact(id, rect);
+        if hovered {
+            if self.event == Event::Press {
+                self.ui.typing = Some(key);
+            }
+            self.hint(tooltip);
+        }
+        let mut focused = self.ui.typing == Some(key);
+        if focused {
+            match self.event {
+                Event::Type(c) if !c.is_control() && text.chars().count() < most => {
+                    text.push(c);
+                }
+                Event::Backspace => {
+                    text.pop();
+                }
+                Event::Done => {
+                    self.ui.typing = None;
+                    focused = false;
+                }
+                _ => {}
+            }
+        }
+        self.typing_seen |= focused;
+        let face = if focused {
+            theme::TOOLTIP
+        } else if hovered {
+            theme::FACE_HOVER
+        } else {
+            theme::WELL
+        };
+        self.bevel(rect, face, false);
+        // The end of a long text stays in sight.
+        let room = rect.w - 10;
+        let mut shown = text.as_str();
+        while self.skin.font.width(shown) > room {
+            let mut chars = shown.chars();
+            chars.next();
+            shown = chars.as_str();
+        }
+        let y = rect.y + (rect.h - 7) / 2;
+        self.text(rect.x + 4, y, shown, theme::TEXT);
+        if focused {
+            let x = rect.x + 5 + self.skin.font.width(shown);
+            self.fill(Rect::new(x, y - 1, 1, 9), theme::TEXT);
+        }
+        focused
     }
 
     /// An area that can be clicked but draws nothing, for widgets the game
@@ -596,6 +679,10 @@ impl Pass<'_> {
             for (i, line) in lines.iter().enumerate() {
                 self.text(x + 3, y + 3 + i as i32 * Font::LINE, line, theme::TEXT);
             }
+        }
+        // A field that is no longer shown cannot be typed into.
+        if !self.typing_seen {
+            self.ui.typing = None;
         }
         for id in std::mem::take(&mut self.closing) {
             self.ui.close(id);

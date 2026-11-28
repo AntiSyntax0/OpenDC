@@ -12,6 +12,7 @@ use opendc_sim::{Command, CommandError};
 use opendc_ui::{Event, Ui};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::event::KeyEvent;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
@@ -408,6 +409,26 @@ impl App {
         self.redraw_soon();
     }
 
+    /// A key pressed while a text field has the keyboard.
+    fn type_key(&mut self, event_loop: &ActiveEventLoop, event: &KeyEvent) {
+        // Keys held before the field was clicked must not go on scrolling.
+        self.held.clear();
+        match event.physical_key {
+            PhysicalKey::Code(KeyCode::Backspace) => {
+                self.ui_input(event_loop, Event::Backspace);
+            }
+            PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Escape) => {
+                self.ui_input(event_loop, Event::Done);
+            }
+            _ => {
+                let typed = event.text.as_deref().unwrap_or_default();
+                for c in typed.chars().filter(|c| !c.is_control()) {
+                    self.ui_input(event_loop, Event::Type(c));
+                }
+            }
+        }
+    }
+
     fn apply(&mut self, action: Action) {
         match action {
             Action::SetSpeed(speed) => {
@@ -722,6 +743,13 @@ impl ApplicationHandler for App {
                     } else {
                         self.zoom_by(whole as i32, self.cursor);
                     }
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } if self.ui.typing() => {
+                if event.state == ElementState::Pressed {
+                    self.type_key(event_loop, &event);
+                } else if let PhysicalKey::Code(code) = event.physical_key {
+                    self.held.remove(&code);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {

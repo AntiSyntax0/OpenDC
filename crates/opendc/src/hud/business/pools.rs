@@ -32,6 +32,8 @@ pub struct PoolsState {
     system: Option<Id>,
     /// The chosen server.
     pub server: Option<u32>,
+    /// A pool's name as it is being typed.
+    renaming: Option<(u32, String)>,
     /// Where in the list a pool that was just asked for will be.
     expected: Option<usize>,
 }
@@ -415,7 +417,26 @@ impl Hud {
             return;
         };
         let mut column = Column::new(area);
-        column.text(pass, &pool.name, theme::HEADING);
+        // What is typed is kept until the field is left.
+        let renaming = &mut self.business.pools.renaming;
+        if renaming.as_ref().is_none_or(|(n, _)| *n != number) {
+            *renaming = Some((number, pool.name.clone()));
+        }
+        if let Some((_, name)) = renaming {
+            let tip = strings.get("ui.business.rename_pool");
+            let id = WidgetId("business.pool_name", number);
+            if !column.field(pass, id, name, &tip) && *name != pool.name {
+                let command = Command::RenamePool {
+                    pool: number,
+                    name: name.clone(),
+                };
+                if super::refusal(world, &command).is_none() {
+                    actions.push(Action::Issue(command));
+                } else {
+                    name.clone_from(&pool.name);
+                }
+            }
+        }
         column.text(pass, &words::role(strings, os.spec.role), theme::TEXT_SOFT);
         column.gap();
 

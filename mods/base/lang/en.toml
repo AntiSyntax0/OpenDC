@@ -189,7 +189,8 @@
 "ui.servers.supplies" = "Cabling supplies ({})"
 
 "ui.builder.nothing" = "Start a new design, or pick one on the Designs tab."
-"ui.builder.not_saved" = "{} (not saved)"
+"ui.builder.unsaved_mark" = "Not saved"
+"ui.builder.name_help" = "The design's name. Click to type, Enter to finish. Servers ordered from it are named after it."
 "ui.builder.new_name" = "{} design"
 "ui.builder.choose_case" = "Step 1: choose a case"
 "ui.builder.choose_board" = "Step 2: choose a board for the {}"
@@ -786,6 +787,8 @@
 "ui.business.supported" = "A vendor supports it, which some clients insist on."
 "ui.business.no_servers" = "There are no servers yet. Order some from the servers window, then mount and cable them."
 "ui.business.on_it" = "Clients: {}"
+"ui.business.rename_pool" = "The pool's name. Click to type, Enter to finish."
+"ui.business.rename_plan" = "The plan's name. Click to type, then Save changes."
 "ui.business.offline" = "Offline: {}"
 "ui.business.offline_at" = "Offline: {} {}"
 "ui.business.fault.not_installed" = "waiting for the technician"
