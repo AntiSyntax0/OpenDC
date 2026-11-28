@@ -1,7 +1,7 @@
 //! The plans on sale and their price books.
 
-use opendc_data::defs::{ProductKind, Sizing};
-use opendc_sim::business::{PlanAddon, PlanTerms, Promo, going_rate, terms_from_template};
+use opendc_data::defs::{ProductKind, Sizing, Upgrades};
+use opendc_sim::business::{PlanAddon, PlanTerms, Promo, going_rate, rate_of, terms_from_template};
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -141,6 +141,76 @@ enum Field {
     OnSale,
     /// An add-on, by its place among those the product can have.
     Addon(usize),
+    SellSmaller,
+    /// What more of a resource costs.
+    Upgrade(Extra),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Extra {
+    Core,
+    Memory,
+    Ssd,
+    Hdd,
+    Traffic,
+    Watts,
+}
+
+impl Extra {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Core => "up_core",
+            Self::Memory => "up_memory",
+            Self::Ssd => "up_ssd",
+            Self::Hdd => "up_hdd",
+            Self::Traffic => "up_traffic",
+            Self::Watts => "up_watts",
+        }
+    }
+
+    fn price(self, upgrades: &mut Upgrades) -> &mut i64 {
+        match self {
+            Self::Core => &mut upgrades.core_cents,
+            Self::Memory => &mut upgrades.memory_gb_cents,
+            Self::Ssd => &mut upgrades.ssd_100gb_cents,
+            Self::Hdd => &mut upgrades.hdd_100gb_cents,
+            Self::Traffic => &mut upgrades.traffic_tb_cents,
+            Self::Watts => &mut upgrades.watts_100_cents,
+        }
+    }
+
+    /// The going price of one step, to start from.
+    fn usual(self, world: &World<'_>, terms: &PlanTerms) -> i64 {
+        let mut one = Sizing::default();
+        match self {
+            Self::Core => one.cores = 1,
+            Self::Memory => one.memory_gb = 1,
+            Self::Ssd => one.ssd_gb = 100,
+            Self::Hdd => one.hdd_gb = 100,
+            Self::Traffic => one.traffic_gb = 1000,
+            Self::Watts => one.watts = 100,
+        }
+        let rate = |size: &Sizing| {
+            rate_of(world.registry, terms.product, terms.service.as_ref(), size).cents()
+        };
+        (rate(&one) - rate(&Sizing::default())).max(25)
+    }
+
+    fn offered(product: ProductKind) -> &'static [Self] {
+        match product {
+            ProductKind::Vps => &[
+                Self::Core,
+                Self::Memory,
+                Self::Ssd,
+                Self::Hdd,
+                Self::Traffic,
+            ],
+            // A whole server has the processors it has.
+            ProductKind::Dedicated => &[Self::Memory, Self::Ssd, Self::Hdd, Self::Traffic],
+            ProductKind::Service => &[Self::Ssd, Self::Hdd],
+            ProductKind::Colo => &[Self::Watts, Self::Traffic],
+        }
+    }
 }
 
 fn fields(terms: &PlanTerms, addons: usize) -> Vec<Field> {
@@ -160,6 +230,8 @@ fn fields(terms: &PlanTerms, addons: usize) -> Vec<Field> {
     if terms.product == ProductKind::Colo {
         out.push(F::OverageKwh);
     }
+    out.push(F::SellSmaller);
+    out.extend(Extra::offered(terms.product).iter().map(|&e| F::Upgrade(e)));
     out.extend((0..addons).map(F::Addon));
     out.extend([F::Quarterly, F::Annual, F::Promo]);
     if terms.promo.is_some() {
@@ -233,6 +305,17 @@ fn shown(world: &World<'_>, strings: &Strings, terms: &PlanTerms, field: Field) 
         ],
         F::Approval => [text("approval"), yes(terms.approval)],
         F::OnSale => [text("on_sale"), yes(terms.on_sale)],
+        F::SellSmaller => [text("sell_smaller"), yes(terms.sell_smaller)],
+        F::Upgrade(extra) => {
+            let mut upgrades = terms.upgrades;
+            let cents = *extra.price(&mut upgrades);
+            let price = if cents == 0 {
+                none()
+            } else {
+                money(Money::from_cents(cents))
+            };
+            [text(extra.key()), price]
+        }
         F::Addon(i) => {
             let Some((id, addon)) = offered(world, terms.product).nth(i) else {
                 return [String::new(), String::new()];
@@ -329,6 +412,16 @@ fn change(world: &World<'_>, terms: &mut PlanTerms, field: Field, up: bool) {
         F::Limit => terms.limit = step(LIMITS, terms.limit.into(), up) as u16,
         F::Approval => terms.approval = !terms.approval,
         F::OnSale => terms.on_sale = !terms.on_sale,
+        F::SellSmaller => terms.sell_smaller = !terms.sell_smaller,
+        F::Upgrade(extra) => {
+            let usual = extra.usual(world, terms);
+            let price = extra.price(&mut terms.upgrades);
+            *price = match (*price, up) {
+                (0, true) => usual,
+                (0, false) => 0,
+                (cents, _) => price_moved(Money::from_cents(cents), up).cents().max(0),
+            };
+        }
         F::Addon(i) => {
             let Some((id, addon)) = offered(world, terms.product).nth(i) else {
                 return;

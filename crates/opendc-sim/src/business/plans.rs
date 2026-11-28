@@ -1,7 +1,7 @@
 //! What is for sale: the plans the company offers, their price books, and what
 //! the market thinks they are worth.
 
-use opendc_data::defs::{ProductKind, Sizing};
+use opendc_data::defs::{ProductKind, Sizing, Upgrades};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +50,11 @@ pub struct PlanTerms {
     /// Colocation: for each kilowatt hour over the included power.
     pub overage_kwh: Money,
     pub addons: Vec<PlanAddon>,
+    /// What more of each resource costs, for those who need more than the
+    /// plan has.
+    pub upgrades: Upgrades,
+    /// Whether those who want less may have it cut down, for less.
+    pub sell_smaller: bool,
     /// Percent off for paying three months at a time.
     pub quarterly_discount: u8,
     /// Percent off for signing up for a year.
@@ -106,6 +111,8 @@ pub fn terms_from_template(registry: &Registry, template: &Id) -> Option<PlanTer
                 price: cents(a.price_cents),
             })
             .collect(),
+        upgrades: spec.upgrades,
+        sell_smaller: spec.sell_smaller,
         quarterly_discount: 5,
         annual_discount: 12,
         promo: None,
@@ -158,6 +165,105 @@ pub fn going_rate(registry: &Registry, terms: &PlanTerms) -> Money {
     rate_of(registry, terms.product, terms.service.as_ref(), &terms.size)
 }
 
+/// A plan as it would be sold to someone who needs a certain size: cut down if
+/// they need less and the plan allows it, with paid upgrades where they need
+/// more. Nothing if the plan cannot be made to do.
+pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanTerms> {
+    let colo = plan.product == ProductKind::Colo;
+    let have = plan.size;
+    if need.port_mbps > have.port_mbps {
+        return None;
+    }
+    if colo {
+        let space = if need.cage_racks > 0 {
+            have.cage_racks >= need.cage_racks
+        } else {
+            have.cage_racks == 0 && (have.units >= need.units)
+        };
+        if !space {
+            return None;
+        }
+    }
+    let mut sold = plan.clone();
+    let mut price = plan.price.cents();
+    let disk = u64::from(need.ssd_gb) + u64::from(need.hdd_gb);
+    let disk = u32::try_from(disk).unwrap_or(u32::MAX);
+    if plan.sell_smaller {
+        let size = &mut sold.size;
+        // Nothing is cut away altogether: what is not asked for stays.
+        let cut = |have: u32, need: u32| if need == 0 { have } else { have.min(need) };
+        if colo {
+            size.watts = cut(have.watts, need.watts);
+            if need.cage_racks == 0 && need.units > 0 {
+                size.units = have.units.min(need.units);
+            }
+        } else {
+            size.cores = cut(have.cores, need.cores);
+            size.memory_gb = cut(have.memory_gb, need.memory_gb);
+            if disk > 0 {
+                // Solid state space will do for spinning disk, but not the
+                // reverse.
+                let solid = need.ssd_gb.max(disk.saturating_sub(have.hdd_gb));
+                size.ssd_gb = have.ssd_gb.min(solid);
+                size.hdd_gb = have.hdd_gb.min(disk.saturating_sub(size.ssd_gb));
+            }
+        }
+        if have.traffic_gb > 0 {
+            size.traffic_gb = cut(have.traffic_gb, need.traffic_gb);
+        }
+        if sold.size != have {
+            let product = plan.product;
+            let service = plan.service.as_ref();
+            let full = rate_of(registry, product, service, &have).cents().max(1);
+            let part = rate_of(registry, product, service, &sold.size).cents();
+            price = price.saturating_mul(part.min(full)) / full;
+        }
+    }
+    let offered = plan.upgrades;
+    let size = &mut sold.size;
+    let mut more = |have: &mut u32, need: u32, step: u32, cents: i64| {
+        let short = need.saturating_sub(*have);
+        if short == 0 {
+            return Some(());
+        }
+        if cents == 0 {
+            return None;
+        }
+        let steps = short.div_ceil(step);
+        *have = have.saturating_add(steps.saturating_mul(step));
+        price = price.saturating_add(cents.saturating_mul(i64::from(steps)));
+        Some(())
+    };
+    if colo {
+        more(&mut size.watts, need.watts, 100, offered.watts_100_cents)?;
+    } else {
+        more(&mut size.cores, need.cores, 1, offered.core_cents)?;
+        more(
+            &mut size.memory_gb,
+            need.memory_gb,
+            1,
+            offered.memory_gb_cents,
+        )?;
+        more(&mut size.ssd_gb, need.ssd_gb, 100, offered.ssd_100gb_cents)?;
+        let short = disk.saturating_sub(size.ssd_gb.saturating_add(size.hdd_gb));
+        if short > 0 {
+            if offered.hdd_100gb_cents > 0 {
+                let want = size.hdd_gb + short;
+                more(&mut size.hdd_gb, want, 100, offered.hdd_100gb_cents)?;
+            } else {
+                let want = size.ssd_gb + short;
+                more(&mut size.ssd_gb, want, 100, offered.ssd_100gb_cents)?;
+            }
+        }
+    }
+    if size.traffic_gb > 0 {
+        let cents = offered.traffic_tb_cents;
+        more(&mut size.traffic_gb, need.traffic_gb, 1000, cents)?;
+    }
+    sold.price = Money::from_cents(price);
+    Some(sold)
+}
+
 impl Business {
     pub fn plans(&self) -> &[Plan] {
         &self.plans
@@ -183,8 +289,18 @@ impl Business {
             terms.overage_tb,
             terms.overage_kwh,
         ];
+        let u = terms.upgrades;
+        let upgrades = [
+            u.core_cents,
+            u.memory_gb_cents,
+            u.ssd_100gb_cents,
+            u.hdd_100gb_cents,
+            u.traffic_tb_cents,
+            u.watts_100_cents,
+        ];
         let prices = money
             .into_iter()
+            .chain(upgrades.into_iter().map(Money::from_cents))
             .chain(terms.addons.iter().map(|a| a.price));
         if prices
             .into_iter()
@@ -282,7 +398,7 @@ impl Business {
                 }
                 plan.terms = terms.clone();
                 for client in self.clients.values_mut().filter(|c| c.plan == number) {
-                    client.reprice(terms, keep_old_prices);
+                    client.reprice(registry, terms, keep_old_prices);
                 }
             }
         }

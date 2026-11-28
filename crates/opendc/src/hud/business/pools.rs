@@ -2,11 +2,12 @@
 
 use opendc_data::Id;
 use opendc_sim::business::{Oversell, Pool, Resources};
-use opendc_sim::plant::Kind;
+use opendc_sim::plant::{Fault, Kind, PowerFlow};
 use opendc_sim::{Command, MAX_NAME_CHARS};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{BUTTON, TALL_ROW, command_button, words};
+use crate::catalog::money;
 use crate::gear::label;
 use crate::hud::column::Column;
 use crate::hud::servers::{row_colors, tall_row};
@@ -197,19 +198,9 @@ impl Hud {
             Some(chosen),
             |pass, i, row, _| {
                 let os = systems[i].1;
-                let fee = if os.spec.monthly_fee == 0 {
-                    strings.get("ui.business.free")
-                } else {
-                    let fee = format!("${}", os.spec.monthly_fee);
-                    strings.with("ui.business.per_server", &fee)
-                };
-                tall_row(
-                    pass,
-                    row,
-                    row_colors(i == chosen),
-                    [&os.name, &fee],
-                    &words::role(strings, os.spec.role),
-                );
+                let fee = words::licence(strings, &os.spec);
+                let under = format!("{}  -  {fee}", words::role(strings, os.spec.role));
+                tall_row(pass, row, row_colors(i == chosen), [&os.name, ""], &under);
             },
         );
         if let Some(i) = clicked {
@@ -232,6 +223,35 @@ impl Hud {
         column.text(pass, &kept, theme::TEXT);
         if os.spec.supported {
             column.text(pass, &strings.get("ui.business.supported"), theme::TEXT);
+        }
+        let tickets = os.spec.ticket_percent;
+        if tickets != 100 {
+            let (key, by) = if tickets < 100 {
+                ("ui.business.fewer_tickets", 100 - tickets)
+            } else {
+                ("ui.business.more_tickets", tickets - 100)
+            };
+            column.text(pass, &strings.with(key, &by.to_string()), theme::TEXT);
+        }
+        if os.spec.memory_percent > 100 {
+            let more = (os.spec.memory_percent - 100).to_string();
+            let text = strings.with("ui.business.shares_memory", &more);
+            column.text(pass, &text, theme::TEXT);
+        }
+        let raid = words::raid_levels(&os.spec.software_raid);
+        let text = if raid.is_empty() {
+            strings.get("ui.business.no_software_raid")
+        } else {
+            strings.with("ui.business.software_raid", &raid)
+        };
+        column.text(pass, &text, theme::TEXT);
+        column.gap();
+        let fee = words::licence(strings, &os.spec);
+        column.text(pass, &fee, theme::MONEY);
+        if os.spec.licence_min > 1 {
+            let least = os.spec.licence_min.to_string();
+            let text = strings.with("ui.business.licence_min", &least);
+            column.text(pass, &text, theme::TEXT_SOFT);
         }
         column.gap();
         let command = Command::CreatePool {
@@ -295,6 +315,7 @@ impl Hud {
         let selected = servers.iter().position(|&(id, _)| Some(id) == chosen);
         let list = Rect::new(area.x, area.y, area.w, area.h - BUTTON - 2);
         let online = world.game.network(world.registry).online;
+        let power = world.game.power_flow(world.registry);
         let clicked = pass.list(
             MEMBERS,
             list,
@@ -312,7 +333,7 @@ impl Hud {
                         let clients = business.hosted(id).count().to_string();
                         let right = strings.with("ui.business.on_it", &clients);
                         if !online.contains_key(&id) {
-                            (right, strings.get("ui.business.offline"), true)
+                            (right, offline_reason(strings, world, &power, id), true)
                         } else if m.install_left > 0 {
                             let left = duration(strings, m.install_left.into());
                             let text = strings.with("ui.business.installing", &left);
@@ -398,6 +419,9 @@ impl Hud {
         column.text(pass, &words::role(strings, os.spec.role), theme::TEXT_SOFT);
         column.gap();
 
+        column.text(pass, &words::licence(strings, &os.spec), theme::TEXT_SOFT);
+        column.gap();
+
         // The server that is picked, if it is one of the pool's.
         let server = self.business.pools.server;
         let here = server.filter(|&s| business.member(s).is_some_and(|m| m.pool == number));
@@ -416,6 +440,21 @@ impl Hud {
                 ],
             );
             column.text(pass, &has, theme::TEXT);
+            let fee = business.licence_fee(world.registry, server);
+            if fee > opendc_sim::Money::ZERO {
+                let text = strings.with("ui.business.licence_here", &money(fee));
+                column.text(pass, &text, theme::TEXT);
+            }
+            if !world
+                .game
+                .network(world.registry)
+                .online
+                .contains_key(&server)
+            {
+                let power = world.game.power_flow(world.registry);
+                let why = offline_reason(strings, world, &power, server);
+                column.text(pass, &why, theme::WARNING);
+            }
             column.gap();
         }
         if os.spec.role == opendc_data::defs::Role::BareMetal {
@@ -488,6 +527,40 @@ impl Hud {
             Command::DeletePool { pool: number },
             actions,
         );
+    }
+}
+
+/// Why a server has no way to the internet, in words.
+pub fn offline_reason(
+    strings: &Strings,
+    world: &World<'_>,
+    power: &PowerFlow,
+    gear: u32,
+) -> String {
+    let plant = world.game.plant();
+    let why = plant.why_offline(world.registry, world.game.campus(), power, gear);
+    let name = match why.fault {
+        Fault::NotInstalled => "not_installed",
+        Fault::NoPower => "no_power",
+        Fault::NoCable => "no_cable",
+        Fault::CableWaiting => "cable_waiting",
+        Fault::WrongCable => "wrong_cable",
+        Fault::NoSwitch => "no_switch",
+        Fault::NoService => "no_service",
+    };
+    match plant.item(why.at).filter(|_| why.at != gear) {
+        Some(other) => {
+            let what = strings.get(&format!("ui.business.fault_at.{name}"));
+            fill(
+                strings,
+                "ui.business.offline_at",
+                &[&label(strings, other), &what],
+            )
+        }
+        None => {
+            let what = strings.get(&format!("ui.business.fault.{name}"));
+            strings.with("ui.business.offline", &what)
+        }
     }
 }
 

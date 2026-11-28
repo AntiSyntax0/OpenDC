@@ -40,6 +40,10 @@ choice! { pub enum Media { Hdd, Ssd, } }
 choice! { pub enum ControllerMode { Hba, Raid, } }
 choice! { pub enum RaidLevel { Raid0, Raid1, Raid5, Raid6, Raid10, } }
 choice! {
+    /// What an operating system's licence is counted by.
+    pub enum LicenceUnit { Server, Core, Client, Terabyte, }
+}
+choice! {
     /// What a utility connection brings in.
     pub enum Service { Power, Internet, }
 }
@@ -688,13 +692,29 @@ choice! {
 }
 
 spec! {
-    /// An operating system that pools of servers run. Money is in whole
-    /// currency units.
+    /// An operating system that pools of servers run. Money is in
+    /// hundredths.
     pub struct Os {
         pub role: Role,
-        /// The licence and support fee for each server.
+        /// The licence and support fee a month, for each unit of `licence`.
         #[serde(default)]
-        pub monthly_fee: i64,
+        pub fee_cents: i64,
+        /// What the fee is counted by.
+        #[serde(default = "per_server")]
+        pub licence: LicenceUnit,
+        /// The fewest units billed for each server.
+        #[serde(default)]
+        pub licence_min: u16,
+        /// How many tickets its clients open, in percent of usual.
+        #[serde(default = "hundred")]
+        pub ticket_percent: u16,
+        /// Memory it can sell, in percent of what it does not keep. Above 100
+        /// when it shares identical pages between guests.
+        #[serde(default = "hundred")]
+        pub memory_percent: u16,
+        /// The RAID levels it can build without a RAID card.
+        #[serde(default)]
+        pub software_raid: Vec<RaidLevel>,
         pub install_minutes: u16,
         /// Memory it keeps for itself.
         pub memory_gb: u32,
@@ -723,6 +743,21 @@ pub struct Sizing {
     pub cage_racks: u8,
     /// Power included with colocation.
     pub watts: u32,
+}
+
+/// What a plan charges a month for each step beyond its size, in hundredths,
+/// for those who need more than it has. Zero is not offered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Upgrades {
+    /// Each core or virtual processor.
+    pub core_cents: i64,
+    pub memory_gb_cents: i64,
+    pub ssd_100gb_cents: i64,
+    pub hdd_100gb_cents: i64,
+    pub traffic_tb_cents: i64,
+    /// Colocation: each 100 watts.
+    pub watts_100_cents: i64,
 }
 
 spec! {
@@ -786,8 +821,16 @@ spec! {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 fn hundred() -> u16 {
     100
+}
+
+fn per_server() -> LicenceUnit {
+    LicenceUnit::Server
 }
 
 /// Something a kind of client shops for.
@@ -898,6 +941,12 @@ spec! {
         pub overage_kwh_cents: i64,
         #[serde(default)]
         pub addons: Vec<TemplateAddon>,
+        #[serde(default)]
+        pub upgrades: Upgrades,
+        /// Whether those who want less may have the plan cut down to what they
+        /// want, for less.
+        #[serde(default = "yes")]
+        pub sell_smaller: bool,
     }
 }
 

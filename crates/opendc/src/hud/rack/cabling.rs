@@ -83,8 +83,16 @@ pub fn could_join(registry: &Registry, game: &GameState, a: End, b: End) -> bool
 }
 
 fn ports_could_join(registry: &Registry, a: DevicePort, b: DevicePort) -> bool {
+    if a.port == PortType::Rj45 && b.port == PortType::Rj45 {
+        return true;
+    }
     if a.port == PortType::Rj45 || b.port == PortType::Rj45 {
-        return a.port == b.port;
+        // The cage needs a module with a socket for the copper cable.
+        let cage = if a.port == PortType::Rj45 { b } else { a };
+        return registry.transceiver.values().any(|t| {
+            let t = &t.spec.item;
+            t.fiber == Medium::Copper && cage_fits(t.port, cage.port)
+        });
     }
     let fits = |plug: PortType| cage_fits(plug, a.port) && cage_fits(plug, b.port);
     let dac = registry
@@ -115,29 +123,42 @@ pub fn choices(registry: &Registry, game: &GameState, a: End, b: End, via: &[Til
         if LinkClass::of(cable.medium) != class {
             continue;
         }
-        // Fiber is tried with every pair of transceivers for it.
-        let modules: Vec<Vec<opendc_data::Id>> =
-            if matches!(cable.medium, Medium::Multimode | Medium::Singlemode) {
-                let suited = |end: End| -> Vec<&opendc_data::Id> {
-                    let port = plant.port_at(registry, game.campus(), end);
-                    registry
-                        .transceiver
-                        .iter()
-                        .filter(|(_, t)| {
-                            t.spec.item.fiber == cable.medium
-                                && port.is_some_and(|p| cage_fits(t.spec.item.port, p.port))
-                        })
-                        .map(|(id, _)| id)
-                        .collect()
-                };
-                let far = suited(b);
-                suited(a)
-                    .into_iter()
-                    .flat_map(|x| far.iter().map(move |&y| vec![x.clone(), y.clone()]))
-                    .collect()
-            } else {
-                vec![Vec::new()]
-            };
+        // Fiber is tried with every pair of transceivers for it, and copper
+        // with a module for each end that is a cage.
+        let suited = |end: End| -> Vec<&opendc_data::Id> {
+            let port = plant.port_at(registry, game.campus(), end);
+            registry
+                .transceiver
+                .iter()
+                .filter(|(_, t)| {
+                    t.spec.item.fiber == cable.medium
+                        && port.is_some_and(|p| cage_fits(t.spec.item.port, p.port))
+                })
+                .map(|(id, _)| id)
+                .collect()
+        };
+        let caged = |end: End| {
+            plant
+                .port_at(registry, game.campus(), end)
+                .is_some_and(|p| p.port != PortType::Rj45)
+        };
+        let ends: Vec<End> = match cable.medium {
+            Medium::Multimode | Medium::Singlemode => vec![a, b],
+            Medium::Copper => [a, b].into_iter().filter(|&e| caged(e)).collect(),
+            _ => Vec::new(),
+        };
+        let modules = ends.into_iter().fold(vec![Vec::new()], |sets, end| {
+            let choices = suited(end);
+            sets.iter()
+                .flat_map(|set: &Vec<opendc_data::Id>| {
+                    choices.iter().map(|&m| {
+                        let mut set = set.clone();
+                        set.push(m.clone());
+                        set
+                    })
+                })
+                .collect()
+        });
         let mut here: Vec<CableOption> = Vec::new();
         let mut why = None;
         for modules in modules {

@@ -197,11 +197,18 @@ impl Business {
             let Some(segment) = registry.segment.get(&client.segment) else {
                 continue;
             };
+            // Some systems leave their users more to ask about than others.
+            let system = client
+                .host
+                .and_then(|g| self.members.get(&g))
+                .and_then(|m| self.pools.iter().find(|p| p.number == m.pool))
+                .and_then(|p| registry.os.get(&p.system))
+                .map_or(100, |o| u32::from(o.spec.ticket_percent));
             let extra = client
                 .addons
                 .iter()
                 .filter_map(|a| registry.addon.get(a))
-                .fold(100u32, |sum, a| {
+                .fold(system, |sum, a| {
                     sum * u32::from(a.spec.ticket_percent) / 100
                 });
             if ground.rng.below(HOURLY) < segment.spec.tickets_milli * extra {

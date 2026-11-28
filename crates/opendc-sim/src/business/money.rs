@@ -184,10 +184,8 @@ impl Business {
         let monthly = |cents: i64| cents.max(0) as u128 * 12;
         let licences: u128 = self
             .members
-            .values()
-            .filter_map(|m| self.pool(m.pool))
-            .filter_map(|p| registry.os.get(&p.system))
-            .map(|os| monthly(os.spec.monthly_fee * 100))
+            .keys()
+            .map(|&gear| monthly(self.licence_fee(registry, gear).cents()))
             .sum();
         let licences = settle(&mut self.books.owed[1], licences, DAYS_PER_YEAR);
         let addons: u128 = self
@@ -301,5 +299,6 @@ impl Business {
         });
         self.books.filed = true;
         self.lost.clear();
+        self.no_backup = 0;
     }
 }

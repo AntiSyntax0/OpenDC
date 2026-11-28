@@ -6,7 +6,7 @@ use common::*;
 use opendc_data::Id;
 use opendc_data::geom::Rect;
 use opendc_sim::business::{
-    ClientState, Oversell, PlanTerms, Priority, buy_chance, going_rate, terms_from_template,
+    ClientState, Oversell, PlanTerms, Priority, buy_chance, fit, going_rate, terms_from_template,
 };
 use opendc_sim::plant::{Kind, Place};
 use opendc_sim::{Command, CommandError as E, Money};
@@ -76,8 +76,8 @@ fn selling() -> Room {
 
 #[test]
 fn people_buy_less_the_dearer_it_is() {
-    assert_eq!(buy_chance(20), 95);
-    assert_eq!(buy_chance(100), 55);
+    assert_eq!(buy_chance(20), 98);
+    assert_eq!(buy_chance(100), 72);
     assert_eq!(buy_chance(160), 0);
     assert_eq!(buy_chance(1000), 0);
     let mut last = 100;
@@ -399,4 +399,62 @@ fn selling_is_the_same_every_time() {
         room.world.game().hash()
     };
     assert_eq!(run(), run());
+}
+
+#[test]
+fn a_plan_is_cut_down_or_topped_up_to_suit() {
+    let world = World::new("na");
+    let plan = template(&world, "vps_medium", None);
+    let mut need = plan.size;
+    need.traffic_gb = 2000;
+    let less = fit(&world.registry, &plan, &need).unwrap();
+    assert_eq!(less.size.traffic_gb, 2000);
+    assert!(less.price < plan.price);
+    need.traffic_gb = 4500;
+    need.memory_gb = 6;
+    let more = fit(&world.registry, &plan, &need).unwrap();
+    assert_eq!((more.size.memory_gb, more.size.traffic_gb), (6, 5000));
+    let extra = 2 * plan.upgrades.memory_gb_cents + 2 * plan.upgrades.traffic_tb_cents;
+    assert_eq!(more.price.cents(), plan.price.cents() + extra);
+    // Without either option it is all or nothing.
+    let mut strict = plan.clone();
+    strict.sell_smaller = false;
+    strict.upgrades = Default::default();
+    assert!(fit(&world.registry, &strict, &need).is_none());
+    need = plan.size;
+    need.traffic_gb = 2000;
+    let whole = fit(&world.registry, &strict, &need).unwrap();
+    assert_eq!(whole, strict);
+}
+
+#[test]
+fn backups_with_nowhere_to_go_do_not_cost_the_sale() {
+    // The room has no storage pool, though both plans offer backups.
+    let mut room = selling();
+    let world = &mut room.world;
+    world.run(30 * DAY);
+    let business = world.game().business();
+    assert!(business.clients().all(|c| c.backup.is_none()));
+    assert!(business.without_backups() > 0 || business.clients().any(|c| c.need != c.terms.size),);
+}
+
+#[test]
+#[ignore = "prints the early economy"]
+fn print_economy() {
+    let mut room = selling();
+    for month in 1..=4 {
+        room.world.run(30 * DAY);
+        let b = room.world.game().business();
+        println!(
+            "month {month}: clients {} sales/mo {} rep {} lost {:?} ledger {:?}",
+            active(&room.world),
+            b.monthly_sales(),
+            b.reputation(),
+            b.lost().collect::<Vec<_>>(),
+            b.months()
+                .next_back()
+                .map(|m| (m.ledger.income(), m.ledger.net()))
+        );
+    }
+    println!("cash {}", room.world.game().company().cash);
 }

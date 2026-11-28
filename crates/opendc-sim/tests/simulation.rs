@@ -285,7 +285,7 @@ fn the_scripted_game_has_the_same_hash_everywhere() {
     );
 }
 
-const GOLDEN_HASH: u64 = 0x1321_e795_0310_a938;
+const GOLDEN_HASH: u64 = 0x7bdc7447d696ba58;
 
 #[test]
 fn tampered_replays_are_detected() {

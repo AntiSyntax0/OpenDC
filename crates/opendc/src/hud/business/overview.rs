@@ -178,17 +178,25 @@ impl Hud {
                     unmet.product,
                     unmet.service.as_ref(),
                 );
+                let why = strings.get(&format!("ui.business.lost.{}", lost_key(unmet.why)));
                 let line = fill(
                     strings,
                     "ui.business.wanted",
                     &[
                         who,
                         &what,
+                        &why,
                         &words::size(strings, unmet.product, &unmet.size),
                     ],
                 );
                 wrapped(pass, rect, &line, theme::TEXT_SOFT, &mut rows);
             }
+            rows.push((String::new(), theme::TEXT));
+        }
+        if business.without_backups() > 0 {
+            let count = business.without_backups().to_string();
+            let text = strings.with("ui.business.without_backups", &count);
+            wrapped(pass, rect, &text, theme::WARNING, &mut rows);
             rows.push((String::new(), theme::TEXT));
         }
         let heading = strings.get("ui.business.news");

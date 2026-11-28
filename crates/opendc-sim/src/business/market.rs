@@ -5,8 +5,9 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::clients::Signing;
-use super::{Business, Ground, PlanTerms, going_rate, rate_of};
+use super::{Business, Ground, PlanTerms, fit, going_rate, rate_of};
 use crate::Money;
+use crate::plant::Plant;
 
 /// Kinds of shopper turned away that are remembered.
 const UNMET_KEPT: usize = 12;
@@ -39,7 +40,14 @@ pub struct Unmet {
 /// The chance in percent that a shopper buys, from how the price strikes them
 /// as a percentage of what the thing is worth to them.
 pub fn buy_chance(price_percent: i64) -> u32 {
-    const CURVE: [(i64, i64); 6] = [(60, 95), (80, 80), (100, 55), (120, 25), (140, 8), (160, 0)];
+    const CURVE: [(i64, i64); 6] = [
+        (60, 98),
+        (80, 90),
+        (100, 72),
+        (120, 40),
+        (140, 12),
+        (160, 0),
+    ];
     let mut before = CURVE[0];
     if price_percent <= before.0 {
         return before.1 as u32;
@@ -56,7 +64,7 @@ pub fn buy_chance(price_percent: i64) -> u32 {
 
 /// How many more or fewer shoppers a name brings, in percent.
 fn pull(reputation: u32) -> u64 {
-    40 + u64::from(reputation) * 3 / 10
+    70 + u64::from(reputation) * 3 / 10
 }
 
 /// Whether a plan has everything a shopper needs.
@@ -96,12 +104,24 @@ struct Offer {
     /// How the price strikes them, in percent of what it is worth to them.
     strikes: i64,
     plan: u32,
+    /// The plan as they would have it.
+    terms: PlanTerms,
+    /// The add-ons they would take.
+    addons: Vec<Id>,
+    /// Whether they wanted backups that there is no room to keep.
+    no_backup: bool,
 }
 
 impl Business {
     /// Shoppers this month who went elsewhere, by reason.
     pub fn lost(&self) -> impl Iterator<Item = (Lost, u32)> {
         self.lost.iter().map(|(&why, &n)| (why, n))
+    }
+
+    /// Shoppers this month who bought without the backups they wanted, as
+    /// there was no room to keep them.
+    pub fn without_backups(&self) -> u32 {
+        self.no_backup
     }
 
     /// The latest shoppers who could not get what they wanted, newest last.
@@ -162,18 +182,16 @@ impl Business {
     fn weigh(
         &self,
         registry: &Registry,
+        plant: &Plant,
         segment: &Segment,
         shopper: &Shopper,
         plan: &super::Plan,
     ) -> Option<Offer> {
         let terms = &plan.terms;
-        if !terms.on_sale
-            || terms.product != shopper.product
-            || terms.service != shopper.service
-            || !covers(terms, &shopper.need)
-        {
+        if !terms.on_sale || terms.product != shopper.product || terms.service != shopper.service {
             return None;
         }
+        let sold = fit(registry, terms, &shopper.need)?;
         if segment.supported_os && terms.product != ProductKind::Colo {
             let supported = terms
                 .pool
@@ -184,7 +202,7 @@ impl Business {
                 return None;
             }
         }
-        let mut price = terms.price.cents();
+        let mut price = sold.price.cents();
         let mut worth = {
             // What they need is worth full price to them, and extras half.
             let need = rate_of(
@@ -193,17 +211,28 @@ impl Business {
                 terms.service.as_ref(),
                 &shopper.need,
             );
-            let have = going_rate(registry, terms);
+            let have = going_rate(registry, &sold);
             need.cents() + (have.cents() - need.cents()).max(0) / 2
         };
         let mut missing = 0;
+        let mut taken = Vec::new();
+        let mut no_backup = false;
         for wanted in &shopper.addons {
-            match (terms.addon(wanted), registry.addon.get(wanted)) {
-                (Some(offer), Some(addon)) => {
+            let Some(addon) = registry.addon.get(wanted) else {
+                continue;
+            };
+            // Backups are only on offer while there is somewhere to put them.
+            let disk = sold.size.ssd_gb + sold.size.hdd_gb;
+            let gb = disk.saturating_mul(addon.spec.backup_percent.into()) / 100;
+            let room = gb == 0 || self.backup_place(registry, plant, gb).is_some();
+            match terms.addon(wanted) {
+                Some(offer) if room => {
                     price += offer.price.cents();
                     worth += addon.spec.market_cents;
+                    taken.push(wanted.clone());
                 }
-                (None, Some(addon)) if addon.spec.products.contains(&terms.product) => {
+                offer if addon.spec.products.contains(&terms.product) => {
+                    no_backup |= offer.is_some();
                     missing += 1;
                 }
                 _ => {}
@@ -215,10 +244,13 @@ impl Business {
             price = price * (1200 - share) / 1200;
         }
         let ratio = price.saturating_mul(100) / worth.max(1);
-        let strikes = 100 + (ratio - 100) * i64::from(segment.price_percent) / 100 + missing * 10;
+        let strikes = 100 + (ratio - 100) * i64::from(segment.price_percent) / 100 + missing * 6;
         Some(Offer {
             strikes,
             plan: plan.number,
+            terms: sold,
+            addons: taken,
+            no_backup,
         })
     }
 
@@ -231,7 +263,7 @@ impl Business {
         let mut offers: Vec<Offer> = self
             .plans
             .iter()
-            .filter_map(|p| self.weigh(registry, segment, shopper, p))
+            .filter_map(|p| self.weigh(registry, ground.plant, segment, shopper, p))
             .collect();
         if offers.is_empty() {
             self.turn_away(shopper, Lost::NoPlan);
@@ -239,7 +271,7 @@ impl Business {
         }
         offers.sort_by_key(|o| (o.strikes, o.plan));
         // A little known firm is taken a chance on less often.
-        let trust = (70 + self.reputation() / 10).min(100);
+        let trust = (85 + self.reputation() / 10).min(100);
         let chance = buy_chance(offers[0].strikes) * trust / 100;
         let roll = ground.rng.below(100);
         if roll >= chance {
@@ -254,29 +286,21 @@ impl Business {
             if roll >= buy_chance(offer.strikes) * trust / 100 {
                 break;
             }
-            let Some(plan) = self.plan(offer.plan) else {
-                continue;
-            };
-            let terms = plan.terms.clone();
+            let terms = offer.terms;
             if terms.limit > 0 && self.subscribers(offer.plan) >= usize::from(terms.limit) {
                 why = Lost::SoldOut;
                 continue;
             }
-            let addons: Vec<Id> = shopper
-                .addons
-                .iter()
-                .filter(|a| terms.addon(a).is_some())
-                .cloned()
-                .collect();
             let signing = Signing {
                 segment: shopper.segment.clone(),
                 plan: offer.plan,
                 terms,
                 need: shopper.need,
-                addons,
+                addons: offer.addons,
                 months: shopper.months,
             };
             if self.sign(ground, signing) {
+                self.no_backup += u32::from(offer.no_backup);
                 return;
             }
         }

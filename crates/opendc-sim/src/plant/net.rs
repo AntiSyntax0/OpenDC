@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, BinaryHeap};
 
-use opendc_data::Registry;
-use opendc_data::defs::{Medium, Service};
+use opendc_data::defs::{Cable, Medium, PortType, Service};
+use opendc_data::{Id, Registry};
 
-use super::{End, Kind, Link, Plant, PowerFlow};
+use super::{DevicePort, End, Kind, Link, Plant, PowerFlow, cage_fits};
 use crate::campus::Campus;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -20,20 +20,81 @@ pub struct Network {
     pub toward: BTreeMap<u32, (u32, Option<u32>)>,
 }
 
+/// What keeps a server or switch off the internet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fault {
+    /// The technician has not finished putting it in.
+    NotInstalled,
+    NoPower,
+    /// It has no network cable.
+    NoCable,
+    /// A cable has been asked for and is not in yet.
+    CableWaiting,
+    /// The cable or its modules no longer fit the port at one end.
+    WrongCable,
+    /// Its cables only lead to servers, which pass nothing on.
+    NoSwitch,
+    /// The internet line it is plugged into is not in service.
+    NoService,
+}
+
+/// What is wrong and where: at the equipment asked about, or at a switch on its
+/// way out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offline {
+    pub fault: Fault,
+    pub at: u32,
+}
+
+/// Whether the plugs and modules of a cable go into the two ports it joins.
+fn fits_ports(registry: &Registry, cable: &Cable, modules: &[Id], ports: [DevicePort; 2]) -> bool {
+    let fit = |id: &Id, port: DevicePort| {
+        registry.transceiver.get(id).is_some_and(|t| {
+            cage_fits(t.spec.item.port, port.port) && t.spec.item.fiber == cable.medium
+        })
+    };
+    match cable.medium {
+        Medium::Copper => {
+            let cages: Vec<DevicePort> = ports
+                .into_iter()
+                .filter(|p| p.port != PortType::Rj45)
+                .collect();
+            cages.len() == modules.len() && modules.iter().zip(cages).all(|(m, p)| fit(m, p))
+        }
+        Medium::Dac => cable
+            .port
+            .is_some_and(|plug| ports.iter().all(|p| cage_fits(plug, p.port))),
+        Medium::Multimode | Medium::Singlemode => {
+            modules.len() == 2 && modules.iter().zip(ports).all(|(m, p)| fit(m, p))
+        }
+        Medium::Cord | Medium::Feed => true,
+    }
+}
+
 impl Plant {
     /// The speed a data cable would run at between its two ports.
     pub fn link_speed(&self, registry: &Registry, campus: &Campus, link: &Link) -> Option<u32> {
         let a = self.port_at(registry, campus, link.a)?;
         let b = self.port_at(registry, campus, link.b)?;
-        let ports = a.speed_mbps.min(b.speed_mbps);
+        let mut ports = a.speed_mbps.min(b.speed_mbps);
         let cable = &registry.cable.get(&link.cable)?.spec.item;
+        // A port can change under a cable, as when an internet plan is changed
+        // for one with another handoff. What no longer fits has no link.
+        if !fits_ports(registry, cable, &link.modules, [a, b]) {
+            return None;
+        }
         match cable.medium {
-            Medium::Copper => cable
-                .reach
-                .iter()
-                .filter(|r| r.speed_mbps <= ports && link.length_m <= r.metres)
-                .map(|r| r.speed_mbps)
-                .max(),
+            Medium::Copper => {
+                for module in &link.modules {
+                    ports = ports.min(registry.transceiver.get(module)?.spec.item.speed_mbps);
+                }
+                cable
+                    .reach
+                    .iter()
+                    .filter(|r| r.speed_mbps <= ports && link.length_m <= r.metres)
+                    .map(|r| r.speed_mbps)
+                    .max()
+            }
             Medium::Dac => cable.speed_mbps.filter(|&s| s <= ports),
             Medium::Multimode | Medium::Singlemode => link
                 .modules
@@ -43,6 +104,78 @@ impl Plant {
                 .filter(|&s| s <= ports),
             Medium::Cord | Medium::Feed => None,
         }
+    }
+
+    /// Why something that should have a way to the internet has none. Where
+    /// several things are wrong, the one furthest along the way is told, as
+    /// that is the one that is not plain to see.
+    pub fn why_offline(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        power: &PowerFlow,
+        gear: u32,
+    ) -> Offline {
+        // Every piece of equipment met on the way out, nearest first.
+        let mut queue = vec![gear];
+        let mut found: Vec<Offline> = Vec::new();
+        let mut next = 0;
+        while let Some(&at) = queue.get(next) {
+            next += 1;
+            let mut wrong = |fault| found.push(Offline { fault, at });
+            let Some(item) = self.item(at) else {
+                continue;
+            };
+            if !item.installed {
+                wrong(Fault::NotInstalled);
+                continue;
+            }
+            if !power.running(at) {
+                wrong(Fault::NoPower);
+                continue;
+            }
+            // A server further along passes nothing on.
+            if at != gear && !matches!(item.kind, Kind::Switch(_)) {
+                wrong(Fault::NoSwitch);
+                continue;
+            }
+            let mut ways = 0;
+            for link in self.links.values() {
+                let other = match (link.a, link.b) {
+                    (End::Net { gear, .. }, other) if gear == at => other,
+                    (other, End::Net { gear, .. }) if gear == at => other,
+                    _ => continue,
+                };
+                if let End::Net { gear, .. } = other
+                    && queue[..next - 1].contains(&gear)
+                {
+                    continue;
+                }
+                ways += 1;
+                if !link.installed {
+                    wrong(Fault::CableWaiting);
+                } else if self.link_speed(registry, campus, link).is_none() {
+                    wrong(Fault::WrongCable);
+                } else {
+                    match other {
+                        End::Net { gear, .. } => {
+                            if !queue.contains(&gear) {
+                                queue.push(gear);
+                            }
+                        }
+                        _ => wrong(Fault::NoService),
+                    }
+                }
+            }
+            if ways == 0 {
+                wrong(Fault::NoCable);
+            }
+        }
+        // The last found is the furthest along.
+        found.last().copied().unwrap_or(Offline {
+            fault: Fault::NoCable,
+            at: gear,
+        })
     }
 
     /// Traffic goes from an internet line through switches that have power.

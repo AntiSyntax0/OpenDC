@@ -592,8 +592,11 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         ]);
         check.require(t.port != PortType::Rj45, "needs a cage, not 'rj45'");
         check.require(
-            matches!(t.fiber, Medium::Multimode | Medium::Singlemode),
-            "'fiber' must be 'multimode' or 'singlemode'",
+            matches!(
+                t.fiber,
+                Medium::Multimode | Medium::Singlemode | Medium::Copper
+            ),
+            "'fiber' must be 'multimode', 'singlemode' or 'copper'",
         );
     });
     for (id, s) in &registry.sprite {
@@ -742,7 +745,12 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         check.site(s);
     });
     plain!(os, |check, o| {
-        check.money(&[o.monthly_fee]);
+        check.rate(&[o.fee_cents]);
+        check.require(
+            o.ticket_percent <= 1000 && (50..=200).contains(&o.memory_percent),
+            "'ticket_percent' or 'memory_percent' is out of range",
+        );
+        check.require(o.licence_min <= 128, "'licence_min' is above 128");
         check.positive(&[("install_minutes", o.install_minutes.into())]);
         check.require(
             o.install_minutes <= MAX_BUILD_MINUTES && o.memory_gb <= 1024,

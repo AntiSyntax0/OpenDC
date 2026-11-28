@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use opendc_data::defs::{Medium, PortType, TrayCarries};
+use opendc_data::defs::{Medium, PortType, Transceiver, TrayCarries};
 use opendc_data::geom::Tile;
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
@@ -68,6 +68,16 @@ pub fn link_goods(link: &Link) -> Vec<Stock> {
     goods.extend(link.modules.iter().map(loose));
     goods.extend(link.breaker.iter().map(loose));
     goods
+}
+
+fn module_of<'a>(registry: &'a Registry, id: &Id) -> Result<&'a Transceiver, E> {
+    let entry = registry.transceiver.get(id).ok_or(E::UnknownItem)?;
+    Ok(&entry.spec.item)
+}
+
+/// Whether a module goes in a cage and the cage can run it.
+fn module_fits(module: &Transceiver, port: super::DevicePort) -> bool {
+    cage_fits(module.port, port.port) && module.speed_mbps <= port.speed_mbps
 }
 
 fn require(ok: bool, error: E) -> Result<(), E> {
@@ -457,14 +467,28 @@ impl Plant {
             let port = |end| self.port_at(registry, campus, end).ok_or(E::NoSuchPort);
             let (a, b) = (port(spec.a)?, port(spec.b)?);
             port_speeds = Some(a.speed_mbps.min(b.speed_mbps));
-            let fiber = matches!(cable.medium, Medium::Multimode | Medium::Singlemode);
-            require(fiber || spec.modules.is_empty(), E::ModuleDoesNotFit)?;
+            // Copper plugs into its own sockets, and into a cage only through a
+            // module. Fiber needs a module at each end.
             match cable.medium {
-                Medium::Copper => require(
-                    a.port == PortType::Rj45 && b.port == PortType::Rj45,
-                    E::PortsDoNotMatch,
-                )?,
+                Medium::Copper => {
+                    let cages: Vec<super::DevicePort> = [a, b]
+                        .into_iter()
+                        .filter(|p| p.port != PortType::Rj45)
+                        .collect();
+                    require(
+                        cages.is_empty() || !spec.modules.is_empty(),
+                        E::PortsDoNotMatch,
+                    )?;
+                    require(spec.modules.len() == cages.len(), E::NeedsModules)?;
+                    for (id, port) in spec.modules.iter().zip(cages) {
+                        let module = module_of(registry, id)?;
+                        require(module_fits(module, port), E::ModuleDoesNotFit)?;
+                        require(module.fiber == Medium::Copper, E::ModuleMismatch)?;
+                        port_speeds = port_speeds.map(|s: u32| s.min(module.speed_mbps));
+                    }
+                }
                 Medium::Dac => {
+                    require(spec.modules.is_empty(), E::ModuleDoesNotFit)?;
                     let (shape, speed) = (cable.port, cable.speed_mbps.unwrap_or(0));
                     let fits = |p: super::DevicePort| {
                         shape.is_some_and(|s| cage_fits(s, p.port)) && speed <= p.speed_mbps
@@ -479,17 +503,8 @@ impl Plant {
                     require(spec.modules.len() == 2, E::NeedsModules)?;
                     let mut speeds = [0; 2];
                     for (i, (id, port)) in spec.modules.iter().zip([a, b]).enumerate() {
-                        let module = &registry
-                            .transceiver
-                            .get(id)
-                            .ok_or(E::UnknownItem)?
-                            .spec
-                            .item;
-                        require(
-                            cage_fits(module.port, port.port)
-                                && module.speed_mbps <= port.speed_mbps,
-                            E::ModuleDoesNotFit,
-                        )?;
+                        let module = module_of(registry, id)?;
+                        require(module_fits(module, port), E::ModuleDoesNotFit)?;
                         require(module.fiber == cable.medium, E::ModuleMismatch)?;
                         speeds[i] = module.speed_mbps;
                     }

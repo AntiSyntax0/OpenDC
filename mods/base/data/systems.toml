@@ -1,75 +1,115 @@
-# Operating systems. A pool of servers runs one of them. `monthly_fee` is in
-# whole currency units for each server. Some clients only buy from pools whose
-# system is `supported`.
+# Operating systems. A pool of servers runs one of them. `fee_cents` is a month,
+# in hundredths, for each unit of `licence`: a server, a processor core, a
+# client or a terabyte of raw disk. `licence_min` is the fewest units billed for
+# a server. Some clients only buy from pools whose system is `supported`.
+# `software_raid` lists the RAID levels the system can build without a card.
+
+[[os]]
+id = "bare_handover"
+name = "Bare handover"
+description = "No system at all: the client gets the remote console and installs what they like. Quick to hand over, but they call you more and there is no software RAID."
+role = "bare_metal"
+install_minutes = 5
+memory_gb = 0
+ticket_percent = 125
 
 [[os]]
 id = "larkspur"
 name = "Larkspur Linux"
-description = "A free server system for renting out whole machines."
+description = "A free community server system with solid software RAID. Nobody to call when it breaks."
 role = "bare_metal"
 install_minutes = 25
 memory_gb = 1
+software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
 
 [[os]]
-id = "larkspur_enterprise"
-name = "Larkspur Enterprise"
-description = "The same, with a vendor who answers for it."
+id = "pane_server"
+name = "Pane Server"
+description = "A commercial server system licensed by the core, with a vendor behind it. Many companies will rent nothing else."
 role = "bare_metal"
-monthly_fee = 25
-install_minutes = 35
-memory_gb = 1
+fee_cents = 200
+licence = "core"
+licence_min = 8
 supported = true
+ticket_percent = 85
+install_minutes = 55
+memory_gb = 4
+software_raid = ["raid0", "raid1", "raid5"]
 
 [[os]]
 id = "trestle"
 name = "Trestle VE"
-description = "A free hypervisor that carves a server into virtual machines."
+description = "A free hypervisor built on Linux, with software RAID. You are your own support desk."
 role = "hypervisor"
 install_minutes = 30
 memory_gb = 4
+software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+
+[[os]]
+id = "quay"
+name = "Quay Cluster"
+description = "Support sold as a flat fee for each server, so big servers are cheap to license. Mirrors its disks, but has no parity RAID."
+role = "hypervisor"
+fee_cents = 7500
+supported = true
+install_minutes = 35
+memory_gb = 5
+software_raid = ["raid0", "raid1", "raid10"]
 
 [[os]]
 id = "veridian"
 name = "Veridian Hypervisor"
-description = "The hypervisor that cautious businesses ask for by name."
+description = "Licensed by the core. It shares identical memory between guests, so a server sells about a quarter more. It has no software RAID: it wants a RAID card."
 role = "hypervisor"
-monthly_fee = 55
+fee_cents = 350
+licence = "core"
+licence_min = 16
+supported = true
+ticket_percent = 85
 install_minutes = 45
 memory_gb = 6
-supported = true
+memory_percent = 125
 
 [[os]]
 id = "cistern"
 name = "Cistern"
-description = "A free storage system for selling disk space."
+description = "A free storage system that looks after its own RAID in software. It is hungry for memory."
 role = "storage"
 install_minutes = 40
-memory_gb = 4
+memory_gb = 8
+software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
 
 [[os]]
-id = "cistern_business"
-name = "Cistern Business"
-description = "Cistern with a support contract."
+id = "reservoir"
+name = "Reservoir Object Store"
+description = "Storage software licensed by the terabyte of raw disk. Light on memory and little trouble to its users."
 role = "storage"
-monthly_fee = 40
-install_minutes = 45
-memory_gb = 4
+fee_cents = 120
+licence = "terabyte"
 supported = true
+ticket_percent = 70
+install_minutes = 50
+memory_gb = 4
+software_raid = ["raid1", "raid6", "raid10"]
 
 [[os]]
 id = "porchlight"
 name = "Porchlight"
-description = "A free web hosting stack and control panel."
+description = "A free web hosting stack with a plain control panel. Expect questions."
 role = "web"
 install_minutes = 40
 memory_gb = 2
+software_raid = ["raid0", "raid1", "raid10"]
 
 [[os]]
-id = "porchlight_pro"
-name = "Porchlight Pro"
-description = "A licensed control panel that clients already know their way around."
+id = "frontdesk"
+name = "Frontdesk Panel"
+description = "A control panel licensed by the account. Clients know their way around it and help themselves."
 role = "web"
-monthly_fee = 35
+fee_cents = 120
+licence = "client"
+supported = true
+ticket_percent = 55
 install_minutes = 40
 memory_gb = 2
-supported = true
+software_raid = ["raid0", "raid1", "raid10"]

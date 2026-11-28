@@ -8,6 +8,7 @@ product = "vps"
 size = { cores = 1, memory_gb = 1, ssd_gb = 25, port_mbps = 100, traffic_gb = 1000 }
 price_cents = 1400
 overage_tb_cents = 600
+upgrades = { core_cents = 500, memory_gb_cents = 300, ssd_100gb_cents = 700, hdd_100gb_cents = 200, traffic_tb_cents = 250 }
 addons = [
     { addon = "base:addon/backups", price_cents = 600 },
     { addon = "base:addon/extra_ip", price_cents = 500 },
@@ -21,6 +22,7 @@ product = "vps"
 size = { cores = 2, memory_gb = 4, ssd_gb = 80, port_mbps = 1000, traffic_gb = 3000 }
 price_cents = 3400
 overage_tb_cents = 600
+upgrades = { core_cents = 500, memory_gb_cents = 300, ssd_100gb_cents = 700, hdd_100gb_cents = 200, traffic_tb_cents = 250 }
 addons = [
     { addon = "base:addon/backups", price_cents = 600 },
     { addon = "base:addon/extra_ip", price_cents = 500 },
@@ -34,6 +36,7 @@ product = "vps"
 size = { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 5000 }
 price_cents = 6400
 overage_tb_cents = 600
+upgrades = { core_cents = 500, memory_gb_cents = 300, ssd_100gb_cents = 700, hdd_100gb_cents = 200, traffic_tb_cents = 250 }
 addons = [
     { addon = "base:addon/backups", price_cents = 600 },
     { addon = "base:addon/extra_ip", price_cents = 500 },
@@ -49,6 +52,7 @@ size = { cores = 4, memory_gb = 16, ssd_gb = 480, port_mbps = 1000, traffic_gb =
 price_cents = 17500
 setup_cents = 5000
 overage_tb_cents = 500
+upgrades = { memory_gb_cents = 200, ssd_100gb_cents = 450, hdd_100gb_cents = 70, traffic_tb_cents = 250 }
 addons = [
     { addon = "base:addon/backups", price_cents = 600 },
     { addon = "base:addon/extra_ip", price_cents = 500 },
@@ -63,6 +67,7 @@ size = { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, traffic_gb =
 price_cents = 25900
 setup_cents = 5000
 overage_tb_cents = 500
+upgrades = { memory_gb_cents = 200, ssd_100gb_cents = 450, hdd_100gb_cents = 70, traffic_tb_cents = 250 }
 addons = [
     { addon = "base:addon/backups", price_cents = 600 },
     { addon = "base:addon/extra_ip", price_cents = 500 },
@@ -77,6 +82,7 @@ product = "service"
 service = "base:service_type/web"
 size = { ssd_gb = 10, port_mbps = 100 }
 price_cents = 900
+upgrades = { ssd_100gb_cents = 3200 }
 addons = [
     { addon = "base:addon/backups", price_cents = 300 },
 ]
@@ -88,6 +94,7 @@ product = "service"
 service = "base:service_type/web"
 size = { ssd_gb = 25, port_mbps = 100 }
 price_cents = 1350
+upgrades = { ssd_100gb_cents = 3200 }
 addons = [
     { addon = "base:addon/backups", price_cents = 400 },
     { addon = "base:addon/managed", price_cents = 2000 },
@@ -100,6 +107,7 @@ product = "service"
 service = "base:service_type/backup"
 size = { hdd_gb = 500, port_mbps = 100 }
 price_cents = 1500
+upgrades = { hdd_100gb_cents = 240 }
 
 [[plan_template]]
 id = "backup_2000"
@@ -108,6 +116,7 @@ product = "service"
 service = "base:service_type/backup"
 size = { hdd_gb = 2000, port_mbps = 1000 }
 price_cents = 4800
+upgrades = { hdd_100gb_cents = 240 }
 
 [[plan_template]]
 id = "colo_1u"
@@ -118,6 +127,7 @@ price_cents = 8200
 setup_cents = 5000
 overage_tb_cents = 600
 overage_kwh_cents = 28
+upgrades = { watts_100_cents = 1500, traffic_tb_cents = 300 }
 addons = [
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
@@ -133,6 +143,7 @@ price_cents = 14700
 setup_cents = 5000
 overage_tb_cents = 600
 overage_kwh_cents = 28
+upgrades = { watts_100_cents = 1500, traffic_tb_cents = 300 }
 addons = [
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
@@ -148,6 +159,7 @@ price_cents = 57000
 setup_cents = 15000
 overage_tb_cents = 500
 overage_kwh_cents = 26
+upgrades = { watts_100_cents = 1500, traffic_tb_cents = 300 }
 addons = [
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
@@ -163,6 +175,7 @@ price_cents = 116000
 setup_cents = 25000
 overage_tb_cents = 500
 overage_kwh_cents = 26
+upgrades = { watts_100_cents = 1500, traffic_tb_cents = 300 }
 addons = [
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
@@ -178,6 +191,7 @@ price_cents = 230000
 setup_cents = 50000
 overage_tb_cents = 400
 overage_kwh_cents = 25
+upgrades = { watts_100_cents = 1500, traffic_tb_cents = 300 }
 addons = [
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
@@ -193,6 +207,7 @@ price_cents = 620000
 setup_cents = 250000
 overage_tb_cents = 400
 overage_kwh_cents = 24
+upgrades = { watts_100_cents = 1500, traffic_tb_cents = 300 }
 addons = [
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },

@@ -1,11 +1,39 @@
 //! Plans, sizes and figures in words.
 
-use opendc_data::defs::{ProductKind, Role, Sizing};
+use opendc_data::defs::{LicenceUnit, Os, ProductKind, RaidLevel, Role, Sizing};
 use opendc_data::{Id, Registry};
+use opendc_sim::Money;
 
-use crate::catalog::{bandwidth, quantity};
+use crate::catalog::{bandwidth, money, quantity};
 use crate::hud::words::{fill, name_of};
 use crate::strings::Strings;
+
+/// What a system's licence costs and what it is counted by.
+pub fn licence(strings: &Strings, os: &Os) -> String {
+    if os.fee_cents == 0 {
+        return strings.get("ui.business.licence_free");
+    }
+    let unit = match os.licence {
+        LicenceUnit::Server => "server",
+        LicenceUnit::Core => "core",
+        LicenceUnit::Client => "client",
+        LicenceUnit::Terabyte => "terabyte",
+    };
+    let fee = money(Money::from_cents(os.fee_cents));
+    strings.with(&format!("ui.business.licence.{unit}"), &fee)
+}
+
+/// RAID levels by their numbers, such as "0, 1, 10".
+pub fn raid_levels(levels: &[RaidLevel]) -> String {
+    let number = |level: &RaidLevel| match level {
+        RaidLevel::Raid0 => "0",
+        RaidLevel::Raid1 => "1",
+        RaidLevel::Raid5 => "5",
+        RaidLevel::Raid6 => "6",
+        RaidLevel::Raid10 => "10",
+    };
+    levels.iter().map(number).collect::<Vec<_>>().join(", ")
+}
 
 pub fn product(strings: &Strings, kind: ProductKind) -> String {
     let name = match kind {

@@ -146,7 +146,7 @@ impl Client {
         }
     }
 
-    pub(super) fn reprice(&mut self, plan: &PlanTerms, keep_old_prices: bool) {
+    pub(super) fn reprice(&mut self, registry: &Registry, plan: &PlanTerms, keep_old_prices: bool) {
         // What was sold stays as it was, and so do the prices of add-ons the
         // plan no longer offers.
         let addons: Vec<PlanAddon> = self
@@ -155,7 +155,9 @@ impl Client {
             .iter()
             .map(|old| plan.addon(&old.addon).unwrap_or(old).clone())
             .collect();
-        let new = (plan.price, addons);
+        // The price of the same size under the plan as it is now.
+        let price = super::fit(registry, plan, &self.terms.size).map_or(plan.price, |s| s.price);
+        let new = (price, addons);
         let same = new == (self.terms.price, self.terms.addons.clone());
         self.next_price = (!keep_old_prices && !same).then_some(new);
         self.terms.overage_tb = plan.overage_tb;

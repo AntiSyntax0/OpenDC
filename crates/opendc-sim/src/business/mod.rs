@@ -25,7 +25,7 @@ pub use colo::units_of;
 pub use market::{Lost, Unmet, buy_chance};
 pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
 pub use plans::{
-    MAX_PLANS, Plan, PlanAddon, PlanTerms, Promo, going_rate, rate_of, terms_from_template,
+    MAX_PLANS, Plan, PlanAddon, PlanTerms, Promo, fit, going_rate, rate_of, terms_from_template,
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
 pub use support::{Priority, SUPPORT_HOURS, Ticket};
@@ -84,6 +84,7 @@ pub struct Business {
     traffic: Traffic,
     books: money::Books,
     lost: BTreeMap<Lost, u32>,
+    no_backup: u32,
     unmet: VecDeque<Unmet>,
     news: VecDeque<News>,
     /// The last number given to a pool, plan, client or ticket.
@@ -118,6 +119,7 @@ impl Default for Business {
             traffic: Traffic::default(),
             books: money::Books::default(),
             lost: BTreeMap::new(),
+            no_backup: 0,
             unmet: VecDeque::new(),
             news: VecDeque::new(),
             numbered: 0,

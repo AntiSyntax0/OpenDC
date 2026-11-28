@@ -20,7 +20,7 @@ use crate::campus::Campus;
 use crate::server::{Design, Goods, Order, Shop};
 
 pub use edit::{LinkSpec, Placement, link_goods};
-pub use net::Network;
+pub use net::{Fault, Network, Offline};
 pub use power::{
     CircuitLoad, DeviceLoad, DeviceState, PanelLoad, PowerFlow, TRIP_HEAT, heat_per_minute,
 };

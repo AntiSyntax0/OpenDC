@@ -1,14 +1,14 @@
 //! Pools of servers: what system they run, how far they are oversold and how
 //! much room they have left.
 
-use opendc_data::defs::{ProductKind, Role, Sizing};
+use opendc_data::defs::{LicenceUnit, ProductKind, Role, Sizing};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::{Business, Client, PlanTerms};
 use crate::command::valid_name;
 use crate::plant::{Kind, Network, Place, Plant};
-use crate::{CommandError as E, server};
+use crate::{CommandError as E, Money, server};
 
 pub const MAX_POOLS: usize = 30;
 /// The furthest anything can be oversold, in percent of what there is.
@@ -146,6 +146,30 @@ impl Business {
         self.clients.values().filter(move |c| c.host == Some(gear))
     }
 
+    /// What the licences of a server's system come to a month.
+    pub fn licence_fee(&self, registry: &Registry, gear: u32) -> Money {
+        let Some(member) = self.members.get(&gear) else {
+            return Money::ZERO;
+        };
+        let Some(os) = self
+            .pool(member.pool)
+            .and_then(|p| registry.os.get(&p.system))
+        else {
+            return Money::ZERO;
+        };
+        let units = match os.spec.licence {
+            LicenceUnit::Server => 1,
+            LicenceUnit::Core => u64::from(member.cores),
+            LicenceUnit::Client => self.hosted(gear).count() as u64,
+            // Whole terabytes, any part counting as one.
+            LicenceUnit::Terabyte => {
+                (u64::from(member.ssd_gb) + u64::from(member.hdd_gb)).div_ceil(1000)
+            }
+        };
+        let units = units.max(u64::from(os.spec.licence_min));
+        Money::from_cents(os.spec.fee_cents.saturating_mul(units as i64))
+    }
+
     /// What may be sold on a server, with its pool's overselling.
     pub fn room_on(&self, registry: &Registry, gear: u32) -> Resources {
         let Some(member) = self.members.get(&gear) else {
@@ -154,16 +178,15 @@ impl Business {
         let Some(pool) = self.pool(member.pool) else {
             return Resources::default();
         };
-        let kept = registry
-            .os
-            .get(&pool.system)
-            .map_or(0, |o| o.spec.memory_gb);
+        let os = registry.os.get(&pool.system);
+        let kept = os.map_or(0, |o| o.spec.memory_gb);
+        let shared = os.map_or(100, |o| o.spec.memory_percent);
         let over = |amount: u64, percent: u16| amount * u64::from(percent) / 100;
         let oversell = pool.oversell;
         Resources {
             cpu_milli: over(u64::from(member.threads) * 1000, oversell.cpu),
             memory_mb: over(
-                u64::from(member.memory_gb.saturating_sub(kept)) * 1024,
+                u64::from(member.memory_gb.saturating_sub(kept)) * 1024 * u64::from(shared) / 100,
                 oversell.memory,
             ),
             ssd_gb: over(member.ssd_gb.into(), oversell.disk),
@@ -224,7 +247,12 @@ impl Business {
     }
 
     /// A place for backups: a mounted server of a storage pool with the room.
-    fn backup_place(&self, registry: &Registry, plant: &Plant, gb: u32) -> Option<(u32, bool)> {
+    pub(super) fn backup_place(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        gb: u32,
+    ) -> Option<(u32, bool)> {
         [false, true].into_iter().find_map(|solid| {
             let wanted = Resources {
                 ssd_gb: if solid { gb.into() } else { 0 },
