@@ -51,6 +51,10 @@ pub fn role(strings: &Strings, role: Role) -> String {
         Role::Hypervisor => "hypervisor",
         Role::Storage => "storage",
         Role::Web => "web",
+        Role::Game => "game",
+        Role::Mail => "mail",
+        Role::Cloud => "cloud",
+        Role::Database => "database",
     };
     strings.get(&format!("ui.business.role.{name}"))
 }
@@ -96,6 +100,10 @@ pub fn size(strings: &Strings, of: ProductKind, size: &Sizing) -> String {
     if size.memory_gb > 0 {
         let memory = gigabytes(size.memory_gb.into());
         parts.push(strings.with("ui.business.size.memory", &memory));
+    }
+    if size.nvme_gb > 0 {
+        let disk = gigabytes(size.nvme_gb.into());
+        parts.push(strings.with("ui.business.size.nvme", &disk));
     }
     if size.ssd_gb > 0 {
         let disk = gigabytes(size.ssd_gb.into());

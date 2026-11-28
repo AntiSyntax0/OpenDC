@@ -79,6 +79,22 @@ sizes = [
     { hdd_gb = 500, port_mbps = 100 },
 ]
 
+[[segment.wants]]
+product = "vps"
+leads_milli = 3000
+sizes = [
+    { cores = 1, memory_gb = 2, hdd_gb = 250, port_mbps = 100, traffic_gb = 1000 },
+    { cores = 2, memory_gb = 4, hdd_gb = 500, port_mbps = 100, traffic_gb = 2000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/game"
+leads_milli = 2500
+sizes = [
+    { ssd_gb = 10, port_mbps = 100 },
+]
+
 [[segment]]
 id = "site_owners"
 name = "Site owners"
@@ -139,6 +155,15 @@ sizes = [
     { ssd_gb = 5, port_mbps = 100 },
     { ssd_gb = 10, port_mbps = 100 },
     { ssd_gb = 25, port_mbps = 100 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/email"
+leads_milli = 3000
+sizes = [
+    { ssd_gb = 5, port_mbps = 100 },
+    { ssd_gb = 10, port_mbps = 100 },
 ]
 
 [[segment]]
@@ -229,6 +254,29 @@ sizes = [
     { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, traffic_gb = 5000 },
 ]
 
+[[segment.wants]]
+product = "vps"
+leads_milli = 900
+sizes = [
+    { cores = 2, memory_gb = 4, ssd_gb = 25, hdd_gb = 500, port_mbps = 100, traffic_gb = 2000 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 120
+sizes = [
+    { cores = 4, memory_gb = 16, ssd_gb = 480, hdd_gb = 4000, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/email"
+leads_milli = 2500
+sizes = [
+    { ssd_gb = 10, port_mbps = 100 },
+    { ssd_gb = 50, port_mbps = 100 },
+]
+
 [[segment]]
 id = "game_hosts"
 name = "Game hosts"
@@ -285,6 +333,22 @@ sizes = [
     { cores = 6, memory_gb = 32, ssd_gb = 480, port_mbps = 1000, commit_mbps = 100 },
     { cores = 6, memory_gb = 32, ssd_gb = 480, port_mbps = 1000, traffic_gb = 10000 },
     { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, traffic_gb = 10000 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 200
+sizes = [
+    { cores = 8, memory_gb = 32, nvme_gb = 960, port_mbps = 1000, traffic_gb = 10000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/game"
+leads_milli = 4000
+sizes = [
+    { ssd_gb = 10, port_mbps = 100 },
+    { ssd_gb = 25, port_mbps = 100 },
 ]
 
 [[segment]]
@@ -345,6 +409,31 @@ sizes = [
     { cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 },
 ]
 
+[[segment.wants]]
+product = "vps"
+leads_milli = 1800
+sizes = [
+    { cores = 2, memory_gb = 4, nvme_gb = 80, port_mbps = 1000, traffic_gb = 2000 },
+    { cores = 4, memory_gb = 8, nvme_gb = 160, port_mbps = 1000, traffic_gb = 3000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/object"
+leads_milli = 1500
+sizes = [
+    { hdd_gb = 500, port_mbps = 100 },
+    { hdd_gb = 2000, port_mbps = 100 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/database"
+leads_milli = 900
+sizes = [
+    { ssd_gb = 25, port_mbps = 100 },
+]
+
 [[segment]]
 id = "agencies"
 name = "Agencies"
@@ -396,6 +485,30 @@ service = "base:service_type/web"
 leads_milli = 3000
 sizes = [
     { ssd_gb = 25, port_mbps = 100 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 100
+sizes = [
+    { cores = 4, memory_gb = 16, hdd_gb = 8000, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/object"
+leads_milli = 600
+sizes = [
+    { hdd_gb = 2000, port_mbps = 100 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/database"
+leads_milli = 500
+sizes = [
+    { ssd_gb = 25, port_mbps = 100 },
+    { ssd_gb = 100, port_mbps = 100 },
 ]
 
 [[segment]]

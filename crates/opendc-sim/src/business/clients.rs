@@ -23,6 +23,13 @@ const APPROVAL_DAYS: u32 = 3;
 const SETUP_GRACE_DAYS: u32 = 3;
 const SETUP_LIMIT_DAYS: u32 = 7;
 const COLO_LIMIT_DAYS: u32 = 14;
+/// How long a system that has gone without maintenance stays down.
+pub(super) const UNPATCHED_MINUTES: u16 = 4 * 60;
+/// Satisfaction, of 1000, gained each day by a managed client who is well
+/// looked after, and lost by each one while there are more than the desks can
+/// see to.
+const WELL_CARED: i64 = 3;
+const STRETCHED: i64 = 4;
 /// Minutes from being ready to going into service.
 const SETUP_MINUTES: u16 = 10;
 
@@ -136,6 +143,9 @@ pub struct Client {
     /// What they owe, while they are behind with it.
     #[serde(default)]
     pub arrears: Option<Arrears>,
+    /// Minutes their system stays down for want of maintenance.
+    #[serde(default)]
+    pub unpatched: u16,
 }
 
 impl Client {
@@ -257,6 +267,18 @@ fn strikes(market: u16, registry: &Registry, client: &Client) -> i64 {
         .get(&client.segment)
         .map_or(100, |s| i64::from(s.spec.price_percent));
     100 + (ratio - 100) * sensitivity / 100
+}
+
+/// The days between rounds of maintenance for a client whose system the
+/// company looks after.
+pub(super) fn care_days(registry: &Registry, client: &Client) -> Option<u16> {
+    client
+        .addons
+        .iter()
+        .filter_map(|a| registry.addon.get(a))
+        .map(|a| a.spec.care_days)
+        .filter(|&days| days > 0)
+        .min()
 }
 
 /// The chance in percent that a client does not renew.
@@ -397,6 +419,7 @@ impl Business {
             promo,
             next_price: None,
             arrears: None,
+            unpatched: 0,
         };
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
         self.clients.insert(number, client);
@@ -540,9 +563,10 @@ impl Business {
                     }
                 }
                 ClientState::Active => {
-                    if !up {
+                    if !up || client.unpatched > 0 {
                         client.down_minutes = (client.down_minutes + step).min(24 * 60);
                     }
+                    client.unpatched = client.unpatched.saturating_sub(step);
                     client.month_watt_minutes += u64::from(watts) * u64::from(step);
                     client.month_minutes += u32::from(step);
                 }
@@ -583,6 +607,15 @@ impl Business {
         let mut leaving = Vec::new();
         let mut moving_up = Vec::new();
         let market = self.market_percent;
+        let (looked_after, room) = self.care_load(ground.registry);
+        let stretched = looked_after > room;
+        let late: BTreeSet<u32> = self
+            .tickets
+            .iter()
+            .filter(|t| t.late)
+            .map(|t| t.client)
+            .collect();
+        let mut care_due = Vec::new();
         for number in numbers {
             let Some(client) = self.clients.get_mut(&number) else {
                 continue;
@@ -626,6 +659,20 @@ impl Business {
                         let gap = settle - i64::from(client.satisfaction);
                         client.please(gap.clamp(-6, 6));
                     }
+                    let care = care_days(ground.registry, client);
+                    if let Some(every) = care {
+                        if stretched {
+                            client.upset(STRETCHED);
+                        } else if !late.contains(&number) && client.down_minutes == 0 {
+                            client.please(WELL_CARED);
+                        }
+                        // Spread over the days by the client's number.
+                        if (self.day + number).is_multiple_of(u32::from(every)) {
+                            care_due.push(number);
+                        }
+                    }
+                    // A client who is well looked after thinks twice.
+                    let loyal = care.is_some() && !stretched && !late.contains(&number);
                     client.month_down += u32::from(client.down_minutes);
                     client.down_minutes = 0;
                     client.slow_hours = 0;
@@ -649,7 +696,11 @@ impl Business {
                     if fed_up && ground.rng.below(100) < 5 {
                         leaving.push((number, Leaving::Unhappy));
                     } else if self.day + 1 >= client.renews_day {
-                        if ground.rng.below(100) < churn_percent(client.satisfaction, strikes) {
+                        let mut chance = churn_percent(client.satisfaction, strikes);
+                        if loyal {
+                            chance /= 2;
+                        }
+                        if ground.rng.below(100) < chance {
                             let why = if client.satisfaction < 500 {
                                 Leaving::Unhappy
                             } else {
@@ -677,6 +728,9 @@ impl Business {
         }
         for number in moving_up {
             self.ask_for_upgrade(ground, number);
+        }
+        for number in care_due {
+            self.care_for(ground, number);
         }
         self.complaints_reset();
     }

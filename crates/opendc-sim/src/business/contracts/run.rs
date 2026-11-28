@@ -125,7 +125,7 @@ impl Business {
                 };
                 if contract.backup && contract.places[at].backup.is_none() {
                     let size = &contract.job.size;
-                    let gb = size.ssd_gb.saturating_add(size.hdd_gb);
+                    let gb = size.disk_gb();
                     let pool = contract.pool;
                     let place = self.backup_place_apart(registry, plant, gb, pool);
                     if let Some((at_gear, solid)) = place
@@ -661,6 +661,7 @@ impl Business {
         ground: &mut Ground<'_>,
         gear: u32,
         media: Media,
+        nvme: bool,
     ) {
         let numbers: Vec<u32> = self.jobs.contracts.keys().copied().collect();
         for number in numbers {
@@ -668,10 +669,7 @@ impl Business {
                 continue;
             };
             let size = contract.job.size;
-            let uses = match media {
-                Media::Ssd => size.ssd_gb > 0,
-                Media::Hdd => size.hdd_gb > 0,
-            };
+            let uses = crate::business::storage::keeps_on(&size, media, nvme);
             let whole = whole_server(ground.registry, &contract.job);
             let (mut restored, mut gone) = (0u64, 0u64);
             for unit in &mut contract.places {
@@ -762,6 +760,7 @@ impl Business {
                     memory_mb: sold.memory_mb * u64::from(spec.memory_percent) / 100,
                     ssd_gb: sold.ssd_gb * full / 100,
                     hdd_gb: sold.hdd_gb * full / 100,
+                    nvme_gb: sold.nvme_gb * full / 100,
                 });
                 tenants.push(contract.number);
             }

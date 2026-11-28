@@ -94,7 +94,7 @@ fn monthly_gb(client: &Client) -> u64 {
         // Busy hours make the 95th percentile nearly twice the average, so
         // someone averaging a bit over half their committed rate fits it.
         0 if committed > 0 => committed * 55 / 100,
-        0 => u64::from(client.need.ssd_gb + client.need.hdd_gb) * 4 / 10,
+        0 => u64::from(client.need.disk_gb()) * 4 / 10,
         gb => gb.into(),
     };
     said.max(20) * u64::from(client.appetite) / 100

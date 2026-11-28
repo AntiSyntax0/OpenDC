@@ -138,7 +138,7 @@ pub fn rate_of(
         let Some(kind) = service.and_then(|id| registry.service_type.get(id)) else {
             return Money::ZERO;
         };
-        let disk = size.ssd_gb + size.hdd_gb;
+        let disk = size.disk_gb();
         let cents = kind.spec.base_cents + per(disk, 100, kind.spec.per_100gb_cents);
         return Money::from_cents(cents);
     }
@@ -159,6 +159,7 @@ pub fn rate_of(
     } else {
         cents += per(size.cores, 1, m.core_cents)
             + per(size.memory_gb, 1, m.memory_gb_cents)
+            + per(size.nvme_gb, 100, m.nvme_100gb_cents)
             + per(size.ssd_gb, 100, m.ssd_100gb_cents)
             + per(size.hdd_gb, 100, m.hdd_100gb_cents);
     }
@@ -215,8 +216,7 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
     }
     let mut sold = plan.clone();
     let mut price = plan.price.cents();
-    let disk = u64::from(need.ssd_gb) + u64::from(need.hdd_gb);
-    let disk = u32::try_from(disk).unwrap_or(u32::MAX);
+    let disk = need.disk_gb();
     if plan.sell_smaller {
         let size = &mut sold.size;
         // Nothing is cut away altogether: what is not asked for stays.
@@ -230,11 +230,16 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
             size.cores = cut(have.cores, need.cores);
             size.memory_gb = cut(have.memory_gb, need.memory_gb);
             if disk > 0 {
-                // Solid state space will do for spinning disk, but not the
-                // reverse.
-                let solid = need.ssd_gb.max(disk.saturating_sub(have.hdd_gb));
+                // Faster space will do for slower, but not the reverse.
+                let others = have.ssd_gb.saturating_add(have.hdd_gb);
+                let fastest = need.nvme_gb.max(disk.saturating_sub(others));
+                size.nvme_gb = have.nvme_gb.min(fastest);
+                let solid = need
+                    .solid_gb()
+                    .saturating_sub(size.nvme_gb)
+                    .max(disk.saturating_sub(size.nvme_gb.saturating_add(have.hdd_gb)));
                 size.ssd_gb = have.ssd_gb.min(solid);
-                size.hdd_gb = have.hdd_gb.min(disk.saturating_sub(size.ssd_gb));
+                size.hdd_gb = have.hdd_gb.min(disk.saturating_sub(size.solid_gb()));
             }
         }
         if have.traffic_gb > 0 {
@@ -276,8 +281,18 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
             1,
             offered.memory_gb_cents,
         )?;
-        more(&mut size.ssd_gb, need.ssd_gb, 100, offered.ssd_100gb_cents)?;
-        let short = disk.saturating_sub(size.ssd_gb.saturating_add(size.hdd_gb));
+        more(
+            &mut size.nvme_gb,
+            need.nvme_gb,
+            100,
+            offered.nvme_100gb_cents,
+        )?;
+        let wanting = need.solid_gb().saturating_sub(size.solid_gb());
+        if wanting > 0 {
+            let want = size.ssd_gb.saturating_add(wanting);
+            more(&mut size.ssd_gb, want, 100, offered.ssd_100gb_cents)?;
+        }
+        let short = disk.saturating_sub(size.disk_gb());
         if short > 0 {
             if offered.hdd_100gb_cents > 0 {
                 let want = size.hdd_gb + short;
@@ -335,6 +350,7 @@ impl Business {
             u.commit_100mbps_cents,
             u.core_cents,
             u.memory_gb_cents,
+            u.nvme_100gb_cents,
             u.ssd_100gb_cents,
             u.hdd_100gb_cents,
             u.traffic_tb_cents,
@@ -352,13 +368,14 @@ impl Business {
         }
         let sized = match terms.product {
             ProductKind::Dedicated | ProductKind::Vps => {
-                size.cores > 0 && size.memory_gb > 0 && size.ssd_gb + size.hdd_gb > 0
+                size.cores > 0 && size.memory_gb > 0 && size.disk_gb() > 0
             }
-            ProductKind::Service => size.ssd_gb + size.hdd_gb > 0,
+            ProductKind::Service => size.disk_gb() > 0,
             ProductKind::Colo => size.watts > 0 && (size.units > 0) != (size.cage_racks > 0),
         };
         let within = size.cores <= 1024
             && size.memory_gb <= 1 << 16
+            && size.nvme_gb <= 1 << 22
             && size.ssd_gb <= 1 << 22
             && size.hdd_gb <= 1 << 22
             && size.port_mbps <= 1_000_000

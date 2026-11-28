@@ -687,3 +687,94 @@ fn every_name_is_used_before_any_comes_round_again() {
         assert_eq!(first.len(), names.len().min(all), "{segment}");
     }
 }
+
+/// Runs a room that sells managed virtual servers for forty days, and says
+/// whether maintenance was asked for, and whether leaving it ever took a
+/// system down.
+fn managed_for_forty_days(by_hand: bool) -> (bool, bool) {
+    let mut room = selling();
+    let world = &mut room.world;
+    let managed = id("addon/managed");
+    let plans: Vec<(u32, PlanTerms)> = world
+        .game()
+        .business()
+        .plans()
+        .iter()
+        .map(|p| (p.number, p.terms.clone()))
+        .collect();
+    for (number, mut terms) in plans {
+        terms.addons.push(opendc_sim::business::PlanAddon {
+            addon: managed.clone(),
+            price: Money::from_cents(100),
+        });
+        world.apply(Command::SavePlan {
+            number: Some(number),
+            terms: Box::new(terms),
+            keep_old_prices: false,
+        });
+    }
+    if by_hand {
+        world.apply(Command::SetDeskByHand { on: true });
+    }
+    let patching = id("ticket/patching");
+    let (mut asked, mut down) = (false, false);
+    for _ in 0..40 * 24 {
+        world.run(60);
+        let business = world.game().business();
+        for ticket in business.tickets().iter().filter(|t| t.kind == patching) {
+            asked = true;
+            // Maintenance is planned, so it has its three days even though
+            // managed clients are otherwise owed twice as soon.
+            assert_eq!(ticket.due - ticket.opened, 72 * 60);
+        }
+        down |= business.clients().any(|c| c.unpatched > 0);
+    }
+    (asked, down)
+}
+
+#[test]
+fn managed_systems_need_maintenance_and_go_down_without_it() {
+    assert_eq!(managed_for_forty_days(false), (true, false));
+    assert_eq!(managed_for_forty_days(true), (true, true));
+}
+
+#[test]
+fn nvme_does_for_slower_space_but_not_the_reverse() {
+    let world = World::new("na");
+    let plan = |name| template(&world, name, None);
+    let (turbo, plain) = (plan("vps_nvme"), plan("vps_medium"));
+    let mut need = turbo.size;
+    // NVMe wanted: only a plan that has it, or sells it, will do.
+    assert!(fit(&world.registry, &turbo, &need).is_some());
+    need.cores = 2;
+    need.memory_gb = 4;
+    need.nvme_gb = 80;
+    need.traffic_gb = 2000;
+    assert!(fit(&world.registry, &plain, &need).is_none());
+    // Solid state wanted: NVMe does for it.
+    need.nvme_gb = 0;
+    need.ssd_gb = 80;
+    let sold = fit(&world.registry, &turbo, &need).unwrap();
+    assert!(sold.size.nvme_gb >= 80);
+    // Hard disk space wanted: a plan of its own sells it for less.
+    need.ssd_gb = 0;
+    need.hdd_gb = 500;
+    let bulk = fit(&world.registry, &plan("vps_hdd"), &need).unwrap();
+    assert_eq!(bulk.size.hdd_gb, 500);
+    assert!(going_rate(&world.registry, &bulk) < going_rate(&world.registry, &turbo));
+}
+
+#[test]
+fn every_new_service_has_software_and_can_be_sold() {
+    let mut world = World::new("na");
+    for (plan, system) in [
+        ("game_small", "stockade"),
+        ("mail_10", "letterbox"),
+        ("object_500", "silo"),
+        ("db_25", "rookery"),
+    ] {
+        let number = pool(&mut world, plan, system);
+        let terms = template(&world, plan, Some(number));
+        sell(&mut world, terms);
+    }
+}

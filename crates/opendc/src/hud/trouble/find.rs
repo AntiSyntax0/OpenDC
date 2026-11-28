@@ -306,6 +306,15 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
             });
         }
     }
+    let (cared, room) = business.care_load(registry);
+    if cared > room {
+        let text = fill(
+            strings,
+            "ui.problems.stretched",
+            &[&cared.to_string(), &room.to_string()],
+        );
+        list.company(Level::Warning, Goto::Business(Tab::Staff), text);
+    }
     let late = business.tickets().iter().filter(|t| t.late).count();
     if late > 0 {
         let text = strings.with("ui.monitor.late_tickets", &late.to_string());

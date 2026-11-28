@@ -117,6 +117,20 @@ impl Hud {
             ],
         );
         column.text(pass, &hours, theme::TEXT_SOFT);
+        let (cared, room) = business.care_load(registry);
+        if cared > 0 {
+            let text = fill(
+                strings,
+                "ui.business.cared",
+                &[&cared.to_string(), &room.to_string()],
+            );
+            let color = if cared > room {
+                theme::WARNING
+            } else {
+                theme::TEXT_SOFT
+            };
+            column.text(pass, &text, color);
+        }
         column.gap();
         let by_hand = business.desk_by_hand();
         let label = strings.get("ui.business.desk_by_hand");

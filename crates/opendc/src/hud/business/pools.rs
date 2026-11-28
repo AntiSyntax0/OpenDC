@@ -64,10 +64,10 @@ fn used(strings: &Strings, key: &str, taken: u64, room: u64, show: fn(u64) -> St
 }
 
 /// What a pool or server has sold of what it has.
-fn usage(strings: &Strings, taken: Resources, room: Resources) -> [String; 4] {
+fn usage(strings: &Strings, taken: Resources, room: Resources) -> Vec<String> {
     let threads = |milli: u64| format!("{}.{}", milli / 1000, milli % 1000 / 100);
     let memory = |mb: u64| words::gigabytes(mb / 1024);
-    [
+    let mut lines = vec![
         used(
             strings,
             "ui.business.used.cpu",
@@ -96,7 +96,18 @@ fn usage(strings: &Strings, taken: Resources, room: Resources) -> [String; 4] {
             room.hdd_gb,
             words::gigabytes,
         ),
-    ]
+    ];
+    // NVMe space is counted among the solid state space, and again here.
+    if room.nvme_gb > 0 {
+        lines.push(used(
+            strings,
+            "ui.business.used.nvme",
+            taken.nvme_gb,
+            room.nvme_gb,
+            words::gigabytes,
+        ));
+    }
+    lines
 }
 
 /// One ratio that can be turned up or down: its text, its value and how to
@@ -673,6 +684,7 @@ fn server_disks(
     for group in business.arrays(world.registry, world.game.plant(), server) {
         let media = strings.get(match group.media {
             Media::Hdd => "ui.business.media.hdd",
+            Media::Ssd if group.nvme => "ui.business.media.nvme",
             Media::Ssd => "ui.business.media.ssd",
         });
         let how = match group.level {
@@ -804,5 +816,9 @@ fn role_key(role: opendc_data::defs::Role) -> &'static str {
         Role::Hypervisor => "hypervisor",
         Role::Storage => "storage",
         Role::Web => "web",
+        Role::Game => "game",
+        Role::Mail => "mail",
+        Role::Cloud => "cloud",
+        Role::Database => "database",
     }
 }

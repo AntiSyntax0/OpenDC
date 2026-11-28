@@ -93,10 +93,10 @@ pub(super) fn covers(plan: &PlanTerms, need: &Sizing) -> bool {
     }
     have.cores >= need.cores
         && have.memory_gb >= need.memory_gb
-        // Solid state space will do for spinning disk, but not the reverse.
-        && have.ssd_gb >= need.ssd_gb
-        && u64::from(have.ssd_gb) + u64::from(have.hdd_gb)
-            >= u64::from(need.ssd_gb) + u64::from(need.hdd_gb)
+        // Faster space will do for slower, but not the reverse.
+        && have.nvme_gb >= need.nvme_gb
+        && have.solid_gb() >= need.solid_gb()
+        && have.disk_gb() >= need.disk_gb()
 }
 
 struct Shopper {
@@ -235,7 +235,7 @@ impl Business {
             };
             let addon_worth = self.market_worth(Money::from_cents(addon.spec.market_cents));
             // Backups are only on offer while there is somewhere to put them.
-            let disk = sold.size.ssd_gb + sold.size.hdd_gb;
+            let disk = sold.size.disk_gb();
             let gb = disk.saturating_mul(addon.spec.backup_percent.into()) / 100;
             let room = gb == 0 || self.backup_place(registry, plant, gb).is_some();
             match terms.addon(wanted) {

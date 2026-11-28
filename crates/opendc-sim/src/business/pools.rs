@@ -57,8 +57,12 @@ pub struct Member {
     pub cores: u32,
     pub threads: u32,
     pub memory_gb: u32,
+    /// All the solid state space, NVMe included.
     pub ssd_gb: u32,
     pub hdd_gb: u32,
+    /// How much of the solid state space is on NVMe drives.
+    #[serde(default)]
+    pub nvme_gb: u32,
     pub port_mbps: u32,
     /// The compute score of all its processors, as cooled and fed.
     pub compute: u32,
@@ -87,6 +91,7 @@ impl Member {
         let nodes = u32::from(self.nodes.max(1));
         nodes == 1
             || (wanted.memory_mb <= u64::from(self.memory_gb / nodes) * 1024
+                && wanted.nvme_gb <= u64::from(self.nvme_gb / nodes)
                 && wanted.ssd_gb <= u64::from(self.ssd_gb / nodes)
                 && wanted.hdd_gb <= u64::from(self.hdd_gb / nodes))
     }
@@ -131,8 +136,11 @@ fn wired_nodes(registry: &Registry, plant: &Plant, gear: u32) -> u8 {
 pub struct Resources {
     pub cpu_milli: u64,
     pub memory_mb: u64,
+    /// All the solid state space, NVMe included.
     pub ssd_gb: u64,
     pub hdd_gb: u64,
+    /// How much of the solid state space has to be, or is, on NVMe.
+    pub nvme_gb: u64,
 }
 
 impl Resources {
@@ -150,11 +158,13 @@ impl Resources {
         self.memory_mb += other.memory_mb;
         self.ssd_gb += other.ssd_gb;
         self.hdd_gb += other.hdd_gb;
+        self.nvme_gb += other.nvme_gb;
     }
 
     pub(super) fn fits(self, taken: Self, room: Self) -> bool {
         taken.cpu_milli + self.cpu_milli <= room.cpu_milli
             && taken.memory_mb + self.memory_mb <= room.memory_mb
+            && taken.nvme_gb + self.nvme_gb <= room.nvme_gb
             && taken.ssd_gb + self.ssd_gb <= room.ssd_gb
             && taken.hdd_gb + self.hdd_gb <= room.hdd_gb
     }
@@ -180,8 +190,9 @@ pub(super) fn demand_for(registry: &Registry, service: Option<&Id>, size: &Sizin
     Resources {
         cpu_milli,
         memory_mb,
-        ssd_gb: size.ssd_gb.into(),
+        ssd_gb: size.solid_gb().into(),
         hdd_gb: size.hdd_gb.into(),
+        nvme_gb: size.nvme_gb.into(),
     }
 }
 
@@ -290,6 +301,7 @@ impl Business {
             ),
             ssd_gb: over(member.ssd_gb.into(), oversell.disk),
             hdd_gb: over(member.hdd_gb.into(), oversell.disk),
+            nvme_gb: over(member.nvme_gb.into(), oversell.disk),
         }
     }
 
@@ -341,7 +353,8 @@ impl Business {
         let tenants = self.hosted(gear).count() + self.contract_units_on(gear);
         m.cores / nodes >= size.cores
             && m.memory_gb / nodes >= size.memory_gb
-            && m.ssd_gb / nodes >= size.ssd_gb
+            && m.nvme_gb / nodes >= size.nvme_gb
+            && m.ssd_gb / nodes >= size.solid_gb()
             && m.hdd_gb / nodes >= size.hdd_gb
             && m.port_mbps >= size.port_mbps
             && !shared
@@ -428,7 +441,7 @@ impl Business {
             .filter_map(|id| registry.addon.get(id))
             .map(|a| u32::from(a.spec.backup_percent))
             .sum();
-        let gb = (terms.size.ssd_gb + terms.size.hdd_gb).saturating_mul(percent) / 100;
+        let gb = terms.size.disk_gb().saturating_mul(percent) / 100;
         let backup = if gb == 0 {
             None
         } else {
@@ -556,6 +569,7 @@ impl Business {
             memory_gb: figures.memory_gb * all,
             ssd_gb: 0,
             hdd_gb: 0,
+            nvme_gb: 0,
             port_mbps: fastest.unwrap_or(0),
             raid_memory_gb: 0,
             raid_threads: 0,

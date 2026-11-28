@@ -117,6 +117,7 @@ wrong = [
 id = "site_help"
 name = "Website will not load"
 products = ["service"]
+roles = ["web"]
 cause = "routine"
 minutes = 20
 due_hours = 12
@@ -276,4 +277,140 @@ right = "Confirm the new price and a time, then move them"
 wrong = [
     "Give them the bigger plan free and unannounced",
     "Suggest they use their service less",
+]
+
+[[ticket]]
+id = "patching"
+name = "Maintenance on a managed system"
+products = ["dedicated", "vps", "service"]
+cause = "care"
+minutes = 20
+due_hours = 72
+weight = 1
+late_penalty = 40
+automate_fee = 900
+automate_monthly = 20
+
+[[ticket.cases]]
+says = "Maintenance is due: security updates are waiting for this system."
+right = "Check the backup, apply the updates in the agreed window, then test"
+wrong = [
+    "Update at once in the middle of their busy day",
+    "Mark it done and look again next month",
+]
+
+[[ticket.cases]]
+says = "Maintenance is due: the logs show a disk slowly filling up."
+right = "Find what is growing, clear it safely and set an alert"
+wrong = [
+    "Delete the largest files you can find",
+    "Wait until the client notices",
+]
+
+[[ticket]]
+id = "game_help"
+name = "Game server trouble"
+products = ["service"]
+roles = ["game"]
+cause = "routine"
+minutes = 20
+due_hours = 6
+weight = 35
+late_penalty = 40
+
+[[ticket.cases]]
+says = "Players say the world stutters every few minutes."
+right = "Check the server's tick rate and what runs when it stutters"
+wrong = [
+    "Tell the players to lower their graphics",
+    "Wipe the world and start over",
+]
+
+[[ticket.cases]]
+says = "The server will not start since I added a plugin."
+right = "Read the start log and turn the new plugin off"
+wrong = [
+    "Delete all of the plugins",
+    "Reinstall the whole server",
+]
+
+[[ticket]]
+id = "mail_help"
+name = "Mail not arriving"
+products = ["service"]
+roles = ["mail"]
+cause = "routine"
+minutes = 20
+due_hours = 6
+weight = 35
+late_penalty = 40
+
+[[ticket.cases]]
+says = "Our messages land in other people's spam folders."
+right = "Check the domain's mail records and the address's reputation"
+wrong = [
+    "Tell them to send everything twice",
+    "Turn off spam checks for everyone",
+]
+
+[[ticket.cases]]
+says = "One of our people gets no mail since this morning."
+right = "Look at the mail log and that mailbox's rules and quota"
+wrong = [
+    "Delete and recreate the mailbox",
+    "Restart their computer",
+]
+
+[[ticket]]
+id = "object_help"
+name = "Storage access trouble"
+products = ["service"]
+roles = ["cloud"]
+cause = "routine"
+minutes = 20
+due_hours = 8
+weight = 30
+late_penalty = 30
+
+[[ticket.cases]]
+says = "Our program is suddenly told 'access denied'."
+right = "Check which key it uses and what that key is allowed"
+wrong = [
+    "Make the whole bucket public",
+    "Send them the master key",
+]
+
+[[ticket.cases]]
+says = "Uploads of large files keep failing."
+right = "Check the size limits and suggest uploading in parts"
+wrong = [
+    "Ask them to keep files small",
+    "Delete old files without asking",
+]
+
+[[ticket]]
+id = "database_help"
+name = "Slow queries"
+products = ["service"]
+roles = ["database"]
+cause = "routine"
+minutes = 30
+due_hours = 6
+weight = 35
+late_penalty = 40
+
+[[ticket.cases]]
+says = "A report that took seconds now takes minutes."
+right = "Look at the slow query log and check for a missing index"
+wrong = [
+    "Give them a bigger plan unasked",
+    "Restart the database at midday",
+]
+
+[[ticket.cases]]
+says = "The application says there are too many connections."
+right = "Find what holds connections open and set up pooling"
+wrong = [
+    "Remove the limit entirely",
+    "Drop the oldest tables",
 ]

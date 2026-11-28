@@ -28,6 +28,8 @@ const RESTORE_MINUTES: u16 = 8 * 60;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub media: Media,
+    /// Whether these are NVMe drives, which are set up apart from others.
+    pub nvme: bool,
     /// Where each drive is, and which it is.
     pub drives: Vec<(Slot, Id)>,
     /// How they are joined. Without it, losing any one loses data.
@@ -73,6 +75,10 @@ fn holds(level: RaidLevel, n: u64, smallest: u64) -> u64 {
         }
 }
 
+fn is_nvme(interface: DriveInterface) -> bool {
+    matches!(interface, DriveInterface::NvmeU2 | DriveInterface::NvmeM2)
+}
+
 /// How a server's drives come out when its pool asks for a level of RAID and
 /// perhaps a hot spare. A controller card does it if it can, and otherwise
 /// the system, if it can. Where there are too few drives for the level, two or
@@ -94,15 +100,16 @@ pub fn layout(
         .filter_map(|f| registry.controller.get(&f.part))
         .filter(|c| c.spec.item.mode == ControllerMode::Raid)
         .collect();
-    [Media::Ssd, Media::Hdd]
+    [(Media::Ssd, true), (Media::Ssd, false), (Media::Hdd, false)]
         .into_iter()
-        .filter_map(|media| {
+        .filter_map(|(media, nvme)| {
             let mut drives = Vec::new();
             let mut sizes = Vec::new();
             let mut interfaces: Vec<DriveInterface> = Vec::new();
             for fit in design.parts() {
                 if let Some(drive) = registry.drive.get(&fit.part)
                     && drive.spec.item.media == media
+                    && is_nvme(drive.spec.item.interface) == nvme
                 {
                     drives.push((fit.slot, fit.part.clone()));
                     sizes.push(u64::from(drive.spec.item.capacity_gb));
@@ -142,6 +149,7 @@ pub fn layout(
             };
             Some(Group {
                 media,
+                nvme,
                 drives,
                 level,
                 hardware: level.is_some_and(on_card),
@@ -150,6 +158,16 @@ pub fn layout(
             })
         })
         .collect()
+}
+
+/// Whether something of this size may have data on an array of this kind. What
+/// only has to be solid state may be on NVMe too.
+pub(super) fn keeps_on(size: &opendc_data::defs::Sizing, media: Media, nvme: bool) -> bool {
+    match media {
+        Media::Ssd if nvme => size.solid_gb() > 0,
+        Media::Ssd => size.ssd_gb > 0,
+        Media::Hdd => size.hdd_gb > 0,
+    }
 }
 
 /// A drive that has died.
@@ -286,6 +304,25 @@ impl Business {
         Ok(())
     }
 
+    /// Works out how much of each server's solid state space is on NVMe, for
+    /// a game saved before the two were counted apart.
+    pub(crate) fn count_nvme(&mut self, registry: &Registry, plant: &Plant) {
+        let servers: Vec<u32> = self.members.keys().copied().collect();
+        for gear in servers {
+            let found: u64 = self
+                .arrays(registry, plant, gear)
+                .iter()
+                .filter(|g| g.nvme)
+                .map(|g| g.usable_gb)
+                .sum();
+            if let Some(member) = self.members.get_mut(&gear) {
+                let nodes = u32::from(member.nodes.max(1));
+                let found = u32::try_from(found).unwrap_or(u32::MAX);
+                member.nvme_gb = found.saturating_mul(nodes).min(member.ssd_gb);
+            }
+        }
+    }
+
     /// Works out what a pooled server has to sell, as its drives are set up.
     pub(super) fn measure(&mut self, registry: &Registry, plant: &Plant, gear: u32) {
         let groups = self.arrays(registry, plant, gear);
@@ -305,9 +342,12 @@ impl Business {
             .any(|g| matches!(g.level, Some(RaidLevel::Raid5 | RaidLevel::Raid6)));
         let memory = u8::from(software.count() > 0);
         let (ssd, hdd) = (usable(Media::Ssd), usable(Media::Hdd));
+        let nvme: u64 = groups.iter().filter(|g| g.nvme).map(|g| g.usable_gb).sum();
+        let nvme = u32::try_from(nvme).unwrap_or(u32::MAX);
         if let Some(member) = self.members.get_mut(&gear) {
             let nodes = u32::from(member.nodes.max(1));
             (member.ssd_gb, member.hdd_gb) = (ssd.saturating_mul(nodes), hdd.saturating_mul(nodes));
+            member.nvme_gb = nvme.saturating_mul(nodes);
             member.raid_memory_gb = memory;
             member.raid_threads = u8::from(parity);
         }
@@ -392,7 +432,7 @@ impl Business {
         } else {
             None
         };
-        let media = group.media;
+        let (media, nvme) = (group.media, group.nvme);
         let drive = ground
             .registry
             .name_of(&part)
@@ -415,17 +455,14 @@ impl Business {
         );
         self.tell(ground.date, &server, &drive, Event::DriveFailed);
         if lost {
-            self.lose_data(ground, gear, media);
+            self.lose_data(ground, gear, media, nvme);
         }
         self.fit_spares(ground);
     }
 
     /// An array is gone, and with it what was on it.
-    fn lose_data(&mut self, ground: &mut Ground<'_>, gear: u32, media: Media) {
-        let uses = |size: &opendc_data::defs::Sizing| match media {
-            Media::Ssd => size.ssd_gb > 0,
-            Media::Hdd => size.hdd_gb > 0,
-        };
+    fn lose_data(&mut self, ground: &mut Ground<'_>, gear: u32, media: Media, nvme: bool) {
+        let uses = |size: &opendc_data::defs::Sizing| keeps_on(size, media, nvme);
         let mut gone = Vec::new();
         let mut homeless = Vec::new();
         for client in self.clients.values() {
@@ -498,7 +535,7 @@ impl Business {
         for number in leaving {
             self.leave(ground, number, Leaving::Unhappy);
         }
-        self.lose_contract_data(ground, gear, media);
+        self.lose_contract_data(ground, gear, media, nvme);
         // Whatever is left on the machine has to be set up afresh.
         self.wipe(ground.registry, gear);
     }

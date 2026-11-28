@@ -142,6 +142,7 @@ enum Field {
     Pool,
     Cores,
     Memory,
+    Nvme,
     Ssd,
     Hdd,
     Units,
@@ -174,6 +175,7 @@ enum Field {
 enum Extra {
     Core,
     Memory,
+    Nvme,
     Ssd,
     Hdd,
     Traffic,
@@ -186,6 +188,7 @@ impl Extra {
         match self {
             Self::Core => "up_core",
             Self::Memory => "up_memory",
+            Self::Nvme => "up_nvme",
             Self::Ssd => "up_ssd",
             Self::Hdd => "up_hdd",
             Self::Traffic => "up_traffic",
@@ -198,6 +201,7 @@ impl Extra {
         match self {
             Self::Core => &mut upgrades.core_cents,
             Self::Memory => &mut upgrades.memory_gb_cents,
+            Self::Nvme => &mut upgrades.nvme_100gb_cents,
             Self::Ssd => &mut upgrades.ssd_100gb_cents,
             Self::Hdd => &mut upgrades.hdd_100gb_cents,
             Self::Traffic => &mut upgrades.traffic_tb_cents,
@@ -212,6 +216,7 @@ impl Extra {
         match self {
             Self::Core => one.cores = 1,
             Self::Memory => one.memory_gb = 1,
+            Self::Nvme => one.nvme_gb = 100,
             Self::Ssd => one.ssd_gb = 100,
             Self::Hdd => one.hdd_gb = 100,
             Self::Traffic => one.traffic_gb = 1000,
@@ -244,6 +249,7 @@ impl Extra {
             ProductKind::Vps => &[
                 Self::Core,
                 Self::Memory,
+                Self::Nvme,
                 Self::Ssd,
                 Self::Hdd,
                 Self::Traffic,
@@ -252,12 +258,13 @@ impl Extra {
             // A whole server has the processors it has.
             ProductKind::Dedicated => &[
                 Self::Memory,
+                Self::Nvme,
                 Self::Ssd,
                 Self::Hdd,
                 Self::Traffic,
                 Self::Commit,
             ],
-            ProductKind::Service => &[Self::Ssd, Self::Hdd],
+            ProductKind::Service => &[Self::Nvme, Self::Ssd, Self::Hdd],
             ProductKind::Colo => &[Self::Watts, Self::Traffic, Self::Commit],
         }
     }
@@ -271,9 +278,9 @@ fn fields(terms: &PlanTerms, addons: usize) -> Vec<Field> {
     }
     out.extend(match terms.product {
         ProductKind::Dedicated | ProductKind::Vps => {
-            [F::Cores, F::Memory, F::Ssd, F::Hdd].as_slice()
+            [F::Cores, F::Memory, F::Nvme, F::Ssd, F::Hdd].as_slice()
         }
-        ProductKind::Service => [F::Ssd, F::Hdd].as_slice(),
+        ProductKind::Service => [F::Nvme, F::Ssd, F::Hdd].as_slice(),
         ProductKind::Colo => [F::Units, F::Cage, F::Watts].as_slice(),
     });
     out.extend([F::Port, F::Traffic]);
@@ -322,6 +329,7 @@ fn shown(world: &World<'_>, strings: &Strings, terms: &PlanTerms, field: Field) 
         }
         F::Cores => [text("cores"), size.cores.to_string()],
         F::Memory => [text("memory"), gb(size.memory_gb)],
+        F::Nvme => [text("nvme"), gb(size.nvme_gb)],
         F::Ssd => [text("ssd"), gb(size.ssd_gb)],
         F::Hdd => [text("hdd"), gb(size.hdd_gb)],
         F::Units => [text("units"), format!("{}U", size.units)],
@@ -488,6 +496,7 @@ fn change(world: &World<'_>, terms: &mut PlanTerms, field: Field, up: bool) {
         }
         F::Cores => size(&mut sizing.cores, CORES),
         F::Memory => size(&mut sizing.memory_gb, MEMORY),
+        F::Nvme => size(&mut sizing.nvme_gb, SSD),
         F::Ssd => size(&mut sizing.ssd_gb, SSD),
         F::Hdd => size(&mut sizing.hdd_gb, HDD),
         // Space is either units in shared racks or racks in a cage.

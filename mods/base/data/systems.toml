@@ -113,3 +113,96 @@ ticket_percent = 55
 install_minutes = 40
 memory_gb = 2
 software_raid = ["raid0", "raid1", "raid10"]
+
+[[os]]
+id = "stockade"
+name = "Stockade Panel"
+description = "A free control panel for game servers, kept up by enthusiasts. Expect questions."
+role = "game"
+ticket_percent = 130
+install_minutes = 40
+memory_gb = 2
+software_raid = ["raid0", "raid1", "raid10"]
+
+[[os]]
+id = "muster"
+name = "Muster Game Cloud"
+description = "Game hosting software licensed by the server rented. Players mostly sort themselves out."
+role = "game"
+fee_cents = 150
+licence = "client"
+supported = true
+ticket_percent = 60
+install_minutes = 40
+memory_gb = 3
+software_raid = ["raid0", "raid1", "raid10"]
+
+[[os]]
+id = "letterbox"
+name = "Letterbox"
+description = "A free mail server stack. Powerful and fussy."
+role = "mail"
+ticket_percent = 130
+install_minutes = 40
+memory_gb = 2
+software_raid = ["raid0", "raid1", "raid10"]
+
+[[os]]
+id = "postwright"
+name = "Postwright Suite"
+description = "Mail software licensed by the account, with spam filtering that works."
+role = "mail"
+fee_cents = 60
+licence = "client"
+supported = true
+ticket_percent = 60
+install_minutes = 40
+memory_gb = 3
+software_raid = ["raid0", "raid1", "raid10"]
+
+[[os]]
+id = "silo"
+name = "Silo"
+description = "Free object storage that spreads copies across a server's drives."
+role = "cloud"
+ticket_percent = 115
+install_minutes = 40
+memory_gb = 4
+software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+
+[[os]]
+id = "vaultline"
+name = "Vaultline"
+description = "Object storage licensed by the terabyte of raw disk, with a vendor behind it."
+role = "cloud"
+fee_cents = 150
+licence = "terabyte"
+supported = true
+ticket_percent = 65
+install_minutes = 40
+memory_gb = 4
+software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+
+[[os]]
+id = "rookery"
+name = "Rookery DB"
+description = "A free database stack. You are the database administrator."
+role = "database"
+ticket_percent = 130
+install_minutes = 40
+memory_gb = 3
+software_raid = ["raid0", "raid1", "raid10"]
+
+[[os]]
+id = "ledgerline"
+name = "Ledgerline Database"
+description = "A commercial database licensed by the core. Clients who care ask for it by name."
+role = "database"
+fee_cents = 300
+licence = "core"
+supported = true
+licence_min = 8
+ticket_percent = 60
+install_minutes = 40
+memory_gb = 4
+software_raid = ["raid0", "raid1", "raid10"]

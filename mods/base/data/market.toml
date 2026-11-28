@@ -9,6 +9,7 @@ product = "dedicated"
 base_cents = 6500
 core_cents = 900
 memory_gb_cents = 180
+nvme_100gb_cents = 550
 ssd_100gb_cents = 400
 hdd_100gb_cents = 60
 port_100mbps_cents = 80
@@ -22,6 +23,7 @@ product = "vps"
 base_cents = 400
 core_cents = 450
 memory_gb_cents = 260
+nvme_100gb_cents = 900
 ssd_100gb_cents = 600
 hdd_100gb_cents = 150
 port_100mbps_cents = 30
@@ -58,3 +60,43 @@ thread_milli = 20
 memory_mb = 64
 base_cents = 400
 per_100gb_cents = 220
+
+[[service_type]]
+id = "game"
+name = "Game server"
+description = "A hosted world for a group of players."
+role = "game"
+thread_milli = 900
+memory_mb = 3072
+base_cents = 900
+per_100gb_cents = 3000
+
+[[service_type]]
+id = "email"
+name = "Email hosting"
+description = "Mailboxes for a domain."
+role = "mail"
+thread_milli = 40
+memory_mb = 256
+base_cents = 300
+per_100gb_cents = 1500
+
+[[service_type]]
+id = "object"
+name = "Cloud object storage"
+description = "Space that programs store things in over the network."
+role = "cloud"
+thread_milli = 15
+memory_mb = 64
+base_cents = 300
+per_100gb_cents = 280
+
+[[service_type]]
+id = "database"
+name = "Managed database"
+description = "A database that you keep running and patched."
+role = "database"
+thread_milli = 600
+memory_mb = 4096
+base_cents = 2500
+per_100gb_cents = 4000

@@ -45,7 +45,7 @@ pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
 pub use staff::{Employee, MAX_STAFF};
 pub use storage::{DriveFault, Group, layout};
 pub use support::Case;
-pub use support::{Priority, SUPPORT_HOURS, Ticket};
+pub use support::{CARED_PER_DESK, Priority, SUPPORT_HOURS, Ticket};
 pub use traffic::{HostLoad, LinkLoad, Traffic, hour_percent};
 
 /// Reputation runs from nothing to this.

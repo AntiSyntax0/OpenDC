@@ -225,15 +225,16 @@ impl Checker<'_> {
     fn sizing(&mut self, product: ProductKind, size: &Sizing) {
         let ok = match product {
             ProductKind::Dedicated | ProductKind::Vps => {
-                size.cores > 0 && size.memory_gb > 0 && size.ssd_gb + size.hdd_gb > 0
+                size.cores > 0 && size.memory_gb > 0 && size.disk_gb() > 0
             }
-            ProductKind::Service => size.ssd_gb + size.hdd_gb > 0,
+            ProductKind::Service => size.disk_gb() > 0,
             ProductKind::Colo => size.watts > 0 && (size.units > 0) != (size.cage_racks > 0),
         };
         self.require(ok, "a size is missing what its product needs");
         self.require(
             size.cores <= 1024
                 && size.memory_gb <= 1 << 16
+                && size.nvme_gb <= 1 << 22
                 && size.ssd_gb <= 1 << 22
                 && size.hdd_gb <= 1 << 22
                 && size.port_mbps <= 1_000_000
@@ -785,7 +786,7 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         check.rate(&[s.base_cents, s.per_100gb_cents]);
         check.require(
             s.role != Role::BareMetal && s.role != Role::Hypervisor,
-            "a service runs on 'storage' or 'web' pools",
+            "a service cannot run on whole servers or virtual server pools",
         );
         check.require(
             s.thread_milli <= 64_000 && s.memory_mb <= 1 << 20,
@@ -951,7 +952,15 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
                 (_, true) => ProductKind::Service,
                 (Role::BareMetal, false) => ProductKind::Dedicated,
                 (Role::Hypervisor, false) => ProductKind::Vps,
-                (Role::Web | Role::Storage, false) => {
+                (
+                    Role::Web
+                    | Role::Storage
+                    | Role::Game
+                    | Role::Mail
+                    | Role::Cloud
+                    | Role::Database,
+                    false,
+                ) => {
                     check.fail("needs a 'service' for its role".to_owned());
                     ProductKind::Service
                 }

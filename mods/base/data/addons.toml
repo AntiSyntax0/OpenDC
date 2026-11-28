@@ -28,11 +28,14 @@ cost_cents = 300
 [[addon]]
 id = "managed"
 name = "Managed support"
-description = "You look after their software too. Expect more tickets."
+description = "You patch and look after their system. Their tickets are owed twice as soon and sour them twice as much when late. Maintenance comes every two weeks, and leaving it overdue takes their system down. They break less and stay longer. Each support desk can look after 15."
 products = ["dedicated", "vps", "service"]
 market_cents = 2500
 cost_cents = 700
-ticket_percent = 180
+ticket_percent = 70
+due_percent = 50
+penalty_percent = 200
+care_days = 14
 
 [[addon]]
 id = "remote_hands"

@@ -1,14 +1,17 @@
 //! Support tickets: what clients ask for, who sees to it and how quickly.
 
-use opendc_data::defs::{ProductKind, StaffJob, TicketCause};
+use opendc_data::defs::{ProductKind, Role, StaffJob, TicketCause};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
+use super::clients::UNPATCHED_MINUTES;
 use super::{Business, ClientState, Ground};
 use crate::Complexity;
 use crate::plant::{Kind, Plant};
 use crate::{CommandError as E, Money};
 
+/// How many managed clients a desk of the usual speed can look after.
+pub const CARED_PER_DESK: u32 = 15;
 /// The hours the support desk is staffed.
 pub const SUPPORT_HOURS: (u32, u32) = (8, 22);
 /// How long automation takes over a ticket.
@@ -244,12 +247,24 @@ impl Business {
         if hands_on && let Some(gear) = machine {
             ground.plant.add_ticket_work(number, gear, minutes);
         }
+        // Some add-ons promise a quicker answer.
+        let due_percent = self.clients.get(&client).map_or(100, |c| {
+            c.addons
+                .iter()
+                .filter_map(|a| ground.registry.addon.get(a))
+                .map(|a| u64::from(a.spec.due_percent))
+                .min()
+                .unwrap_or(100)
+        });
+        // Maintenance is planned work, and its time is its own.
+        let care = spec.cause == TicketCause::Care;
+        let wait = u64::from(spec.due_hours) * 60 * if care { 100 } else { due_percent } / 100;
         self.tickets.push(Ticket {
             number,
             client,
             kind: kind.clone(),
             opened: ground.now,
-            due: ground.now + u64::from(spec.due_hours) * 60,
+            due: ground.now + wait,
             left: minutes,
             hands_on,
             late: false,
@@ -258,11 +273,12 @@ impl Business {
         });
     }
 
-    /// Picks a kind of ticket for a client by the kinds' weights.
+    /// Picks a kind of ticket for a client by the kinds' weights. `role` is
+    /// that of the pools their service runs on.
     fn pick_kind(
         &self,
         ground: &mut Ground<'_>,
-        product: ProductKind,
+        (product, role): (ProductKind, Option<Role>),
         cause: TicketCause,
     ) -> Option<Id> {
         let kinds: Vec<(&Id, u32)> = ground
@@ -270,6 +286,9 @@ impl Business {
             .ticket
             .iter()
             .filter(|(_, t)| t.spec.cause == cause && t.spec.products.contains(&product))
+            .filter(|(_, t)| {
+                t.spec.roles.is_empty() || role.is_some_and(|r| t.spec.roles.contains(&r))
+            })
             .map(|(id, t)| (id, u32::from(t.spec.weight)))
             .collect();
         let total: u32 = kinds.iter().map(|&(_, w)| w).sum();
@@ -287,6 +306,12 @@ impl Business {
         })
     }
 
+    /// What a client bought, and for a service the role of pools it runs on.
+    fn sold_as(&self, registry: &Registry, client: u32) -> Option<(ProductKind, Option<Role>)> {
+        let terms = &self.client(client)?.terms;
+        Some((terms.product, self.role_for(registry, terms)))
+    }
+
     fn has_ticket_of(&self, registry: &Registry, client: u32, cause: TicketCause) -> bool {
         self.tickets.iter().any(|t| {
             t.client == client
@@ -295,6 +320,43 @@ impl Business {
                     .get(&t.kind)
                     .is_some_and(|k| k.spec.cause == cause)
         })
+    }
+
+    /// The managed clients in service, and how many the day's desks can look
+    /// after.
+    pub fn care_load(&self, registry: &Registry) -> (u32, u32) {
+        let cared = self
+            .clients
+            .values()
+            .filter(|c| c.state == ClientState::Active)
+            .filter(|c| super::clients::care_days(registry, c).is_some())
+            .count();
+        let hired: u32 = self
+            .desks(registry, StaffJob::Support)
+            .into_iter()
+            .map(u32::from)
+            .sum();
+        // Whoever answers by hand, the company's own desk counts.
+        let room = (100 + hired) * CARED_PER_DESK / 100;
+        (cared as u32, room)
+    }
+
+    /// A round of maintenance falls due. One that finds the last still
+    /// overdue finds the system down as well.
+    pub(super) fn care_for(&mut self, ground: &mut Ground<'_>, number: u32) {
+        if self.has_ticket_of(ground.registry, number, TicketCause::Care) {
+            let overdue = self.tickets.iter().any(|t| t.client == number && t.late);
+            if overdue && let Some(client) = self.clients.get_mut(&number) {
+                client.unpatched = UNPATCHED_MINUTES;
+            }
+            return;
+        }
+        let Some(sold) = self.sold_as(ground.registry, number) else {
+            return;
+        };
+        if let Some(kind) = self.pick_kind(ground, sold, TicketCause::Care) {
+            self.open_ticket(ground, number, &kind, None);
+        }
     }
 
     /// An hour's new tickets: everyday requests, and complaints.
@@ -323,29 +385,32 @@ impl Business {
                     sum * u32::from(a.spec.ticket_percent) / 100
                 });
             if ground.rng.below(HOURLY) < segment.spec.tickets_milli * extra {
-                raised.push((client.number, client.terms.product, TicketCause::Routine));
+                raised.push((client.number, TicketCause::Routine));
             }
             if client.down_minutes >= 30 && !client.complained.0 {
                 client.complained.0 = true;
                 if ground.rng.below(2) == 0 {
-                    raised.push((client.number, client.terms.product, TicketCause::Down));
+                    raised.push((client.number, TicketCause::Down));
                 }
             }
             if client.slow_hours >= 3 && !client.complained.1 {
                 client.complained.1 = true;
                 if ground.rng.below(100) < 30 {
-                    raised.push((client.number, client.terms.product, TicketCause::Slow));
+                    raised.push((client.number, TicketCause::Slow));
                 }
             }
         }
-        for (client, product, cause) in raised {
+        for (client, cause) in raised {
             let busy = match cause {
                 TicketCause::Routine => {
                     self.tickets.iter().filter(|t| t.client == client).count() >= OPEN_PER_CLIENT
                 }
                 _ => self.has_ticket_of(registry, client, cause),
             };
-            if !busy && let Some(kind) = self.pick_kind(ground, product, cause) {
+            if !busy
+                && let Some(sold) = self.sold_as(ground.registry, client)
+                && let Some(kind) = self.pick_kind(ground, sold, cause)
+            {
                 self.open_ticket(ground, client, &kind, None);
             }
         }
@@ -362,13 +427,13 @@ impl Business {
         let Some(plan) = self.better_plan(number) else {
             return;
         };
-        let Some(product) = self.client(number).map(|c| c.terms.product) else {
+        let Some(sold) = self.sold_as(ground.registry, number) else {
             return;
         };
         if self.has_ticket_of(ground.registry, number, TicketCause::Upgrade) {
             return;
         }
-        if let Some(kind) = self.pick_kind(ground, product, TicketCause::Upgrade) {
+        if let Some(kind) = self.pick_kind(ground, sold, TicketCause::Upgrade) {
             self.open_ticket(ground, number, &kind, Some(plan));
         }
     }
@@ -531,13 +596,21 @@ impl Business {
             if ground.now <= ticket.due {
                 continue;
             }
-            let penalty = ground
-                .registry
-                .ticket
-                .get(&ticket.kind)
-                .map_or(0, |k| k.spec.late_penalty);
+            let kind = ground.registry.ticket.get(&ticket.kind);
+            let penalty = kind.map_or(0, |k| k.spec.late_penalty);
             if let Some(client) = self.clients.get_mut(&ticket.client) {
-                client.upset(penalty.into());
+                let percent = client
+                    .addons
+                    .iter()
+                    .filter_map(|a| ground.registry.addon.get(a))
+                    .map(|a| i64::from(a.spec.penalty_percent))
+                    .max()
+                    .unwrap_or(100);
+                client.upset(i64::from(penalty) * percent / 100);
+                // Left unpatched, their system gives out.
+                if !ticket.late && kind.is_some_and(|k| k.spec.cause == TicketCause::Care) {
+                    client.unpatched = UNPATCHED_MINUTES;
+                }
             }
             fresh += i64::from(!ticket.late);
             ticket.late = true;

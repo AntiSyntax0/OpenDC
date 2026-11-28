@@ -245,3 +245,181 @@ addons = [
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
 ]
+
+[[plan_template]]
+id = "vps_hdd"
+name = "VPS Bulk"
+product = "vps"
+size = { cores = 2, memory_gb = 4, hdd_gb = 500, port_mbps = 1000, traffic_gb = 3000 }
+price_cents = 3900
+overage_tb_cents = 600
+upgrades = { core_cents = 500, memory_gb_cents = 300, hdd_100gb_cents = 200, traffic_tb_cents = 250 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "vps_nvme"
+name = "VPS Turbo"
+product = "vps"
+size = { cores = 4, memory_gb = 8, nvme_gb = 160, port_mbps = 1000, traffic_gb = 5000 }
+price_cents = 7400
+overage_tb_cents = 600
+upgrades = { core_cents = 500, memory_gb_cents = 300, nvme_100gb_cents = 1000, traffic_tb_cents = 250 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "dedicated_storage"
+name = "Dedicated Storage"
+product = "dedicated"
+size = { cores = 4, memory_gb = 16, hdd_gb = 8000, port_mbps = 1000, traffic_gb = 10000 }
+price_cents = 17900
+setup_cents = 5000
+overage_tb_cents = 500
+upgrades = { memory_gb_cents = 200, hdd_100gb_cents = 70, traffic_tb_cents = 250 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "dedicated_hybrid"
+name = "Dedicated Hybrid"
+product = "dedicated"
+size = { cores = 6, memory_gb = 32, ssd_gb = 480, hdd_gb = 4000, port_mbps = 1000, traffic_gb = 10000 }
+price_cents = 24900
+setup_cents = 5000
+overage_tb_cents = 500
+upgrades = { memory_gb_cents = 200, ssd_100gb_cents = 450, hdd_100gb_cents = 70, traffic_tb_cents = 250 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "dedicated_nvme"
+name = "Dedicated NVMe"
+product = "dedicated"
+size = { cores = 8, memory_gb = 64, nvme_gb = 1920, port_mbps = 1000, traffic_gb = 10000 }
+price_cents = 36900
+setup_cents = 5000
+overage_tb_cents = 500
+upgrades = { memory_gb_cents = 200, nvme_100gb_cents = 600, traffic_tb_cents = 250 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "game_small"
+name = "Game Server"
+product = "service"
+service = "base:service_type/game"
+size = { ssd_gb = 10, port_mbps = 100 }
+price_cents = 1200
+upgrades = { ssd_100gb_cents = 3200 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 300 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+]
+
+[[plan_template]]
+id = "game_large"
+name = "Game Server Plus"
+product = "service"
+service = "base:service_type/game"
+size = { ssd_gb = 25, port_mbps = 1000 }
+price_cents = 1650
+upgrades = { ssd_100gb_cents = 3200 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 400 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "mail_10"
+name = "Email 10 GB"
+product = "service"
+service = "base:service_type/email"
+size = { ssd_gb = 10, port_mbps = 100 }
+price_cents = 450
+upgrades = { ssd_100gb_cents = 1600 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 200 },
+]
+
+[[plan_template]]
+id = "mail_50"
+name = "Email 50 GB"
+product = "service"
+service = "base:service_type/email"
+size = { ssd_gb = 50, port_mbps = 100 }
+price_cents = 1050
+upgrades = { ssd_100gb_cents = 1600 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 400 },
+    { addon = "base:addon/managed", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "object_500"
+name = "Object Storage 500 GB"
+product = "service"
+service = "base:service_type/object"
+size = { hdd_gb = 500, port_mbps = 100 }
+price_cents = 1700
+upgrades = { hdd_100gb_cents = 300 }
+addons = [
+]
+
+[[plan_template]]
+id = "object_2000"
+name = "Object Storage 2 TB"
+product = "service"
+service = "base:service_type/object"
+size = { hdd_gb = 2000, port_mbps = 1000 }
+price_cents = 5900
+upgrades = { hdd_100gb_cents = 300 }
+addons = [
+]
+
+[[plan_template]]
+id = "db_25"
+name = "Database 25 GB"
+product = "service"
+service = "base:service_type/database"
+size = { ssd_gb = 25, port_mbps = 100 }
+price_cents = 3500
+upgrades = { ssd_100gb_cents = 4200 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 500 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "db_100"
+name = "Database 100 GB"
+product = "service"
+service = "base:service_type/database"
+size = { ssd_gb = 100, port_mbps = 1000 }
+price_cents = 6500
+upgrades = { ssd_100gb_cents = 4200 }
+addons = [
+    { addon = "base:addon/backups", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]

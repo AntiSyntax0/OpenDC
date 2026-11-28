@@ -148,7 +148,8 @@ opendc --start base:start/starter_room --commands docs/examples/racks.toml
 Open **Business** (`T`) once a server is running and online.
 
 1. **Pools:** make a pool and choose its system: whole servers, virtual servers,
-   web hosting or storage. Systems differ in how their licence is counted (per
+   web hosting, game servers, email, cloud object storage, managed databases or
+   storage. Systems differ in how their licence is counted (per
    server, core, client or terabyte). Choose a RAID level and whether to keep hot
    spares, then add servers. Installing takes a while. A pool can sell more than
    its servers have; busy hours may then run slow.
@@ -157,7 +158,10 @@ Open **Business** (`T`) once a server is running and online.
    change a plan, clients can keep their old prices. A plan can also be sold cut
    down for less or with paid upgrades. Traffic can be unmetered, a monthly
    allowance, or burstable: billed only if the 95th percentile of the month is
-   above the committed rate.
+   above the committed rate. Disk space is sold as **NVMe**, **SSD**, **hard
+   disk** or a mix. NVMe space will do for a client who wants SSD, and either
+   for one who wants hard disk, but never the other way round. NVMe drives are
+   set up as arrays of their own.
 3. **Clients** sign up by themselves when a plan suits them. Virtual servers and
    services start on their own if the pool has room. A plan can ask you to
    approve each order.
@@ -177,6 +181,12 @@ Open **Business** (`T`) once a server is running and online.
    credits. *Batch* work runs on whatever a pool is not using and pays when it is
    done, with a bonus for haste. Clients you serve well come back with renewals
    and more work.
+   Clients with **managed support** pay more and open fewer everyday tickets,
+   but are owed an answer twice as soon, and mind a late one twice as much.
+   Maintenance falls due every two weeks: leave it overdue and their system
+   goes down. Each support desk can look after 15 of them (the company's own
+   counts as one; a senior agent adds 26). Beyond that they all grow unhappy.
+   Well looked after, they grow happier and are half as likely to leave.
 6. **Staff:** hire support for day or night, technicians, logistics and sales.
    Wages are paid each day.
 7. **Overview** shows your reputation, the accounts and why shoppers went

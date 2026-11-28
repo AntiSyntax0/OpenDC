@@ -287,25 +287,25 @@ see [below](#contracts).
 
 | Kind | Fields (`?` marks optional ones) |
 |---|---|
-| `os` | `role` (`bare_metal`, `hypervisor`, `storage`, `web`), `fee_cents?` (a month, for each unit of `licence`), `licence?` (`server`, `core`, `client`, `terabyte`; `server` if left out), `licence_min?` (fewest units billed for a server), `ticket_percent?`, `memory_percent?` (memory it can sell; above 100 shares it), `software_raid?` (RAID levels it builds without a card), `install_minutes`, `memory_gb` (kept for itself), `supported?` |
+| `os` | `role` (`bare_metal`, `hypervisor`, `storage`, `web`, `game`, `mail`, `cloud`, `database`), `fee_cents?` (a month, for each unit of `licence`), `licence?` (`server`, `core`, `client`, `terabyte`; `server` if left out), `licence_min?` (fewest units billed for a server), `ticket_percent?`, `memory_percent?` (memory it can sell; above 100 shares it), `software_raid?` (RAID levels it builds without a card), `install_minutes`, `memory_gb` (kept for itself), `supported?` |
 | `service_type` | `role` (the pools it runs on), `thread_milli` (thousandths of a processor thread that an account keeps busy at most), `memory_mb`, `base_cents` and `per_100gb_cents` (the going monthly rate) |
-| `market` | `product` (`dedicated`, `vps`, `service`, `colo`), `base_cents`, and rates `core_cents?`, `memory_gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`, `port_100mbps_cents?`, `unit_cents?`, `watts_100_cents?`, `traffic_tb_cents?`, `commit_100mbps_cents?`. A service takes its rate from its `service_type`. |
-| `addon` | `products`, `market_cents` (what clients expect to pay a month), `cost_cents` (what it costs you for each client), `backup_percent?` (storage taken, as a share of the plan's disk), `ticket_percent?` (100 is usual) |
+| `market` | `product` (`dedicated`, `vps`, `service`, `colo`), `base_cents`, and rates `core_cents?`, `memory_gb_cents?`, `nvme_100gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`, `port_100mbps_cents?`, `unit_cents?`, `watts_100_cents?`, `traffic_tb_cents?`, `commit_100mbps_cents?`. A service takes its rate from its `service_type`. |
+| `addon` | `products`, `market_cents` (what clients expect to pay a month), `cost_cents` (what it costs you for each client), `backup_percent?` (storage taken, as a share of the plan's disk), `ticket_percent?` (100 is usual), `due_percent?` (how long their tickets may wait), `penalty_percent?` (what a late one sours), `care_days?` (a system the company looks after: days between maintenance tickets; 0 or left out for none) |
 | `segment` | `min_reputation?`, `price_percent`, `uptime_percent`, `speed_percent` (how much each matters; 100 is usual), `supported_os?`, `patience` (0 to 1000), `tickets_milli` (thousandths of a ticket for each client a month), `cpu_percent`, `memory_percent`, `disk_percent` (use at busy times), `peak_hour`, `term_weights` (monthly, quarterly, yearly), `wants`, `addons?` (each an `addon` and a `percent` chance), `names` |
-| `ticket` | `products`, `cause` (`routine`, `slow`, `down`, `upgrade`), `hands_on?`, `minutes`, `due_hours`, `weight`, `late_penalty` (satisfaction of 1000 lost for each day late), `automate_fee?` (leave out if it cannot be automated), `automate_monthly?`, `cases?` ([see below](#tickets-answered-by-hand)) |
+| `ticket` | `products`, `cause` (`routine`, `slow`, `down`, `upgrade`, `care` for maintenance), `roles?` (keep a service ticket to the clients of these pool roles), `hands_on?`, `minutes`, `due_hours`, `weight`, `late_penalty` (satisfaction of 1000 lost for each day late), `automate_fee?` (leave out if it cannot be automated), `automate_monthly?`, `cases?` ([see below](#tickets-answered-by-hand)) |
 | `staff` | `about`, `job` (`support`, `night_support`, `technician`, `logistics`, `sales`), `power`, `hire_fee`, `monthly` (whole currency units) |
 | `plan_template` | `product`, `service?`, `size`, `price_cents`, `setup_cents?`, `overage_tb_cents?`, `overage_mbps_cents?` (burstable), `overage_kwh_cents?`, `addons?` (each an `addon` and its `price_cents`), `upgrades?`, `sell_smaller?` (on if left out) |
 
 A segment's `wants` are each a `product`, a `service?`, `leads_milli`
 (thousandths of a shopper a month, for a middling reputation) and `sizes`. A size,
-here and in a plan template, has any of `cores`, `memory_gb`, `ssd_gb`, `hdd_gb`,
+here and in a plan template, has any of `cores`, `memory_gb`, `nvme_gb` (must be on NVMe), `ssd_gb` (NVMe does too), `hdd_gb`,
 `port_mbps`, `traffic_gb` (0 is unmetered, or burstable with a commit),
 `commit_mbps` (burstable: the 95th percentile rate included), `units`,
 `cage_racks` and `watts`.
 
 A plan template's `upgrades` are monthly prices for going beyond its size:
-`core_cents?`, `memory_gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`,
-`traffic_tb_cents?`, `watts_100_cents?` and `commit_100mbps_cents?`. What is left
+`core_cents?`, `memory_gb_cents?`, `nvme_100gb_cents?`, `ssd_100gb_cents?`,
+`hdd_100gb_cents?`, `traffic_tb_cents?`, `watts_100_cents?` and `commit_100mbps_cents?`. What is left
 out is not offered. With `sell_smaller`, a shopper who wants less than the plan
 may buy it cut down for less.
 

@@ -721,7 +721,7 @@ spec! {
 
 choice! {
     /// What a server's operating system makes it good for.
-    pub enum Role { BareMetal, Hypervisor, Storage, Web, }
+    pub enum Role { BareMetal, Hypervisor, Storage, Web, Game, Mail, Cloud, Database, }
 }
 choice! {
     /// A kind of thing sold to clients.
@@ -729,7 +729,7 @@ choice! {
 }
 choice! {
     /// What makes a client open a ticket.
-    pub enum TicketCause { Routine, Slow, Down, Upgrade, }
+    pub enum TicketCause { Routine, Slow, Down, Upgrade, Care, }
 }
 
 spec! {
@@ -773,6 +773,9 @@ pub struct Sizing {
     /// Processor cores of a dedicated server, or virtual processors of a VPS.
     pub cores: u32,
     pub memory_gb: u32,
+    /// Space that has to be on NVMe drives.
+    pub nvme_gb: u32,
+    /// Space on solid state drives of any sort. NVMe space does for it too.
     pub ssd_gb: u32,
     pub hdd_gb: u32,
     pub port_mbps: u32,
@@ -791,6 +794,18 @@ pub struct Sizing {
     pub watts: u32,
 }
 
+impl Sizing {
+    /// All the disk space, on drives of any kind.
+    pub fn disk_gb(&self) -> u32 {
+        self.solid_gb().saturating_add(self.hdd_gb)
+    }
+
+    /// The disk space that has to be on solid state drives.
+    pub fn solid_gb(&self) -> u32 {
+        self.nvme_gb.saturating_add(self.ssd_gb)
+    }
+}
+
 /// What a plan charges a month for each step beyond its size, in hundredths,
 /// for those who need more than it has. Zero is not offered.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -799,6 +814,7 @@ pub struct Upgrades {
     /// Each core or virtual processor.
     pub core_cents: i64,
     pub memory_gb_cents: i64,
+    pub nvme_100gb_cents: i64,
     pub ssd_100gb_cents: i64,
     pub hdd_100gb_cents: i64,
     pub traffic_tb_cents: i64,
@@ -833,6 +849,8 @@ spec! {
         pub core_cents: i64,
         #[serde(default)]
         pub memory_gb_cents: i64,
+        #[serde(default)]
+        pub nvme_100gb_cents: i64,
         #[serde(default)]
         pub ssd_100gb_cents: i64,
         #[serde(default)]
@@ -869,6 +887,17 @@ spec! {
         /// How many tickets a client who takes it opens, in percent of usual.
         #[serde(default = "hundred")]
         pub ticket_percent: u16,
+        /// How long their tickets may wait, in percent of usual.
+        #[serde(default = "hundred")]
+        pub due_percent: u16,
+        /// What a late ticket of theirs sours, in percent of usual.
+        #[serde(default = "hundred")]
+        pub penalty_percent: u16,
+        /// For a client whose system the company looks after: the days
+        /// between one round of maintenance and the next. Zero for add-ons
+        /// that are not looked after.
+        #[serde(default)]
+        pub care_days: u16,
     }
 }
 
@@ -954,6 +983,9 @@ spec! {
     pub struct Ticket {
         pub products: Vec<ProductKind>,
         pub cause: TicketCause,
+        /// For services, the pools whose clients can open it. None means any.
+        #[serde(default)]
+        pub roles: Vec<Role>,
         /// Whether the technician has to go to the machine.
         #[serde(default)]
         pub hands_on: bool,
