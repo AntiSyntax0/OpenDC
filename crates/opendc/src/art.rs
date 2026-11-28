@@ -125,6 +125,8 @@ pub struct Sprites {
     pub crew: CrewSprites,
     pub grass: [Placed; 3],
     pub asphalt: Placed,
+    pub pull_over: Placed,
+    lane_lines: [Placed; 2],
     pub highlight: Placed,
     pub trench: Placed,
     /// The line around the company's land, running along x and along y.
@@ -171,6 +173,10 @@ impl Sprites {
 
     pub fn entry(&self, service: Service, axis: Axis) -> Placed {
         self.entries[usize::from(service == Service::Internet)][along(axis)]
+    }
+
+    pub fn lane_line(&self, axis: Axis) -> Placed {
+        self.lane_lines[along(axis)]
     }
 
     pub fn boundary(&self, axis: Axis) -> Placed {
@@ -257,6 +263,8 @@ pub fn build(registry: &Registry) -> Result<Art> {
 
     let grass = [get("grass_0"), get("grass_1"), get("grass_2")];
     let [asphalt, highlight, trench] = ["asphalt", "highlight", "trench"].map(&mut get);
+    let pull_over = get("pull_over");
+    let lane_lines = ["lane_line_x", "lane_line_y"].map(&mut get);
     let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
     let entries = ["power", "internet"]
         .map(|service| ["x", "y"].map(|axis| get(&format!("entry_{service}_{axis}"))));
@@ -341,6 +349,8 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let sprites = Sprites {
         grass: grass.map(placed),
         asphalt: placed(asphalt),
+        pull_over: placed(pull_over),
+        lane_lines: lane_lines.map(placed),
         highlight: placed(highlight),
         trench: placed(trench),
         crew: CrewSprites {

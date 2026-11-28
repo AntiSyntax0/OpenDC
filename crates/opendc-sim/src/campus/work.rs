@@ -7,7 +7,7 @@
 use opendc_data::geom::{Edge, Tile};
 use serde::{Deserialize, Serialize};
 
-use super::{Campus, TraySlot};
+use super::{Caller, Campus, Order, Street, TraySlot};
 
 /// How long a crew's truck takes to drive up.
 pub const CREW_DRIVE_MINUTES: u16 = 30;
@@ -49,10 +49,12 @@ pub enum CrewPhase {
 /// does one job at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crew {
-    /// The road tile where the truck stops.
-    pub parked: Tile,
     /// The job it is on its way to, working on, or finished last.
     pub at: Piece,
+    /// The job it walked to `at` from. On the way in, the same as `at`.
+    pub from: Piece,
+    /// When it set off from `from`.
+    pub moved_tick: u64,
     pub phase: CrewPhase,
     /// Minutes spent arriving or leaving. Zero while working.
     pub minutes: u16,
@@ -103,6 +105,7 @@ impl Campus {
     pub fn nearest_road(&self, (x, y): Tile) -> Option<Tile> {
         self.roads
             .iter()
+            .chain(&self.pull_overs)
             .map(|r| {
                 (
                     x.clamp(r.x, r.x + r.width - 1),
@@ -125,58 +128,114 @@ impl Campus {
         }
     }
 
-    /// One minute on site.
-    pub(crate) fn step(&mut self, now: u64) {
-        self.step_builders();
-        self.finish_orders(now);
-    }
-
-    fn step_builders(&mut self) {
-        let Some(&job) = self.queue.front() else {
-            // Nothing left to do: pack up and go.
-            if let Some(crew) = &mut self.crew {
-                if crew.phase != CrewPhase::Leaving {
-                    // A crew still on its way turns back from where it is.
-                    let been = match crew.phase {
-                        CrewPhase::Arriving => CREW_ARRIVAL_MINUTES - crew.minutes,
-                        _ => 0,
-                    };
-                    (crew.phase, crew.minutes) = (CrewPhase::Leaving, been);
-                }
-                crew.minutes += 1;
-                if crew.minutes >= CREW_LEAVING_MINUTES {
-                    self.crew = None;
-                }
+    /// Sends for the trucks that are wanted, and takes away those whose
+    /// reason to come has been cancelled.
+    pub(crate) fn call_trucks(&mut self, now: u64, street: &mut Street) {
+        street.retain(now, |truck| match truck.caller {
+            Caller::Provider(id) => self
+                .hookups
+                .get(&id)
+                .is_some_and(|h| h.pending.is_some() || truck.leaving_tick.is_some()),
+            Caller::Builders => self.crew.is_some(),
+            Caller::Delivery(_) => true,
+        });
+        for (&id, hookup) in &self.hookups {
+            if hookup.pending.as_ref().is_some_and(|o| due_to_call(o, now)) {
+                street.call(Caller::Provider(id));
             }
+        }
+        let Some(&job) = self.queue.front() else {
             return;
         };
-        if self.crew.is_none() {
-            // Every site has a road, which was checked when it was loaded.
-            let parked = self.nearest_road(job.tile()).unwrap_or_default();
-            self.crew = Some(Crew {
-                parked,
-                at: job,
-                phase: CrewPhase::Arriving,
-                minutes: 0,
-            });
+        match &mut self.crew {
+            None => {
+                self.crew = Some(Crew {
+                    at: job,
+                    from: job,
+                    moved_tick: now,
+                    phase: CrewPhase::Arriving,
+                    minutes: 0,
+                });
+                street.call(Caller::Builders);
+            }
+            // Called back before the truck has set off, they walk back to
+            // work. Otherwise they finish leaving and come again.
+            Some(crew) if crew.phase == CrewPhase::Leaving => {
+                if street.recall(Caller::Builders, now) {
+                    crew.phase = CrewPhase::Arriving;
+                    crew.minutes = CREW_ARRIVAL_MINUTES.saturating_sub(crew.minutes);
+                    (crew.at, crew.from) = (job, job);
+                }
+            }
+            Some(_) => {}
         }
+    }
+
+    /// One minute on site, after the trucks have moved.
+    pub(crate) fn step(&mut self, now: u64, street: &mut Street) {
+        self.step_builders(now, street);
+        self.step_orders(now, street);
+    }
+
+    fn step_builders(&mut self, now: u64, street: &mut Street) {
+        let job = self.queue.front().copied();
         let Some(crew) = &mut self.crew else {
             return;
         };
         if crew.phase == CrewPhase::Leaving {
-            // Called back: the way in is as long as what was covered going.
-            crew.phase = CrewPhase::Arriving;
-            crew.minutes = CREW_ARRIVAL_MINUTES.saturating_sub(crew.minutes);
+            crew.minutes += 1;
+            if crew.minutes >= CREW_LEAVING_MINUTES {
+                self.crew = None;
+            }
+            return;
         }
-        crew.at = job;
+        let Some(job) = job else {
+            // Nothing left to do: pack up and go.
+            // A truck that has not reached the front spot has nobody to wait
+            // for.
+            let not_there = street
+                .truck(Caller::Builders)
+                .is_none_or(|t| t.driven < CREW_DRIVE_MINUTES)
+                || street.is_waiting(Caller::Builders);
+            if crew.phase == CrewPhase::Arriving && not_there {
+                street.remove(Caller::Builders, now);
+                self.crew = None;
+                return;
+            }
+            // Whoever was still on the way over has less far to walk back.
+            let been = match crew.phase {
+                CrewPhase::Arriving => CREW_ARRIVAL_MINUTES - crew.minutes,
+                _ => 0,
+            };
+            (crew.phase, crew.minutes) = (CrewPhase::Leaving, been + 1);
+            street.leave(Caller::Builders, now.saturating_sub(u64::from(been) + 1));
+            return;
+        };
         match crew.phase {
             CrewPhase::Arriving => {
-                crew.minutes += 1;
+                (crew.at, crew.from) = (job, job);
+                let parked = street
+                    .truck(Caller::Builders)
+                    .is_some_and(|t| t.space.is_some());
+                // Called back, they only have to walk. Otherwise they come no
+                // faster than their truck.
+                crew.minutes = if parked && crew.minutes >= CREW_DRIVE_MINUTES {
+                    crew.minutes + 1
+                } else {
+                    street.progress(Caller::Builders)
+                };
                 if crew.minutes >= CREW_ARRIVAL_MINUTES {
                     (crew.phase, crew.minutes) = (CrewPhase::Working, 0);
+                    crew.moved_tick = now;
                 }
             }
-            _ => self.work_on(job),
+            _ => {
+                if crew.at != job {
+                    (crew.from, crew.at) = (crew.at, job);
+                    crew.moved_tick = now;
+                }
+                self.work_on(job);
+            }
         }
     }
 
@@ -214,8 +273,24 @@ impl Campus {
                 .any(|t| self.floors.get(t).is_some_and(|f| f.todo == 0))
     }
 
-    /// Puts finished orders into service.
-    fn finish_orders(&mut self, now: u64) {
+    /// Holds back orders whose crew is still on the way, and puts finished
+    /// ones into service.
+    fn step_orders(&mut self, now: u64, street: &mut Street) {
+        for (&id, hookup) in &mut self.hookups {
+            let Some(order) = &mut hookup.pending else {
+                continue;
+            };
+            let caller = Caller::Provider(id);
+            let there = street
+                .truck(caller)
+                .is_some_and(|t| t.leaving_tick.is_none() && t.space.is_some());
+            if !there && due_to_call(order, now) {
+                // Their work cannot start before they are out of the truck.
+                let left = CREW_ARRIVAL_MINUTES - street.progress(caller);
+                let soonest = now + u64::from(left) + u64::from(UTILITY_WORK_MINUTES);
+                order.ready_tick = order.ready_tick.max(soonest);
+            }
+        }
         let due: Vec<u32> = self
             .hookups
             .iter()
@@ -227,7 +302,14 @@ impl Campus {
             if let Some(hookup) = self.hookups.get_mut(&id) {
                 hookup.active = hookup.pending.take().map(|o| o.subscription);
                 hookup.finished_tick = Some(now);
+                street.leave(Caller::Provider(id), now);
             }
         }
     }
+}
+
+/// Whether it is time for a provider to send its truck.
+fn due_to_call(order: &Order, now: u64) -> bool {
+    let ahead = u64::from(UTILITY_WORK_MINUTES + CREW_ARRIVAL_MINUTES);
+    now + ahead > order.ready_tick
 }

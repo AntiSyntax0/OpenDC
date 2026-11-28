@@ -43,6 +43,11 @@ For a connection, survey stakes mark the trench during the wait. Near the end th
 provider's crew arrives, digs from the street, fits the cabinet and fills the
 trench in. A connection waits until its wall and the floor behind it are built.
 
+Every crew and delivery pulls into the lane beside the road. Trucks take turns
+at the front spot to let people out and unload, then move up to park, so when
+several arrive at once the ones behind wait, and so does their work. Workers use
+your doors to get around.
+
 ### Servers
 
 Open **Servers** (`V`).

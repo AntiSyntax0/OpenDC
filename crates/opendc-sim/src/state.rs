@@ -6,7 +6,7 @@ use std::fmt;
 use opendc_data::{Date, Id, Registry, fnv1a64};
 use serde::{Deserialize, Serialize};
 
-use crate::campus::Campus;
+use crate::campus::{Campus, Street};
 use crate::command::valid_name;
 use crate::server::Shop;
 use crate::{Money, Rng};
@@ -77,6 +77,7 @@ pub struct GameState {
     pub(crate) company: Company,
     pub(crate) campus: Campus,
     pub(crate) shop: Shop,
+    street: Street,
     rng: Rng,
     history: VecDeque<DaySummary>,
 }
@@ -114,6 +115,7 @@ impl GameState {
             },
             campus,
             shop: Shop::default(),
+            street: Street::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
         })
@@ -145,6 +147,11 @@ impl GameState {
         &self.shop
     }
 
+    /// The trucks calling at the site.
+    pub fn street(&self) -> &Street {
+        &self.street
+    }
+
     /// Past days, oldest first.
     pub fn history(&self) -> impl Iterator<Item = &DaySummary> {
         self.history.iter()
@@ -156,8 +163,12 @@ impl GameState {
         if self.minute_of_day() == 0 {
             self.end_day();
         }
-        self.campus.step(self.tick);
-        self.shop.step(self.tick);
+        let now = self.tick;
+        self.campus.call_trucks(now, &mut self.street);
+        self.shop.call_trucks(now, &mut self.street);
+        self.street.step(now);
+        self.campus.step(now, &mut self.street);
+        self.shop.step(now, &mut self.street);
     }
 
     fn end_day(&mut self) {

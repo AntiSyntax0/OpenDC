@@ -15,8 +15,8 @@ pub use rules::{
     unavailable,
 };
 pub use shop::{
-    ASSEMBLY_MINUTES, MAX_DESIGNS, MAX_ORDER_COUNT, MAX_ORDERS, MAX_STORED, Order, SavedDesign,
-    Server, Shop, delivery_minutes, price,
+    ASSEMBLY_MINUTES, CARRY_MINUTES, MAX_DESIGNS, MAX_ORDER_COUNT, MAX_ORDERS, MAX_STORED, Order,
+    SavedDesign, Server, Shop, delivery_minutes, price,
 };
 
 /// One place in a server that takes a part.

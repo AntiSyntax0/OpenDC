@@ -9,32 +9,34 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use opendc_data::Registry;
 use opendc_data::defs::Service;
-use opendc_data::geom::{Axis, Edge, Rect, Tile};
+use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_sim::GameState;
 use opendc_sim::campus::{
-    CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Campus, CrewPhase, Hookup,
-    Piece, UTILITY_WORK_MINUTES,
+    BOARDING_MINUTES, CREW_DRIVE_MINUTES, Caller, Campus, CrewPhase, FRONT_MINUTES, Hookup, Piece,
+    Truck, UTILITY_WORK_MINUTES,
 };
-use opendc_sim::server::Shop;
+use opendc_sim::server::CARRY_MINUTES;
+
+use crate::street::{self, Lane};
+use crate::walk::{Obstacles, Route};
 
 pub type Point = (f32, f32);
 
 /// A direction along one of the map's axes.
 pub type Heading = Tile;
 
-/// How far off a truck is first seen, in tiles.
-const DRIVE_TILES: f32 = 16.0;
-/// How far along the road from the nearest spot a provider's truck stops, so
-/// that it and the builders' truck can both be seen.
-const PROVIDER_PARKING: f32 = 2.2;
-/// How far along the road the other way a delivery truck stops.
-const DELIVERY_PARKING: f32 = -2.2;
-/// How long before an order is due that its truck is first seen.
-const UNLOADING_MINUTES: u64 = CREW_ARRIVAL_MINUTES as u64 + 20;
+/// Tiles walked in a game minute between one job and the next.
+const WALK_SPEED: f32 = 0.3;
+/// The most of a job that is spent walking to it, which makes people hurry.
+const WALK_SHARE: f32 = 0.7;
+/// The share of the carrying time in which a delivery is on the move.
+const CARRY_SHARE: f32 = 0.6;
 /// Shares of a provider's working time spent digging, then fitting. The rest
 /// is filling the trench in.
 const DIG_UNTIL: f64 = 0.6;
 const FIT_UNTIL: f64 = 0.75;
+/// When work on a cabinet alone starts to wind up.
+const WRAP_UP: f64 = 0.9;
 /// When during the fitting the cabinet is in place.
 const FITTED_AT: f64 = 0.7;
 
@@ -126,152 +128,180 @@ fn job_point(piece: Piece) -> Point {
     }
 }
 
-/// Where three builders stand around a job.
-fn stations(piece: Piece) -> [Point; 3] {
+/// Where three builders stand around a job. For a wall they are all on one
+/// side of it: the one toward larger coordinates if `beyond`.
+fn stations(piece: Piece, beyond: bool) -> [Point; 3] {
+    let side = if beyond { 1.0 } else { -1.0 };
     let spots = match piece {
-        Piece::Wall(Edge { axis: Axis::X, .. }) => [(-0.3, 0.22), (0.12, 0.3), (0.34, -0.24)],
-        Piece::Wall(_) => [(0.22, -0.3), (0.3, 0.12), (-0.24, 0.34)],
+        Piece::Wall(Edge { axis: Axis::X, .. }) => {
+            [(-0.32, 0.24), (0.02, 0.34), (0.34, 0.22)].map(|(along, out)| (along, out * side))
+        }
+        Piece::Wall(_) => {
+            [(0.24, -0.32), (0.34, 0.02), (0.22, 0.34)].map(|(out, along)| (out * side, along))
+        }
         _ => [(-0.28, 0.12), (0.22, -0.26), (0.18, 0.28)],
     };
     spots.map(|spot| offset(job_point(piece), spot))
 }
 
-/// The way a road runs, toward larger coordinates, and the stretch of it that a
-/// truck can be on.
-fn road_run(campus: &Campus, parked: Tile) -> (Point, Rect) {
-    let road = campus
-        .roads()
-        .iter()
-        .find(|r| r.contains(parked))
-        .copied()
-        .unwrap_or(Rect::new(parked.0, parked.1, 1, 1));
-    let along = if road.width >= road.height {
-        (1.0, 0.0)
-    } else {
-        (0.0, 1.0)
-    };
-    (along, road)
+/// What every part of the picture needs to know.
+#[derive(Clone, Copy)]
+struct Site<'a> {
+    registry: &'a Registry,
+    game: &'a GameState,
+    campus: &'a Campus,
+    lane: Lane,
+    now: f64,
 }
 
-/// A point some tiles along the road, kept on the road.
-fn along_road(campus: &Campus, parked: Tile, tiles: f32) -> Point {
-    let (along, road) = road_run(campus, parked);
-    let (x, y) = offset(center(parked), (along.0 * tiles, along.1 * tiles));
-    (
-        x.clamp(road.x as f32 + 0.5, (road.x + road.width) as f32 - 0.5),
-        y.clamp(road.y as f32 + 0.5, (road.y + road.height) as f32 - 0.5),
-    )
+impl Site<'_> {
+    fn walls(&self) -> Obstacles<'_> {
+        Obstacles {
+            registry: self.registry,
+            campus: self.campus,
+            closed: None,
+        }
+    }
+
+    /// Where builders stand for a job. At a wall they take the side that is
+    /// nearer to walk to from the street, judged as if the wall were already
+    /// there, so that building it does not move them.
+    fn stand(&self, piece: Piece) -> [Point; 3] {
+        let Piece::Wall(edge) = piece else {
+            return stations(piece, true);
+        };
+        let walls = Obstacles {
+            closed: Some(edge),
+            ..self.walls()
+        };
+        let from = self.lane.door(0.0);
+        let walk = |beyond| {
+            let found = walls.find(from, stations(piece, beyond)[1]);
+            found.map_or(f32::INFINITY, |route| route.length())
+        };
+        let (near, far) = (walk(false), walk(true));
+        let beyond = if near == far {
+            // Outdoors, where nothing has been floored.
+            self.campus.floor((edge.x, edge.y)).is_none()
+        } else {
+            far < near
+        };
+        stations(piece, beyond)
+    }
+
+    /// Beside a truck, on the side away from the road, where people get in and
+    /// out.
+    fn door_of(&self, truck: &Truck) -> Point {
+        let door = self.lane.door(street::resting_place(truck));
+        (
+            door.0.clamp(0.5, self.campus.width() as f32 - 0.5),
+            door.1.clamp(0.5, self.campus.height() as f32 - 0.5),
+        )
+    }
+
+    /// People part of the way along their routes.
+    fn walkers(&self, trade: Trade, routes: &[Route], part: f32, out: &mut Vec<Actor>) {
+        for (person, route) in routes.iter().enumerate() {
+            out.push(Actor {
+                at: route.at(part),
+                look: Look::Worker(trade, pose(self.now, 3.0, 0, person)),
+            });
+        }
+    }
+
+    /// The routes from a truck's door to each of some places.
+    fn routes_from(&self, door: Point, places: &[Point]) -> Vec<Route> {
+        places
+            .iter()
+            .enumerate()
+            .map(|(person, &place)| {
+                let beside = self.lane.along(door, person as f32 * 0.25 - 0.25);
+                self.walls().route(beside, place)
+            })
+            .collect()
+    }
+
+    /// People walking from their places back to their truck.
+    fn walk_back(&self, trade: Trade, truck: &Truck, places: &[Point], out: &mut Vec<Actor>) {
+        let Some(since) = truck.leaving_tick else {
+            return;
+        };
+        let part = (self.now - since as f64) / f64::from(BOARDING_MINUTES);
+        if part < 1.0 {
+            let routes = self.routes_from(self.door_of(truck), places);
+            self.walkers(trade, &routes, 1.0 - part.max(0.0) as f32, out);
+        }
+    }
 }
 
 fn pose(now: f64, minutes_each: f64, first: usize, person: usize) -> usize {
     first + ((now / minutes_each) as usize + person) % 2
 }
 
-/// A visit's way in: the truck drives up, then people walk to their places.
-/// `minutes` counts from the start, and the way out is the same run backward.
-struct Visit<'a> {
-    campus: &'a Campus,
-    trade: Trade,
-    /// Where the truck stops, as a distance along the road from a road tile.
-    road: (Tile, f32),
-    leaving: bool,
+/// People busy where they are.
+fn busy(trade: Trade, now: f64, at: &[Point], out: &mut Vec<Actor>) {
+    for (person, &at) in at.iter().enumerate() {
+        out.push(Actor {
+            at,
+            look: Look::Worker(trade, pose(now, 4.0, 2, person)),
+        });
+    }
 }
 
-impl Visit<'_> {
-    fn parking(&self) -> Point {
-        along_road(self.campus, self.road.0, self.road.1)
-    }
-
-    /// The truck, and cones beside it while it stands.
-    fn truck(&self, minutes: f64, out: &mut Vec<Actor>) {
-        let (along, _) = road_run(self.campus, self.road.0);
-        let parked = self.road.1;
-        let way = heading((0.0, 0.0), along);
-        let drive = f64::from(CREW_DRIVE_MINUTES);
-        let at = if minutes < drive {
-            // Slowing as it pulls up; leaving, the same run speeds away on
-            // the far side.
-            let short = (1.0 - minutes / drive) as f32;
-            let gap = DRIVE_TILES * short * short;
-            let side = if self.leaving { gap } else { -gap };
-            along_road(self.campus, self.road.0, parked + side)
-        } else {
-            for end in [-1.1, 1.1] {
-                let at = along_road(self.campus, self.road.0, parked + end);
+fn builders(site: Site<'_>, fraction: f64, out: &mut Vec<Actor>) {
+    let (Some(crew), Some(truck)) = (
+        site.campus.crew(),
+        site.game.street().truck(Caller::Builders),
+    ) else {
+        return;
+    };
+    let trade = Trade::Builders;
+    let spots = site.stand(crew.at);
+    match crew.phase {
+        CrewPhase::Arriving => {
+            let out_for = f64::from(crew.minutes) + fraction - f64::from(CREW_DRIVE_MINUTES);
+            // Nobody gets out of a truck that is driving up or waiting.
+            let waiting = site.game.street().is_waiting(Caller::Builders);
+            if crew.minutes >= CREW_DRIVE_MINUTES && !waiting {
+                let part = (out_for / f64::from(FRONT_MINUTES)).clamp(0.0, 1.0);
+                let routes = site.routes_from(site.door_of(truck), &spots);
+                site.walkers(trade, &routes, part as f32, out);
+            }
+        }
+        CrewPhase::Leaving => site.walk_back(trade, truck, &spots, out),
+        CrewPhase::Working => {
+            // Walking over takes the first part of a job.
+            if crew.from != crew.at {
+                let before = site.stand(crew.from);
+                let routes: Vec<Route> = before
+                    .into_iter()
+                    .zip(spots)
+                    .map(|(a, b)| site.walls().route(a, b))
+                    .collect();
+                let length = routes.iter().map(Route::length).fold(0.0, f32::max);
+                let spent = site.game.tick().saturating_sub(crew.moved_tick) + 1;
+                let job = spent + u64::from(site.campus.todo(crew.at));
+                let takes = (length / WALK_SPEED).min(job as f32 * WALK_SHARE);
+                let since = (site.now - crew.moved_tick as f64) as f32;
+                if since < takes {
+                    site.walkers(trade, &routes, since / takes, out);
+                    return;
+                }
+            }
+            busy(trade, site.now, &spots, out);
+            if site.campus.todo(crew.at) > 0 {
+                let at = job_point(crew.at);
+                let pallet = offset(spots[0], (-0.12, -0.1));
                 out.push(Actor {
-                    at: offset(at, (along.1 * -0.4, along.0 * -0.4)),
-                    look: Look::Cone,
+                    at: pallet,
+                    look: Look::Pallet,
+                });
+                out.push(Actor {
+                    at: offset(at, (0.1, 0.1)),
+                    look: Look::Dust((site.now / 3.0) as usize % 3),
                 });
             }
-            self.parking()
-        };
-        out.push(Actor {
-            at,
-            look: Look::Truck(self.trade, way),
-        });
-    }
-
-    /// How far people have got from the truck to the job, once it has stopped.
-    fn walked(&self, minutes: f64) -> Option<f32> {
-        let drive = f64::from(CREW_DRIVE_MINUTES);
-        let walk = f64::from(CREW_ARRIVAL_MINUTES) - drive;
-        (minutes >= drive).then(|| ((minutes - drive) / walk).min(1.0) as f32)
-    }
-
-    fn walkers(&self, now: f64, minutes: f64, to: &[Point], out: &mut Vec<Actor>) {
-        let Some(walked) = self.walked(minutes) else {
-            return;
-        };
-        for (person, &spot) in to.iter().enumerate() {
-            let door = offset(self.parking(), (person as f32 * 0.25 - 0.25, -0.35));
-            out.push(Actor {
-                at: lerp(door, spot, walked),
-                look: Look::Worker(self.trade, pose(now, 3.0, 0, person)),
-            });
         }
-    }
-}
-
-fn builders(campus: &Campus, now: f64, fraction: f64, out: &mut Vec<Actor>) {
-    let Some(crew) = campus.crew() else {
-        return;
-    };
-    let arrival = f64::from(CREW_ARRIVAL_MINUTES);
-    let minutes = match crew.phase {
-        CrewPhase::Arriving => f64::from(crew.minutes) + fraction,
-        CrewPhase::Working => arrival,
-        CrewPhase::Leaving => (f64::from(CREW_LEAVING_MINUTES - crew.minutes) - fraction).max(0.0),
-    };
-    let visit = Visit {
-        campus,
-        trade: Trade::Builders,
-        road: (crew.parked, 0.0),
-        leaving: crew.phase == CrewPhase::Leaving,
-    };
-    visit.truck(minutes, out);
-    // With nothing left in the queue they are packing up where they were.
-    let job = campus.queue().next();
-    let spots = stations(job.unwrap_or(crew.at));
-    if crew.phase != CrewPhase::Working {
-        visit.walkers(now, minutes, &spots, out);
-        return;
-    }
-    for (person, &at) in spots.iter().enumerate() {
-        out.push(Actor {
-            at,
-            look: Look::Worker(Trade::Builders, pose(now, 4.0, 2, person)),
-        });
-    }
-    if let Some(job) = job {
-        let at = job_point(job);
-        out.push(Actor {
-            at: offset(at, (-0.42, -0.3)),
-            look: Look::Pallet,
-        });
-        out.push(Actor {
-            at: offset(at, (0.1, 0.1)),
-            look: Look::Dust((now / 3.0) as usize % 3),
-        });
     }
 }
 
@@ -296,22 +326,16 @@ fn open_trench(trench: &mut BTreeMap<Tile, BTreeSet<Heading>>, path: &[Tile], op
     }
 }
 
-/// A provider's visit for one connection, from the survey stakes to the truck
-/// leaving.
-fn provider(campus: &Campus, number: u32, hookup: &Hookup, now: f64, life: &mut SiteLife) {
+/// A provider's visit for one connection, from the survey stakes to the walk
+/// back to the truck.
+fn provider(site: Site<'_>, number: u32, hookup: &Hookup, life: &mut SiteLife) {
+    let (campus, now) = (site.campus, site.now);
     // From the street to the wall, which is the way it is dug.
     let path: Vec<Tile> = hookup.route.iter().rev().copied().collect();
     let wall = middle(hookup.edge);
-    let street_end = path
-        .first()
-        .copied()
-        .unwrap_or((wall.0.floor() as i32, wall.1.floor() as i32));
-    let Some(road) = campus.nearest_road(street_end) else {
-        return;
-    };
     let trade = Trade::of(hookup.service());
     // A connection that already works only needs work at its cabinet.
-    let path = if hookup.active.is_some() {
+    let path = if hookup.active.is_some() && hookup.pending.is_some() {
         Vec::new()
     } else {
         path
@@ -324,24 +348,22 @@ fn provider(campus: &Campus, number: u32, hookup: &Hookup, now: f64, life: &mut 
         offset(outside, (-0.22, 0.05)),
         offset(outside, (0.2, -0.08)),
     ];
-    let arrival = f64::from(CREW_ARRIVAL_MINUTES);
-
+    // Where they start work and where they end it: the street end of the
+    // trench, if they dig one.
+    let door_end = path.first().map_or(at_wall, |&first| {
+        let at = center(first);
+        [offset(at, (0.3, 0.2)), offset(at, (-0.3, 0.28))]
+    });
+    let truck = site.game.street().truck(Caller::Provider(number));
+    if let Some(truck) = truck.filter(|t| t.leaving_tick.is_some()) {
+        site.walk_back(trade, truck, &door_end, &mut life.actors);
+    }
     let Some(order) = &hookup.pending else {
-        // Finished: they walk back and drive off.
-        let Some(finished) = hookup.finished_tick else {
-            return;
-        };
-        let gone = now - finished as f64;
-        if (0.0..arrival).contains(&gone) {
-            let visit = Visit {
-                campus,
-                trade,
-                road: (road, PROVIDER_PARKING),
-                leaving: true,
-            };
-            visit.truck(arrival - gone, &mut life.actors);
-            visit.walkers(now, arrival - gone, &at_wall, &mut life.actors);
-        }
+        return;
+    };
+    let wall_tile = (wall.0.floor() as i32, wall.1.floor() as i32);
+    let street_end = path.first().copied().unwrap_or(wall_tile);
+    let Some(road) = campus.nearest_road(street_end) else {
         return;
     };
 
@@ -355,23 +377,20 @@ fn provider(campus: &Campus, number: u32, hookup: &Hookup, now: f64, life: &mut 
                 look: Look::Stake,
             });
         }
-    }
-    if now < starts - arrival {
+        let arriving = truck.filter(|t| t.leaving_tick.is_none() && t.unloaded > 0);
+        if let Some(truck) = arriving {
+            let mut out_for = f64::from(truck.unloaded);
+            if truck.space.is_none() {
+                out_for += now.fract();
+            } else {
+                out_for = f64::from(FRONT_MINUTES);
+            }
+            let part = (out_for / f64::from(FRONT_MINUTES)).clamp(0.0, 1.0);
+            let routes = site.routes_from(site.lane.door(0.0), &door_end);
+            site.walkers(trade, &routes, part as f32, &mut life.actors);
+        }
         return;
     }
-    let visit = Visit {
-        campus,
-        trade,
-        road: (road, PROVIDER_PARKING),
-        leaving: false,
-    };
-    if now < starts {
-        let minutes = arrival - (starts - now);
-        visit.truck(minutes, &mut life.actors);
-        visit.walkers(now, minutes, &at_wall, &mut life.actors);
-        return;
-    }
-    visit.truck(arrival, &mut life.actors);
 
     let wall_built = campus.todo(Piece::Wall(hookup.edge)) == 0;
     let mut done = ((now - starts) / work).clamp(0.0, 1.0);
@@ -424,11 +443,20 @@ fn provider(campus: &Campus, number: u32, hookup: &Hookup, now: f64, life: &mut 
     }
 
     if path.is_empty() {
-        for (person, &at) in at_wall.iter().enumerate() {
-            life.actors.push(Actor {
-                at,
-                look: Look::Worker(trade, pose(now, 4.0, 2, person)),
-            });
+        // Toward the end, they make their way back to where they came in.
+        let part = ((done - WRAP_UP) / (1.0 - WRAP_UP)).max(0.0) as f32;
+        let end = hookup.route.last().map(|&t| center(t));
+        match end.filter(|_| part > 0.0) {
+            Some(end) => {
+                let to = [offset(end, (0.3, 0.2)), offset(end, (-0.3, 0.28))];
+                let routes: Vec<Route> = at_wall
+                    .into_iter()
+                    .zip(to)
+                    .map(|(a, b)| site.walls().route(a, b))
+                    .collect();
+                site.walkers(trade, &routes, part, &mut life.actors);
+            }
+            None => busy(trade, now, &at_wall, &mut life.actors),
         }
         return;
     }
@@ -481,14 +509,21 @@ fn provider(campus: &Campus, number: u32, hookup: &Hookup, now: f64, life: &mut 
     });
 }
 
-/// Where deliveries are set down: outside the first door, or on the
-/// company's land by the road.
-fn drop_off(campus: &Campus, registry: &Registry) -> Option<Point> {
-    let door = campus.walls().find(|(edge, wall)| {
-        let door = registry.wall.get(&wall.kind).is_some_and(|w| w.spec.door);
+/// Where deliveries are set down: outside the door nearest to the front spot,
+/// or on the company's land by the road.
+fn drop_off(site: Site<'_>) -> Option<Point> {
+    let campus = site.campus;
+    let from = site.lane.door(0.0);
+    let away = |p: Point| (p.0 - from.0).abs() + (p.1 - from.1).abs();
+    let doors = campus.walls().filter(|(edge, wall)| {
+        let door = site
+            .registry
+            .wall
+            .get(&wall.kind)
+            .is_some_and(|w| w.spec.door);
         door && campus.todo(Piece::Wall(*edge)) == 0
     });
-    if let Some((edge, _)) = door {
+    let outside = doors.map(|(edge, _)| {
         // On the side that has no floor, which is outdoors.
         let (x, y) = middle(edge);
         let (dx, dy) = match edge.axis {
@@ -501,100 +536,131 @@ fn drop_off(campus: &Campus, registry: &Registry) -> Option<Point> {
         } else {
             -1.0
         };
-        return Some((x + dx * side, y + dy * side));
-    }
-    let owned = campus.owned().map(center);
-    owned.min_by(|&a, &b| {
-        let away = |p: Point| {
-            let tile = (p.0 as i32, p.1 as i32);
-            let road = campus.nearest_road(tile).map_or(p, center);
-            (road.0 - p.0).abs() + (road.1 - p.1).abs()
-        };
-        away(a).total_cmp(&away(b))
-    })
+        (x + dx * side, y + dy * side)
+    });
+    let nearest = |points: &mut dyn Iterator<Item = Point>| {
+        points.min_by(|&a, &b| away(a).total_cmp(&away(b)))
+    };
+    nearest(&mut outside.into_iter()).or_else(|| nearest(&mut campus.owned().map(center)))
 }
 
-/// The truck that brings an order: it drives up shortly before the order is
-/// due, two people carry the boxes over, and it leaves again.
-fn delivery(registry: &Registry, campus: &Campus, shop: &Shop, now: f64, out: &mut Vec<Actor>) {
-    let arrival = f64::from(CREW_ARRIVAL_MINUTES);
-    let unloading = UNLOADING_MINUTES as f64;
-    // One truck is drawn for everything on its way, and one for what has just
-    // been left.
-    let due = shop
-        .orders()
-        .iter()
-        .map(|o| o.arrives_tick as f64)
-        .filter(|&due| due - now <= unloading)
-        .min_by(f64::total_cmp);
-    let left = shop
-        .storage()
-        .iter()
-        .map(|s| now - s.delivered_tick as f64)
-        .filter(|gone| (0.0..arrival).contains(gone))
-        .min_by(f64::total_cmp);
-    if due.is_none() && left.is_none() {
+/// A delivery: the boxes come off at the front spot and are carried to the
+/// door while the truck waits further along.
+fn delivery(site: Site<'_>, number: u32, truck: &Truck, out: &mut Vec<Actor>) {
+    let Some(target) = drop_off(site) else {
+        return;
+    };
+    let trade = Trade::Delivery;
+    let to = [offset(target, (-0.3, 0.2)), offset(target, (0.3, -0.1))];
+    if truck.leaving_tick.is_some() {
+        site.walk_back(trade, truck, &to, out);
         return;
     }
-    let Some(target) = drop_off(campus, registry) else {
-        return;
-    };
-    let tile = (target.0.floor() as i32, target.1.floor() as i32);
-    let Some(road) = campus.nearest_road(tile) else {
-        return;
-    };
-    let to = [offset(target, (-0.3, 0.2)), offset(target, (0.3, -0.1))];
-    let visit = |leaving| Visit {
-        campus,
-        trade: Trade::Delivery,
-        road: (road, DELIVERY_PARKING),
-        leaving,
-    };
-    if let Some(due) = due {
-        let minutes = (unloading - (due - now)).clamp(0.0, unloading);
-        let visit = visit(false);
-        visit.truck(minutes.min(arrival), out);
-        if minutes >= arrival {
-            for (person, &at) in to.iter().enumerate() {
-                out.push(Actor {
-                    at,
-                    look: Look::Worker(Trade::Delivery, pose(now, 4.0, 2, person)),
-                });
-            }
+    let door = site.lane.door(0.0);
+    let at_door = [site.lane.along(door, -0.3), site.lane.along(door, 0.35)];
+    if truck.space.is_none() {
+        // Unloading at the front spot, once it is their turn.
+        if truck.unloaded > 0 {
+            busy(trade, site.now, &at_door, out);
             out.push(Actor {
-                at: target,
+                at: door,
                 look: Look::Parcels,
             });
-        } else {
-            visit.walkers(now, minutes, &to, out);
         }
-    } else if let Some(gone) = left {
-        let visit = visit(true);
-        visit.truck(arrival - gone, out);
-        visit.walkers(now, arrival - gone, &to, out);
+        return;
+    }
+    let orders = site.game.shop().orders();
+    let Some(order) = orders.iter().find(|o| o.number == number) else {
+        return;
+    };
+    let left = (order.arrives_tick as f64 - site.now) / CARRY_MINUTES as f64;
+    let carried = ((1.0 - left as f32) / CARRY_SHARE).clamp(0.0, 1.0);
+    let way = site.walls().route(door, target);
+    if carried < 1.0 {
+        let routes: Vec<Route> = at_door
+            .into_iter()
+            .zip(to)
+            .map(|(a, b)| site.walls().route(a, b))
+            .collect();
+        site.walkers(trade, &routes, carried, out);
+    } else {
+        busy(trade, site.now, &to, out);
+    }
+    out.push(Actor {
+        at: way.at(carried),
+        look: Look::Parcels,
+    });
+}
+
+/// The trucks in the street, and cones behind those that are parked.
+fn trucks(site: Site<'_>, out: &mut Vec<Actor>) {
+    let street = site.game.street();
+    for truck in street.trucks() {
+        let trade = match truck.caller {
+            Caller::Builders => Trade::Builders,
+            Caller::Delivery(_) => Trade::Delivery,
+            Caller::Provider(number) => match site.campus.hookup(number) {
+                Some(hookup) => Trade::of(hookup.service()),
+                None => continue,
+            },
+        };
+        let pose = street::pose(street, truck, site.now);
+        let at = site.lane.point(pose.along, pose.out);
+        // Off the end of the street, it is out of sight.
+        if !site
+            .campus
+            .is_road((at.0.floor() as i32, at.1.floor() as i32))
+        {
+            continue;
+        }
+        if pose.parked {
+            out.push(Actor {
+                at: site.lane.point(pose.along - street::SPACING / 2.0, -0.35),
+                look: Look::Cone,
+            });
+        }
+        out.push(Actor {
+            at,
+            look: Look::Truck(trade, site.lane.heading()),
+        });
     }
 }
 
 /// Everything the crews are doing `fraction` of the way through the minute
 /// after `tick`.
 pub fn observe(registry: &Registry, game: &GameState, fraction: f32) -> SiteLife {
-    let (campus, tick) = (game.campus(), game.tick());
+    let campus = game.campus();
     let fraction = f64::from(fraction.clamp(0.0, 1.0));
-    let now = tick as f64 + fraction;
+    let site = Site {
+        registry,
+        game,
+        campus,
+        lane: Lane::of(campus),
+        now: game.tick() as f64 + fraction,
+    };
     let mut life = SiteLife::default();
-    builders(campus, now, fraction, &mut life.actors);
+    trucks(site, &mut life.actors);
+    builders(site, fraction, &mut life.actors);
     life.rising = rising_wall(registry, campus);
     for (number, hookup) in campus.hookups() {
-        provider(campus, number, hookup, now, &mut life);
+        provider(site, number, hookup, &mut life);
     }
-    delivery(registry, campus, game.shop(), now, &mut life.actors);
+    for truck in game.street().trucks() {
+        if let Caller::Delivery(number) = truck.caller {
+            delivery(site, number, truck, &mut life.actors);
+        }
+    }
     life
 }
 
 #[cfg(test)]
 mod tests {
+    use opendc_sim::campus::{CREW_ARRIVAL_MINUTES, CREW_LEAVING_MINUTES};
     use opendc_sim::server::Design;
     use opendc_sim::{Command, NewGame, TICKS_PER_DAY};
+
+    /// How long before an order is due that its truck is first seen.
+    const UNLOADING_MINUTES: u64 = CREW_ARRIVAL_MINUTES as u64 + CARRY_MINUTES;
 
     use super::*;
     use crate::mods;
@@ -685,9 +751,14 @@ mod tests {
         let nearer = truck(at(&mut game, arrive + 15));
         let parked = truck(at(&mut game, arrive + u64::from(CREW_DRIVE_MINUTES)));
         let still = truck(at(&mut game, arrive + u64::from(CREW_DRIVE_MINUTES) + 5));
-        assert!(first.0 < nearer.0 && nearer.0 < parked.0);
-        assert_eq!(parked, still);
-        assert!(game.campus().is_road((parked.0 as i32, parked.1 as i32)));
+        // Westward along the near side, which is on the right of the road.
+        assert!(first.0 > nearer.0 && nearer.0 > parked.0);
+        assert!(first.1 > parked.1, "it drives up in the road");
+        assert_eq!(parked.1, still.1);
+        assert!(
+            game.campus()
+                .is_pull_over((parked.0 as i32, parked.1 as i32))
+        );
     }
 
     #[test]
@@ -736,5 +807,172 @@ mod tests {
         };
         let game = GameState::new(&registry, &options).unwrap();
         assert!(observe(&registry, &game, 0.5).actors.is_empty());
+    }
+
+    fn order(game: &mut GameState, registry: &Registry, name: &str) {
+        let id = "base:server_design/web".parse().unwrap();
+        let preset = &registry.server_design[&id].spec;
+        let design = Design::from_preset(registry, preset).unwrap();
+        let command = Command::OrderServers {
+            name: name.into(),
+            design,
+            count: 1,
+        };
+        game.apply(registry, &command).unwrap();
+    }
+
+    fn truck_places(life: &SiteLife) -> Vec<Point> {
+        life.actors
+            .iter()
+            .filter(|a| matches!(a.look, Look::Truck(..)))
+            .map(|a| a.at)
+            .collect()
+    }
+
+    /// Through a busy spell with every kind of truck, no two are ever in the
+    /// same place and none jumps.
+    #[test]
+    fn trucks_line_up_without_running_into_each_other() {
+        let registry = registry();
+        let (mut game, ready) = ordered_connection();
+        for name in ["One", "Two", "Three"] {
+            order(&mut game, &registry, name);
+        }
+        let due = game.shop().orders()[0].arrives_tick;
+        assert!(due < ready);
+        while game.tick() < due - 75 {
+            game.step();
+        }
+        // Building work calls the builders just before the deliveries.
+        let command = Command::LayFloor {
+            area: opendc_data::geom::Rect::new(17, 28, 6, 1),
+            kind: "base:flooring/concrete".parse().unwrap(),
+        };
+        game.apply(&registry, &command).unwrap();
+
+        let mut before: Vec<(Caller, Point)> = Vec::new();
+        let (mut most_waiting, mut most_parked) = (0, 0);
+        while game.tick() < due + 200 {
+            game.step();
+            let lane = Lane::of(game.campus());
+            let street = game.street();
+            let mut places = Vec::new();
+            for quarter in 0..4 {
+                let now = game.tick() as f64 + f64::from(quarter) / 4.0;
+                places = street
+                    .trucks()
+                    .iter()
+                    .map(|t| {
+                        let pose = street::pose(street, t, now);
+                        (t.caller, lane.point(pose.along, pose.out))
+                    })
+                    .collect();
+                for (i, &(a, at)) in places.iter().enumerate() {
+                    if let Some(&(_, was)) = before.iter().find(|(c, _)| *c == a) {
+                        let moved = (at.0 - was.0).hypot(at.1 - was.1);
+                        assert!(moved < 1.0, "{a:?} jumped {moved} at {now}");
+                    }
+                    // Trucks that have come to a stand keep clear of one
+                    // another. Moving ones may brush past.
+                    for &(b, other) in &places[..i] {
+                        let standing = |c| {
+                            let truck = street.truck(c).unwrap();
+                            let rolled = truck.moved_up_tick.is_none_or(|t| now - t as f64 >= 4.0);
+                            street::pose(street, truck, now).parked
+                                || street.place_in_line(c).is_some()
+                                    && truck.leaving_tick.is_none()
+                                    && rolled
+                        };
+                        let gap = (at.0 - other.0).abs().max((at.1 - other.1).abs() * 2.0);
+                        assert!(
+                            !(standing(a) && standing(b)) || gap > 0.9,
+                            "{a:?} and {b:?} overlap at {now}: {at:?} {other:?}"
+                        );
+                    }
+                }
+                before.clone_from(&places);
+            }
+            drop(places);
+            let waiting = street.line_length().saturating_sub(1);
+            let parked = street.trucks().iter().filter(|t| t.space.is_some()).count();
+            most_waiting = most_waiting.max(waiting);
+            most_parked = most_parked.max(parked);
+            observe(&registry, &game, 0.5);
+        }
+        assert!(most_waiting >= 2, "{most_waiting}");
+        assert!(most_parked >= 2, "{most_parked}");
+        assert!(game.shop().orders().is_empty());
+    }
+
+    #[test]
+    fn nobody_leaves_a_waiting_truck() {
+        let registry = registry();
+        let options = NewGame {
+            start: "base:start/starter_room".parse().unwrap(),
+            company_name: "Test".into(),
+            seed: 1,
+        };
+        let mut game = GameState::new(&registry, &options).unwrap();
+        order(&mut game, &registry, "One");
+        order(&mut game, &registry, "Two");
+        let due = game.shop().orders()[0].arrives_tick;
+        let life = at(&mut game, due - 35);
+        assert_eq!(truck_places(&life).len(), 2);
+        let people = life
+            .actors
+            .iter()
+            .filter(|a| matches!(a.look, Look::Worker(..)))
+            .count();
+        assert_eq!(people, 2, "only the truck at the front unloads");
+    }
+
+    #[test]
+    fn builders_walk_from_one_job_to_the_next() {
+        let registry = registry();
+        let options = NewGame {
+            start: "base:start/starter_room".parse().unwrap(),
+            company_name: "Test".into(),
+            seed: 1,
+        };
+        let mut game = GameState::new(&registry, &options).unwrap();
+        // One job west of the room and one east of it.
+        for x in [17, 30] {
+            let command = Command::LayFloor {
+                area: opendc_data::geom::Rect::new(x, 35, 1, 1),
+                kind: "base:flooring/concrete".parse().unwrap(),
+            };
+            game.apply(&registry, &command).unwrap();
+        }
+        let mut before: Vec<Point> = Vec::new();
+        let mut longest = 0.0_f32;
+        let mut went_round = false;
+        while game.campus().crew().is_some() || game.campus().queue().len() > 0 {
+            game.step();
+            for quarter in 0..4_u8 {
+                let life = observe(&registry, &game, f32::from(quarter) / 4.0);
+                let people: Vec<Point> = life
+                    .actors
+                    .iter()
+                    .filter(|a| matches!(a.look, Look::Worker(..)))
+                    .map(|a| a.at)
+                    .collect();
+                if people.len() == before.len() {
+                    for (a, b) in people.iter().zip(&before) {
+                        longest = longest.max((a.0 - b.0).hypot(a.1 - b.1));
+                    }
+                }
+                let indoors =
+                    |p: &Point| (19.0..29.0).contains(&p.0) && (29.0..37.0).contains(&p.1);
+                assert!(!people.iter().any(indoors), "through a wall: {people:?}");
+                went_round |= people
+                    .iter()
+                    .any(|p| (22.0..26.0).contains(&p.0) && p.1 > 36.9);
+                before = people;
+            }
+        }
+        // Nobody goes more than a few tiles between two glances, though a
+        // short job makes them hurry.
+        assert!(longest < 2.0, "{longest}");
+        assert!(went_round);
     }
 }

@@ -9,6 +9,7 @@ mod tests;
 
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
+use opendc_sim::campus::Caller;
 use opendc_sim::server::{Design, MAX_ORDER_COUNT, delivery_minutes, price, report, unavailable};
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -500,7 +501,17 @@ impl Hud {
                 let order = &orders[i];
                 let name = format!("{} \u{d7} {}", order.count, order.name);
                 let wait = duration(strings, order.arrives_tick.saturating_sub(now));
-                let under = strings.with("ui.servers.arrives", &wait);
+                // Behind other trucks, the time can only be a lower bound.
+                let waiting = world
+                    .game
+                    .street()
+                    .is_waiting(Caller::Delivery(order.number));
+                let key = if waiting {
+                    "ui.servers.in_line"
+                } else {
+                    "ui.servers.arrives"
+                };
+                let under = strings.with(key, &wait);
                 let paid = money(order.paid);
                 tall_row(pass, row, row_colors(i == chosen), [&name, &paid], &under);
             },

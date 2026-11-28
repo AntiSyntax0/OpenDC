@@ -136,6 +136,17 @@ pub fn trench() -> Drawing {
     canvas.finish()
 }
 
+/// The solid line between a road and its pull-over lane.
+pub fn lane_line(axis: Axis) -> Drawing {
+    let footprint = match axis {
+        Axis::X => (0.0, 1.0, -0.04, 0.04),
+        Axis::Y => (-0.04, 0.04, 0.0, 1.0),
+    };
+    let mut canvas = Canvas::new();
+    canvas.floor(footprint, |_, _, _, _| Some(rgb(0xdcdcd4)));
+    canvas.finish()
+}
+
 /// The dashed line around the company's land.
 pub fn boundary(axis: Axis) -> Drawing {
     let footprint = match axis {

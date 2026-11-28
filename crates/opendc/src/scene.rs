@@ -393,7 +393,9 @@ pub fn build_frame(
         if let Some(tile) = tile_at(spot)
             && visible(at)
         {
-            let ground = if campus.is_road(tile) {
+            let ground = if campus.is_pull_over(tile) {
+                sprites.pull_over
+            } else if campus.is_road(tile) {
                 sprites.asphalt
             } else {
                 sprites.grass[grass_variant(tile)]
@@ -426,6 +428,12 @@ pub fn build_frame(
             let owned = sides.map(|s| tile_at(s).is_some_and(|t| campus.owns(t)));
             if owned[0] != owned[1] {
                 painter.lit(sprites.boundary(axis), at);
+            }
+            let lane = sides.map(|s| tile_at(s).is_some_and(|t| campus.is_pull_over(t)));
+            let road = sides
+                .map(|s| tile_at(s).is_some_and(|t| campus.is_road(t) && !campus.is_pull_over(t)));
+            if (lane[0] && road[1]) || (lane[1] && road[0]) {
+                painter.lit(sprites.lane_line(axis), at);
             }
         }
     }

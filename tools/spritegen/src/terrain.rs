@@ -50,6 +50,18 @@ pub fn asphalt() -> Drawing {
     tile(|x, y, _, _| color(x, y))
 }
 
+/// The paving of a pull-over lane, in blocks to set it apart from the road.
+pub fn pull_over() -> Drawing {
+    let color = speckled(29, rgb(0x6c6c68), [(9, rgb(0x78786f)), (7, rgb(0x60605c))]);
+    tile(|x, y, u, v| {
+        if (u * 4.0).fract() < 1.0 / 8.0 || (v * 4.0).fract() < 1.0 / 8.0 {
+            rgb(0x585854)
+        } else {
+            color(x, y)
+        }
+    })
+}
+
 /// Raised floor panels indoors.
 pub fn floor() -> Drawing {
     let color = speckled(31, rgb(0xc8ccd0), [(3, rgb(0xd4d8dc)), (3, rgb(0xbcc0c4))]);

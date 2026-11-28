@@ -39,6 +39,7 @@ fn terrain_drawings() -> Vec<(String, Drawing)> {
         .collect();
     list.push(("concrete".into(), terrain::concrete()));
     list.push(("asphalt".into(), terrain::asphalt()));
+    list.push(("pull_over".into(), terrain::pull_over()));
     list.push(("floor".into(), terrain::floor()));
     list.push(("highlight".into(), terrain::highlight()));
     list
@@ -110,6 +111,7 @@ fn site_drawings() -> Vec<(String, Drawing)> {
             ));
         }
         list.push((format!("boundary_{axis_name}"), site::boundary(axis)));
+        list.push((format!("lane_line_{axis_name}"), site::lane_line(axis)));
     }
     list.push(("trench".into(), site::trench()));
     list

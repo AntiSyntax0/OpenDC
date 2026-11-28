@@ -357,6 +357,9 @@ spec! {
         /// How much of the wild land has trees.
         pub tree_percent: u8,
         pub roads: Vec<Rect>,
+        /// Lanes beside the roads where trucks stop.
+        #[serde(default)]
+        pub pull_overs: Vec<Rect>,
         /// The land owned at the start.
         pub plot: Rect,
         #[serde(default)]

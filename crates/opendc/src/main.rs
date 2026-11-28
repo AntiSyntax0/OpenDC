@@ -9,8 +9,10 @@ mod mods;
 mod scene;
 mod script;
 mod site_life;
+mod street;
 mod strings;
 mod tools;
+mod walk;
 
 use std::fs::File;
 use std::io::{BufWriter, Write};

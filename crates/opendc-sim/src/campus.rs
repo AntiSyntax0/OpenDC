@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{CommandError as E, Money, Rng, TICKS_PER_DAY};
 
+mod street;
 mod work;
 
+pub use street::{BOARDING_MINUTES, Caller, FRONT_MINUTES, Street, Truck};
 pub use work::{
     CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Crew, CrewPhase, Piece,
     UTILITY_WORK_MINUTES,
@@ -133,6 +135,10 @@ pub struct Campus {
     land_price: Money,
     land: Vec<Land>,
     roads: Vec<Rect>,
+    /// Lanes beside the roads where trucks stop.
+    pull_overs: Vec<Rect>,
+    /// Where trucks put their people and cargo down.
+    front_spot: Tile,
     /// Trees and which kind each is.
     trees: BTreeMap<Tile, u8>,
     floors: BTreeMap<Tile, Floor>,
@@ -191,6 +197,24 @@ fn ready_tick(now: u64, days: u16) -> u64 {
     now.saturating_add(u64::from(days) * u64::from(TICKS_PER_DAY))
 }
 
+/// The place in a pull-over lane, or failing that on a road, that is nearest
+/// to the middle of the starting plot.
+fn front_spot(site: &Site) -> Tile {
+    let lanes = if site.pull_overs.is_empty() {
+        &site.roads
+    } else {
+        &site.pull_overs
+    };
+    // In half tiles, so that the middle of the plot is a whole number.
+    let plot = site.plot;
+    let (x, y) = (2 * plot.x + plot.width, 2 * plot.y + plot.height);
+    lanes
+        .iter()
+        .flat_map(|lane| lane.tiles())
+        .min_by_key(|&(a, b)| ((2 * a + 1).abs_diff(x) + (2 * b + 1).abs_diff(y), b, a))
+        .unwrap_or_default()
+}
+
 impl Campus {
     /// Lays out a site. `rng` decides only where the trees grow.
     pub(crate) fn new(registry: &Registry, site: &Site, rng: &mut Rng) -> Self {
@@ -201,6 +225,8 @@ impl Campus {
             land_price: units(site.land_price),
             land: vec![Land::Wild; (width * height) as usize],
             roads: site.roads.clone(),
+            pull_overs: site.pull_overs.clone(),
+            front_spot: front_spot(site),
             trees: BTreeMap::new(),
             floors: BTreeMap::new(),
             walls: BTreeMap::new(),
@@ -295,12 +321,30 @@ impl Campus {
         (0..self.width).contains(&x) && (0..self.height).contains(&y)
     }
 
+    /// Whether a tile is part of the street, which includes the pull-over
+    /// lanes.
     pub fn is_road(&self, tile: Tile) -> bool {
-        self.roads.iter().any(|r| r.contains(tile))
+        let mut street = self.roads.iter().chain(&self.pull_overs);
+        street.any(|r| r.contains(tile))
     }
 
+    pub fn is_pull_over(&self, tile: Tile) -> bool {
+        self.pull_overs.iter().any(|r| r.contains(tile))
+    }
+
+    /// The carriageways, which through traffic uses.
     pub fn roads(&self) -> &[Rect] {
         &self.roads
+    }
+
+    pub fn pull_overs(&self) -> &[Rect] {
+        &self.pull_overs
+    }
+
+    /// The street tile where trucks put their people and cargo down, in a
+    /// pull-over lane if there is one.
+    pub fn front_spot(&self) -> Tile {
+        self.front_spot
     }
 
     fn index(&self, (x, y): Tile) -> Option<usize> {

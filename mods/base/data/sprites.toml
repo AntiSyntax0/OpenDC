@@ -51,7 +51,7 @@ height = 32
 anchor = [31, 0]
 
 [[sprite]]
-id = "floor"
+id = "pull_over"
 image = "base:image/terrain"
 x = 315
 y = 0
@@ -60,9 +60,18 @@ height = 32
 anchor = [31, 0]
 
 [[sprite]]
-id = "highlight"
+id = "floor"
 image = "base:image/terrain"
 x = 378
+y = 0
+width = 62
+height = 32
+anchor = [31, 0]
+
+[[sprite]]
+id = "highlight"
+image = "base:image/terrain"
+x = 441
 y = 0
 width = 62
 height = 32
@@ -814,9 +823,18 @@ height = 14
 anchor = [1, 0]
 
 [[sprite]]
-id = "entry_power_y"
+id = "lane_line_x"
 image = "base:image/site"
 x = 441
+y = 0
+width = 34
+height = 18
+anchor = [1, 1]
+
+[[sprite]]
+id = "entry_power_y"
+image = "base:image/site"
+x = 476
 y = 0
 width = 22
 height = 38
@@ -825,8 +843,8 @@ anchor = [27, 24]
 [[sprite]]
 id = "entry_internet_y"
 image = "base:image/site"
-x = 464
-y = 0
+x = 0
+y = 39
 width = 22
 height = 38
 anchor = [27, 24]
@@ -834,16 +852,25 @@ anchor = [27, 24]
 [[sprite]]
 id = "boundary_y"
 image = "base:image/site"
-x = 0
+x = 23
 y = 39
 width = 30
 height = 14
 anchor = [29, 0]
 
 [[sprite]]
+id = "lane_line_y"
+image = "base:image/site"
+x = 54
+y = 39
+width = 34
+height = 18
+anchor = [33, 1]
+
+[[sprite]]
 id = "trench"
 image = "base:image/site"
-x = 31
+x = 89
 y = 39
 width = 22
 height = 12

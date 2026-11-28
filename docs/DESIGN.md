@@ -120,8 +120,19 @@ placeholders until the balance work in M1 step 7 and M5.
   Everything is paid for up front. Cancelling unfinished work and removing
   finished work are instant, as is buying land. Planning rules count unfinished
   pieces as there, so a whole extension can be ordered at once.
-- The animations only show what the simulation says. Walking workers do not
-  avoid walls, and trucks do not avoid each other.
+- Every crew and delivery comes by truck. Trucks stop in a pull-over lane beside
+  the road, which leaves the road free for through traffic, such as decorative
+  cars later. They take turns at one front spot near the plot, where people and
+  cargo get out, then pull forward to park until the visit ends. A turn lasts 20
+  game minutes. Nobody gets out before it, so a line really delays building,
+  connections and deliveries.
+- Workers walk around walls and through doors, including from one building job
+  to the next. A walk takes up the start of a job without lengthening it, so
+  they hurry over short jobs. Where there is no way through, they step over the
+  wall: walking is only a picture and never decides what can be built.
+- Trucks that are moving may still brush past one another. Parking spaces or
+  line places beyond the end of the road are out of sight.
+- A truck whose visit is called off before anyone gets out just goes.
 - Removing something refunds exactly what was paid for it, so what came with the
   start returns nothing. The land owned at the start cannot be sold, and a sale
   may not split the owned land or leave walls stranded.
@@ -166,7 +177,7 @@ Choices made while building it, open to change:
   are all short, low-profile cards; memory runs at the speed of the slowest
   module; each slot's lanes are checked but not a processor's lane total; the
   performance figures are game numbers, not benchmarks.
-- One delivery truck is shown, for the order due next.
+- Every order has its own delivery truck.
 
 ## Rules that are expensive to change later
 

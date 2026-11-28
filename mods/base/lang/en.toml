@@ -123,6 +123,7 @@
 "ui.servers.delete" = "Delete"
 "ui.servers.on_the_way" = "On the way"
 "ui.servers.arrives" = "Arrives in {}"
+"ui.servers.in_line" = "Truck in line, {} or more"
 "ui.servers.cancel" = "Cancel: refund {}"
 "ui.servers.no_orders" = "Nothing is on order."
 "ui.servers.storage" = "In storage ({})"
@@ -253,6 +254,7 @@
 "ui.build.hint_tray" = "Drag to lay a path. Trays go indoors."
 "ui.build.jobs" = "Jobs left: {}. About {}."
 "ui.build.jobs_paused" = "Builders work once time runs."
+"ui.build.in_line" = "The builders' truck is waiting its turn."
 "ui.build.minutes" = "{} min"
 "ui.build.hours" = "{} h {} min"
 

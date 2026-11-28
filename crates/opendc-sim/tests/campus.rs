@@ -6,8 +6,10 @@ use opendc_data::defs::{Service, TrayCarries, TrayMount};
 use opendc_data::geom::{Axis, Edge, Rect};
 use opendc_data::{Id, Limits, Registry, discover, load};
 use opendc_sim::campus::{
-    CREW_ARRIVAL_MINUTES, CREW_LEAVING_MINUTES, CrewPhase, Land, Piece, TraySlot,
+    BOARDING_MINUTES, CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Caller,
+    CrewPhase, FRONT_MINUTES, Land, Piece, TraySlot,
 };
+use opendc_sim::server::{CARRY_MINUTES, Design};
 use opendc_sim::{Command, CommandError as E, GameState, Money, NewGame, Session, TICKS_PER_DAY};
 
 fn registry() -> Registry {
@@ -558,7 +560,8 @@ fn the_builders_drive_up_build_in_turn_and_leave() {
     minutes(&mut state, arrival - 1);
     let crew = *state.campus().crew().unwrap();
     assert_eq!(crew.phase, CrewPhase::Arriving);
-    assert!(state.campus().is_road(crew.parked));
+    assert_eq!(state.street().place_in_line(Caller::Builders), Some(0));
+    assert!(state.campus().is_pull_over(state.campus().front_spot()));
     minutes(&mut state, 1);
     assert_eq!(state.campus().crew().unwrap().phase, CrewPhase::Working);
     assert_eq!(u64::from(state.campus().todo(first)), each);
@@ -593,13 +596,96 @@ fn cancelling_work_refunds_it_and_sends_the_crew_home() {
     pay(&mut state, &r, Command::RemoveFloor { area: ROOM });
     assert_eq!(state.company().cash, cash);
     assert_eq!(state.campus().queue().len(), 0);
-    // It turns back from as far as it had come.
+    // Nobody has got out, so the truck just does not come.
+    minutes(&mut state, 1);
+    assert!(state.campus().crew().is_none());
+    assert!(state.street().trucks().is_empty());
+}
+
+#[test]
+fn a_crew_called_off_while_getting_out_walks_back_first() {
+    let r = registry();
+    let mut state = game(&r, "empty_land");
+    build_room(&mut state, &r);
+    let out = u64::from(CREW_DRIVE_MINUTES) + 8;
+    minutes(&mut state, out);
+    pay(
+        &mut state,
+        &r,
+        Command::RemoveWalls {
+            edges: ROOM.perimeter().collect(),
+        },
+    );
+    pay(&mut state, &r, Command::RemoveFloor { area: ROOM });
     minutes(&mut state, 1);
     let crew = *state.campus().crew().unwrap();
     assert_eq!(crew.phase, CrewPhase::Leaving);
-    assert_eq!(crew.minutes, CREW_ARRIVAL_MINUTES - 10 + 1);
-    minutes(&mut state, 10);
+    // Eight minutes' walk out leaves eight to walk back.
+    assert_eq!(crew.minutes, BOARDING_MINUTES - 8 + 1);
+    let truck = *state.street().truck(Caller::Builders).unwrap();
+    assert!(truck.leaving_tick.is_some());
+    minutes(&mut state, u64::from(CREW_LEAVING_MINUTES - crew.minutes));
     assert!(state.campus().crew().is_none());
+    minutes(&mut state, 1);
+    assert!(state.street().trucks().is_empty());
+}
+
+/// Lays one tile of concrete, which brings the builders.
+fn one_tile(state: &mut GameState, registry: &Registry, x: i32) {
+    pay(
+        state,
+        registry,
+        Command::LayFloor {
+            area: Rect::new(x, 44, 1, 1),
+            kind: id(CONCRETE),
+        },
+    );
+}
+
+#[test]
+fn recalled_builders_walk_back_only_while_the_truck_is_there() {
+    let r = registry();
+    let mut state = game(&r, "empty_land");
+    one_tile(&mut state, &r, 24);
+    let each = u64::from(r.flooring[&id(CONCRETE)].spec.build_minutes);
+    minutes(&mut state, u64::from(CREW_ARRIVAL_MINUTES) + each + 5);
+    assert_eq!(state.campus().crew().unwrap().phase, CrewPhase::Leaving);
+
+    // Five minutes into the walk back.
+    one_tile(&mut state, &r, 25);
+    minutes(&mut state, 1);
+    let crew = *state.campus().crew().unwrap();
+    assert_eq!(crew.phase, CrewPhase::Arriving);
+    minutes(&mut state, 5);
+    assert_eq!(state.campus().crew().unwrap().phase, CrewPhase::Working);
+
+    // Once the truck has set off, it finishes leaving and comes again.
+    minutes(&mut state, each + u64::from(BOARDING_MINUTES) + 5);
+    one_tile(&mut state, &r, 26);
+    minutes(&mut state, 1);
+    assert_eq!(state.campus().crew().unwrap().phase, CrewPhase::Leaving);
+    minutes(&mut state, u64::from(CREW_LEAVING_MINUTES));
+    let crew = *state.campus().crew().unwrap();
+    assert_eq!(crew.phase, CrewPhase::Arriving);
+    minutes(&mut state, u64::from(CREW_ARRIVAL_MINUTES - crew.minutes));
+    assert_eq!(state.campus().crew().unwrap().phase, CrewPhase::Working);
+}
+
+#[test]
+fn the_builders_note_where_they_walk_from() {
+    let r = registry();
+    let mut state = game(&r, "empty_land");
+    one_tile(&mut state, &r, 24);
+    one_tile(&mut state, &r, 27);
+    let each = u64::from(r.flooring[&id(CONCRETE)].spec.build_minutes);
+    minutes(&mut state, u64::from(CREW_ARRIVAL_MINUTES) + each);
+    let crew = *state.campus().crew().unwrap();
+    assert_eq!(crew.from, crew.at);
+    minutes(&mut state, 1);
+    let crew = *state.campus().crew().unwrap();
+    assert_eq!(crew.from, Piece::Floor((24, 44)));
+    assert_eq!(crew.at, Piece::Floor((27, 44)));
+    assert_eq!(crew.moved_tick, state.tick());
 }
 
 #[test]
@@ -676,4 +762,123 @@ fn a_connection_waits_for_its_wall_to_be_built() {
     minutes(&mut state, left);
     let (_, hookup) = state.campus().hookups().next().unwrap();
     assert!(hookup.active.is_some());
+}
+
+#[test]
+fn trucks_take_turns_at_the_front_spot_and_the_wait_is_real() {
+    let r = registry();
+    let mut state = game(&r, "starter_room");
+    let preset = &r.server_design[&id("base:server_design/web")].spec;
+    let design = Design::from_preset(&r, preset).unwrap();
+    // Three orders placed together are all due at the same moment.
+    for name in ["One", "Two", "Three"] {
+        pay(
+            &mut state,
+            &r,
+            Command::OrderServers {
+                name: name.into(),
+                design: design.clone(),
+                count: 1,
+            },
+        );
+    }
+    let due = state.shop().orders()[0].arrives_tick;
+    let numbers: Vec<u32> = state.shop().orders().iter().map(|o| o.number).collect();
+    let [first, second, third] = [0, 1, 2].map(|i| Caller::Delivery(numbers[i]));
+
+    let ahead = u64::from(CREW_ARRIVAL_MINUTES) + CARRY_MINUTES;
+    let drive = u64::from(CREW_DRIVE_MINUTES);
+    let front = u64::from(FRONT_MINUTES);
+    let to_now = due - ahead + drive;
+    minutes(&mut state, to_now);
+    let street = state.street();
+    assert_eq!(street.place_in_line(first), Some(0));
+    assert_eq!(street.place_in_line(second), Some(1));
+    assert_eq!(street.place_in_line(third), Some(2));
+    assert!(!street.is_waiting(first) && street.is_waiting(third));
+
+    // The first pulls forward and the rest move up.
+    minutes(&mut state, front);
+    let street = state.street();
+    assert_eq!(street.truck(first).unwrap().space, Some(0));
+    assert_eq!(street.place_in_line(second), Some(0));
+    assert_eq!(street.place_in_line(third), Some(1));
+
+    minutes(&mut state, front);
+    assert_eq!(state.street().truck(second).unwrap().space, Some(1));
+    assert_eq!(state.street().place_in_line(third), Some(0));
+
+    // Each has to wait for the ones ahead, and is that much later.
+    assert_eq!(state.tick(), due);
+    assert_eq!(state.shop().storage().len(), 1);
+    let mut arrived = vec![due];
+    while state.shop().storage().len() < 3 {
+        let before = state.shop().storage().len();
+        state.step();
+        if state.shop().storage().len() > before {
+            arrived.push(state.tick());
+        }
+        assert!(state.tick() < due + 1000);
+    }
+    assert_eq!(arrived, [due, due + front, due + 2 * front]);
+
+    minutes(&mut state, u64::from(CREW_LEAVING_MINUTES));
+    assert!(state.street().trucks().is_empty());
+    assert_eq!(state.street().line_length(), 0);
+}
+
+#[test]
+fn a_cancelled_order_gives_up_its_place_in_the_line() {
+    let r = registry();
+    let mut state = game(&r, "starter_room");
+    let preset = &r.server_design[&id("base:server_design/web")].spec;
+    let design = Design::from_preset(&r, preset).unwrap();
+    for name in ["One", "Two"] {
+        let command = Command::OrderServers {
+            name: name.into(),
+            design: design.clone(),
+            count: 1,
+        };
+        pay(&mut state, &r, command);
+    }
+    let due = state.shop().orders()[0].arrives_tick;
+    let numbers: Vec<u32> = state.shop().orders().iter().map(|o| o.number).collect();
+    minutes(&mut state, due - CARRY_MINUTES - 10);
+    assert!(state.street().is_waiting(Caller::Delivery(numbers[1])));
+    let cancel = Command::CancelOrder { number: numbers[0] };
+    state.apply(&r, &cancel).unwrap();
+    minutes(&mut state, 1);
+    assert_eq!(state.street().trucks().len(), 1);
+    assert_eq!(
+        state.street().place_in_line(Caller::Delivery(numbers[1])),
+        Some(0)
+    );
+}
+
+#[test]
+fn a_connection_waits_for_its_trucks_turn() {
+    let r = registry();
+    let mut state = game(&r, "starter_room");
+    let plan = id("base:utility_plan/hedgerow_1g");
+    for x in [22, 24] {
+        let command = Command::OrderHookup {
+            plan: plan.clone(),
+            edge: Edge::new(x, 37, Axis::X),
+            express: false,
+        };
+        pay(&mut state, &r, command);
+    }
+    let ready = |state: &GameState| -> Vec<u64> {
+        state
+            .campus()
+            .hookups()
+            .filter_map(|(_, h)| h.pending.as_ref().map(|o| o.ready_tick))
+            .collect()
+    };
+    let quoted = ready(&state);
+    assert_eq!(quoted[0], quoted[1]);
+    minutes(&mut state, quoted[0]);
+    let late = ready(&state);
+    // The first is done on time; the second started a turn later.
+    assert_eq!(late, [quoted[1] + u64::from(FRONT_MINUTES)]);
 }

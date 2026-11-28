@@ -2,6 +2,7 @@
 
 use opendc_data::Registry;
 use opendc_sim::Money;
+use opendc_sim::campus::Caller;
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{Action, Hud, Info, Screen, World, text_area, wrapped};
@@ -136,6 +137,10 @@ impl Hud {
                 .with("ui.build.jobs", &jobs.to_string())
                 .replacen("{}", &time, 1);
             wrapped(pass, about, &status, theme::HEADING, &mut rows);
+            if world.game.street().is_waiting(Caller::Builders) {
+                let held = strings.get("ui.build.in_line");
+                wrapped(pass, about, &held, theme::TEXT, &mut rows);
+            }
             if info.speed == Speed::Paused {
                 let waiting = strings.get("ui.build.jobs_paused");
                 wrapped(pass, about, &waiting, theme::TEXT, &mut rows);

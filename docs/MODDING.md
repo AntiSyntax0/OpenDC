@@ -155,7 +155,7 @@ basis points (hundredths of a percent).
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
 | `server_design` | `chassis`, `board`, `parts` (each a `slot`, a `part` and a `count?`) |
 | `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps` |
-| `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `plot` (a rectangle), `building?` |
+| `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `pull_overs?` (one-tile-wide rectangles beside a road, where trucks stop), `plot` (a rectangle), `building?` |
 | `flooring` | `price`, `raised`, `build_minutes`, `sprite` |
 | `wall` | `price`, `door`, `build_minutes`, `sprite` (a name prefix) |
 | `tray` | `price`, `carries` (`power`, `data`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
@@ -251,7 +251,8 @@ such a name in your own mod. Text with no glyph shows as `?`. To change a base
 letter, patch or replace the base sprite.
 
 The construction crews and the delivery truck can be repainted too. Their sprites
-are `truck_`, `worker_` and `excavator_` ones, `parcels`, `cone`, `stake`, `spoil`, `pallet`, `dust_0` to `dust_2`,
+are `truck_`, `worker_` and `excavator_` ones (the street uses `asphalt`,
+`pull_over` and `lane_line_x` and `lane_line_y`), `parcels`, `cone`, `stake`, `spoil`, `pallet`, `dust_0` to `dust_2`,
 and the open trench's `dug_hub` and `dug_arm_0` to `dug_arm_3`; see
 [`sprites.toml`](../mods/base/data/sprites.toml) for the full names.
 

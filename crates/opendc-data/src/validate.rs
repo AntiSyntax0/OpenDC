@@ -1,7 +1,7 @@
 //! Checks that need the whole registry: references and sensible values.
 
 use crate::defs::{FormFactorUse, Media, NetPorts, Service, Site};
-use crate::geom::Edge;
+use crate::geom::{Edge, Tile};
 use crate::{Id, Registry};
 
 /// Upper bound for money amounts, in whole currency units. It keeps all
@@ -145,15 +145,34 @@ impl Checker<'_> {
             site.roads.iter().all(|r| r.fits(width, height)),
             "has a road outside the site",
         );
+        self.require(
+            site.pull_overs.iter().all(|p| p.fits(width, height)),
+            "has a pull-over lane outside the site",
+        );
+        let on_road = |t| site.roads.iter().any(|r| r.contains(t));
+        self.require(
+            !site.pull_overs.iter().any(|p| p.tiles().any(on_road)),
+            "has a pull-over lane on a road",
+        );
+        let by_road = |(x, y): Tile| {
+            [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+                .into_iter()
+                .any(on_road)
+        };
+        self.require(
+            site.pull_overs.iter().all(|p| p.tiles().any(by_road)),
+            "has a pull-over lane that is not beside a road",
+        );
         let plot = site.plot;
         if !plot.fits(width, height) {
             self.fail("'plot' is outside the site".into());
             return;
         }
         self.require(
-            !plot
-                .tiles()
-                .any(|t| site.roads.iter().any(|r| r.contains(t))),
+            !plot.tiles().any(|t| {
+                let mut street = site.roads.iter().chain(&site.pull_overs);
+                street.any(|r| r.contains(t))
+            }),
             "'plot' covers a road",
         );
         let Some(building) = &site.building else {
