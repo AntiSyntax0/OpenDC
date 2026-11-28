@@ -163,11 +163,12 @@ impl Business {
             return;
         }
         let reputation = self.reputation();
+        let unlocked = self.unlock_reputation();
         let selling = u64::from(100 + self.staff_power(ground.registry, StaffJob::Sales));
         let mut coming = Vec::new();
         for (id, entry) in &ground.registry.segment {
             let segment = &entry.spec;
-            if reputation < segment.min_reputation {
+            if unlocked < segment.min_reputation {
                 continue;
             }
             for want in &segment.wants {
@@ -222,7 +223,8 @@ impl Business {
                 &shopper.need,
             );
             let have = going_rate(registry, &sold);
-            need.cents() + (have.cents() - need.cents()).max(0) / 2
+            let base = need.cents() + (have.cents() - need.cents()).max(0) / 2;
+            self.market_worth(Money::from_cents(base)).cents()
         };
         let mut missing = 0;
         let mut taken = Vec::new();
@@ -231,6 +233,7 @@ impl Business {
             let Some(addon) = registry.addon.get(wanted) else {
                 continue;
             };
+            let addon_worth = self.market_worth(Money::from_cents(addon.spec.market_cents));
             // Backups are only on offer while there is somewhere to put them.
             let disk = sold.size.ssd_gb + sold.size.hdd_gb;
             let gb = disk.saturating_mul(addon.spec.backup_percent.into()) / 100;
@@ -238,7 +241,7 @@ impl Business {
             match terms.addon(wanted) {
                 Some(offer) if room => {
                     price += offer.price.cents();
-                    worth += addon.spec.market_cents;
+                    worth += addon_worth.cents();
                     taken.push(wanted.clone());
                 }
                 offer if addon.spec.products.contains(&terms.product) => {

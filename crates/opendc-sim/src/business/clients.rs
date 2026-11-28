@@ -7,7 +7,7 @@ use opendc_data::defs::{ProductKind, Sizing};
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
 
-use super::{Arrears, Business, Event, Ground, PlanAddon, PlanTerms, going_rate};
+use super::{Arrears, Business, Event, Ground, PlanAddon, PlanTerms, at_percent, going_rate};
 use crate::plant::{Network, PowerFlow};
 use crate::{CommandError as E, Money};
 
@@ -241,7 +241,7 @@ pub(super) struct Signing {
 }
 
 /// How a client's price strikes them, in percent of the going rate.
-fn strikes(registry: &Registry, client: &Client) -> i64 {
+fn strikes(market: u16, registry: &Registry, client: &Client) -> i64 {
     let taken: Vec<PlanAddon> = client
         .terms
         .addons
@@ -249,9 +249,8 @@ fn strikes(registry: &Registry, client: &Client) -> i64 {
         .filter(|a| client.addons.contains(&a.addon))
         .cloned()
         .collect();
-    let worth = going_rate(registry, &client.terms)
-        .plus(Business::addon_worth(registry, &taken))
-        .cents();
+    let rate = going_rate(registry, &client.terms).plus(Business::addon_worth(registry, &taken));
+    let worth = at_percent(rate, market).cents();
     let ratio = client.monthly_price().cents().saturating_mul(100) / worth.max(1);
     let sensitivity = registry
         .segment
@@ -583,6 +582,7 @@ impl Business {
         let mut praise = 0;
         let mut leaving = Vec::new();
         let mut moving_up = Vec::new();
+        let market = self.market_percent;
         for number in numbers {
             let Some(client) = self.clients.get_mut(&number) else {
                 continue;
@@ -619,7 +619,7 @@ impl Business {
                     let slow =
                         i64::from(client.slow_hours) * i64::from(segment.speed_percent) * 4 / 100;
                     client.upset(outage + slow);
-                    let strikes = strikes(ground.registry, client);
+                    let strikes = strikes(market, ground.registry, client);
                     if client.down_minutes == 0 && client.slow_hours == 0 {
                         // Good days settle them where the price leaves them.
                         let settle = 750 + ((100 - strikes) * 3).clamp(-150, 150);

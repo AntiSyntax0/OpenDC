@@ -9,12 +9,12 @@ use opendc_data::{Id, Registry};
 
 use super::clients::{Span, Waiting};
 use super::{Business, Ground, PlanTerms};
+use crate::CommandError as E;
 use crate::campus::Campus;
 use crate::plant::{
     ClientGear, End, Facing, Gear, Kind, LinkSpec, Place, Placement, Plant, device_inlets,
     device_outlets, device_ports,
 };
-use crate::{CommandError as E, Money};
 
 /// The most floor a cage may enclose.
 const CAGE_TILES: usize = 100;
@@ -422,7 +422,7 @@ fn run_first(
     let cost = plant
         .connect(ground.registry, ground.campus, &mut shop, when, &[spec])
         .map_err(|_| none)?;
-    if cost > Money::ZERO && cost > ground.company.cash {
+    if !ground.company.can_pay(cost) {
         return Err(Waiting::Funds);
     }
     (*ground.plant, *ground.shop) = (plant, shop);

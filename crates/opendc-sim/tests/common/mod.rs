@@ -37,6 +37,8 @@ pub fn options(region: &str) -> NewGame {
         company_name: "Test".into(),
         failure_percent: 100,
         late_percent: 0,
+        terms: Default::default(),
+        complexity: Default::default(),
         seed: 3,
     }
 }

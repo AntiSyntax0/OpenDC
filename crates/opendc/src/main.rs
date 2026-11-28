@@ -98,7 +98,7 @@ pub fn chosen_region(registry: &Registry, options: &Options) -> Result<Id> {
 pub fn new_clock(registry: &Registry, options: &Options, minute: u32) -> Result<clock::Clock> {
     let start = chosen_start(registry, options)?;
     let region = chosen_region(registry, options)?;
-    let mut clock = clock::Clock::new(registry, &start, &region, 100, minute)?;
+    let mut clock = clock::Clock::new(registry, &start, &region, Default::default(), minute)?;
     for path in &options.commands {
         script::run(registry, &mut clock, path)?;
     }
@@ -217,7 +217,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     });
     let info = hud::Info {
         date: clock.label(),
-        cash: catalog::money(clock.cash()),
+        cash: hud.cash_text(clock.game().company()),
+        complexity: clock.game().complexity(),
         speed: clock.speed(),
         walls: options.walls,
         day_night: options.day_night,

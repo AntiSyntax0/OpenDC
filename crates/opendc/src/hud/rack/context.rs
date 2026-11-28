@@ -369,9 +369,13 @@ impl Hud {
                 DeviceState::Running => "ui.state.running",
                 DeviceState::NoPower => "ui.state.no_power",
                 DeviceState::SupplyOverload => "ui.state.supply_overload",
+                DeviceState::Shed => "ui.state.shed",
             });
         }
         if let Some(circuit) = live.power.circuits.get(&id) {
+            if gear.main.tripped {
+                return strings.get("ui.state.strip_tripped");
+            }
             if !circuit.live {
                 return strings.get(if circuit.feed.is_some() {
                     "ui.state.feed_dead"
@@ -406,6 +410,12 @@ impl Hud {
         column.text(pass, &label(strings, gear), theme::HEADING);
         column.text(pass, model(registry, gear), theme::TEXT_SOFT);
         column.text(pass, &state, theme::TEXT);
+        if matches!(gear.kind, Kind::Pdu(_)) && gear.main.tripped {
+            let text = strings.get("ui.power.reset_strip");
+            if column.button(pass, WidgetId("rack.reset_strip", 0), &text, true, "") {
+                actions.push(Action::Issue(Command::ResetMain { panel: id }));
+            }
+        }
         let is_device = gear.kind.is_device();
         let own = !matches!(gear.kind, Kind::Client(_));
         if is_device && gear.installed {

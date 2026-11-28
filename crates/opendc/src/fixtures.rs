@@ -140,7 +140,7 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                         let light = power.devices.get(&inside).and_then(|d| match d.state {
                             DeviceState::Running => Some(Light::Good),
                             DeviceState::SupplyOverload => Some(Light::Bad),
-                            DeviceState::NoPower => None,
+                            DeviceState::NoPower | DeviceState::Shed => None,
                         });
                         Some(Device {
                             unit,

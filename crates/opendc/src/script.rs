@@ -103,7 +103,8 @@ mod tests {
         let registry = mods::load_bundled().unwrap().0.registry;
         let start = "base:start/starter_room".parse().unwrap();
         let region = crate::usual_region();
-        let mut clock = Clock::new(&registry, &start, &region, 100, 12 * 60).unwrap();
+        let mut clock =
+            Clock::new(&registry, &start, &region, Default::default(), 12 * 60).unwrap();
         let commands = parse(include_str!("../../../docs/examples/campus.toml")).unwrap();
         apply(&registry, &mut clock, &commands).unwrap();
         let campus = clock.game().campus();
@@ -117,7 +118,8 @@ mod tests {
         let registry = mods::load_bundled().unwrap().0.registry;
         let start = "base:start/starter_room".parse().unwrap();
         let region = crate::usual_region();
-        let mut clock = Clock::new(&registry, &start, &region, 100, 12 * 60).unwrap();
+        let mut clock =
+            Clock::new(&registry, &start, &region, Default::default(), 12 * 60).unwrap();
         let steps = parse(include_str!("../../../docs/examples/racks.toml")).unwrap();
         apply(&registry, &mut clock, &steps).unwrap();
         let game = clock.game();

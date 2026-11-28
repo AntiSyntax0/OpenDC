@@ -45,8 +45,8 @@ previews and moving equipment, as test builds. 0.2.0 is the finished M1 and the 
 9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
        and a short tutorial (done early: [x] tutorial)
 
-Perhaps (suggested 2026-11-28, not final): the browser demo stops at M1, to stay
-light. It would then be built from the 0.2.0 release and no longer from `main`.
+The browser demo stays at M1, to stay light (decided 2026-11-28): once 0.2.0 is
+released, it is built from that release and no longer from `main`.
 
 ## Later milestones
 

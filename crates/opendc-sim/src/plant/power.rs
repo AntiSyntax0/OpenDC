@@ -7,6 +7,7 @@ use opendc_data::Registry;
 use opendc_data::defs::{Service, SlotKind};
 
 use super::{End, Kind, Plant, Trip, device_inlets, device_outlets};
+use crate::Complexity;
 use crate::campus::Campus;
 use crate::server::from_the_wall;
 
@@ -16,6 +17,13 @@ pub const TRIP_HEAT: u32 = 1200;
 const INSTANT_PERCENT: u64 = 500;
 /// Heat lost each minute that a breaker is not overloaded.
 const COOLING: u32 = 30;
+/// At the expert level, a load above this percentage of the rating wears a
+/// breaker out in the end,
+pub const LONG_PERCENT: u64 = 80;
+/// after this many minutes of it.
+pub const STRAIN_MINUTES: u16 = 6 * 60;
+/// At the technician level, how long a tripped breaker takes to recover.
+pub const RESET_MINUTES: u16 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceState {
@@ -24,6 +32,8 @@ pub enum DeviceState {
     NoPower,
     /// The supplies that have power cannot deliver what it needs.
     SupplyOverload,
+    /// Switched off to keep a circuit within its rating.
+    Shed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +57,8 @@ pub struct CircuitLoad {
     pub phase_ma: [u32; 3],
     /// What the breaker is rated for.
     pub rating_ma: u32,
+    /// What the strip itself is rated for.
+    pub strip_ma: u32,
 }
 
 impl CircuitLoad {
@@ -111,6 +123,22 @@ fn warm(trip: &mut Trip, current_ma: u32, rating_ma: u32, hold_percent: u64) {
     }
 }
 
+fn strain(trip: &mut Trip, current_ma: u32, rating_ma: u32, expert: bool) {
+    if !expert {
+        trip.strain = 0;
+        return;
+    }
+    if trip.tripped {
+        return;
+    }
+    if u64::from(current_ma) * 100 > u64::from(rating_ma) * LONG_PERCENT {
+        trip.strain = trip.strain.saturating_add(1);
+        trip.tripped = trip.strain >= STRAIN_MINUTES;
+    } else {
+        trip.strain = trip.strain.saturating_sub(1);
+    }
+}
+
 fn milliamps(watts: u32, volts: u16) -> u32 {
     (u64::from(watts) * 1000 / u64::from(volts.max(1))) as u32
 }
@@ -138,6 +166,12 @@ impl Plant {
                 continue;
             }
             let mut circuit = CircuitLoad::default();
+            if let Kind::Pdu(part) = &gear.kind {
+                circuit.strip_ma = registry
+                    .pdu
+                    .get(part)
+                    .map_or(0, |p| u32::from(p.spec.item.amps) * 1000);
+            }
             if let Some((link_id, link)) = self.link_at(End::Input { pdu: id }) {
                 circuit.feed = Some(link_id);
                 circuit.rating_ma = link
@@ -145,7 +179,11 @@ impl Plant {
                     .as_ref()
                     .and_then(|b| registry.breaker.get(b))
                     .map_or(0, |b| u32::from(b.spec.item.amps) * 1000);
-                circuit.live = panel_live && link.installed && link.on && !link.trip.tripped;
+                circuit.live = panel_live
+                    && link.installed
+                    && link.on
+                    && !link.trip.tripped
+                    && !gear.main.tripped;
             }
             flow.circuits.insert(id, circuit);
         }
@@ -171,7 +209,9 @@ impl Plant {
                 watts: 0,
                 live_inlets: live.len() as u8,
             };
-            if !live.is_empty() {
+            if !live.is_empty() && gear.shed {
+                load.state = DeviceState::Shed;
+            } else if !live.is_empty() {
                 load.state = DeviceState::Running;
                 load.watts = match &gear.kind {
                     Kind::Client(theirs) => theirs.watts,
@@ -299,16 +339,26 @@ impl Plant {
     }
 
     /// One minute of heating and cooling in the breakers.
-    pub(crate) fn step_power(&mut self, registry: &Registry, campus: &Campus) {
+    pub(crate) fn step_power(
+        &mut self,
+        registry: &Registry,
+        campus: &Campus,
+        complexity: Complexity,
+    ) {
         let flow = self.power_flow(registry, campus);
         let hold = registry
             .region
             .get(&self.region)
             .map_or(100, |r| u64::from(r.spec.hold_percent));
-        for circuit in flow.circuits.values() {
+        let expert = complexity == Complexity::Expert;
+        for (&pdu, circuit) in &flow.circuits {
+            let current = if circuit.live { circuit.peak_ma() } else { 0 };
             if let Some(link) = circuit.feed.and_then(|f| self.links.get_mut(&f)) {
-                let current = if circuit.live { circuit.peak_ma() } else { 0 };
                 warm(&mut link.trip, current, circuit.rating_ma, hold);
+                strain(&mut link.trip, current, circuit.rating_ma, expert);
+            }
+            if let Some(gear) = self.gear.get_mut(&pdu) {
+                strain(&mut gear.main, current, circuit.strip_ma, expert);
             }
         }
         if let Some(panel) = flow.panel
@@ -317,7 +367,137 @@ impl Plant {
             let current = panel.phase_ma.into_iter().max().unwrap_or(0);
             let current = if panel.live { current } else { 0 };
             warm(&mut gear.main, current, panel.rating_ma, hold);
+            strain(&mut gear.main, current, panel.rating_ma, expert);
         }
+        if complexity == Complexity::Technician {
+            self.recover(registry, campus, hold);
+        }
+    }
+
+    /// Whether anything carries more than the expert level lets it for long.
+    pub(crate) fn over_long_limit(&self, flow: &PowerFlow) -> bool {
+        let over = |ma: u32, rating: u32| u64::from(ma) * 100 > u64::from(rating) * LONG_PERCENT;
+        flow.circuits
+            .values()
+            .any(|c| c.live && (over(c.peak_ma(), c.rating_ma) || over(c.peak_ma(), c.strip_ma)))
+            || flow.panel.is_some_and(|p| {
+                p.live && over(p.phase_ma.into_iter().max().unwrap_or(0), p.rating_ma)
+            })
+    }
+
+    /// Undoes what a complexity level did, on leaving it.
+    pub(crate) fn leave_complexity(&mut self, from: Complexity) {
+        match from {
+            Complexity::Technician => {
+                self.to_cable.clear();
+                for gear in self.gear.values_mut() {
+                    gear.shed = false;
+                }
+            }
+            Complexity::Expert => {
+                for gear in self.gear.values_mut() {
+                    gear.main.strain = 0;
+                }
+                for link in self.links.values_mut() {
+                    link.trip.strain = 0;
+                }
+            }
+            Complexity::Engineer => {}
+        }
+    }
+
+    /// The technician level's way with power: a tripped breaker comes back
+    /// after a while, with enough switched off that it holds, and what was
+    /// switched off comes back once there is room for it flat out.
+    fn recover(&mut self, registry: &Registry, campus: &Campus, hold: u64) {
+        let mut ready = Vec::new();
+        for (&id, link) in &mut self.links {
+            if link.trip.tripped {
+                link.trip.down = link.trip.down.saturating_add(1);
+                if link.trip.down >= RESET_MINUTES {
+                    link.trip = Trip::default();
+                    ready.push(id);
+                }
+            }
+        }
+        for gear in self.gear.values_mut() {
+            if gear.main.tripped {
+                gear.main.down = gear.main.down.saturating_add(1);
+                if gear.main.down >= RESET_MINUTES {
+                    gear.main = Trip::default();
+                    ready.push(0);
+                }
+            }
+        }
+        // Whatever just came back must not go straight out again.
+        if !ready.is_empty() {
+            while let Some(pdu) = self.overloaded(&self.power_flow(registry, campus), hold) {
+                if !self.shed_one(registry, campus, pdu) {
+                    break;
+                }
+            }
+        }
+        let waiting: Vec<u32> = self
+            .gear
+            .iter()
+            .filter(|(_, g)| g.shed)
+            .map(|(&id, _)| id)
+            .collect();
+        for id in waiting {
+            let mut trial = self.clone();
+            if let Some(gear) = trial.gear.get_mut(&id) {
+                (gear.shed, gear.load_test) = (false, true);
+            }
+            let flow = trial.power_flow(registry, campus);
+            if trial.overloaded(&flow, hold).is_none()
+                && let Some(gear) = self.gear.get_mut(&id)
+            {
+                gear.shed = false;
+                break;
+            }
+        }
+    }
+
+    /// Where something carries more than it will hold: a power strip, or
+    /// nothing in particular for the panel.
+    fn overloaded(&self, flow: &PowerFlow, hold: u64) -> Option<Option<u32>> {
+        let over = |ma: u32, rating: u32| u64::from(ma) * 100 > u64::from(rating) * hold;
+        let strip = flow
+            .circuits
+            .iter()
+            .find(|(_, c)| c.live && over(c.peak_ma(), c.rating_ma));
+        if let Some((&pdu, _)) = strip {
+            return Some(Some(pdu));
+        }
+        flow.panel
+            .filter(|p| p.live && over(p.phase_ma.into_iter().max().unwrap_or(0), p.rating_ma))
+            .map(|_| None)
+    }
+
+    /// Switches off the running device that draws the most from a strip, or
+    /// from any. Switches go last, since they take the network with them.
+    fn shed_one(&mut self, registry: &Registry, campus: &Campus, pdu: Option<u32>) -> bool {
+        let flow = self.power_flow(registry, campus);
+        let on_strip = |gear: u32| {
+            self.links.values().any(|l| {
+                matches!((l.a, l.b), (End::Outlet { pdu: from, .. }, End::Inlet { gear: to, .. })
+                    if to == gear && pdu.is_none_or(|p| p == from))
+            })
+        };
+        let victim = flow
+            .devices
+            .iter()
+            .filter(|&(&id, load)| load.watts > 0 && on_strip(id))
+            .max_by_key(|&(&id, load)| {
+                let switch = matches!(self.item(id).map(|g| &g.kind), Some(Kind::Switch(_)));
+                (!switch, load.watts, id)
+            })
+            .map(|(&id, _)| id);
+        let Some(gear) = victim.and_then(|id| self.gear.get_mut(&id)) else {
+            return false;
+        };
+        gear.shed = true;
+        true
     }
 }
 
@@ -345,6 +525,25 @@ mod tests {
         assert_eq!(minutes(113, 113), None);
         // Within the hour at the conventional tripping current.
         assert!(minutes(145, 113).is_some_and(|m| m <= 60));
+    }
+
+    #[test]
+    fn at_the_expert_level_a_long_load_above_80_percent_trips() {
+        let mut trip = Trip::default();
+        for _ in 0..STRAIN_MINUTES - 1 {
+            strain(&mut trip, 16_100, 20_000, true);
+        }
+        assert!(!trip.tripped);
+        strain(&mut trip, 16_100, 20_000, true);
+        assert!(trip.tripped);
+        // At 80% exactly it holds for ever, and below the expert level any
+        // load does that the breaker itself holds.
+        let mut trip = Trip::default();
+        for _ in 0..STRAIN_MINUTES * 2 {
+            strain(&mut trip, 16_000, 20_000, true);
+            strain(&mut trip, 19_000, 20_000, false);
+        }
+        assert!(!trip.tripped && trip.strain == 0);
     }
 
     #[test]

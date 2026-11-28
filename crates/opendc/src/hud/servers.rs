@@ -11,7 +11,7 @@ mod tests;
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
 use opendc_sim::server::{
-    Design, MAX_ORDER_COUNT, delivery_minutes, price, report, trusted_with, unavailable,
+    Design, MAX_ORDER_COUNT, delivery_minutes, report, trusted_with, unavailable,
 };
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -147,8 +147,9 @@ pub(super) fn parts_list(registry: &Registry, design: &Design) -> Vec<(Id, u32)>
     found
 }
 
-fn price_of(registry: &Registry, design: &Design) -> String {
-    price(registry, design).map_or_else(|| "?".to_owned(), money)
+fn price_of(world: &World<'_>, design: &Design) -> String {
+    let price = world.game.shop().price(world.registry, design);
+    price.map_or_else(|| "?".to_owned(), money)
 }
 
 /// Why a design cannot be ordered, if it cannot.
@@ -187,7 +188,7 @@ fn not_sold(strings: &Strings, world: &World<'_>, id: &Id) -> Option<String> {
     if let Some(reason) = unavailable(world.registry, id, world.game.date()) {
         return Some(say(strings, &reason));
     }
-    let reputation = world.game.business().reputation();
+    let reputation = world.game.business().unlock_reputation();
     if trusted_with(world.registry, id, reputation) {
         return None;
     }
@@ -349,7 +350,7 @@ impl Hud {
                     Entry::Preset(_) => &ready_made,
                 };
                 let under = format!("{kind}, {}", name_of(registry, &design.chassis));
-                let cost = price_of(registry, design);
+                let cost = price_of(world, design);
                 tall_row(pass, row, row_colors(i == chosen), [name, &cost], &under);
             },
         );
@@ -377,7 +378,7 @@ impl Hud {
         }
         let cost = strings
             .get("ui.servers.each")
-            .replacen("{}", &price_of(registry, design), 1)
+            .replacen("{}", &price_of(world, design), 1)
             .replacen(
                 "{}",
                 &duration(
@@ -442,9 +443,13 @@ impl Hud {
         let strings = &self.strings;
         let stop = blocked(world, strings, name, design, count);
         let order = Rect::new(x + 60, y, 160, BUTTON);
-        let total = price(registry, design).map_or(Money::ZERO, |p| {
-            Money::from_cents(p.cents().saturating_mul(i64::from(count)))
-        });
+        let total = world
+            .game
+            .shop()
+            .price(registry, design)
+            .map_or(Money::ZERO, |p| {
+                Money::from_cents(p.cents().saturating_mul(i64::from(count)))
+            });
         let label = strings.with("ui.servers.order", &money(total));
         let tip = stop.clone().unwrap_or_default();
         let id = WidgetId("servers.order", 0);

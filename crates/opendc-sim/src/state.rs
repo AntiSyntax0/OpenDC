@@ -12,7 +12,7 @@ use crate::campus::{Campus, Street};
 use crate::command::valid_name;
 use crate::plant::{Done, Network, Plant, PowerFlow};
 use crate::server::Shop;
-use crate::{Money, Rng};
+use crate::{Complexity, Difficulty, Money, Rng, Terms};
 
 /// One tick is one game minute.
 pub const TICKS_PER_DAY: u32 = 24 * 60;
@@ -31,10 +31,20 @@ pub struct Company {
     pub loan: Money,
     pub loan_limit: Money,
     pub loan_rate_bps: u32,
+    /// Whether anything can be afforded, as in a sandbox.
+    #[serde(default)]
+    pub unlimited: bool,
     /// Interest owed that is still less than one cent.
     interest_remainder: u32,
     /// Utility fees owed that are still less than one cent.
     fee_remainder: u32,
+}
+
+impl Company {
+    /// Whether a payment can be made. Refunds always can.
+    pub fn can_pay(&self, cost: Money) -> bool {
+        self.unlimited || cost <= Money::ZERO || cost <= self.cash
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +70,11 @@ pub struct NewGame {
     /// How often clients fall behind with payment, in percent of usual. Zero
     /// for never.
     pub late_percent: u16,
+    /// The difficulty, with the rates and switches that go with it.
+    #[serde(default)]
+    pub terms: Terms,
+    #[serde(default)]
+    pub complexity: Complexity,
 }
 
 const fn true_to_life() -> u16 {
@@ -99,6 +114,8 @@ pub struct GameState {
     street: Street,
     rng: Rng,
     history: VecDeque<DaySummary>,
+    #[serde(default)]
+    difficulty: Difficulty,
 }
 
 impl GameState {
@@ -122,9 +139,14 @@ impl GameState {
         // The countryside has its own stream, so planting it cannot shift
         // anything that happens during play.
         let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
+        let terms = options.terms;
         let mut business = Business::new(options.seed);
+        business.set_terms(&terms);
         business.set_failure_percent(options.failure_percent);
         business.set_late_percent(options.late_percent);
+        business.set_starting_complexity(options.complexity);
+        let mut shop = Shop::default();
+        shop.set_parts_percent(terms.parts_percent);
         Ok(Self {
             tick: 0,
             date: start.date,
@@ -135,16 +157,18 @@ impl GameState {
                 loan: Money::from_units(start.loan),
                 loan_limit: Money::from_units(start.loan_limit),
                 loan_rate_bps: start.loan_rate_bps,
+                unlimited: terms.unlimited_money,
                 interest_remainder: 0,
                 fee_remainder: 0,
             },
             campus,
-            shop: Shop::default(),
+            shop,
             plant: Plant::new(options.region.clone(), start.free_store_units),
             business,
             street: Street::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
+            difficulty: terms.difficulty,
         })
     }
 
@@ -159,6 +183,14 @@ impl GameState {
     /// Minutes since midnight.
     pub fn minute_of_day(&self) -> u32 {
         (self.tick % u64::from(TICKS_PER_DAY)) as u32
+    }
+
+    pub fn difficulty(&self) -> Difficulty {
+        self.difficulty
+    }
+
+    pub fn complexity(&self) -> Complexity {
+        self.business.complexity()
     }
 
     pub fn company(&self) -> &Company {
@@ -229,7 +261,11 @@ impl GameState {
         let done = self
             .plant
             .step_tech(&self.campus, (now, helpers), &mut self.street);
-        self.plant.step_power(registry, &self.campus);
+        let complexity = self.complexity();
+        self.plant.step_power(registry, &self.campus, complexity);
+        if complexity == Complexity::Technician && self.tick.is_multiple_of(60) {
+            self.auto_cable(registry);
+        }
         let (business, mut ground) = self.ground(registry);
         match done {
             Some(Done::Ticket(number)) => business.resolve(&mut ground, number),

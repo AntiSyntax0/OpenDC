@@ -5,6 +5,7 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::{Business, Ground};
+use crate::Complexity;
 use crate::plant::Stock;
 use crate::server::Goods;
 use crate::{CommandError as E, Money};
@@ -101,7 +102,8 @@ impl Business {
     /// Someone in logistics orders a spare for each dead drive that has none
     /// in the store or on the way, if there is the money for it.
     pub(super) fn restock(&mut self, ground: &mut Ground<'_>) {
-        if self.staff_power(ground.registry, StaffJob::Logistics) == 0 {
+        let free = self.complexity == Complexity::Technician;
+        if !free && self.staff_power(ground.registry, StaffJob::Logistics) == 0 {
             return;
         }
         let mut wanted: Vec<(Id, usize)> = Vec::new();
@@ -114,7 +116,7 @@ impl Business {
                 None => wanted.push((fault.part.clone(), 1)),
             }
         }
-        let reputation = self.reputation();
+        let reputation = self.unlock_reputation();
         for (part, count) in wanted {
             let stock = Stock {
                 part: part.clone(),
@@ -150,7 +152,7 @@ impl Business {
             ) else {
                 continue;
             };
-            if cost <= ground.company.cash {
+            if ground.company.can_pay(cost) {
                 *ground.shop = shop;
                 ground.company.cash = ground.company.cash.minus(cost);
             }

@@ -1,7 +1,7 @@
 //! Ordering racks, power gear, switches, cables and modules.
 
 use opendc_data::{Id, Registry};
-use opendc_sim::server::{Goods, MAX_PART_COUNT, goods_minutes, goods_price, trusted_with};
+use opendc_sim::server::{Goods, MAX_PART_COUNT, goods_minutes, trusted_with};
 use opendc_sim::{Command, GameState, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -94,7 +94,7 @@ impl Hud {
             .as_ref()
             .and_then(|c| parts.iter().position(|p| p == c))
             .unwrap_or(0);
-        let reputation = world.game.business().reputation();
+        let reputation = world.game.business().unlock_reputation();
         let clicked = pass.list(
             LIST,
             list,
@@ -108,9 +108,9 @@ impl Hud {
                 if i != chosen && !trusted_with(registry, id, reputation) {
                     color = theme::WARNING;
                 }
-                let price = registry
-                    .listing(id)
-                    .map_or_else(String::new, |l| money(Money::from_units(l.price)));
+                let price = registry.listing(id).map_or_else(String::new, |l| {
+                    money(world.game.shop().charged(Money::from_units(l.price)))
+                });
                 let w = pass.font().width(&price);
                 let name = pass.font().fit(name_of(registry, id), row.w - w - 12);
                 pass.text(row.x + 3, row.y + 3, &name, color);
@@ -222,7 +222,8 @@ impl Hud {
             let error = world.game.quote(registry, &command).error?;
             Some(strings.get(error.key()))
         });
-        let each = goods_price(registry, &goods).unwrap_or(Money::ZERO);
+        let shop = world.game.shop();
+        let each = shop.goods_price(registry, &goods).unwrap_or(Money::ZERO);
         let total = Money::from_cents(each.cents().saturating_mul(i64::from(count)));
         let label = strings.with("ui.servers.order", &money(total));
         let rect = Rect::new(x, y, width, BUTTON);

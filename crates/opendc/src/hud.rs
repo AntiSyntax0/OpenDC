@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 
 use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::Rgba;
+use opendc_sim::Complexity;
 use opendc_sim::plant::MoveReport;
 use opendc_sim::{Command, CommandError, GameState, Money, Quote};
 use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
@@ -37,7 +38,7 @@ use crate::strings::Strings;
 use crate::tools::Tool;
 use crate::update::UpdateAction;
 
-pub use new_game::{starts, usual_region};
+pub use new_game::{Setup, starts, usual_region};
 #[cfg(test)]
 pub use utilities::Tab;
 
@@ -135,12 +136,12 @@ impl Screen {
             Self::Power => (632, 300),
             Self::Business => (632, 322),
             Self::Monitor => (632, 322),
-            Self::NewGame => (330, 226),
+            Self::NewGame => (330, 264),
             Self::Saves => (520, 270),
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
-            Self::Settings => (330, 170),
+            Self::Settings => (330, 190),
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
@@ -206,8 +207,7 @@ pub enum Action {
     NewGame {
         start: Id,
         region: Id,
-        /// How often drives fail, in percent of what is true to life.
-        failures: u16,
+        setup: new_game::Setup,
     },
     /// Begins a new game in the first of the ways to begin, with the tutorial.
     StartTutorial {
@@ -238,6 +238,7 @@ pub enum Action {
 pub struct Info {
     pub date: String,
     pub cash: String,
+    pub complexity: Complexity,
     pub speed: Speed,
     pub walls: WallMode,
     pub day_night: bool,
@@ -304,8 +305,8 @@ pub struct Hud {
     pub shown_link: Option<u32>,
     /// The region picked for the next new game.
     pub region: Id,
-    /// Which rate of failures is picked for it.
-    pub(crate) failures: usize,
+    /// How it is to be played.
+    pub(crate) setup: new_game::Setup,
     /// What the catalog says about each part.
     parts: BTreeMap<Id, catalog::Item>,
     /// The browser demo: nothing about saving is offered.
@@ -407,7 +408,7 @@ impl Hud {
             scale_typed: false,
             shown_link: None,
             region: usual_region(),
-            failures: 0,
+            setup: new_game::Setup::default(),
             parts: catalog::by_id(registry, &strings),
             demo: false,
             strings,
@@ -820,6 +821,14 @@ impl Hud {
         text_area(pass, WidgetId("mods.report", 0), area, &rows);
     }
 
+    /// The money in the bank, or that there is no end to it.
+    pub fn cash_text(&self, company: &opendc_sim::Company) -> String {
+        if company.unlimited {
+            return self.strings.get("ui.status.unlimited");
+        }
+        crate::catalog::money(company.cash)
+    }
+
     fn settings_window(&mut self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {
         let title = self.strings.get("ui.window.settings");
         let area = pass.window(Screen::Settings.id(), &title, theme::TITLE_BLUE);
@@ -866,12 +875,28 @@ impl Hud {
             (text, Action::SetTurnWith(with), info.turn_with == with)
         });
         row(pass, 3, "settings.turn", "ui.settings.turn", &turns);
+        let y = area.y + 2 + 20 * 4;
+        let label = strings.get("ui.settings.complexity");
+        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
+        let left = area.x + 96;
+        let width = (area.right() - left) / Complexity::ALL.len() as i32;
+        for (i, complexity) in Complexity::ALL.into_iter().enumerate() {
+            let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
+            let key = new_game::complexity_key(complexity);
+            let name = strings.get(&format!("ui.complexity.{key}"));
+            let tip = strings.get(&format!("ui.complexity.{key}.help"));
+            let id = WidgetId("settings.complexity", i as u32);
+            let on = info.complexity == complexity;
+            if pass.button(id, rect, &name, on, &tip) && !on {
+                actions.push(Action::Issue(Command::SetComplexity { complexity }));
+            }
+        }
 
         // A browser tab keeps nothing, brings itself up to date and is closed
         // by the browser.
         if self.demo {
             let note = strings.get("ui.settings.not_saved");
-            pass.text(area.x + 3, area.y + 88, &note, theme::TEXT_SOFT);
+            pass.text(area.x + 3, area.y + 108, &note, theme::TEXT_SOFT);
             return;
         }
         let updates = Rect::new(area.x, area.bottom() - 18, 110, 16);

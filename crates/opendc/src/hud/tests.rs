@@ -24,7 +24,7 @@ impl Harness {
         let registry = outcome.registry;
         let start = starts(&registry)[0].clone();
         let region = crate::usual_region();
-        let clock = Clock::new(&registry, &start, &region, 100, 8 * 60).unwrap();
+        let clock = Clock::new(&registry, &start, &region, Default::default(), 8 * 60).unwrap();
         Self {
             ui,
             hud,
@@ -39,6 +39,7 @@ impl Harness {
         let info = Info {
             date: "2027-01-01   08:00".into(),
             cash: "$40,000".into(),
+            complexity: Default::default(),
             speed: Speed::Normal,
             walls: WallMode::Cutaway,
             day_night: true,
@@ -197,7 +198,7 @@ fn choosing_a_start_asks_for_a_new_game() {
         [Action::NewGame {
             start: second,
             region: usual_region(),
-            failures: 100,
+            setup: Default::default(),
         }]
     );
 }

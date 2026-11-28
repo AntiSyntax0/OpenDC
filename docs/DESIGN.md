@@ -505,6 +505,50 @@ Answers from 2026-11-28:
 - **Saved server designs** are shared by all games.
 - **Browser demo:** perhaps stop it at M1, to keep it light (not final).
 
+## M1 step 8: difficulty and complexity
+
+Asked and answered on 2026-11-28, when the go-ahead was given to finish M1.
+
+- **Technician** cables what is mounted, forgives power mistakes, finishes
+  server designs on request and does the routine chores for nothing.
+- **Expert** adds the 80% rule to circuit breakers, panel main breakers and
+  power strips, refuses orders of risky server designs, and has no tools for
+  tickets: the company desk and hired staff handle them.
+- **"Why" panels:** both a "Why?" view on each piece of equipment and a
+  Problems window.
+- **Units:** metric or imperial lengths, with an automatic choice of currency
+  and units from the computer's region.
+- **Browser demo:** it stays at M1 (decided).
+
+Numbers and rules chosen while building, open to change:
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| What clients think things are worth, and job pay | 115% | 100% | 87% |
+| Servers and parts | 85% | 100% | 115% |
+| Drive failures | 50% | 100% | 200% |
+| Late payments | 50% | 100% | 150% |
+
+- Building, land, power and wages cost the same at every difficulty. The
+  difficulty cannot be changed after a game starts. Sandbox uses Normal's
+  market and prices.
+- Unlimited money still counts the cash, which may go below zero, and shows
+  "Unlimited funds". Everything unlocked leaves sale dates in force.
+- A technician's cables are charged as usual and wait if there is no money or
+  no room. Power strips get the largest breaker they may have, and each device
+  all its power cords and one network cable. Fiber is left to the player.
+  What the player unplugs afterwards stays unplugged.
+- A tripped breaker recovers after 10 game minutes. Servers drawing the most
+  are switched off first, switches last, and each comes back once it would fit
+  flat out.
+- The 80% rule trips after 6 game hours above 80%. Time at or below it counts
+  back down, one minute for one.
+- Risky designs are those with a cooler that is too weak or has too little air,
+  a processor without memory, uneven memory, a slot or airflow that slows a
+  card, or supplies running close to their rating.
+- Changing to Expert is refused while ticket tools are bought, or while
+  anything carries over 80%. Every other change is allowed.
+
 ## Installers
 
 Answers from 2026-11-28:

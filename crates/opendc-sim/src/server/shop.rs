@@ -82,7 +82,7 @@ impl Order {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shop {
     designs: Vec<SavedDesign>,
     orders: Vec<Order>,
@@ -90,6 +90,25 @@ pub struct Shop {
     numbered: u32,
     /// Percent taken off the wait for deliveries.
     haste: u8,
+    /// What servers and parts cost, in percent of list price.
+    #[serde(default = "list_price")]
+    parts_percent: u16,
+}
+
+const fn list_price() -> u16 {
+    100
+}
+
+impl Default for Shop {
+    fn default() -> Self {
+        Self {
+            designs: Vec::new(),
+            orders: Vec::new(),
+            numbered: 0,
+            haste: 0,
+            parts_percent: list_price(),
+        }
+    }
 }
 
 fn times(amount: Money, count: u16) -> Money {
@@ -222,6 +241,25 @@ impl Shop {
 
     pub fn design(&self, number: u32) -> Option<&SavedDesign> {
         self.designs.iter().find(|d| d.number == number)
+    }
+
+    /// A list price as this game's suppliers charge it.
+    pub fn charged(&self, list: Money) -> Money {
+        Money::from_cents(list.cents().saturating_mul(self.parts_percent.into()) / 100)
+    }
+
+    /// What one of some goods costs to order.
+    pub fn goods_price(&self, registry: &Registry, goods: &Goods) -> Option<Money> {
+        goods_price(registry, goods).map(|p| self.charged(p))
+    }
+
+    /// What a server of a design costs to order.
+    pub fn price(&self, registry: &Registry, design: &Design) -> Option<Money> {
+        price(registry, design).map(|p| self.charged(p))
+    }
+
+    pub(crate) fn set_parts_percent(&mut self, percent: u16) {
+        self.parts_percent = percent;
     }
 
     /// Orders on the way, oldest first.
@@ -357,7 +395,9 @@ impl Shop {
         goods: Goods,
         count: u16,
     ) -> Result<Money, CommandError> {
-        let paid_each = goods_price(registry, &goods).ok_or(CommandError::UnknownItem)?;
+        let paid_each = self
+            .goods_price(registry, &goods)
+            .ok_or(CommandError::UnknownItem)?;
         let arrives_tick = now.saturating_add(self.hurried(goods_minutes(registry, &goods)));
         let number = self.next_number();
         self.orders.push(Order {
@@ -390,7 +430,9 @@ impl Shop {
             if let Goods::Part { part, length_m } = goods {
                 check_part(registry, date, part, *length_m)?;
             }
-            let paid_each = goods_price(registry, goods).ok_or(CommandError::UnknownItem)?;
+            let paid_each = self
+                .goods_price(registry, goods)
+                .ok_or(CommandError::UnknownItem)?;
             cost = cost.plus(times(paid_each, *count));
             let minutes = self.hurried(goods_minutes(registry, goods));
             arrives = arrives.max(now.saturating_add(minutes));

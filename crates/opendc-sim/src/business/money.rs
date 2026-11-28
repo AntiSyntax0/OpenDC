@@ -261,7 +261,7 @@ impl Business {
     }
 
     pub(super) fn count_debt(&mut self, ground: &mut Ground<'_>) {
-        if ground.company.cash >= Money::ZERO {
+        if ground.company.cash >= Money::ZERO || ground.company.unlimited {
             self.books.days_in_debt = 0;
             return;
         }

@@ -2,6 +2,7 @@
 //! finished design can do.
 
 mod figures;
+mod helper;
 mod rules;
 mod shop;
 
@@ -10,7 +11,8 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 pub(crate) use figures::from_the_wall;
-pub use figures::{Figures, Report, report};
+pub use figures::{Figures, Report, report, risks};
+pub use helper::complete;
 pub use rules::{
     Fault, Reason, board_fits, check, cpu_of_dimm, faults, fitting_order, part_listing, slot_count,
     unavailable,

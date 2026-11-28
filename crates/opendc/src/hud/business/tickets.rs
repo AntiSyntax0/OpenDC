@@ -3,6 +3,7 @@
 use opendc_data::Id;
 use opendc_data::defs::StaffJob;
 use opendc_sim::Command;
+use opendc_sim::Complexity;
 use opendc_sim::business::{Priority, SUPPORT_HOURS, Ticket};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -44,7 +45,7 @@ fn answer_panel(
     column.text(pass, who, theme::TEXT_SOFT);
     column.gap();
     let case = ticket.case(registry);
-    if business.is_automated(&ticket.kind) {
+    if business.is_automated(registry, &ticket.kind) {
         let text = strings.get("ui.business.ticket.by_tools");
         column.text(pass, &text, theme::TEXT);
     } else if ticket.hands_on {
@@ -140,7 +141,7 @@ impl Hud {
                     let who = business
                         .client(ticket.client)
                         .map_or("?", |c| c.name.as_str());
-                    let by = strings.get(if business.is_automated(&ticket.kind) {
+                    let by = strings.get(if business.is_automated(registry, &ticket.kind) {
                         "ui.business.by.tools"
                     } else if ticket.hands_on {
                         "ui.business.by.technician"
@@ -227,8 +228,21 @@ impl Hud {
                 let Some(fee) = entry.spec.automate_fee else {
                     return;
                 };
-                let on = business.is_automated(id);
+                let on = business.bought_automation(id);
                 let rect = Rect::new(auto_x, row.y + 1, 78, BUTTON);
+                match world.game.complexity() {
+                    Complexity::Technician => {
+                        let text = strings.get("ui.business.automate_free");
+                        pass.text(auto_x + 3, row.y + 5, &text, theme::MONEY);
+                        return;
+                    }
+                    Complexity::Expert => {
+                        let text = strings.get("ui.business.automate_none");
+                        pass.text(auto_x + 3, row.y + 5, &text, theme::TEXT_SOFT);
+                        return;
+                    }
+                    Complexity::Engineer => {}
+                }
                 let fee = money(opendc_sim::Money::from_units(fee));
                 let monthly = money(opendc_sim::Money::from_units(entry.spec.automate_monthly));
                 let (label, tip) = if on {

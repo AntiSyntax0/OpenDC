@@ -1,0 +1,331 @@
+//! The cables that the technician level runs by itself: power cords, a circuit
+//! for each power strip and one network cable for each device. These only
+//! work out what to ask for.
+
+use std::collections::BTreeSet;
+
+use opendc_data::defs::{Medium, PortType};
+use opendc_data::{Date, Id, Registry};
+
+use super::{End, Kind, LinkClass, LinkSpec, Place, Plant, device_inlets, device_ports};
+use crate::campus::Campus;
+
+impl Plant {
+    /// Marks equipment to be cabled as soon as there is somewhere to cable it
+    /// to.
+    pub(crate) fn want_cables(&mut self, gear: impl IntoIterator<Item = u32>) {
+        self.to_cable.extend(gear);
+    }
+
+    pub(crate) fn want_cables_for_all(&mut self) {
+        self.to_cable.extend(self.gear.keys().copied());
+    }
+
+    /// What is waiting for cables. Clients' own equipment, which arrives by
+    /// itself, always is until it has them.
+    pub(crate) fn wanting_cables(&self) -> Vec<u32> {
+        let theirs = self
+            .gear()
+            .filter(|(_, g)| matches!(g.kind, Kind::Client(_)) && g.place != Place::Store)
+            .map(|(id, _)| id);
+        let mut all: BTreeSet<u32> = self.to_cable.clone();
+        all.extend(theirs);
+        // Power strips come first, so that cords have something to go to.
+        let mut all: Vec<u32> = all.into_iter().collect();
+        all.sort_by_key(|&id| {
+            let kind = self.item(id).map(|g| &g.kind);
+            (
+                !matches!(kind, Some(Kind::Pdu(_))),
+                !matches!(kind, Some(Kind::Switch(_))),
+                id,
+            )
+        });
+        all
+    }
+
+    /// Takes equipment off the waiting list once it has all it needs, or is
+    /// no longer in place.
+    pub(crate) fn drop_satisfied(&mut self, registry: &Registry, id: u32) {
+        let Some(gear) = self.item(id) else {
+            self.to_cable.remove(&id);
+            return;
+        };
+        let done = gear.place == Place::Store
+            || match &gear.kind {
+                Kind::Rack(_) | Kind::Panel(_) => true,
+                Kind::Pdu(_) => self.link_at(End::Input { pdu: id }).is_some(),
+                kind => {
+                    let powered = (0..device_inlets(registry, kind).len()).all(|inlet| {
+                        let end = End::Inlet {
+                            gear: id,
+                            inlet: inlet as u8,
+                        };
+                        self.link_at(end).is_some()
+                    });
+                    powered && !self.needs_network(registry, id)
+                }
+            };
+        if done {
+            self.to_cable.remove(&id);
+        }
+    }
+
+    fn needs_network(&self, registry: &Registry, id: u32) -> bool {
+        let Some(gear) = self.item(id) else {
+            return false;
+        };
+        if device_ports(registry, &gear.kind).is_empty() {
+            return false;
+        }
+        match gear.kind {
+            // A switch wants a way out: to a provider, or to another switch.
+            Kind::Switch(_) => !self.links.values().any(|l| {
+                let (a, b) = (l.a, l.b);
+                [(a, b), (b, a)].into_iter().any(|(near, far)| {
+                    matches!(near, End::Net { gear, .. } if gear == id) && self.is_upstream(far)
+                })
+            }),
+            _ => !self.links.values().any(|l| {
+                [l.a, l.b]
+                    .iter()
+                    .any(|e| matches!(e, End::Net { gear, .. } if *gear == id))
+            }),
+        }
+    }
+
+    fn is_upstream(&self, end: End) -> bool {
+        match end {
+            End::Uplink { .. } => true,
+            End::Net { gear, .. } => {
+                matches!(self.item(gear).map(|g| &g.kind), Some(Kind::Switch(_)))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a switch's cables lead, through other switches, to a provider.
+    fn reaches_provider(&self, switch: u32) -> bool {
+        let mut seen = BTreeSet::from([switch]);
+        let mut next = vec![switch];
+        while let Some(at) = next.pop() {
+            for link in self.links.values() {
+                for (near, far) in [(link.a, link.b), (link.b, link.a)] {
+                    if !matches!(near, End::Net { gear, .. } if gear == at) {
+                        continue;
+                    }
+                    match far {
+                        End::Uplink { .. } => return true,
+                        End::Net { gear, .. }
+                            if matches!(
+                                self.item(gear).map(|g| &g.kind),
+                                Some(Kind::Switch(_))
+                            ) && seen.insert(gear) =>
+                        {
+                            next.push(gear);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// The cables a piece of equipment is short of that can be run now.
+    pub(crate) fn plan_gear(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        id: u32,
+        date: Date,
+    ) -> Vec<LinkSpec> {
+        let Some(gear) = self.item(id).filter(|g| g.place != Place::Store) else {
+            return Vec::new();
+        };
+        match &gear.kind {
+            Kind::Rack(_) | Kind::Panel(_) => Vec::new(),
+            Kind::Pdu(_) => self
+                .plan_circuit(registry, campus, id, date)
+                .into_iter()
+                .collect(),
+            _ => {
+                let Some(rack) = self.rack_of(id) else {
+                    return Vec::new();
+                };
+                let mut specs: Vec<LinkSpec> = self
+                    .plan_rack_power(registry, campus, rack)
+                    .into_iter()
+                    .filter(|s| matches!(s.b, End::Inlet { gear, .. } if gear == id))
+                    .collect();
+                if self.needs_network(registry, id) {
+                    specs.extend(self.plan_network(registry, campus, id));
+                }
+                specs
+            }
+        }
+    }
+
+    /// A breaker and a whip for a power strip: the largest breaker it may
+    /// have, in the first places that are free.
+    fn plan_circuit(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        pdu: u32,
+        date: Date,
+    ) -> Option<LinkSpec> {
+        let Kind::Pdu(part) = &self.item(pdu)?.kind else {
+            return None;
+        };
+        if self.link_at(End::Input { pdu }).is_some() {
+            return None;
+        }
+        let strip = &registry.pdu.get(part)?.spec.item;
+        let (feed, _) = registry
+            .cable
+            .iter()
+            .find(|(_, c)| c.spec.item.medium == Medium::Feed)?;
+        let mut breakers: Vec<(u16, i64, &Id, u8)> = registry
+            .breaker
+            .iter()
+            .filter(|(id, b)| {
+                let b = &b.spec.item;
+                b.regions.contains(self.region())
+                    && b.poles == strip.poles
+                    && b.amps <= strip.amps
+                    && crate::server::unavailable(registry, id, date).is_none()
+            })
+            .map(|(id, b)| {
+                (
+                    b.spec.item.amps,
+                    b.spec.listing.price,
+                    id,
+                    b.spec.item.poles,
+                )
+            })
+            .collect();
+        breakers.sort_by_key(|&(amps, price, id, _)| (std::cmp::Reverse(amps), price, id));
+        let (_, _, breaker, poles) = breakers.into_iter().next()?;
+        let panels = self
+            .gear()
+            .filter(|(_, g)| matches!(g.kind, Kind::Panel(_)) && g.place != Place::Store);
+        for (panel, _) in panels {
+            let taken = self.pole_spaces(registry, panel);
+            let slot = (0..=u8::MAX - poles)
+                .find(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))?;
+            let mut spec = LinkSpec::new(
+                End::Breaker { panel, slot },
+                End::Input { pdu },
+                feed.clone(),
+            );
+            spec.breaker = Some(breaker.clone());
+            if self.draft(registry, campus, &spec).is_ok() {
+                return Some(spec);
+            }
+        }
+        None
+    }
+
+    /// One network cable: to a switch, in the same rack if one has room, as
+    /// fast and then as cheap as can be. A switch goes to a provider's line
+    /// first.
+    fn plan_network(&self, registry: &Registry, campus: &Campus, id: u32) -> Option<LinkSpec> {
+        let kind = &self.item(id)?.kind;
+        let own = self.free_ports(registry, id);
+        let mut far: Vec<(bool, End, u32, PortType)> = Vec::new();
+        if matches!(kind, Kind::Switch(_)) {
+            for (hookup, _) in campus.hookups() {
+                let Some((count, port)) = campus.handoff(registry, hookup) else {
+                    continue;
+                };
+                let free = (0..count)
+                    .map(|port| End::Uplink { hookup, port })
+                    .find(|&end| self.link_at(end).is_none());
+                far.extend(free.map(|end| (false, end, port.speed_mbps, port.port)));
+            }
+        }
+        let rack = self.rack_of(id);
+        let switches = self.gear().filter(|&(other, g)| {
+            other != id
+                && matches!(g.kind, Kind::Switch(_))
+                && g.place != Place::Store
+                // Between switches, only towards a way out, so no loop forms.
+                && (!matches!(kind, Kind::Switch(_)) || self.reaches_provider(other))
+        });
+        for (other, _) in switches {
+            let away = self.rack_of(other) != rack;
+            for (port, speed, shape) in self.free_ports(registry, other) {
+                far.push((away, End::Net { gear: other, port }, speed, shape));
+            }
+        }
+
+        let mut cables: Vec<(i64, &Id, Medium)> = registry
+            .cable
+            .iter()
+            .filter(|(_, c)| LinkClass::of(c.spec.item.medium) == LinkClass::Data)
+            .filter(|(_, c)| matches!(c.spec.item.medium, Medium::Copper | Medium::Dac))
+            .map(|(id, c)| (c.spec.listing.price, id, c.spec.item.medium))
+            .collect();
+        cables.sort_by_key(|&(price, id, _)| (price, id));
+
+        // The best pairing first: nearest, then fastest.
+        let mut pairs: Vec<(bool, std::cmp::Reverse<u32>, usize, usize)> = Vec::new();
+        for (i, &(_, speed, _)) in own.iter().enumerate() {
+            for (j, &(away, _, other, _)) in far.iter().enumerate() {
+                pairs.push((away, std::cmp::Reverse(speed.min(other)), i, j));
+            }
+        }
+        pairs.sort_unstable();
+        for (_, _, i, j) in pairs {
+            let (port, _, near_shape) = own[i];
+            let (_, end, _, far_shape) = far[j];
+            for &(_, cable, medium) in &cables {
+                let mut spec = LinkSpec::new(End::Net { gear: id, port }, end, cable.clone());
+                if medium == Medium::Copper {
+                    // A copper module for each end that is a cage.
+                    for shape in [near_shape, far_shape] {
+                        if shape != PortType::Rj45 {
+                            spec.modules.extend(self.copper_module(registry, shape));
+                        }
+                    }
+                }
+                if self.draft(registry, campus, &spec).is_ok() {
+                    return Some(spec);
+                }
+            }
+        }
+        None
+    }
+
+    /// The first free port of each speed and shape, which stand for the rest.
+    fn free_ports(&self, registry: &Registry, gear: u32) -> Vec<(u16, u32, PortType)> {
+        let Some(item) = self.item(gear) else {
+            return Vec::new();
+        };
+        let mut found: Vec<(u16, u32, PortType)> = Vec::new();
+        for (port, spec) in device_ports(registry, &item.kind).iter().enumerate() {
+            let end = End::Net {
+                gear,
+                port: port as u16,
+            };
+            let seen = found
+                .iter()
+                .any(|&(_, speed, shape)| speed == spec.speed_mbps && shape == spec.port);
+            if !seen && self.link_at(end).is_none() {
+                found.push((port as u16, spec.speed_mbps, spec.port));
+            }
+        }
+        found
+    }
+
+    fn copper_module(&self, registry: &Registry, cage: PortType) -> Option<Id> {
+        registry
+            .transceiver
+            .iter()
+            .filter(|(_, t)| {
+                t.spec.item.fiber == Medium::Copper && super::cage_fits(t.spec.item.port, cage)
+            })
+            .min_by_key(|(id, t)| (t.spec.listing.price, (*id).clone()))
+            .map(|(id, _)| id.clone())
+    }
+}

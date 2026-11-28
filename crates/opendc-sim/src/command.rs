@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::business::{Business, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::plant::{LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
-use crate::server::{Design, Shop};
-use crate::{GameState, Money};
+use crate::server::{self, Design, Shop};
+use crate::{Complexity, GameState, Money};
 
 pub const MAX_NAME_CHARS: usize = 40;
 
@@ -261,6 +261,10 @@ pub enum Command {
     SetAutoSuspend {
         months: Option<u8>,
     },
+    /// Changes how much is looked after by hand.
+    SetComplexity {
+        complexity: Complexity,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,6 +349,10 @@ pub enum CommandError {
     CannotAutomate,
     RackRented,
     NotOverdue,
+    RiskyDesign,
+    ExpertByHand,
+    ExpertAutomation,
+    ExpertOverload,
     SpaceRented,
     ClientEquipment,
     UnknownOffer,
@@ -442,6 +450,10 @@ impl CommandError {
             Self::CannotAutomate => "error.cannot_automate",
             Self::RackRented => "error.rack_rented",
             Self::NotOverdue => "error.not_overdue",
+            Self::RiskyDesign => "error.risky_design",
+            Self::ExpertByHand => "error.expert_by_hand",
+            Self::ExpertAutomation => "error.expert_automation",
+            Self::ExpertOverload => "error.expert_overload",
             Self::SpaceRented => "error.space_rented",
             Self::ClientEquipment => "error.client_equipment",
             Self::UnknownOffer => "error.unknown_offer",
@@ -521,7 +533,7 @@ impl GameState {
             &Command::RepayLoan { amount } => {
                 require(amount > Money::ZERO, E::AmountNotPositive)?;
                 require(amount <= company.loan, E::OverRepayment)?;
-                require(amount <= company.cash, E::NotEnoughCash)?;
+                require(company.can_pay(amount), E::NotEnoughCash)?;
                 company.loan = company.loan.minus(amount);
                 company.cash = company.cash.minus(amount);
             }
@@ -535,8 +547,65 @@ impl GameState {
                     Change::Whole(state) => *self = *state,
                 }
                 self.company.cash = self.company.cash.minus(work.cost);
+                self.after(registry, command);
             }
         }
+        Ok(())
+    }
+
+    /// What the technician level does for the player once a command is done.
+    fn after(&mut self, registry: &Registry, command: &Command) {
+        if self.complexity() != Complexity::Technician {
+            return;
+        }
+        match command {
+            Command::Install { items } => {
+                self.plant.want_cables(items.iter().map(|p| p.gear));
+            }
+            Command::Move { gear, .. } => self.plant.want_cables([*gear]),
+            Command::SetComplexity { .. } => self.plant.want_cables_for_all(),
+            _ => return,
+        }
+        self.auto_cable(registry);
+    }
+
+    /// Runs what cables can be run for equipment still waiting for them, as
+    /// far as there is money for them.
+    pub(crate) fn auto_cable(&mut self, registry: &Registry) {
+        for gear in self.plant.wanting_cables() {
+            self.plant.drop_satisfied(registry, gear);
+            for spec in self
+                .plant
+                .plan_gear(registry, &self.campus, gear, self.date())
+            {
+                let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
+                let when = (self.date(), self.tick());
+                let run = plant.connect(registry, &self.campus, &mut shop, when, &[spec]);
+                if let Ok(cost) = run
+                    && self.company.can_pay(cost)
+                {
+                    (self.plant, self.shop) = (plant, shop);
+                    self.company.cash = self.company.cash.minus(cost);
+                }
+            }
+            self.plant.drop_satisfied(registry, gear);
+        }
+    }
+
+    /// Whether the complexity can be changed, and if so changes it.
+    fn set_complexity(&mut self, registry: &Registry, to: Complexity) -> Result<(), CommandError> {
+        use CommandError as E;
+        let from = self.complexity();
+        require(from != to, E::NothingToDo)?;
+        if to == Complexity::Expert {
+            // What is built and bought must not stop working over it.
+            require(!self.business.has_automation(), E::ExpertAutomation)?;
+            let flow = self.power_flow(registry);
+            require(!self.plant.over_long_limit(&flow), E::ExpertOverload)?;
+        }
+        let (business, mut ground) = self.ground(registry);
+        business.change_complexity(&mut ground, to);
+        self.plant.leave_complexity(from);
         Ok(())
     }
 
@@ -567,12 +636,20 @@ impl GameState {
 
     /// Refunds are always possible, even in debt.
     fn can_afford(&self, cost: Money) -> bool {
-        cost <= Money::ZERO || cost <= self.company.cash
+        self.company.can_pay(cost)
     }
 
     /// Works on a copy of the part of the state that a command changes, so
     /// that a refused command leaves no trace.
     fn prepare(&self, registry: &Registry, command: &Command) -> Result<Work, CommandError> {
+        if let &Command::SetComplexity { complexity } = command {
+            let mut state = self.clone();
+            state.set_complexity(registry, complexity)?;
+            return Ok(Work {
+                change: Change::Whole(Box::new(state)),
+                cost: Money::ZERO,
+            });
+        }
         if let Some(work) = self.prepare_business(registry, command)? {
             return Ok(work);
         }
@@ -651,6 +728,7 @@ impl GameState {
             | Command::Dismiss { .. }
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. } => unreachable!("handled by the business"),
+            Command::SetComplexity { .. } => unreachable!("handled above"),
         };
         // Nothing may be built over, or taken from under, what is installed.
         self.plant.check_campus(&campus)?;
@@ -803,7 +881,12 @@ impl GameState {
                 count,
             } => {
                 let when = (self.date(), self.tick());
-                let reputation = self.business.reputation();
+                let reputation = self.business.unlock_reputation();
+                let strict = self.complexity() == Complexity::Expert;
+                require(
+                    !strict || server::risks(registry, design).next().is_none(),
+                    CommandError::RiskyDesign,
+                )?;
                 let cost = shop.order(registry, when, name, design, *count, reputation)?;
                 self.check_room(registry, &shop)?;
                 cost
@@ -815,7 +898,7 @@ impl GameState {
             } => {
                 self.check_region(registry, part)?;
                 let when = (self.date(), self.tick());
-                let reputation = self.business.reputation();
+                let reputation = self.business.unlock_reputation();
                 let cost = shop.order_parts(registry, when, part, *length_m, *count, reputation)?;
                 self.check_room(registry, &shop)?;
                 cost

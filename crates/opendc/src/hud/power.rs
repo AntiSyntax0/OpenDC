@@ -2,7 +2,10 @@
 
 use opendc_data::Id;
 use opendc_sim::Command;
-use opendc_sim::plant::{End, Kind, LinkSpec, Place, PowerFlow, Task};
+use opendc_sim::Complexity;
+use opendc_sim::plant::{
+    End, Kind, LONG_PERCENT, LinkSpec, Place, PowerFlow, STRAIN_MINUTES, Task,
+};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::column::Column;
@@ -194,6 +197,7 @@ impl Hud {
         }
         y = area.y + 73;
 
+        let expert = world.game.complexity() == Complexity::Expert;
         let circuits: Vec<Circuit> = plant
             .links()
             .filter_map(|(number, link)| {
@@ -232,11 +236,31 @@ impl Hud {
                     strings.get("ui.state.tripped")
                 } else if !link.on {
                     strings.get("ui.state.off")
+                } else if plant.item(pdu).is_some_and(|g| g.main.tripped) {
+                    warn = true;
+                    strings.get("ui.state.strip_tripped")
                 } else {
                     let current = circuit.map_or(0, |c| c.peak_ma());
                     let rating = circuit.map_or(1, |c| c.rating_ma.max(1));
                     let percent = u64::from(current) * 100 / u64::from(rating);
-                    if percent > 100 {
+                    let strain = link
+                        .trip
+                        .strain
+                        .max(plant.item(pdu).map_or(0, |g| g.main.strain));
+                    if expert
+                        && circuit.is_some_and(|c| c.live)
+                        && (percent > LONG_PERCENT
+                            || circuit.is_some_and(|c| {
+                                u64::from(c.peak_ma()) * 100 > u64::from(c.strip_ma) * LONG_PERCENT
+                            }))
+                    {
+                        warn = true;
+                        let left = u64::from(STRAIN_MINUTES.saturating_sub(strain));
+                        strings.with(
+                            "ui.power.straining",
+                            &crate::hud::servers::words::duration(strings, left),
+                        )
+                    } else if percent > 100 {
                         warn = true;
                         strings.get("ui.power.overloaded")
                     } else if percent > u64::from(continuous) {
@@ -331,10 +355,20 @@ impl Hud {
         ) {
             actions.push(Action::Issue(command));
         }
-        let text = strings.get("ui.power.reset");
+        // A strip with a breaker of its own may be what went.
+        let strip = match link.b {
+            End::Input { pdu } if plant.item(pdu).is_some_and(|g| g.main.tripped) => Some(pdu),
+            _ => None,
+        };
+        let (key, command) = match strip {
+            Some(panel) => ("ui.power.reset_strip", Command::ResetMain { panel }),
+            None => ("ui.power.reset", Command::ResetBreaker { link: number }),
+        };
+        let text = strings.get(key);
         let id = WidgetId("power.reset", 0);
-        if action_button(pass, id, place(1), &text, link.trip.tripped, "") {
-            actions.push(Action::Issue(Command::ResetBreaker { link: number }));
+        let tripped = link.trip.tripped || strip.is_some();
+        if action_button(pass, id, place(1), &text, tripped, "") {
+            actions.push(Action::Issue(command));
         }
         let text = strings.get("ui.power.remove");
         if pass.button(WidgetId("power.remove", 0), place(2), &text, false, "") {
@@ -452,7 +486,12 @@ impl Hud {
                 let id = breakers[i].0;
                 let color = row_colors(i == breaker)[0];
                 let price = registry.listing(id).map_or_else(String::new, |l| {
-                    money(opendc_sim::Money::from_units(l.price))
+                    money(
+                        world
+                            .game
+                            .shop()
+                            .charged(opendc_sim::Money::from_units(l.price)),
+                    )
                 });
                 let w = pass.font().width(&price);
                 let name = pass.font().fit(name_of(registry, id), row.w - w - 12);

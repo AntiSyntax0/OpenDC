@@ -751,6 +751,8 @@ mod tests {
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
+            terms: Default::default(),
+            complexity: Default::default(),
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -848,6 +850,8 @@ mod tests {
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
+            terms: Default::default(),
+            complexity: Default::default(),
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -887,6 +891,8 @@ mod tests {
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
+            terms: Default::default(),
+            complexity: Default::default(),
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -997,6 +1003,8 @@ mod tests {
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
+            terms: Default::default(),
+            complexity: Default::default(),
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -1022,6 +1030,8 @@ mod tests {
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
+            terms: Default::default(),
+            complexity: Default::default(),
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };

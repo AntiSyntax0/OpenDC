@@ -17,6 +17,7 @@ mod rng;
 mod save;
 pub mod server;
 mod state;
+mod terms;
 
 pub use command::{Command, CommandError, MAX_NAME_CHARS, Quote};
 pub use money::Money;
@@ -29,3 +30,4 @@ pub use save::{
 pub use state::{
     Company, DaySummary, GameState, NewGame, NewGameError, TICKS_PER_DAY, TICKS_PER_SECOND,
 };
+pub use terms::{Complexity, Difficulty, Terms};

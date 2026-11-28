@@ -2,6 +2,7 @@
 //! store, what stands where, the technician who installs it, and how power and
 //! network traffic flow through it.
 
+mod auto;
 mod edit;
 mod net;
 mod plan;
@@ -11,7 +12,7 @@ mod route;
 mod specs;
 mod tech;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_data::{Id, Registry};
@@ -23,7 +24,8 @@ use crate::server::{Design, Goods, Order, Shop};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use net::{Fault, Network, Offline};
 pub use power::{
-    CircuitLoad, DeviceLoad, DeviceState, PanelLoad, PowerFlow, TRIP_HEAT, heat_per_minute,
+    CircuitLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow, RESET_MINUTES,
+    STRAIN_MINUTES, TRIP_HEAT, heat_per_minute,
 };
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
@@ -159,6 +161,12 @@ pub struct Trip {
     pub tripped: bool,
     /// Rises while overloaded and trips at [`TRIP_HEAT`].
     pub heat: u32,
+    /// At the expert level, the minutes of load above 80%, less those below.
+    #[serde(default)]
+    pub strain: u16,
+    /// At the technician level, minutes since it tripped.
+    #[serde(default)]
+    pub down: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,8 +182,12 @@ pub struct Gear {
     /// How hard batch work is driving a server's processors, in percent of
     /// the way from idle to full power.
     pub work: u8,
-    /// A panel's main breaker.
+    /// A panel's main breaker, or the one built into a power strip.
     pub main: Trip,
+    /// Switched off to keep a circuit within its rating, at the technician
+    /// level, until there is room again.
+    #[serde(default)]
+    pub shed: bool,
 }
 
 /// One end of a cable.
@@ -250,6 +262,9 @@ pub struct Plant {
     tech: Option<Tech>,
     /// The last number given to gear, a link or a job.
     numbered: u32,
+    /// At the technician level, equipment still waiting for its cables.
+    #[serde(default)]
+    to_cable: BTreeSet<u32>,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -323,6 +338,7 @@ impl Plant {
             jobs: VecDeque::new(),
             tech: None,
             numbered: 0,
+            to_cable: BTreeSet::new(),
         }
     }
 
@@ -527,6 +543,7 @@ impl Plant {
                         load_test: false,
                         work: 0,
                         main: Trip::default(),
+                        shed: false,
                     },
                 );
             }

@@ -5,6 +5,7 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::{Business, ClientState, Ground};
+use crate::Complexity;
 use crate::plant::{Kind, Plant};
 use crate::{CommandError as E, Money};
 
@@ -106,8 +107,57 @@ impl Business {
         self.priorities.get(kind).copied().unwrap_or_default()
     }
 
-    pub fn is_automated(&self, kind: &Id) -> bool {
+    /// Whether the tools for a kind of ticket have been bought.
+    pub fn bought_automation(&self, kind: &Id) -> bool {
         self.automated.contains(kind)
+    }
+
+    pub(crate) fn has_automation(&self) -> bool {
+        !self.automated.is_empty()
+    }
+
+    /// Whether tickets of a kind see to themselves: with bought tools, or as
+    /// one of the chores that a technician level gets for nothing.
+    pub fn is_automated(&self, registry: &Registry, kind: &Id) -> bool {
+        self.bought_automation(kind)
+            || self.complexity == Complexity::Technician
+                && registry
+                    .ticket
+                    .get(kind)
+                    .is_some_and(|k| k.spec.automate_fee.is_some())
+    }
+
+    /// Hands open tickets over to the tools, or back to the desk.
+    fn retool(&mut self, registry: &Registry, plant: &mut Plant) {
+        let automated: Vec<bool> = self
+            .tickets
+            .iter()
+            .map(|t| self.is_automated(registry, &t.kind))
+            .collect();
+        for (ticket, automated) in self.tickets.iter_mut().zip(automated) {
+            if automated {
+                ticket.left = ticket.left.min(AUTOMATED_MINUTES);
+                if ticket.hands_on {
+                    plant.drop_ticket_work(ticket.number);
+                    ticket.hands_on = false;
+                }
+            }
+        }
+    }
+
+    pub(crate) fn change_complexity(&mut self, ground: &mut Ground<'_>, to: Complexity) {
+        let were: Vec<bool> = self
+            .tickets
+            .iter()
+            .map(|t| self.is_automated(ground.registry, &t.kind))
+            .collect();
+        self.complexity = to;
+        for (ticket, was) in self.tickets.iter_mut().zip(were) {
+            if was && let Some(kind) = ground.registry.ticket.get(&ticket.kind) {
+                ticket.left = kind.spec.minutes;
+            }
+        }
+        self.retool(ground.registry, ground.plant);
     }
 
     pub(crate) fn set_priority(
@@ -137,6 +187,12 @@ impl Business {
     ) -> Result<Money, E> {
         let entry = registry.ticket.get(kind).ok_or(E::UnknownItem)?;
         let fee = entry.spec.automate_fee.ok_or(E::CannotAutomate)?;
+        match self.complexity {
+            Complexity::Expert if on => return Err(E::ExpertByHand),
+            // It is already seen to for nothing.
+            Complexity::Technician if on => return Err(E::NothingToDo),
+            _ => {}
+        }
         let changed = if on {
             self.automated.insert(kind.clone())
         } else {
@@ -174,7 +230,7 @@ impl Business {
         };
         let spec = &entry.spec;
         let number = self.next_number();
-        let automated = self.automated.contains(kind);
+        let automated = self.is_automated(ground.registry, kind);
         let machine = self.clients.get(&client).and_then(|c| {
             c.host
                 .or_else(|| ground.plant.client_gear(c.number).map(|(id, _)| id).next())
@@ -320,8 +376,14 @@ impl Business {
     /// A minute at the support desk. Automated tickets look after themselves.
     pub(super) fn work_support(&mut self, ground: &mut Ground<'_>, minute: u32) {
         let mut done = Vec::new();
+        let tooled: Vec<u32> = self
+            .tickets
+            .iter()
+            .filter(|t| self.is_automated(ground.registry, &t.kind))
+            .map(|t| t.number)
+            .collect();
         for ticket in &mut self.tickets {
-            if self.automated.contains(&ticket.kind) {
+            if tooled.contains(&ticket.number) {
                 ticket.left = ticket.left.saturating_sub(1);
                 if ticket.left == 0 {
                     done.push(ticket.number);
@@ -343,11 +405,11 @@ impl Business {
         };
         let mut taken = Vec::new();
         for speed in desks {
-            let (automated, priorities) = (&self.automated, &self.priorities);
+            let priorities = &self.priorities;
             let next = self
                 .tickets
                 .iter_mut()
-                .filter(|t| !t.hands_on && !automated.contains(&t.kind))
+                .filter(|t| !t.hands_on && !tooled.contains(&t.number))
                 .filter(|t| !taken.contains(&t.number))
                 .min_by_key(|t| {
                     let priority = priorities.get(&t.kind).copied().unwrap_or_default();
@@ -387,7 +449,11 @@ impl Business {
         number: u32,
         choice: u8,
     ) -> Result<(), E> {
-        let automated = &self.automated;
+        let tooled = self
+            .tickets
+            .iter()
+            .find(|t| t.number == number)
+            .is_some_and(|t| self.is_automated(ground.registry, &t.kind));
         let ticket = self
             .tickets
             .iter_mut()
@@ -395,7 +461,7 @@ impl Business {
             .ok_or(E::NothingToDo)?;
         let case = ticket
             .case(ground.registry)
-            .filter(|_| !ticket.hands_on && !automated.contains(&ticket.kind))
+            .filter(|_| !ticket.hands_on && !tooled)
             .ok_or(E::NotForTheDesk)?;
         if choice > 2 || ticket.tried & (1 << choice) != 0 {
             return Err(E::NothingToDo);

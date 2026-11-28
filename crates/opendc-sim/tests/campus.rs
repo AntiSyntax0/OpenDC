@@ -38,6 +38,8 @@ fn options(start: &str) -> NewGame {
         company_name: "Test Co".into(),
         failure_percent: 100,
         late_percent: 0,
+        terms: Default::default(),
+        complexity: Default::default(),
         seed: 1,
     }
 }

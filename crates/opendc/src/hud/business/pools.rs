@@ -730,7 +730,8 @@ fn server_disks(
             .registry
             .listing(&part)
             .map_or_else(opendc_sim::Money::default, |l| {
-                opendc_sim::Money::from_units(l.price)
+                let list = opendc_sim::Money::from_units(l.price);
+                world.game.shop().charged(list)
             });
         let on_way = world
             .game

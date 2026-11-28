@@ -118,6 +118,27 @@ struct Link {
     generation: u8,
 }
 
+/// Warnings about things that make a server run slower than it should or leave
+/// its supplies strained. At the expert level such a design cannot be ordered.
+const RISKS: [&str; 8] = [
+    "warn.passive_cooler",
+    "warn.weak_cooler",
+    "warn.cpu_no_memory",
+    "warn.uneven",
+    "warn.uneven_sockets",
+    "warn.slow_slot",
+    "warn.hot_card",
+    "warn.busy_supply",
+];
+
+/// The warnings about a design that count as risks.
+pub fn risks(registry: &Registry, design: &Design) -> impl Iterator<Item = Reason> {
+    report(registry, design)
+        .warnings
+        .into_iter()
+        .filter(|w| RISKS.contains(&w.key))
+}
+
 pub fn report(registry: &Registry, design: &Design) -> Report {
     let mut report = Report {
         faults: rules::faults(registry, design),

@@ -1,7 +1,7 @@
 //! Choosing how to begin.
 
 use opendc_data::{Id, Registry};
-use opendc_sim::Money;
+use opendc_sim::{Complexity, Difficulty, Money, Terms};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{Action, Hud, Screen, World};
@@ -9,8 +9,64 @@ use crate::catalog::money;
 
 const STARTS: WidgetId = WidgetId("new_game.starts", 0);
 const ROW: i32 = 52;
-/// How often drives fail, in percent of what is true to life.
-pub(super) const FAILURES: [(&str, u16); 3] = [("real", 100), ("often", 2500), ("never", 0)];
+/// The switches of a sandbox, by their names in the language files.
+const SWITCHES: [&str; 4] = ["money", "unlocked", "failures", "late"];
+
+/// How a new game is to be played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Setup {
+    pub difficulty: Difficulty,
+    pub complexity: Complexity,
+    /// A sandbox's switches: unlimited money, everything unlocked, drive
+    /// failures and late payments. Other difficulties pay them no heed.
+    pub switches: [bool; 4],
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            difficulty: Difficulty::Normal,
+            complexity: Complexity::Engineer,
+            switches: [true, true, false, false],
+        }
+    }
+}
+
+impl Setup {
+    /// The rates of drive failures and late payments, and the other terms.
+    pub fn rates(self) -> (u16, u16, Terms) {
+        let mut terms = self.difficulty.terms();
+        if self.difficulty != Difficulty::Sandbox {
+            let difficulty = self.difficulty;
+            return (
+                difficulty.failure_percent(),
+                difficulty.late_percent(),
+                terms,
+            );
+        }
+        let [money, unlocked, failures, late] = self.switches;
+        (terms.unlimited_money, terms.all_unlocked) = (money, unlocked);
+        let usual = |on: bool| if on { 100 } else { 0 };
+        (usual(failures), usual(late), terms)
+    }
+}
+
+pub fn difficulty_key(difficulty: Difficulty) -> &'static str {
+    match difficulty {
+        Difficulty::Easy => "easy",
+        Difficulty::Normal => "normal",
+        Difficulty::Hard => "hard",
+        Difficulty::Sandbox => "sandbox",
+    }
+}
+
+pub fn complexity_key(complexity: Complexity) -> &'static str {
+    match complexity {
+        Complexity::Technician => "technician",
+        Complexity::Engineer => "engineer",
+        Complexity::Expert => "expert",
+    }
+}
 
 /// The region a new game is in unless the player picks another.
 pub fn usual_region() -> Id {
@@ -59,7 +115,7 @@ impl Hud {
             actions.push(Action::NewGame {
                 start: ids[index].clone(),
                 region: self.region.clone(),
-                failures: FAILURES[self.failures].1,
+                setup: self.setup,
             });
         }
         let strings = &self.strings;
@@ -91,15 +147,50 @@ impl Hud {
             }
         }
         y += 4;
-        let label = strings.get("ui.new_game.failures");
+        let label = strings.get("ui.new_game.difficulty");
         pass.text(area.x + 3, y + 3, &label, theme::TEXT);
-        for (i, (key, _)) in FAILURES.into_iter().enumerate() {
-            let rect = Rect::new(area.x + 82 + i as i32 * 78, y, 76, 13);
-            let name = strings.get(&format!("ui.new_game.failures.{key}"));
-            let tip = strings.get(&format!("ui.new_game.failures.{key}.help"));
-            let id = WidgetId("new_game.failures", i as u32);
-            if pass.button(id, rect, &name, self.failures == i, &tip) {
-                self.failures = i;
+        for (i, difficulty) in Difficulty::ALL.into_iter().enumerate() {
+            let rect = Rect::new(area.x + 70 + i as i32 * 62, y, 60, 13);
+            let key = difficulty_key(difficulty);
+            let name = strings.get(&format!("ui.difficulty.{key}"));
+            let tip = strings.get(&format!("ui.difficulty.{key}.help"));
+            let id = WidgetId("new_game.difficulty", i as u32);
+            if pass.button(id, rect, &name, self.setup.difficulty == difficulty, &tip) {
+                self.setup.difficulty = difficulty;
+            }
+        }
+        y += 16;
+        if self.setup.difficulty == Difficulty::Sandbox {
+            for (i, key) in SWITCHES.into_iter().enumerate() {
+                let (across, down) = (i as i32 % 2, i as i32 / 2);
+                let rect = Rect::new(area.x + 70 + across * 124, y + down * 14, 122, 13);
+                let name = strings.get(&format!("ui.sandbox.{key}"));
+                let tip = strings.get(&format!("ui.sandbox.{key}.help"));
+                let id = WidgetId("new_game.sandbox", i as u32);
+                if pass.button(id, rect, &name, self.setup.switches[i], &tip) {
+                    self.setup.switches[i] = !self.setup.switches[i];
+                }
+            }
+        } else {
+            let key = difficulty_key(self.setup.difficulty);
+            let help = strings.get(&format!("ui.difficulty.{key}.help"));
+            let lines = pass.font().wrap(&help, area.w - 76);
+            for (line, text) in lines.iter().take(3).enumerate() {
+                let y = y + line as i32 * 10;
+                pass.text(area.x + 70, y, text, theme::TEXT_SOFT);
+            }
+        }
+        y += 31;
+        let label = strings.get("ui.new_game.complexity");
+        pass.text(area.x + 3, y + 3, &label, theme::TEXT);
+        for (i, complexity) in Complexity::ALL.into_iter().enumerate() {
+            let rect = Rect::new(area.x + 70 + i as i32 * 83, y, 81, 13);
+            let key = complexity_key(complexity);
+            let name = strings.get(&format!("ui.complexity.{key}"));
+            let tip = strings.get(&format!("ui.complexity.{key}.help"));
+            let id = WidgetId("new_game.complexity", i as u32);
+            if pass.button(id, rect, &name, self.setup.complexity == complexity, &tip) {
+                self.setup.complexity = complexity;
             }
         }
         y += 17;

@@ -1,5 +1,6 @@
 //! The plans on sale and their price books.
 
+use opendc_data::Id;
 use opendc_data::defs::{ProductKind, Sizing, Upgrades};
 use opendc_sim::business::{
     GB_PER_MBPS, PlanAddon, PlanTerms, Promo, going_rate, rate_of, terms_from_template,
@@ -220,7 +221,8 @@ impl Extra {
         let rate = |size: &Sizing| {
             rate_of(world.registry, terms.product, terms.service.as_ref(), size).cents()
         };
-        (rate(&one) - rate(&Sizing::default())).max(25)
+        let step = Money::from_cents(rate(&one) - rate(&Sizing::default()));
+        world.game.business().market_worth(step).cents().max(25)
     }
 
     /// The upgrades that mean something for a plan, by how it bills traffic.
@@ -604,6 +606,27 @@ fn unused_name(world: &World<'_>, wanted: &str) -> String {
         .expect("there are only so many plans")
 }
 
+/// What the market would pay for a plan's size.
+fn market_rate(world: &World<'_>, terms: &PlanTerms) -> Money {
+    let rate = going_rate(world.registry, terms);
+    world.game.business().market_worth(rate)
+}
+
+/// A ready-made plan, priced for this game's market.
+fn template_terms(world: &World<'_>, id: &Id) -> Option<PlanTerms> {
+    let mut terms = terms_from_template(world.registry, id)?;
+    let business = world.game.business();
+    let worth = business.market_worth(terms.price);
+    if worth != terms.price {
+        // Whole units read better than cents left over from a percentage.
+        terms.price = Money::from_cents((worth.cents() + 50) / 100 * 100);
+    }
+    for addon in &mut terms.addons {
+        addon.price = business.market_worth(addon.price);
+    }
+    Some(terms)
+}
+
 /// A price against the going rate for the same thing with the same add-ons.
 fn against_market(strings: &Strings, price: Money, rate: Money) -> (String, bool) {
     let percent = price.cents().saturating_mul(100) / rate.cents().max(1);
@@ -736,7 +759,7 @@ impl Hud {
             templates.len(),
             Some(chosen),
             |pass, i, row, _| {
-                let Some(terms) = terms_from_template(world.registry, templates[i].0) else {
+                let Some(terms) = template_terms(world, templates[i].0) else {
                     return;
                 };
                 let price = money(terms.price);
@@ -748,7 +771,7 @@ impl Hud {
         if let Some(i) = clicked {
             state.template = i;
         }
-        let Some(mut terms) = terms_from_template(world.registry, templates[chosen].0) else {
+        let Some(mut terms) = template_terms(world, templates[chosen].0) else {
             return;
         };
         terms.pool = suitable_pools(world, &terms).first().copied();
@@ -769,7 +792,7 @@ impl Hud {
         column.gap();
         let price = strings.with("ui.business.a_month", &money(terms.price));
         column.text(pass, &price, theme::MONEY);
-        let rate = going_rate(world.registry, &terms);
+        let rate = market_rate(world, &terms);
         let (text, _) = against_market(strings, terms.price, rate);
         column.text(pass, &text, theme::TEXT_SOFT);
         column.gap();
@@ -908,7 +931,7 @@ impl Hud {
         );
         column.text(pass, &what, theme::TEXT_SOFT);
         column.gap();
-        let rate = going_rate(world.registry, terms);
+        let rate = market_rate(world, terms);
         let (text, dear) = against_market(strings, terms.price, rate);
         let color = if dear { theme::WARNING } else { theme::TEXT };
         column.text(pass, &text, color);

@@ -5,9 +5,10 @@ use std::cmp::Reverse;
 
 use opendc_data::Id;
 use opendc_data::defs::SlotKind;
+use opendc_sim::Complexity;
 use opendc_sim::server::{
-    Design, Report, Shop, Slot, board_fits, check, delivery_minutes, fitting_order, price, report,
-    slot_count,
+    Design, Report, Shop, Slot, board_fits, check, complete, delivery_minutes, fitting_order,
+    report, slot_count,
 };
 use opendc_sim::{Command, MAX_NAME_CHARS};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -204,7 +205,10 @@ impl Hud {
                 let listing = opendc_sim::server::part_listing(registry, &id);
                 Offer {
                     name: name_of(registry, &id).to_owned(),
-                    price: listing.map_or(0, |l| l.price),
+                    price: listing.map_or(0, |l| {
+                        let list = opendc_sim::Money::from_units(l.price);
+                        world.game.shop().charged(list).cents() / 100
+                    }),
                     summary,
                     size,
                     unfit,
@@ -677,7 +681,8 @@ impl Hud {
                     let mut trial = design.clone();
                     trial.set(slot, id.clone());
                     let after = report(registry, &trial);
-                    let costs = |d: &Design| price(registry, d).unwrap_or_default();
+                    let costs =
+                        |d: &Design| world.game.shop().price(registry, d).unwrap_or_default();
                     let changes = words::changes(
                         strings,
                         (&found.figures, costs(design)),
@@ -939,7 +944,7 @@ impl Hud {
             (strings.with("ui.builder.warned", &count), theme::HEADING)
         };
         let (draws, gives) = (found.figures.max_w, found.figures.supply_w);
-        let cost = price_of(registry, &design);
+        let cost = price_of(world, &design);
         let wait = world
             .game
             .shop()
@@ -958,8 +963,26 @@ impl Hud {
         };
         pass.text(area.x + 3, y + 4, &facts, theme::TEXT);
         let x = area.x + 3 + pass.font().width(&facts) + 10;
-        let status = pass.font().fit(&status, area.right() - 236 - x);
+        let helper = world.game.complexity() == Complexity::Technician;
+        let room = if helper { 312 } else { 236 };
+        let status = pass.font().fit(&status, area.right() - room - x);
         pass.text(x, y + 4, &status, color);
+        if helper {
+            let (date, trusted) = (world.game.date(), world.game.business().unlock_reputation());
+            let finished = complete(registry, &design, date, trusted);
+            let tip = strings.get(match &finished {
+                Some(_) => "ui.builder.complete_tip",
+                None => "ui.builder.complete_none",
+            });
+            let finished = finished.filter(|f| *f != design);
+            let rect = Rect::new(area.right() - 308, y, 72, BUTTON);
+            let label = strings.get("ui.builder.complete");
+            let id = WidgetId("builder.complete", 0);
+            if action_button(pass, id, rect, &label, finished.is_some(), &tip) && finished.is_some()
+            {
+                builder.design = finished;
+            }
+        }
 
         let place = |from: i32, w: i32| Rect::new(area.right() - from, y, w, BUTTON);
         let label = strings.get("ui.builder.frame");

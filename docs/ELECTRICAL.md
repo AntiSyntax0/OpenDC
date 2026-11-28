@@ -105,6 +105,19 @@ types are not modeled.
 - Real 100G SR4 uses a multi-fiber connector and cable. The game uses the same
   multimode cable as for the other speeds.
 
+## Complexity levels
+
+These are game rules on top of the ones above.
+
+- **Expert:** a circuit breaker, a panel's main breaker or a power strip that
+  carries more than 80% of its rating for 6 game hours trips, in both regions.
+  Time at or below 80% counts back down, one minute for one. A strip's rating
+  is its own `amps`. Real equipment does not trip this way: it stands for the
+  wear and heat that derating rules guard against.
+- **Technician:** a tripped breaker recovers after 10 game minutes, with enough
+  equipment switched off to stay within the rating. It comes back once it
+  would fit flat out.
+
 ## Cable lengths
 
 Cables come in stock lengths, and the shortest that fits is used.

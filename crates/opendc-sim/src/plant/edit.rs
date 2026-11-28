@@ -245,6 +245,7 @@ impl Plant {
             gear.load_test = false;
             gear.work = 0;
             gear.main = Trip::default();
+            gear.shed = false;
         }
     }
 

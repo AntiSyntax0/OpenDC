@@ -27,10 +27,10 @@ use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 use crate::art::{Interface, Sprites};
-use crate::catalog;
 use crate::cli::Options;
 use crate::clock::{Clock, Speed};
 use crate::daylight;
+use crate::hud::Setup;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
 use crate::saves;
 use crate::scene::{self, View, WallMode};
@@ -378,9 +378,9 @@ impl App {
         }
     }
 
-    fn new_game(&mut self, start: &Id, region: &Id, failures: u16) -> bool {
+    fn new_game(&mut self, start: &Id, region: &Id, setup: Setup) -> bool {
         let minute = self.options.time.unwrap_or(8 * 60);
-        match Clock::new(&self.registry, start, region, failures, minute) {
+        match Clock::new(&self.registry, start, region, setup, minute) {
             Ok(clock) => {
                 self.clock = clock;
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
@@ -525,7 +525,8 @@ impl App {
             .map(|(error, _)| error);
         let info = Info {
             date: self.clock.label(),
-            cash: catalog::money(self.clock.cash()),
+            cash: self.hud.cash_text(self.clock.game().company()),
+            complexity: self.clock.game().complexity(),
             speed: self.clock.speed(),
             walls: self.walls,
             day_night: self.day_night,
@@ -623,7 +624,7 @@ impl App {
             Action::StartTutorial { start, region } => {
                 // Drives that fail as often as real ones: none is likely to
                 // while the player is learning.
-                if self.new_game(&start, &region, 100) {
+                if self.new_game(&start, &region, Setup::default()) {
                     self.hud.begin_tutorial();
                     Screen::Tutorial.open(&mut self.ui);
                 }
@@ -660,9 +661,9 @@ impl App {
             Action::NewGame {
                 start,
                 region,
-                failures,
+                setup,
             } => {
-                self.new_game(&start, &region, failures);
+                self.new_game(&start, &region, setup);
             }
             Action::RotateLeft => {
                 self.camera.rotation = self.camera.rotation.counter_clockwise();

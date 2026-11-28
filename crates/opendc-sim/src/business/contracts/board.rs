@@ -99,6 +99,7 @@ impl Business {
 
     fn fill_board(&mut self, registry: &Registry, chance: u32) {
         let reputation = self.reputation();
+        let unlocked = self.unlock_reputation();
         let most = (BOARD_BASE + (reputation / REPUTATION_A_SLOT) as usize).min(BOARD_MOST);
         let posted = self
             .jobs
@@ -110,7 +111,7 @@ impl Business {
             if self.jobs.rng.below(100) >= chance {
                 continue;
             }
-            let Some(template) = self.pick_template(registry, reputation) else {
+            let Some(template) = self.pick_template(registry, unlocked) else {
                 return;
             };
             if let Some(job) = self.draw_job(registry, &template, None) {
@@ -193,7 +194,8 @@ impl Business {
                 .get(rng.below(spec.slas.len().max(1) as u32) as usize)
                 .cloned();
         }
-        job.pay = price(registry, spec, &job);
+        let pay = self.market_worth(price(registry, spec, &job));
+        job.pay = Money::from_cents((pay.cents() / 100) * 100);
         Some(job)
     }
 

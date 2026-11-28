@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::campus::Campus;
 use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
-use crate::{Company, Rng, TICKS_PER_DAY};
+use crate::{Company, Complexity, Money, Rng, TICKS_PER_DAY, Terms};
 
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};
 pub use collections::{
@@ -119,6 +119,10 @@ pub enum Event {
     PaidUp,
 }
 
+fn at_percent(money: Money, percent: u16) -> Money {
+    Money::from_cents(money.cents().saturating_mul(percent.into()) / 100)
+}
+
 /// A rate of 100 percent, for a save from before there was one to set.
 const fn usual() -> u16 {
     100
@@ -166,6 +170,13 @@ pub struct Business {
     /// How many times each client name has been given out.
     #[serde(default)]
     names_used: BTreeMap<String, u32>,
+    #[serde(default)]
+    complexity: Complexity,
+    /// What clients think things are worth, in percent of the base rates.
+    #[serde(default = "usual")]
+    market_percent: u16,
+    #[serde(default)]
+    all_unlocked: bool,
 }
 
 /// The rest of the game, as the business sees and changes it.
@@ -210,6 +221,9 @@ impl Business {
             late_percent: 100,
             auto_suspend: None,
             names_used: BTreeMap::new(),
+            complexity: Complexity::Engineer,
+            market_percent: 100,
+            all_unlocked: false,
         }
     }
 }
@@ -224,6 +238,33 @@ impl Business {
 
     pub fn reputation(&self) -> u32 {
         u32::try_from(self.standing / STANDING).unwrap_or(0)
+    }
+
+    /// The reputation that locked things are judged against.
+    pub fn unlock_reputation(&self) -> u32 {
+        if self.all_unlocked {
+            MAX_REPUTATION
+        } else {
+            self.reputation()
+        }
+    }
+
+    /// What something with this base rate is worth in this game's market.
+    pub fn market_worth(&self, rate: Money) -> Money {
+        at_percent(rate, self.market_percent)
+    }
+
+    pub fn complexity(&self) -> Complexity {
+        self.complexity
+    }
+
+    pub(crate) fn set_starting_complexity(&mut self, complexity: Complexity) {
+        self.complexity = complexity;
+    }
+
+    pub(crate) fn set_terms(&mut self, terms: &Terms) {
+        self.market_percent = terms.market_percent;
+        self.all_unlocked = terms.all_unlocked;
     }
 
     /// Days since the game began.
