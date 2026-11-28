@@ -144,7 +144,7 @@ basis points (hundredths of a percent).
 | `memory_type` | none |
 | `form_factor` | `applies_to`: `board` or `psu` |
 | `chassis` | `rack_units`, `board_form_factors`, `psu_form_factor`, `psu_bays`, `lff_bays?`, `sff_bays?`, `u2_bays?`, `expansion_slots`, `full_height_cards`, `max_card_length_mm`, `max_cooler_height_mm`, `airflow` (`low`, `high`), `fan_power_w` |
-| `motherboard` | `form_factor`, `socket`, `cpu_sockets`, `memory_type`, `dimm_slots`, `channels_per_cpu`, `max_dimm_gb`, `pcie_slots?` (`lanes`, `gen`, `needs_cpus?`), `sata_ports?`, `m2_slots?`, `u2_ports?`, `onboard_nics?` (port groups), `power_w` |
+| `motherboard` | `form_factor`, `socket`, `cpu_sockets`, `memory_type`, `dimm_slots`, `channels_per_cpu`, `max_dimm_gb`, `pcie_slots?` (`lanes`, `gen`, `needs_cpus?`), `sata_ports?`, `m2_slots?`, `u2_ports?`, `onboard_nics?` (port groups), `power_w`, `layout?` ([see below](#motherboard-layouts)) |
 | `cpu` | `socket`, `cores`, `threads`, `base_mhz`, `boost_mhz`, `idle_w`, `tdp_w`, `memory_types`, `memory_channels`, `max_sockets`, `pcie_lanes`, `pcie_gen`, `compute_score` |
 | `memory` | `memory_type`, `capacity_gb`, `speed_mt`, `power_mw` |
 | `drive` | `interface` (`sata`, `sas`, `nvme_u2`, `nvme_m2`), `form` (`lff`, `sff`, `m2`), `media` (`hdd`, `ssd`), `capacity_gb`, `read_mbs`, `write_mbs`, `iops`, `idle_mw`, `active_mw`, `endurance_tbw?` |
@@ -167,6 +167,38 @@ minutes up to a week (10080). With 0 it is built at once.
 
 A port group is `{ count = 2, speed_mbps = 10000, port = "sfp_plus" }`, where
 `port` is `rj45`, `sfp_plus`, `sfp28`, `qsfp28`, `qsfp56` or `qsfp112`.
+
+### Motherboard layouts
+
+A `layout` says how a board is drawn in the server builder. It changes the
+picture only. Without one the game arranges the board itself. Measures are whole
+millimetres on the board seen from above, with the rear on the left. A place is
+the `[x, y]` of a top left corner, `x` from the rear and `y` across.
+
+| Field | Meaning |
+|---|---|
+| `size` | rear to front, then across, 100 to 600 each |
+| `color` | the board's color, as `#rrggbb` |
+| `socket_mm` | the side of the square a processor and its cooler take up, 80 to 130 |
+| `cpus` | a place for each processor socket |
+| `dimms` | banks `{ at, count }` of memory slots, each 133 x 5, stacked 6.7 apart |
+| `pcie?` | a place for each slot in `pcie_slots`; 15 tall and 89, 56, 39 or 25 long for 9 or more, 5 to 8, 2 to 4, or 1 lane |
+| `m2?` | a place for each M.2 socket, 80 x 15 |
+| `details?` | ornaments `{ kind, area = [x, y, width, height] }` |
+
+Places are listed in slot order. With two processors, the first half of the
+memory slots belong to the first. There must be exactly as many places as the
+board has slots, all on the board and not overlapping. If you patch a board's
+slot counts, also set a new layout or remove the old one with
+`unset = ["layout"]`.
+
+The ornament kinds are `io` (rear ports, with the board's network ports first),
+`sata` and `u2` (the board's number of connectors), `heatsink`, `vrm`, `chip`,
+`power`, `battery` and `header`. See
+[`motherboards.toml`](../mods/base/data/motherboards.toml) for examples.
+
+The game draws 0.6 pixels to the millimetre, and smaller for a board that does
+not fit. Keep rear-to-front within 330 and across within 305 to avoid that.
 
 ### Server designs
 

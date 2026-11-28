@@ -134,6 +134,84 @@ spec! {
         #[serde(default)]
         pub onboard_nics: Vec<NetPorts>,
         pub power_w: u16,
+        /// Where everything sits. Without one the game arranges the board.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub layout: Option<BoardLayout>,
+    }
+}
+
+/// Sizes of what a board layout places, in tenths of a millimetre.
+pub mod board_size {
+    pub const DIMM: (i32, i32) = (1330, 50);
+    /// From one memory slot of a bank to the next.
+    pub const DIMM_PITCH: i32 = 67;
+    pub const M2: (i32, i32) = (800, 150);
+    pub const PCIE_HEIGHT: i32 = 150;
+
+    /// An expansion slot is longer the more lanes it is wired for.
+    pub fn pcie_length(lanes: u8) -> i32 {
+        match lanes {
+            9.. => 890,
+            5..=8 => 560,
+            2..=4 => 390,
+            _ => 250,
+        }
+    }
+}
+
+choice! {
+    /// Something on a board that is only there to be looked at. `Sata`, `U2`
+    /// and `Io` show the board's own number of connectors or ports.
+    pub enum DetailKind { Io, Heatsink, Vrm, Chip, Sata, U2, Power, Battery, Header, }
+}
+
+spec! {
+    pub struct BoardDetail {
+        pub kind: DetailKind,
+        /// Left, top, width and height.
+        pub area: [u16; 4],
+    }
+}
+
+spec! {
+    /// Memory slots stacked one below the other.
+    pub struct DimmBank {
+        pub at: [u16; 2],
+        pub count: u8,
+    }
+}
+
+spec! {
+    /// A motherboard seen from above, in millimetres. The rear of the board is
+    /// on the left and the front on the right. Places are top left corners,
+    /// listed in the order of the slots they are for.
+    pub struct BoardLayout {
+        /// Rear to front, then across.
+        pub size: [u16; 2],
+        /// The board's color, as `#rrggbb`.
+        pub color: String,
+        /// The side of the square that a processor and its cooler take up.
+        pub socket_mm: u16,
+        pub cpus: Vec<[u16; 2]>,
+        pub dimms: Vec<DimmBank>,
+        #[serde(default)]
+        pub pcie: Vec<[u16; 2]>,
+        #[serde(default)]
+        pub m2: Vec<[u16; 2]>,
+        #[serde(default)]
+        pub details: Vec<BoardDetail>,
+    }
+}
+
+impl BoardLayout {
+    /// The color as red, green and blue, if it is written correctly.
+    pub fn rgb(&self) -> Option<[u8; 3]> {
+        let hex = self.color.strip_prefix('#')?;
+        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let value = u32::from_str_radix(hex, 16).ok()?;
+        Some([(value >> 16) as u8, (value >> 8) as u8, value as u8])
     }
 }
 

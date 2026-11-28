@@ -178,3 +178,41 @@ fn every_socket_has_parts_on_sale_at_the_start() {
         );
     }
 }
+
+/// What goes wrong when a mod changes a base board in some way.
+fn patched_board(set: &str) -> String {
+    let mods = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+    let (mut sources, _) = discover(&mods, Limits::default());
+    let manifest = "id = \"tweak\"\nname = \"Tweak\"\nversion = \"1.0.0\"\napi = 1\n\
+                    dependencies = { base = \"*\" }\n";
+    let patch = format!("[[patch]]\ntarget = \"base:motherboard/tern_m17a\"\n{set}\n");
+    sources.push(opendc_data::ModSource::from_files(
+        "tweak",
+        [("mod.toml", manifest.to_owned()), ("data/a.toml", patch)],
+    ));
+    match load(sources, None) {
+        Ok(outcome) => format!("{:?}", outcome.report.disabled),
+        Err(error) => error.to_string(),
+    }
+}
+
+#[test]
+fn a_board_layout_must_match_its_board() {
+    let cases = [
+        ("set = { dimm_slots = 6 }", "places 4 but the board has 6"),
+        ("set = { layout = { color = \"green\" } }", "#rrggbb"),
+        ("set = { layout = { socket_mm = 40 } }", "socket_mm"),
+        ("set = { layout = { cpus = [[200, 40]] } }", "does not fit"),
+        (
+            "set = { layout = { m2 = [[14, 176], [132, 252]] } }",
+            "overlaps",
+        ),
+    ];
+    for (set, wanted) in cases {
+        let told = patched_board(set);
+        assert!(told.contains(wanted), "{set}: {told}");
+    }
+    // Without a layout the slots may be changed freely.
+    let told = patched_board("set = { dimm_slots = 6 }\nunset = [\"layout\"]");
+    assert_eq!(told, "[]");
+}

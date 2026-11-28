@@ -19,6 +19,26 @@ m2_slots = 2
 u2_ports = 0
 onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
 power_w = 22
+[motherboard.layout]
+size = [244, 244]
+color = "#2c5438"
+socket_mm = 82
+cpus = [[100, 52]]
+dimms = [
+  { at = [75, 34], count = 2 },
+  { at = [75, 138], count = 2 },
+]
+pcie = [[14, 176], [14, 200]]
+m2 = [[128, 172], [128, 196]]
+details = [
+  { kind = "io", area = [0, 20, 22, 130] },
+  { kind = "vrm", area = [62, 56, 24, 74] },
+  { kind = "heatsink", area = [212, 170, 26, 26] },
+  { kind = "sata", area = [168, 224, 60, 13] },
+  { kind = "battery", area = [110, 222, 15, 15] },
+  { kind = "chip", area = [36, 140, 20, 20] },
+  { kind = "power", area = [226, 50, 12, 60] },
+]
 
 [[motherboard]]
 id = "tern_m17a"
@@ -39,6 +59,27 @@ m2_slots = 2
 u2_ports = 0
 onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
 power_w = 26
+[motherboard.layout]
+size = [244, 305]
+color = "#2c5438"
+socket_mm = 82
+cpus = [[96, 40]]
+dimms = [
+  { at = [80, 134], count = 4 },
+]
+pcie = [[14, 176], [14, 196], [14, 236]]
+m2 = [[132, 176], [132, 252]]
+details = [
+  { kind = "io", area = [0, 16, 22, 150] },
+  { kind = "vrm", area = [58, 44, 24, 74] },
+  { kind = "vrm", area = [100, 14, 74, 16] },
+  { kind = "heatsink", area = [166, 205, 38, 38] },
+  { kind = "sata", area = [186, 278, 48, 13] },
+  { kind = "battery", area = [120, 222, 15, 15] },
+  { kind = "chip", area = [112, 276, 18, 18] },
+  { kind = "power", area = [226, 60, 12, 70] },
+  { kind = "header", area = [20, 284, 70, 10] },
+]
 
 [[motherboard]]
 id = "ostrel_m17x"
@@ -59,6 +100,27 @@ m2_slots = 1
 u2_ports = 0
 onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
 power_w = 31
+[motherboard.layout]
+size = [244, 244]
+color = "#23405c"
+socket_mm = 82
+cpus = [[124, 20]]
+dimms = [
+  { at = [98, 114], count = 2 },
+  { at = [98, 134], count = 2 },
+]
+pcie = [[14, 172], [14, 200]]
+m2 = [[140, 164]]
+details = [
+  { kind = "io", area = [0, 14, 22, 96] },
+  { kind = "vrm", area = [92, 26, 24, 70] },
+  { kind = "heatsink", area = [34, 112, 40, 40] },
+  { kind = "heatsink", area = [166, 190, 28, 28] },
+  { kind = "sata", area = [130, 224, 96, 13] },
+  { kind = "chip", area = [112, 194, 18, 18] },
+  { kind = "power", area = [224, 28, 12, 70] },
+  { kind = "battery", area = [206, 196, 15, 15] },
+]
 
 [[motherboard]]
 id = "tern_m36s"
@@ -80,6 +142,28 @@ m2_slots = 1
 u2_ports = 0
 onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
 power_w = 40
+[motherboard.layout]
+size = [244, 305]
+color = "#2c5438"
+socket_mm = 88
+cpus = [[86, 80]]
+dimms = [
+  { at = [64, 52], count = 3 },
+  { at = [64, 176], count = 3 },
+]
+pcie = [[12, 214], [12, 236], [12, 258]]
+m2 = [[150, 216]]
+details = [
+  { kind = "io", area = [0, 20, 22, 170] },
+  { kind = "vrm", area = [90, 24, 80, 18] },
+  { kind = "heatsink", area = [170, 248, 40, 40] },
+  { kind = "sata", area = [226, 238, 13, 60] },
+  { kind = "power", area = [224, 80, 14, 90] },
+  { kind = "battery", area = [124, 254, 15, 15] },
+  { kind = "header", area = [20, 286, 110, 10] },
+  { kind = "chip", area = [34, 60, 18, 18] },
+  { kind = "chip", area = [142, 276, 16, 16] },
+]
 
 [[motherboard]]
 id = "ostrel_m36d"
@@ -101,6 +185,31 @@ m2_slots = 1
 u2_ports = 4
 onboard_nics = [{ count = 2, speed_mbps = 10000, port = "sfp_plus" }]
 power_w = 65
+[motherboard.layout]
+size = [330, 305]
+color = "#23405c"
+socket_mm = 86
+cpus = [[152, 37], [152, 181]]
+dimms = [
+  { at = [128, 13], count = 3 },
+  { at = [128, 126], count = 3 },
+  { at = [128, 157], count = 3 },
+  { at = [128, 270], count = 3 },
+]
+pcie = [[12, 150], [12, 172], [12, 194], [12, 216], [12, 238]]
+m2 = [[12, 272]]
+details = [
+  { kind = "io", area = [0, 16, 22, 116] },
+  { kind = "heatsink", area = [58, 52, 38, 38] },
+  { kind = "chip", area = [52, 108, 22, 22] },
+  { kind = "u2", area = [284, 50, 18, 90] },
+  { kind = "sata", area = [284, 170, 18, 110] },
+  { kind = "power", area = [314, 20, 11, 100] },
+  { kind = "power", area = [314, 200, 11, 70] },
+  { kind = "vrm", area = [104, 50, 18, 60] },
+  { kind = "vrm", area = [104, 194, 18, 60] },
+  { kind = "battery", area = [104, 276, 15, 15] },
+]
 
 [[motherboard]]
 id = "tern_m47m"
@@ -121,6 +230,27 @@ m2_slots = 2
 u2_ports = 2
 onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
 power_w = 45
+[motherboard.layout]
+size = [244, 244]
+color = "#2c5438"
+socket_mm = 94
+cpus = [[96, 44]]
+dimms = [
+  { at = [77, 13], count = 4 },
+  { at = [77, 142], count = 4 },
+]
+pcie = [[12, 182], [12, 206]]
+m2 = [[126, 180], [126, 200]]
+details = [
+  { kind = "io", area = [0, 20, 22, 130] },
+  { kind = "vrm", area = [58, 50, 24, 82] },
+  { kind = "u2", area = [218, 46, 16, 50] },
+  { kind = "power", area = [218, 112, 14, 50] },
+  { kind = "heatsink", area = [212, 176, 26, 26] },
+  { kind = "sata", area = [176, 224, 58, 13] },
+  { kind = "battery", area = [110, 220, 15, 15] },
+  { kind = "chip", area = [36, 154, 18, 18] },
+]
 
 [[motherboard]]
 id = "ostrel_m47s"
@@ -141,6 +271,28 @@ m2_slots = 2
 u2_ports = 4
 onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
 power_w = 55
+[motherboard.layout]
+size = [244, 305]
+color = "#23405c"
+socket_mm = 94
+cpus = [[124, 52]]
+dimms = [
+  { at = [104, 20], count = 4 },
+  { at = [104, 148], count = 4 },
+]
+pcie = [[12, 196], [12, 218], [12, 240], [12, 262]]
+m2 = [[130, 196], [130, 216]]
+details = [
+  { kind = "io", area = [0, 20, 22, 160] },
+  { kind = "vrm", area = [72, 56, 26, 86] },
+  { kind = "vrm", area = [226, 56, 14, 86] },
+  { kind = "heatsink", area = [184, 244, 38, 38] },
+  { kind = "u2", area = [130, 282, 100, 14] },
+  { kind = "sata", area = [20, 286, 76, 12] },
+  { kind = "chip", area = [44, 40, 20, 20] },
+  { kind = "power", area = [226, 188, 12, 50] },
+  { kind = "battery", area = [146, 248, 15, 15] },
+]
 
 [[motherboard]]
 id = "ostrel_m47d"
@@ -161,6 +313,31 @@ m2_slots = 2
 u2_ports = 8
 onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
 power_w = 80
+[motherboard.layout]
+size = [330, 305]
+color = "#23405c"
+socket_mm = 90
+cpus = [[160, 33], [160, 183]]
+dimms = [
+  { at = [138, 3], count = 4 },
+  { at = [138, 125], count = 4 },
+  { at = [138, 153], count = 4 },
+  { at = [138, 275], count = 4 },
+]
+pcie = [[12, 126], [12, 146], [12, 166], [12, 186], [12, 206], [12, 226]]
+m2 = [[12, 258], [12, 280]]
+details = [
+  { kind = "io", area = [0, 12, 22, 100] },
+  { kind = "heatsink", area = [58, 44, 40, 40] },
+  { kind = "chip", area = [54, 98, 20, 20] },
+  { kind = "u2", area = [292, 34, 18, 140] },
+  { kind = "sata", area = [292, 196, 18, 90] },
+  { kind = "power", area = [316, 16, 10, 110] },
+  { kind = "power", area = [316, 200, 10, 90] },
+  { kind = "vrm", area = [110, 50, 20, 58] },
+  { kind = "vrm", area = [110, 200, 20, 58] },
+  { kind = "battery", area = [108, 262, 15, 15] },
+]
 
 [[motherboard]]
 id = "varga_m47x"
@@ -182,6 +359,31 @@ m2_slots = 2
 u2_ports = 8
 onboard_nics = [{ count = 2, speed_mbps = 10000, port = "sfp_plus" }]
 power_w = 96
+[motherboard.layout]
+size = [330, 305]
+color = "#52293a"
+socket_mm = 86
+cpus = [[53, 66], [198, 66]]
+dimms = [
+  { at = [30, 8], count = 8 },
+  { at = [30, 156], count = 8 },
+  { at = [175, 8], count = 8 },
+  { at = [175, 156], count = 8 },
+]
+pcie = [[12, 222], [12, 242], [12, 262], [12, 282]]
+m2 = [[130, 222], [130, 244]]
+details = [
+  { kind = "io", area = [0, 20, 22, 160] },
+  { kind = "vrm", area = [146, 70, 18, 78] },
+  { kind = "vrm", area = [172, 70, 18, 78] },
+  { kind = "u2", area = [228, 226, 92, 18] },
+  { kind = "sata", area = [238, 256, 66, 14] },
+  { kind = "heatsink", area = [146, 268, 32, 32] },
+  { kind = "power", area = [314, 20, 12, 170] },
+  { kind = "chip", area = [196, 272, 20, 20] },
+  { kind = "battery", area = [118, 276, 15, 15] },
+  { kind = "header", area = [230, 288, 90, 10] },
+]
 
 [[motherboard]]
 id = "ostrel_cv6s"
@@ -202,6 +404,30 @@ m2_slots = 2
 u2_ports = 8
 onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
 power_w = 70
+[motherboard.layout]
+size = [330, 305]
+color = "#23405c"
+socket_mm = 108
+cpus = [[150, 66]]
+dimms = [
+  { at = [138, 22], count = 6 },
+  { at = [138, 178], count = 6 },
+]
+pcie = [[12, 150], [12, 172], [12, 194], [12, 216], [12, 238]]
+m2 = [[130, 238], [130, 260]]
+details = [
+  { kind = "io", area = [0, 16, 22, 120] },
+  { kind = "heatsink", area = [48, 40, 44, 44] },
+  { kind = "chip", area = [58, 102, 20, 20] },
+  { kind = "vrm", area = [108, 70, 26, 100] },
+  { kind = "vrm", area = [274, 70, 18, 100] },
+  { kind = "u2", area = [306, 40, 18, 160] },
+  { kind = "sata", area = [224, 264, 74, 14] },
+  { kind = "power", area = [306, 216, 14, 70] },
+  { kind = "power", area = [150, 8, 90, 10] },
+  { kind = "battery", area = [108, 276, 15, 15] },
+  { kind = "header", area = [20, 286, 80, 10] },
+]
 
 [[motherboard]]
 id = "varga_cv6d"
@@ -222,6 +448,31 @@ m2_slots = 2
 u2_ports = 12
 onboard_nics = [{ count = 2, speed_mbps = 10000, port = "sfp_plus" }]
 power_w = 110
+[motherboard.layout]
+size = [330, 305]
+color = "#52293a"
+socket_mm = 100
+cpus = [[46, 52], [194, 92]]
+dimms = [
+  { at = [30, 8], count = 6 },
+  { at = [30, 156], count = 6 },
+  { at = [178, 48], count = 6 },
+  { at = [178, 196], count = 6 },
+]
+pcie = [[12, 203], [12, 220], [12, 237], [12, 254], [12, 271], [12, 288]]
+m2 = [[130, 248], [130, 270]]
+details = [
+  { kind = "io", area = [0, 20, 22, 170] },
+  { kind = "vrm", area = [150, 58, 20, 88] },
+  { kind = "vrm", area = [298, 98, 18, 88] },
+  { kind = "u2", area = [224, 246, 96, 20] },
+  { kind = "sata", area = [252, 282, 50, 14] },
+  { kind = "heatsink", area = [136, 206, 32, 32] },
+  { kind = "power", area = [182, 10, 130, 12] },
+  { kind = "power", area = [314, 200, 12, 40] },
+  { kind = "chip", area = [224, 280, 18, 18] },
+  { kind = "battery", area = [108, 288, 14, 14] },
+]
 
 [[motherboard]]
 id = "varga_cv6g"
@@ -243,3 +494,28 @@ m2_slots = 2
 u2_ports = 4
 onboard_nics = [{ count = 2, speed_mbps = 25000, port = "sfp28" }]
 power_w = 135
+[motherboard.layout]
+size = [330, 305]
+color = "#52293a"
+socket_mm = 100
+cpus = [[46, 56], [194, 56]]
+dimms = [
+  { at = [30, 12], count = 6 },
+  { at = [30, 160], count = 6 },
+  { at = [178, 12], count = 6 },
+  { at = [178, 160], count = 6 },
+]
+pcie = [[12, 214], [12, 236], [12, 258], [12, 280], [110, 214], [110, 236], [110, 258], [110, 280]]
+m2 = [[214, 214], [214, 234]]
+details = [
+  { kind = "io", area = [0, 20, 22, 170] },
+  { kind = "vrm", area = [150, 62, 18, 88] },
+  { kind = "vrm", area = [298, 62, 18, 88] },
+  { kind = "u2", area = [214, 264, 60, 18] },
+  { kind = "sata", area = [286, 264, 32, 13] },
+  { kind = "heatsink", area = [298, 214, 28, 28] },
+  { kind = "power", area = [314, 20, 12, 34] },
+  { kind = "power", area = [314, 152, 12, 34] },
+  { kind = "power", area = [214, 288, 100, 11] },
+  { kind = "chip", area = [200, 282, 12, 12] },
+]

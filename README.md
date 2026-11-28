@@ -56,7 +56,8 @@ Open **Servers** (`V`).
   they are, or edit or copy them.
 - **Builder:** pick a case, then a board that goes in it, then the other parts.
   Click a slot in the picture of the server, or a category button, to see parts
-  for it. Parts that cannot work there are greyed out and say why (rest the
+  for it. A processor's cooler is the square rim around it: click the middle for
+  the processor and the rim for the cooler. Parts that cannot work there are greyed out and say why (rest the
   pointer on one to read it all). Choosing a part shows what it would change.
   **Compare** holds a part so you can see it beside another. **Fill free** puts
   it in every empty slot that takes it. The tabs under the picture list problems

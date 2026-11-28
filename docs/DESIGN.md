@@ -179,6 +179,19 @@ Choices made while building it, open to change:
   performance figures are game numbers, not benchmarks.
 - Every order has its own delivery truck.
 
+The picture of a server (answers given after the first version):
+
+- Processors sit in square sockets, and a cooler is drawn as the finned rim
+  around its processor, so that both stay visible and clickable.
+- Every base motherboard has a layout drawn by hand, in millimetres, as mod
+  data. Boards without one are arranged automatically.
+- The rear of the case is on the left with the power supplies, and the fans and
+  drive bays are on the right. Boards share one scale, so microATX, ATX and EEB
+  differ in size. Each maker has its own board color.
+- The layouts are invented, and some are tighter or looser than a real board
+  would be. They are not a wiring or clearance rule: what fits is still decided
+  by the rules alone.
+
 ## Rules that are expensive to change later
 
 - All state changes are serializable commands applied on a fixed tick. The

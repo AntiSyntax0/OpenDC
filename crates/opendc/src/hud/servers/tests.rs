@@ -309,3 +309,186 @@ fn names_are_never_used_twice() {
         "{names:?}"
     );
 }
+
+mod pictures {
+    use super::*;
+    use crate::hud::servers::board::{HEIGHT, chip, plan};
+    use opendc_data::Registry;
+    use opendc_ui::Rect;
+
+    /// The room the builder gives the picture.
+    const AREA: Rect = Rect::new(0, 0, 406, HEIGHT);
+
+    fn overlap(a: Rect, b: Rect) -> bool {
+        a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
+    }
+
+    fn within(a: Rect, b: Rect) -> bool {
+        a.x >= b.x && a.y >= b.y && a.right() <= b.right() && a.bottom() <= b.bottom()
+    }
+
+    /// Every board in every case that takes it: each slot is in the picture
+    /// once, big enough to click and clear of the others.
+    fn check_every_board(registry: &Registry) {
+        let mut seen = 0;
+        for chassis in registry.chassis.keys() {
+            for board in registry.motherboard.keys() {
+                let design = Design::new(chassis.clone(), board.clone());
+                if opendc_sim::server::board_fits(registry, chassis, board).is_err() {
+                    continue;
+                }
+                seen += 1;
+                let plan = plan(registry, &design, AREA).unwrap();
+                let name = format!("{board} in {chassis}");
+                assert!(within(plan.board, AREA), "{name}: {:?}", plan.board);
+                assert!(plan.board.right() <= plan.fans.x, "{name}");
+                for kind in KINDS {
+                    let placed = plan.slots.iter().filter(|(s, _)| s.kind == kind);
+                    let mut numbers: Vec<u8> = placed.map(|(s, _)| s.index).collect();
+                    numbers.sort_unstable();
+                    let all: Vec<u8> = (0..slot_count(registry, &design, kind)).collect();
+                    assert_eq!(numbers, all, "{name}: {kind:?}");
+                }
+                for (i, &(slot, rect)) in plan.slots.iter().enumerate() {
+                    assert!(within(rect, AREA), "{name}: {slot:?} {rect:?}");
+                    assert!(rect.w >= 12 && rect.h >= 3, "{name}: {slot:?} {rect:?}");
+                    let off_board = matches!(
+                        slot.kind,
+                        SlotKind::Psu | SlotKind::LffBay | SlotKind::SffBay | SlotKind::U2Bay
+                    );
+                    assert_eq!(
+                        within(rect, plan.board),
+                        !off_board,
+                        "{name}: {slot:?} {rect:?} {:?}",
+                        plan.board
+                    );
+                    for &(other, there) in &plan.slots[..i] {
+                        // A processor sits inside its cooler.
+                        let shared = slot.kind == SlotKind::Cpu
+                            && other == Slot::new(SlotKind::Cooler, slot.index);
+                        if shared {
+                            assert_eq!(rect, chip(there), "{name}");
+                            assert!(rect.w >= 20, "{name}: {rect:?}");
+                        } else {
+                            assert!(
+                                !overlap(rect, there),
+                                "{name}: {slot:?} {rect:?} over {other:?} {there:?}"
+                            );
+                        }
+                    }
+                    if matches!(slot.kind, SlotKind::Cpu | SlotKind::Cooler) {
+                        assert_eq!(rect.w, rect.h, "{name}: {slot:?} is not square");
+                    }
+                }
+            }
+        }
+        assert!(seen > registry.motherboard.len());
+    }
+
+    #[test]
+    fn every_slot_has_its_own_place() {
+        check_every_board(&Harness::new().registry);
+    }
+
+    /// Mods need not draw their boards.
+    #[test]
+    fn boards_without_a_layout_are_arranged() {
+        let mut registry = Harness::new().registry;
+        for board in registry.motherboard.values_mut() {
+            board.spec.item.layout = None;
+        }
+        check_every_board(&registry);
+    }
+
+    #[test]
+    fn every_base_board_has_a_layout_of_its_own() {
+        let registry = Harness::new().registry;
+        let layouts: Vec<_> = registry
+            .motherboard
+            .iter()
+            .map(|(id, b)| {
+                let layout = b.spec.item.layout.as_ref();
+                let layout = layout.unwrap_or_else(|| panic!("{id} has no layout"));
+                (id, &layout.cpus, &layout.dimms, &layout.pcie, &layout.m2)
+            })
+            .collect();
+        for (i, a) in layouts.iter().enumerate() {
+            for b in &layouts[..i] {
+                assert_ne!(
+                    (a.1, a.2, a.3, a.4),
+                    (b.1, b.2, b.3, b.4),
+                    "{} {}",
+                    a.0,
+                    b.0
+                );
+            }
+        }
+    }
+
+    /// The ornaments of the base boards leave their slots uncovered.
+    #[test]
+    fn nothing_on_a_base_board_is_drawn_under_a_slot() {
+        let registry = Harness::new().registry;
+        let mut covered = Vec::new();
+        for (board, entry) in &registry.motherboard {
+            let chassis = registry
+                .chassis
+                .keys()
+                .find(|c| opendc_sim::server::board_fits(&registry, c, board).is_ok())
+                .unwrap();
+            let design = Design::new(chassis.clone(), board.clone());
+            let plan = plan(&registry, &design, AREA).unwrap();
+            let layout = entry.spec.item.layout.as_ref().unwrap();
+            for (i, &(kind, detail)) in plan.details.iter().enumerate() {
+                if !within(detail, plan.board) {
+                    covered.push(format!("{board}: {kind:?} is off the board"));
+                }
+                for &(slot, rect) in &plan.slots {
+                    if overlap(detail, rect) {
+                        let at = layout.details[i].area;
+                        covered.push(format!("{board}: {kind:?} {at:?} under {slot:?}"));
+                    }
+                }
+                for &(other, there) in &plan.details[..i] {
+                    if overlap(detail, there) {
+                        covered.push(format!("{board}: {kind:?} over {other:?}"));
+                    }
+                }
+            }
+        }
+        assert!(covered.is_empty(), "{}", covered.join("\n"));
+    }
+
+    #[test]
+    fn the_middle_picks_the_processor_and_the_rim_its_cooler() {
+        let mut h = open();
+        assert!(
+            h.hud
+                .build_preset(&h.registry, &id("base:server_design/web"))
+        );
+        draw(&mut h);
+        let (x, y) = corner(&h);
+        let window = h.ui.window_rect(Screen::Servers.id()).unwrap();
+        // The picture is to the right of the parts, below the tabs.
+        let area = Rect::new(x + 218, y + 19, window.w - 8 - 218, HEIGHT);
+        let plan = plan(&h.registry, design(&h), area).unwrap();
+        let find = |wanted: Slot| plan.slots.iter().find(|s| s.0 == wanted).unwrap().1;
+        let cooler = find(Slot::new(SlotKind::Cooler, 0));
+        let middle = (cooler.x + cooler.w / 2, cooler.y + cooler.h / 2);
+        let sides = [
+            (middle.0, cooler.y + 3),
+            (middle.0, cooler.bottom() - 4),
+            (cooler.x + 3, middle.1),
+            (cooler.right() - 4, middle.1),
+        ];
+        for rim in sides {
+            click(&mut h, rim);
+            assert_eq!(builder(&h).slot, Slot::new(SlotKind::Cooler, 0), "{rim:?}");
+            click(&mut h, middle);
+            assert_eq!(builder(&h).slot, Slot::new(SlotKind::Cpu, 0));
+        }
+        let memory = find(Slot::new(SlotKind::Memory, 2));
+        click(&mut h, (memory.x + 20, memory.y + 1));
+        assert_eq!(builder(&h).slot, Slot::new(SlotKind::Memory, 2));
+    }
+}

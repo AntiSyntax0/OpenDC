@@ -1,6 +1,8 @@
 //! Checks that need the whole registry: references and sensible values.
 
-use crate::defs::{FormFactorUse, Media, NetPorts, Service, Site};
+use crate::defs::{
+    BoardLayout, FormFactorUse, Media, Motherboard, NetPorts, Service, Site, board_size,
+};
 use crate::geom::{Edge, Tile};
 use crate::{Id, Registry};
 
@@ -17,6 +19,8 @@ const MAX_BUILD_MINUTES: u16 = 7 * 24 * 60;
 /// Longest wait for a part: a year.
 const MAX_LEAD_HOURS: u16 = 365 * 24;
 const MAX_DESIGN_LINES: usize = 64;
+const BOARD_SIDES: std::ops::RangeInclusive<u16> = 100..=600;
+const SOCKET_SIDES: std::ops::RangeInclusive<u16> = 80..=130;
 const MAX_KWH_PRICE_MILLS: u32 = 1_000_000;
 
 /// The ends of the sprite names that make up a wall or door.
@@ -57,6 +61,86 @@ impl Checker<'_> {
         for (name, value) in fields {
             if *value == 0 {
                 self.fail(format!("'{name}' must be more than zero"));
+            }
+        }
+    }
+
+    /// A layout must place exactly the board's slots, on the board and clear
+    /// of each other.
+    fn board_layout(&mut self, board: &Motherboard, layout: &BoardLayout) {
+        let [depth, width] = layout.size;
+        if !BOARD_SIDES.contains(&depth) || !BOARD_SIDES.contains(&width) {
+            self.fail("layout 'size' must be 100 to 600 mm each way".to_owned());
+        }
+        if layout.rgb().is_none() {
+            self.fail("layout 'color' must be written as #rrggbb".to_owned());
+        }
+        if !SOCKET_SIDES.contains(&layout.socket_mm) {
+            self.fail("layout 'socket_mm' must be 80 to 130".to_owned());
+        }
+        let dimms: usize = layout.dimms.iter().map(|b| usize::from(b.count)).sum();
+        let counts = [
+            ("cpus", layout.cpus.len(), usize::from(board.cpu_sockets)),
+            ("dimms", dimms, usize::from(board.dimm_slots)),
+            ("pcie", layout.pcie.len(), board.pcie_slots.len()),
+            ("m2", layout.m2.len(), usize::from(board.m2_slots)),
+        ];
+        for (name, placed, wanted) in counts {
+            if placed != wanted {
+                self.fail(format!(
+                    "layout '{name}' places {placed} but the board has {wanted} \
+                     (a patch that changes the slots can unset 'layout')"
+                ));
+                return;
+            }
+        }
+
+        // In tenths of a millimetre, so that memory slots stay whole numbers.
+        let at = |[x, y]: [u16; 2]| (i32::from(x) * 10, i32::from(y) * 10);
+        let side = i32::from(layout.socket_mm) * 10;
+        let mut slots: Vec<(String, [i32; 4])> = Vec::new();
+        for (i, &place) in layout.cpus.iter().enumerate() {
+            let (x, y) = at(place);
+            slots.push((format!("cpus {}", i + 1), [x, y, side, side]));
+        }
+        let mut number = 0;
+        for bank in &layout.dimms {
+            let (x, y) = at(bank.at);
+            for i in 0..i32::from(bank.count) {
+                number += 1;
+                let (w, h) = board_size::DIMM;
+                let y = y + i * board_size::DIMM_PITCH;
+                slots.push((format!("memory slot {number}"), [x, y, w, h]));
+            }
+        }
+        for (i, (&place, wired)) in layout.pcie.iter().zip(&board.pcie_slots).enumerate() {
+            let (x, y) = at(place);
+            let w = board_size::pcie_length(wired.lanes);
+            let area = [x, y, w, board_size::PCIE_HEIGHT];
+            slots.push((format!("pcie {}", i + 1), area));
+        }
+        for (i, &place) in layout.m2.iter().enumerate() {
+            let (x, y) = at(place);
+            let (w, h) = board_size::M2;
+            slots.push((format!("m2 {}", i + 1), [x, y, w, h]));
+        }
+
+        let (right, bottom) = (i32::from(depth) * 10, i32::from(width) * 10);
+        for (i, (name, [x, y, w, h])) in slots.iter().enumerate() {
+            if x + w > right || y + h > bottom {
+                self.fail(format!("layout {name} does not fit on the board"));
+            }
+            let clash = slots[..i].iter().find(|(_, [ox, oy, ow, oh])| {
+                *x < ox + ow && *ox < x + w && *y < oy + oh && *oy < y + h
+            });
+            if let Some((other, _)) = clash {
+                self.fail(format!("layout {name} overlaps {other}"));
+            }
+        }
+        for detail in &layout.details {
+            let [x, y, w, h] = detail.area.map(u32::from);
+            if x + w > u32::from(depth) || y + h > u32::from(width) {
+                self.fail("a layout detail does not fit on the board".to_owned());
             }
         }
     }
@@ -286,6 +370,9 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         }
         for ports in &m.onboard_nics {
             check.ports(ports);
+        }
+        if let Some(layout) = &m.layout {
+            check.board_layout(m, layout);
         }
     });
     each!(cpu, |check, c| {

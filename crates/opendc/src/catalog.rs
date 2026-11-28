@@ -176,6 +176,8 @@ fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
     let price = money(Money::from_units(part.listing.price));
     let mut fields: Vec<(&String, &Value)> = part.fields.iter().collect();
     // Something there is none of is left out.
+    // A board's layout is a drawing, not a figure to read.
+    fields.retain(|(name, _)| name.as_str() != "layout");
     fields.retain(|(_, value)| match value {
         Value::Integer(n) => *n != 0,
         Value::Array(list) => !list.is_empty(),

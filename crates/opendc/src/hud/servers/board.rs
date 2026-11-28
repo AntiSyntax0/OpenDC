@@ -1,239 +1,301 @@
-//! The inside of a server seen from above, with every slot where it sits. The
-//! front of the case, with its drive bays, is at the bottom.
+//! The inside of a server seen from above, with every slot where it sits.
+
+mod art;
+mod auto;
+mod plan;
 
 use opendc_data::Registry;
 use opendc_data::defs::{Media, SlotKind};
-use opendc_render::Rgba;
-use opendc_sim::server::{Design, Report, Slot, cpu_of_dimm, slot_count};
+use opendc_sim::server::{Design, Report, Slot, slot_count};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
-use super::words::{self, fill, name_of, say};
+use super::words::{self, name_of, say};
 use crate::strings::Strings;
 
-pub const HEIGHT: i32 = 190;
+pub use plan::{HEIGHT, Plan, chip, plan};
 
-const fn rgb(hex: u32) -> Rgba {
-    [(hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255]
+use art::{Shades, rgb};
+
+const METAL: opendc_render::Rgba = rgb(0x6c7078);
+const FAULT: opendc_render::Rgba = rgb(0xc83828);
+const CHOSEN: opendc_render::Rgba = rgb(0xf8d848);
+
+/// How a slot stands, which decides how it is drawn.
+#[derive(Clone, Copy)]
+struct State {
+    fitted: bool,
+    fault: bool,
+    chosen: bool,
+    hovered: bool,
 }
 
-const METAL: Rgba = rgb(0x6c7078);
-const METAL_DARK: Rgba = rgb(0x44484e);
-const PCB: Rgba = rgb(0x2c5438);
-const EMPTY: Rgba = rgb(0x1c3424);
-const EMPTY_EDGE: Rgba = rgb(0x6c9c78);
-const EMPTY_TEXT: Rgba = rgb(0xb4d4bc);
-const FAULT: Rgba = rgb(0xc83828);
-const CHOSEN: Rgba = rgb(0xf8d848);
-
-/// The color of a fitted part, and of text on it.
-fn colors(registry: &Registry, design: &Design, slot: Slot) -> (Rgba, Rgba) {
-    let dark = theme::TEXT;
-    let light = theme::TEXT_LIGHT;
-    match slot.kind {
-        SlotKind::Cpu => (rgb(0xc4c8d0), dark),
-        SlotKind::Cooler => (rgb(0xcc8c58), dark),
-        SlotKind::Memory => (rgb(0x68bc74), dark),
-        SlotKind::Card => (rgb(0x4c6ca4), light),
-        SlotKind::LffBay | SlotKind::SffBay | SlotKind::U2Bay | SlotKind::M2Slot => {
-            let drive = design.part(slot).and_then(|id| registry.drive.get(id));
-            if drive.is_some_and(|d| d.spec.item.media == Media::Hdd) {
-                (rgb(0xa8b0c0), dark)
-            } else {
-                (rgb(0x58c4b0), dark)
-            }
+impl State {
+    fn edge(self) -> Option<opendc_render::Rgba> {
+        if self.chosen {
+            Some(CHOSEN)
+        } else if self.hovered {
+            Some(theme::TEXT_LIGHT)
+        } else {
+            None
         }
-        SlotKind::Psu => (rgb(0xd4c494), dark),
     }
 }
 
-struct Board<'a> {
+struct Picture<'a> {
     registry: &'a Registry,
     strings: &'a Strings,
     design: &'a Design,
     report: &'a Report,
     chosen: Slot,
+    shades: Shades,
     clicked: Option<Slot>,
 }
 
-impl Board<'_> {
-    /// Draws one slot. Its label goes on it if there is room.
-    fn slot(&mut self, pass: &mut Pass<'_>, slot: Slot, rect: Rect, label: &str) {
+impl Picture<'_> {
+    /// Takes clicks and shows a tooltip for a slot covering `areas`, and
+    /// reports how it stands.
+    fn state(&mut self, pass: &mut Pass<'_>, slot: Slot, areas: &[Rect]) -> State {
         let part = self.design.part(slot);
         let fault = self.report.faults.iter().find(|f| f.slot == slot);
-        let mut tip = words::slot_name(self.strings, self.registry, self.design, slot);
+        let name = words::slot_name(self.strings, self.registry, self.design, slot);
         let held = part.map_or_else(
             || self.strings.get("ui.board.empty"),
             |id| name_of(self.registry, id).to_owned(),
         );
-        tip = format!("{tip}: {held}");
+        let mut tip = format!("{name}: {held}");
         if let Some(fault) = fault {
             tip = format!("{tip}. {}", say(self.strings, &fault.reason));
         }
         let key = (slot.kind as u32) << 8 | u32::from(slot.index);
-        let (hovered, clicked) = pass.region(WidgetId("board.slot", key), rect, &tip);
-        if clicked {
-            self.clicked = Some(slot);
+        let mut hovered = false;
+        for &area in areas {
+            let (over, clicked) = pass.region(WidgetId("board.slot", key), area, &tip);
+            hovered |= over;
+            if clicked {
+                self.clicked = Some(slot);
+            }
         }
-        let (face, text) = match (fault, part) {
-            (Some(_), _) => (FAULT, theme::TEXT_LIGHT),
-            (None, Some(_)) => colors(self.registry, self.design, slot),
-            (None, None) => (EMPTY, EMPTY_TEXT),
+        State {
+            fitted: part.is_some(),
+            fault: fault.is_some(),
+            chosen: self.chosen == slot,
+            hovered,
+        }
+    }
+
+    /// The color of a fitted part, and of text on it.
+    fn colors(&self, slot: Slot) -> (opendc_render::Rgba, opendc_render::Rgba) {
+        let dark = theme::TEXT;
+        match slot.kind {
+            SlotKind::Cpu => (rgb(0xc4c8d0), dark),
+            SlotKind::Cooler => (rgb(0xcc8c58), dark),
+            SlotKind::Memory => (rgb(0x68d07c), dark),
+            SlotKind::Card => (rgb(0x4c6ca4), theme::TEXT_LIGHT),
+            SlotKind::LffBay | SlotKind::SffBay | SlotKind::U2Bay | SlotKind::M2Slot => {
+                let drive = self
+                    .design
+                    .part(slot)
+                    .and_then(|id| self.registry.drive.get(id));
+                if drive.is_some_and(|d| d.spec.item.media == Media::Hdd) {
+                    (rgb(0xa8b0c0), dark)
+                } else {
+                    (rgb(0x58c4b0), dark)
+                }
+            }
+            SlotKind::Psu => (rgb(0xd4c494), dark),
+        }
+    }
+
+    /// A rectangular slot, with a label if there is room for one.
+    fn plain(&mut self, pass: &mut Pass<'_>, slot: Slot, rect: Rect, label: &str) {
+        let state = self.state(pass, slot, &[rect]);
+        let (face, text) = if state.fault {
+            (FAULT, theme::TEXT_LIGHT)
+        } else if state.fitted {
+            self.colors(slot)
+        } else {
+            (self.shades.empty, self.shades.text)
         };
-        let edge = if self.chosen == slot {
-            CHOSEN
-        } else if hovered {
-            theme::TEXT_LIGHT
-        } else if part.is_some() {
+        let usual = if state.fitted {
             theme::OUTLINE
         } else {
-            EMPTY_EDGE
+            self.shades.line
         };
-        pass.fill(rect, edge);
-        let border = if self.chosen == slot && rect.w > 4 {
+        pass.fill(rect, state.edge().unwrap_or(usual));
+        let border = if state.chosen && rect.w > 4 && rect.h > 6 {
             2
         } else {
             1
         };
         pass.fill(rect.inset(border), face);
-        if rect.h >= 8 && pass.font().width(label) <= rect.w - 2 {
-            let x = rect.x + (rect.w - pass.font().width(label)) / 2;
-            pass.text(x, rect.y + (rect.h - 7) / 2, label, text);
+        if rect.h >= 8 {
+            let label = pass.font().fit(label, rect.w - 4);
+            let x = rect.x + (rect.w - pass.font().width(&label)) / 2;
+            pass.text(x, rect.y + (rect.h - 7) / 2, &label, text);
         }
     }
 
-    /// The label of a slot wide enough for a part's name.
-    fn named(&self, pass: &Pass<'_>, slot: Slot, empty: &str, width: i32) -> String {
-        let text = self
+    /// An expansion or M.2 slot, labelled with its part's name if all of it
+    /// fits. A clipped name says little, and the tooltip has the whole one.
+    fn fitted_or(&mut self, pass: &mut Pass<'_>, slot: Slot, rect: Rect, short: &str) {
+        let name = self
             .design
             .part(slot)
-            .map_or(empty, |id| name_of(self.registry, id));
-        pass.font().fit(text, width - 4)
+            .map(|id| name_of(self.registry, id))
+            .filter(|name| pass.font().width(name) <= rect.w - 4);
+        let label = name.unwrap_or(short).to_owned();
+        self.plain(pass, slot, rect, &label);
     }
 
-    fn processors(&mut self, pass: &mut Pass<'_>, area: Rect) {
-        let Some(board) = self.registry.motherboard.get(&self.design.board) else {
-            return;
+    /// A memory slot: a thin bar with its latches at the ends. There is no
+    /// room for an outline, so the whole bar shows how it stands.
+    fn memory(&mut self, pass: &mut Pass<'_>, slot: Slot, rect: Rect) {
+        let state = self.state(pass, slot, &[rect]);
+        let bar = Rect::new(rect.x, rect.y, rect.w, (rect.h - 1).max(1));
+        let face = if state.chosen {
+            CHOSEN
+        } else if state.fault {
+            FAULT
+        } else if state.hovered {
+            theme::TEXT_LIGHT
+        } else if state.fitted {
+            self.colors(slot).0
+        } else {
+            self.shades.empty
         };
-        let board = &board.spec.item;
-        let sockets = i32::from(board.cpu_sockets.max(1));
-        let share = area.w / sockets;
-        // As wide as leaves the memory slots room to be clicked.
-        let beside = i32::from(board.dimm_slots) / sockets * 6;
-        let socket_width = (share - beside - 14).clamp(60, 150);
-        for socket in 0..board.cpu_sockets {
-            let dimms: Vec<u8> = (0..board.dimm_slots)
-                .filter(|&i| cpu_of_dimm(board, i) == socket)
-                .collect();
-            let count = dimms.len() as i32;
-            let pitch = ((share - socket_width - 14) / count.max(1)).clamp(3, 10);
-            let before = (count + 1) / 2;
-            let width = socket_width + count * pitch + 8;
-            let left = area.x + share * i32::from(socket) + (share - width) / 2;
-            let middle = left + before * pitch + 4;
-            for (place, &index) in dimms.iter().enumerate() {
-                let place = place as i32;
-                let x = if place < before {
-                    left + place * pitch
-                } else {
-                    middle + socket_width + 4 + (place - before) * pitch
-                };
-                let rect = Rect::new(x, area.y, pitch - 1, area.h);
-                self.slot(pass, Slot::new(SlotKind::Memory, index), rect, "");
+        pass.fill(bar, face);
+        let latch = if state.fitted {
+            theme::OUTLINE
+        } else {
+            self.shades.line
+        };
+        for x in [bar.x, bar.right() - 3] {
+            pass.fill(Rect::new(x, bar.y, 3, bar.h), latch);
+        }
+    }
+
+    /// The cooler is the square rim around its processor.
+    fn cooler(&mut self, pass: &mut Pass<'_>, slot: Slot, square: Rect) {
+        let hole = chip(square);
+        let rim = hole.x - square.x;
+        // Four strips, so the processor's own area is left alone.
+        let strips = [
+            Rect::new(square.x, square.y, square.w, rim),
+            Rect::new(
+                square.x,
+                hole.bottom(),
+                square.w,
+                square.bottom() - hole.bottom(),
+            ),
+            Rect::new(square.x, hole.y, rim, hole.h),
+            Rect::new(hole.right(), hole.y, square.right() - hole.right(), hole.h),
+        ];
+        let state = self.state(pass, slot, &strips);
+        let face = if state.fault {
+            FAULT
+        } else if state.fitted {
+            self.colors(slot).0
+        } else {
+            self.shades.empty
+        };
+        let usual = if state.fitted {
+            theme::OUTLINE
+        } else {
+            self.shades.line
+        };
+        art::heatsink_rim(pass, square, hole, face, state.fitted && !state.fault);
+        let width = if state.chosen { 2 } else { 1 };
+        art::frame(pass, square, state.edge().unwrap_or(usual), width);
+        if !state.fitted {
+            let label = self.strings.get("ui.board.cooler");
+            if pass.font().width(&label) <= square.w - 4 && rim >= 9 {
+                let x = square.x + (square.w - pass.font().width(&label)) / 2;
+                pass.text(x, square.y + (rim - 7) / 2 + 1, &label, self.shades.text);
             }
-            let number = (u32::from(socket) + 1).to_string();
-            let cpu = Slot::new(SlotKind::Cpu, socket);
-            let empty = self.strings.with("ui.board.cpu", &number);
-            let label = self.named(pass, cpu, &empty, socket_width);
-            let rect = Rect::new(middle, area.y, socket_width, area.h * 3 / 5);
-            self.slot(pass, cpu, rect, &label);
-            let cooler = Slot::new(SlotKind::Cooler, socket);
-            let empty = self.strings.get("ui.board.cooler");
-            let label = self.named(pass, cooler, &empty, socket_width);
-            let below = Rect::new(middle, rect.bottom() + 2, socket_width, area.h - rect.h - 2);
-            self.slot(pass, cooler, below, &label);
         }
     }
 
-    fn cards(&mut self, pass: &mut Pass<'_>, area: Rect) {
-        let Some(board) = self.registry.motherboard.get(&self.design.board) else {
-            return;
+    fn processor(&mut self, pass: &mut Pass<'_>, slot: Slot, rect: Rect) {
+        let state = self.state(pass, slot, &[rect]);
+        // The socket's metal frame.
+        pass.fill(rect, state.edge().unwrap_or(METAL));
+        let width = if state.chosen { 2 } else { 1 };
+        let inside = rect.inset(width);
+        let text = if state.fault {
+            pass.fill(inside, FAULT);
+            theme::TEXT_LIGHT
+        } else if state.fitted {
+            art::lid(pass, inside, self.colors(slot).0);
+            theme::TEXT
+        } else {
+            art::pins(pass, inside, self.shades.empty);
+            theme::TEXT_LIGHT
         };
-        let slots = &board.spec.item.pcie_slots;
-        let pitch = (area.h / (slots.len() as i32).max(1)).clamp(3, 10);
-        for (index, wired) in (0_u8..).zip(slots) {
-            // Longer for more lanes, like the sockets themselves.
-            let width = (area.w * (16 + i32::from(wired.lanes.min(16))) / 32).max(40);
-            let rect = Rect::new(area.x, area.y + pitch * i32::from(index), width, pitch - 1);
-            let slot = Slot::new(SlotKind::Card, index);
-            let (lanes, generation) = (wired.lanes.to_string(), wired.generation.to_string());
-            let empty = fill(self.strings, "ui.board.card", &[&lanes, &generation]);
-            let label = self.named(pass, slot, &empty, width);
-            self.slot(pass, slot, rect, &label);
+        let sockets = slot_count(self.registry, self.design, SlotKind::Cpu);
+        let number = (u32::from(slot.index) + 1).to_string();
+        let long = self.strings.with("ui.board.cpu", &number);
+        // A lone processor needs no number, and on a small one only the number
+        // may fit.
+        let label = if sockets == 1 {
+            self.strings.get("ui.board.chip")
+        } else if pass.font().width(&long) <= rect.w - 6 {
+            long
+        } else {
+            number
+        };
+        let w = pass.font().width(&label);
+        let (x, y) = (rect.x + (rect.w - w) / 2, rect.y + (rect.h - 7) / 2);
+        if !state.fitted && !state.fault {
+            // Clear of the pins.
+            pass.fill(Rect::new(x - 1, y - 1, w + 2, 9), self.shades.empty);
         }
+        pass.text(x, y, &label, text);
     }
 
-    fn sockets_and_supplies(&mut self, pass: &mut Pass<'_>, area: Rect) {
-        let m2 = slot_count(self.registry, self.design, SlotKind::M2Slot);
-        let pitch = (24 / i32::from(m2.max(1))).clamp(3, 12);
-        for index in 0..m2 {
-            let slot = Slot::new(SlotKind::M2Slot, index);
-            let rect = Rect::new(area.x, area.y + pitch * i32::from(index), area.w, pitch - 1);
-            let empty = self.strings.get("ui.board.m2");
-            let label = self.named(pass, slot, &empty, area.w);
-            self.slot(pass, slot, rect, &label);
-        }
-        let supplies = slot_count(self.registry, self.design, SlotKind::Psu);
-        let rows = i32::from(supplies.div_ceil(2).max(1));
-        let top = area.y + 28;
-        let height = ((area.bottom() - top) / rows).min(24);
-        let width = area.w / 2;
-        for index in 0..supplies {
-            let slot = Slot::new(SlotKind::Psu, index);
-            let rect = Rect::new(
-                area.x + width * i32::from(index % 2),
-                top + height * i32::from(index / 2),
-                width - 2,
-                height - 2,
-            );
-            let watts = self
-                .design
-                .part(slot)
-                .and_then(|id| self.registry.psu.get(id))
-                .map(|p| p.spec.item.watts.to_string());
-            let label = match watts {
-                Some(watts) => self.strings.with("ui.board.watts", &watts),
-                None => {
-                    let number = (u32::from(index) + 1).to_string();
-                    self.strings.with("ui.board.psu", &number)
-                }
-            };
-            self.slot(pass, slot, rect, &label);
-        }
-    }
-
-    fn bays(&mut self, pass: &mut Pass<'_>, area: Rect) {
-        let slots: Vec<(Slot, &str)> = [
-            (SlotKind::LffBay, "ui.board.lff"),
-            (SlotKind::SffBay, "ui.board.sff"),
-            (SlotKind::U2Bay, "ui.board.u2"),
-        ]
-        .into_iter()
-        .flat_map(|(kind, key)| {
-            let count = slot_count(self.registry, self.design, kind);
-            (0..count).map(move |i| (Slot::new(kind, i), key))
-        })
-        .collect();
-        let per_row = (slots.len() as i32 + 1).max(38) / 2;
-        let width = (area.w / per_row).max(3);
-        for (place, (slot, key)) in (0..).zip(slots) {
-            let rect = Rect::new(
-                area.x + width * (place % per_row),
-                area.y + 12 * (place / per_row),
-                width - 1,
-                11,
-            );
-            let label = self.strings.get(key);
-            self.slot(pass, slot, rect, &label);
+    fn slot(&mut self, pass: &mut Pass<'_>, slot: Slot, rect: Rect) {
+        match slot.kind {
+            SlotKind::Cpu => self.processor(pass, slot, rect),
+            SlotKind::Cooler => self.cooler(pass, slot, rect),
+            SlotKind::Memory => self.memory(pass, slot, rect),
+            SlotKind::Card => {
+                let wired = self
+                    .registry
+                    .motherboard
+                    .get(&self.design.board)
+                    .and_then(|b| b.spec.item.pcie_slots.get(usize::from(slot.index)));
+                let lanes = wired.map_or(0, |w| w.lanes).to_string();
+                let short = self.strings.with("ui.board.card", &lanes);
+                self.fitted_or(pass, slot, rect, &short);
+                art::contacts(pass, rect);
+            }
+            SlotKind::M2Slot => {
+                let short = self.strings.get("ui.board.m2");
+                self.fitted_or(pass, slot, rect, &short);
+            }
+            SlotKind::Psu => {
+                let watts = self
+                    .design
+                    .part(slot)
+                    .and_then(|id| self.registry.psu.get(id))
+                    .map(|p| p.spec.item.watts.to_string());
+                let label = match watts {
+                    Some(watts) => self.strings.with("ui.board.watts", &watts),
+                    None => {
+                        let number = (u32::from(slot.index) + 1).to_string();
+                        self.strings.with("ui.board.psu", &number)
+                    }
+                };
+                self.plain(pass, slot, rect, &label);
+            }
+            SlotKind::LffBay | SlotKind::SffBay | SlotKind::U2Bay => {
+                let key = match slot.kind {
+                    SlotKind::LffBay => "ui.board.lff",
+                    SlotKind::SffBay => "ui.board.sff",
+                    _ => "ui.board.u2",
+                };
+                let label = self.strings.get(key);
+                self.plain(pass, slot, rect, &label);
+            }
         }
     }
 }
@@ -257,30 +319,27 @@ pub fn draw(
     );
     let title = pass.font().fit(&title, area.w - 12);
     pass.text_shadowed(area.x + 6, area.y + 4, &title, theme::TEXT_LIGHT);
-    // A row of fans between the drives and the board.
-    let fan = (area.w - 12) / 8;
-    for i in 0..8 {
-        let rect = Rect::new(area.x + 6 + fan * i, area.y + 147, fan - 4, 9);
-        pass.fill(rect, METAL_DARK);
-        for blade in 0..(rect.w - 4) / 5 {
-            pass.fill(Rect::new(rect.x + 3 + 5 * blade, rect.y + 2, 2, 5), METAL);
+    let plan: Plan = plan(registry, design, area)?;
+    art::fans(pass, plan.fans);
+    let shades = Shades::of(plan.color);
+    art::board(pass, plan.board, &shades);
+    if let Some(board) = registry.motherboard.get(&design.board) {
+        for &(kind, rect) in &plan.details {
+            art::detail(pass, kind, rect, &board.spec.item);
         }
     }
-    pass.fill(Rect::new(area.x + 4, area.y + 14, area.w - 8, 130), PCB);
-
-    let mut board = Board {
+    let mut picture = Picture {
         registry,
         strings,
         design,
         report,
         chosen,
+        shades,
         clicked: None,
     };
-    let inside = area.w - 16;
-    board.processors(pass, Rect::new(area.x + 8, area.y + 17, inside, 48));
-    board.cards(pass, Rect::new(area.x + 8, area.y + 69, 240, 73));
-    let right = Rect::new(area.x + 256, area.y + 69, area.w - 264, 73);
-    board.sockets_and_supplies(pass, right);
-    board.bays(pass, Rect::new(area.x + 8, area.y + 161, inside, 24));
-    board.clicked
+    // A processor is listed after its cooler, so it is drawn on top.
+    for (slot, rect) in plan.slots {
+        picture.slot(pass, slot, rect);
+    }
+    picture.clicked
 }
