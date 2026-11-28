@@ -57,6 +57,9 @@ pub struct NewGame {
     /// How often drives fail, in percent of what is true to life.
     #[serde(default = "true_to_life")]
     pub failure_percent: u16,
+    /// How often clients fall behind with payment, in percent of usual. Zero
+    /// for never.
+    pub late_percent: u16,
 }
 
 const fn true_to_life() -> u16 {
@@ -121,6 +124,7 @@ impl GameState {
         let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
         let mut business = Business::new(options.seed);
         business.set_failure_percent(options.failure_percent);
+        business.set_late_percent(options.late_percent);
         Ok(Self {
             tick: 0,
             date: start.date,

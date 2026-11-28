@@ -222,6 +222,13 @@ impl Hud {
         if asking > 0 {
             alerts.push(strings.with("ui.monitor.asking", &asking.to_string()));
         }
+        let behind = business
+            .clients()
+            .filter(|c| c.state == ClientState::Active && c.arrears.is_some())
+            .count();
+        if behind > 0 {
+            alerts.push(strings.with("ui.monitor.behind", &behind.to_string()));
+        }
         for contract in business.contracts() {
             let (text, warn) = standing(world, strings, contract);
             if warn {

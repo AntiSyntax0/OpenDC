@@ -19,11 +19,12 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 12] = [
+const LINES: [Line; 14] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
     ("contracts", |l| l.contracts, true),
+    ("late_fees", |l| l.late_fees, true),
     ("power", |l| l.power, false),
     ("utilities", |l| l.utilities, false),
     ("licences", |l| l.licences, false),
@@ -32,6 +33,7 @@ const LINES: [Line; 12] = [
     ("wages", |l| l.wages, false),
     ("interest", |l| l.interest, false),
     ("credits", |l| l.credits, false),
+    ("bounced", |l| l.bounced, false),
 ];
 
 fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
@@ -45,6 +47,11 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::Left(Leaving::GaveUp) => ("gave_up", theme::WARNING),
         Event::Left(Leaving::Declined) => ("declined", theme::TEXT_SOFT),
         Event::Left(Leaving::Dropped) => ("dropped", theme::TEXT_SOFT),
+        Event::Left(Leaving::Unpaid) => ("unpaid", theme::WARNING),
+        Event::PaymentLate => ("payment_late", theme::WARNING),
+        Event::Suspended => ("suspended", theme::TEXT),
+        Event::Resumed => ("resumed", theme::TEXT),
+        Event::PaidUp => ("paid_up", theme::MONEY),
         Event::CutOff => ("cut_off", theme::WARNING),
         Event::Reconnected => ("reconnected", theme::MONEY),
         Event::DriveFailed => ("drive_failed", theme::WARNING),

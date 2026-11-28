@@ -464,6 +464,24 @@ fn the_newest_release_of_a_channel_is_found() {
     assert!(test.url.ends_with("test-11/g.zip"));
     let stable = github::find(&shelf, "a/B", Channel::Stable, "here").unwrap();
     assert_eq!(stable.manifest.build, 5);
+    // Once the stable release is the newer, testing offers it too.
+    let mut released = Shelf(shelf.0.clone());
+    for (url, bytes) in &mut released.0 {
+        if url.ends_with("v1/opendc-update.json") {
+            *bytes = manifest(12).into_bytes();
+        }
+    }
+    let offered = github::find(&released, "a/B", Channel::Testing, "here").unwrap();
+    assert_eq!(offered.manifest.build, 12);
+    assert!(offered.url.ends_with("v1/g.zip"));
+    // A stable release that cannot be read leaves the test build.
+    for (url, bytes) in &mut released.0 {
+        if url.ends_with("v1/opendc-update.json") {
+            *bytes = b"nonsense".to_vec();
+        }
+    }
+    let offered = github::find(&released, "a/B", Channel::Testing, "here").unwrap();
+    assert_eq!(offered.manifest.build, 11);
     assert_eq!(
         github::find(&shelf, "a/B", Channel::Stable, "elsewhere"),
         Err(Problem::NoPackage)

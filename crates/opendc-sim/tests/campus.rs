@@ -37,6 +37,7 @@ fn options(start: &str) -> NewGame {
         region: "base:region/na".parse().unwrap(),
         company_name: "Test Co".into(),
         failure_percent: 100,
+        late_percent: 0,
         seed: 1,
     }
 }

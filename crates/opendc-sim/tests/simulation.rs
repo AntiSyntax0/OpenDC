@@ -56,6 +56,7 @@ fn options() -> NewGame {
         region: "base:region/na".parse().unwrap(),
         company_name: "Test Co".into(),
         failure_percent: 100,
+        late_percent: 0,
         seed: 7,
     }
 }
@@ -288,7 +289,7 @@ fn the_scripted_game_has_the_same_hash_everywhere() {
 
 // If this changes because the layout of the state did, so that earlier saves no
 // longer load, raise `SAVE_VERSION` too: the updater warns players by it.
-const GOLDEN_HASH: u64 = 0x6c09f8c08bdc3e4c;
+const GOLDEN_HASH: u64 = 0x4853f72c09a97fb0;
 
 #[test]
 fn tampered_replays_are_detected() {

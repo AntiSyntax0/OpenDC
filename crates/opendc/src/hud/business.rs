@@ -136,7 +136,12 @@ impl Hud {
             .game
             .business()
             .clients()
-            .filter(|c| c.state == opendc_sim::business::ClientState::Requested)
+            .filter(|c| {
+                use opendc_sim::business::ClientState;
+                // Those who ask, and those behind who are still served.
+                c.state == ClientState::Requested
+                    || (c.state == ClientState::Active && c.arrears.is_some())
+            })
             .count();
         let open = world.game.business().tickets().len();
         // Work that was brought to the company and waits for an answer.

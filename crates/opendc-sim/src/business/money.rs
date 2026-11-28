@@ -29,6 +29,10 @@ pub struct Ledger {
     pub overage: Money,
     /// Pay from contracts.
     pub contracts: Money,
+    /// What late clients paid on top.
+    pub late_fees: Money,
+    /// Payments that came back unpaid. Counted as sales again once paid.
+    pub bounced: Money,
     /// Credits for missed agreements, penalties and fees for walking away.
     pub credits: Money,
     /// Electricity used.
@@ -47,9 +51,15 @@ pub struct Ledger {
 
 impl Ledger {
     pub fn income(&self) -> Money {
-        [self.sales, self.setup, self.overage, self.contracts]
-            .into_iter()
-            .fold(Money::ZERO, Money::plus)
+        [
+            self.sales,
+            self.setup,
+            self.overage,
+            self.contracts,
+            self.late_fees,
+        ]
+        .into_iter()
+        .fold(Money::ZERO, Money::plus)
     }
 
     pub fn costs(&self) -> Money {
@@ -62,6 +72,7 @@ impl Ledger {
             self.wages,
             self.interest,
             self.credits,
+            self.bounced,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
@@ -77,6 +88,8 @@ impl Ledger {
         sum(&mut self.setup, other.setup);
         sum(&mut self.overage, other.overage);
         sum(&mut self.contracts, other.contracts);
+        sum(&mut self.late_fees, other.late_fees);
+        sum(&mut self.bounced, other.bounced);
         sum(&mut self.credits, other.credits);
         sum(&mut self.power, other.power);
         sum(&mut self.utilities, other.utilities);
@@ -177,7 +190,11 @@ impl Business {
             let up = u128::from(24 * 60 - client.down_minutes.min(24 * 60));
             let amount = client.price_today().cents().max(0) as u128 * 12 * up;
             let mut owed = u64::from(client.pay_remainder);
-            sales = sales.plus(settle(&mut owed, amount, DAYS_PER_YEAR * 24 * 60));
+            let fee = settle(&mut owed, amount, DAYS_PER_YEAR * 24 * 60);
+            match &mut client.arrears {
+                Some(arrears) => arrears.owed = arrears.owed.plus(fee),
+                None => sales = sales.plus(fee),
+            }
             client.pay_remainder = owed as u32;
         }
         self.books.today.sales = self.books.today.sales.plus(sales);
@@ -216,7 +233,10 @@ impl Business {
             .filter_map(|id| registry.ticket.get(id))
             .map(|t| monthly(t.spec.automate_monthly * 100))
             .sum();
-        let tools = settle(&mut self.books.owed[3], tools, DAYS_PER_YEAR);
+        let suspending = self
+            .auto_suspend
+            .map_or(0, |_| monthly(super::AUTO_SUSPEND_MONTHLY.cents()));
+        let tools = settle(&mut self.books.owed[3], tools + suspending, DAYS_PER_YEAR);
         let wages = monthly(self.monthly_wages(registry).cents());
         let wages = settle(&mut self.books.owed[4], wages, DAYS_PER_YEAR);
         let today = &mut self.books.today;
@@ -265,6 +285,7 @@ impl Business {
     fn bill_overage(&mut self, ground: &mut Ground<'_>) {
         let mut total = Money::ZERO;
         for client in self.clients.values_mut() {
+            let before = total;
             let terms = &client.terms;
             let allowed = u64::from(terms.size.traffic_gb) * 1000;
             let over = client.month_traffic_mb.saturating_sub(allowed);
@@ -285,6 +306,11 @@ impl Business {
                 let cents =
                     u128::from(over) * terms.overage_kwh.cents().max(0) as u128 / (60 * 1000);
                 total = total.plus(Money::from_cents(cents as i64));
+            }
+            // Those who are behind owe this too.
+            if let Some(arrears) = &mut client.arrears {
+                arrears.owed = arrears.owed.plus(total.minus(before));
+                total = before;
             }
             client.month_traffic_mb = 0;
             client.samples = 0;

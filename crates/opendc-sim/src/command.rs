@@ -251,6 +251,16 @@ pub enum Command {
         gear: u32,
         place: Place,
     },
+    /// Cuts off a client who is behind with payment, or brings them back.
+    SuspendClient {
+        client: u32,
+        suspend: bool,
+    },
+    /// Buys, changes or drops cutting late clients off by itself after so
+    /// many months.
+    SetAutoSuspend {
+        months: Option<u8>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -334,6 +344,7 @@ pub enum CommandError {
     NoRoom,
     CannotAutomate,
     RackRented,
+    NotOverdue,
     SpaceRented,
     ClientEquipment,
     UnknownOffer,
@@ -430,6 +441,7 @@ impl CommandError {
             Self::NoRoom => "error.no_room",
             Self::CannotAutomate => "error.cannot_automate",
             Self::RackRented => "error.rack_rented",
+            Self::NotOverdue => "error.not_overdue",
             Self::SpaceRented => "error.space_rented",
             Self::ClientEquipment => "error.client_equipment",
             Self::UnknownOffer => "error.unknown_offer",
@@ -636,7 +648,9 @@ impl GameState {
             | Command::DeclineOffer { .. }
             | Command::CancelContract { .. }
             | Command::Hire { .. }
-            | Command::Dismiss { .. } => unreachable!("handled by the business"),
+            | Command::Dismiss { .. }
+            | Command::SuspendClient { .. }
+            | Command::SetAutoSuspend { .. } => unreachable!("handled by the business"),
         };
         // Nothing may be built over, or taken from under, what is installed.
         self.plant.check_campus(&campus)?;
@@ -676,6 +690,8 @@ impl GameState {
                 | Command::CancelContract { .. }
                 | Command::Hire { .. }
                 | Command::Dismiss { .. }
+                | Command::SuspendClient { .. }
+                | Command::SetAutoSuspend { .. }
         );
         if !selling {
             return Ok(None);
@@ -742,6 +758,10 @@ impl GameState {
             }
             Command::Hire { role } => cost = business.hire(&mut ground, role)?,
             &Command::Dismiss { number } => business.dismiss(&mut ground, number)?,
+            &Command::SuspendClient { client, suspend } => {
+                business.suspend_client(&mut ground, client, suspend)?;
+            }
+            &Command::SetAutoSuspend { months } => cost = business.set_auto_suspend(months)?,
             _ => unreachable!("matched above"),
         }
         Ok(Some(Work {

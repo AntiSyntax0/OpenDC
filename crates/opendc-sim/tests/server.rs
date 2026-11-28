@@ -375,6 +375,7 @@ fn new_game(registry: &Registry) -> GameState {
             region: id("region/na"),
             company_name: "Test".into(),
             failure_percent: 100,
+            late_percent: 0,
             seed: 7,
         },
     )

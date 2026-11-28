@@ -826,6 +826,7 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             s.cpu_percent <= 100 && s.memory_percent <= 100 && s.disk_percent <= 100,
             "use is above 100 percent",
         );
+        check.require(s.late_milli <= 1000, "'late_milli' is above 1000");
         check.require(s.peak_hour < 24, "'peak_hour' must be 0 to 23");
         check.require(
             s.term_weights.iter().any(|&w| w > 0),

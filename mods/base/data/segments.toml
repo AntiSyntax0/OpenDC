@@ -12,6 +12,7 @@ uptime_percent = 60
 speed_percent = 70
 patience = 320
 tickets_milli = 160
+late_milli = 60
 cpu_percent = 25
 memory_percent = 60
 disk_percent = 45
@@ -32,6 +33,26 @@ names = [
     "rustbucket",
     "solderfox",
     "homelabber",
+    "lanternfish",
+    "stackgoblin",
+    "coldbrewdev",
+    "mossytile",
+    "packetotter",
+    "bitnomad",
+    "kettlecore",
+    "fuzzbyte",
+    "oddparity",
+    "greenscroll",
+    "tinroof",
+    "sleepydaemon",
+    "patchbadger",
+    "slowsignal",
+    "cobaltsnail",
+    "nullgnome",
+    "attic42",
+    "glasswing",
+    "crontab",
+    "softreboot",
 ]
 
 [[segment.wants]]
@@ -67,6 +88,7 @@ uptime_percent = 100
 speed_percent = 80
 patience = 400
 tickets_milli = 220
+late_milli = 35
 cpu_percent = 20
 memory_percent = 50
 disk_percent = 50
@@ -87,6 +109,26 @@ names = [
     "Copper Kettle Cafe",
     "Owlet Pottery",
     "Harbor Choir",
+    "Maple Street Diner",
+    "The Ramblers",
+    "Quill and Ink",
+    "Sunny Side Nursery",
+    "Tideline Surf Shop",
+    "Old Forge Brewing",
+    "Birchwood Library",
+    "The Knit Corner",
+    "Foxglove Florist",
+    "Northgate Cycles",
+    "Little Fern Preschool",
+    "Saltbox Antiques",
+    "Cedar Row Barbers",
+    "Riverbend Allotments",
+    "The Rowing Society",
+    "Hollybush Inn",
+    "Blue Door Records",
+    "Meadow Farm Shop",
+    "Kite Hill Runners",
+    "Parson Lane Butchers",
 ]
 
 [[segment.wants]]
@@ -108,6 +150,7 @@ uptime_percent = 160
 speed_percent = 100
 patience = 460
 tickets_milli = 300
+late_milli = 35
 cpu_percent = 30
 memory_percent = 60
 disk_percent = 55
@@ -129,6 +172,26 @@ names = [
     "Holt Surveying",
     "Ivy Health",
     "Juniper Foods",
+    "Kestrel Plumbing",
+    "Lowell Insurance",
+    "Marlow Architects",
+    "Norcross Printing",
+    "Oakridge Realty",
+    "Pemberton Optics",
+    "Quarry Road Builders",
+    "Redfern Consulting",
+    "Silverton Travel",
+    "Thatcher and Sons",
+    "Underhill Pharmacy",
+    "Vale Electrical",
+    "Westmoor Catering",
+    "Yarrow Design",
+    "Ashcombe Surveys",
+    "Bellwether Marketing",
+    "Coppice Joinery",
+    "Deepwell Water",
+    "Elmstead Clinic",
+    "Fairbanks Tax",
 ]
 
 [[segment.wants]]
@@ -175,6 +238,7 @@ uptime_percent = 130
 speed_percent = 220
 patience = 420
 tickets_milli = 260
+late_milli = 60
 cpu_percent = 65
 memory_percent = 70
 disk_percent = 40
@@ -195,6 +259,14 @@ names = [
     "Dragonwell",
     "Pixel Raiders",
     "Outpost Nine",
+    "Iron Wyrm Gaming",
+    "Pixel Marauders",
+    "Hexfield Servers",
+    "Starlit Arena",
+    "Critical Pickle",
+    "Voxel Harbor",
+    "Dire Penguin Clan",
+    "Spawn Point Co",
 ]
 
 [[segment.wants]]
@@ -224,6 +296,7 @@ uptime_percent = 120
 speed_percent = 130
 patience = 400
 tickets_milli = 240
+late_milli = 25
 cpu_percent = 45
 memory_percent = 65
 disk_percent = 45
@@ -245,6 +318,14 @@ names = [
     "Segfault Society",
     "Tandem Forge",
     "Zephyr Apps",
+    "Branchline Apps",
+    "Semicolon Works",
+    "Mergewell",
+    "Lambda Orchard",
+    "Greenbuild Labs",
+    "Stackframe Studio",
+    "Kernel and Pine",
+    "Forklift Software",
 ]
 
 [[segment.wants]]
@@ -273,6 +354,7 @@ uptime_percent = 170
 speed_percent = 120
 patience = 500
 tickets_milli = 350
+late_milli = 35
 cpu_percent = 35
 memory_percent = 60
 disk_percent = 50
@@ -293,6 +375,12 @@ names = [
     "Marlowe Studio",
     "Northpoint Agency",
     "Rookery Design",
+    "Bold Lantern",
+    "Paperplane Digital",
+    "Hatch and Howl",
+    "Signal Peak Media",
+    "Marigold Creative",
+    "Tenfold Agency",
 ]
 
 [[segment.wants]]
@@ -319,6 +407,7 @@ uptime_percent = 250
 speed_percent = 150
 patience = 600
 tickets_milli = 400
+late_milli = 15
 cpu_percent = 40
 memory_percent = 55
 disk_percent = 50
@@ -340,6 +429,12 @@ names = [
     "Sterling Mutual",
     "Vantage Retail Group",
     "Westmere Council",
+    "Arcwell Industries",
+    "Beaumont Holdings",
+    "Corvid Pharma",
+    "Drayton Energy",
+    "Evermont Bank",
+    "Stonebridge Foods",
 ]
 
 [[segment.wants]]
@@ -359,6 +454,7 @@ uptime_percent = 100
 speed_percent = 80
 patience = 380
 tickets_milli = 150
+late_milli = 25
 cpu_percent = 40
 memory_percent = 50
 disk_percent = 50
@@ -379,6 +475,11 @@ names = [
     "L. Brennan",
     "D. Kowalski",
     "T. Mbeki",
+    "Ridgeway Radio",
+    "Tamsin Weather",
+    "Larkspur Archives",
+    "Pinewood Render",
+    "Gatehouse Security",
 ]
 
 [[segment.wants]]
@@ -399,6 +500,7 @@ uptime_percent = 170
 speed_percent = 110
 patience = 480
 tickets_milli = 200
+late_milli = 20
 cpu_percent = 45
 memory_percent = 55
 disk_percent = 50
@@ -419,6 +521,11 @@ names = [
     "Redshank Solutions",
     "Switchback Tech",
     "Tessellate IT",
+    "Helpdesk Harbor",
+    "Cabinet Nine IT",
+    "Brassline Systems",
+    "Fieldstone Networks",
+    "Quiet Rack Co",
 ]
 
 [[segment.wants]]
@@ -445,6 +552,7 @@ uptime_percent = 260
 speed_percent = 140
 patience = 620
 tickets_milli = 300
+late_milli = 8
 cpu_percent = 45
 memory_percent = 55
 disk_percent = 50
@@ -462,6 +570,8 @@ names = [
     "Fathom Research",
     "Galena Mutual",
     "Orrery Aerospace",
+    "Orion Freightworks",
+    "Kingsley Health Trust",
 ]
 
 [[segment.wants]]

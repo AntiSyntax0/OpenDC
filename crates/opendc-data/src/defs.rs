@@ -859,6 +859,10 @@ fn yes() -> bool {
     true
 }
 
+fn usually_late() -> u16 {
+    30
+}
+
 fn hundred() -> u16 {
     100
 }
@@ -907,6 +911,10 @@ spec! {
         pub patience: u16,
         /// Tickets each client opens a month, in thousandths.
         pub tickets_milli: u32,
+        /// The chance, in thousandths, that a monthly payment does not
+        /// arrive.
+        #[serde(default = "usually_late")]
+        pub late_milli: u16,
         /// How much of what they buy they use at busy times, in percent.
         pub cpu_percent: u8,
         pub memory_percent: u8,

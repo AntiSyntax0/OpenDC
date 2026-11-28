@@ -250,6 +250,7 @@ mod tests {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
             failure_percent: 100,
+            late_percent: 100,
             seed: 1,
             region: crate::usual_region(),
         };

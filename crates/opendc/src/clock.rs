@@ -53,6 +53,7 @@ impl Clock {
             region: region.clone(),
             company_name: "OpenDC".into(),
             failure_percent,
+            late_percent: 100,
             seed: 1,
         };
         let mut game = GameState::new(registry, &options).context("could not start a game")?;

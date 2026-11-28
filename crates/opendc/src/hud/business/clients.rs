@@ -2,15 +2,17 @@
 
 use opendc_data::defs::ProductKind;
 use opendc_render::Rgba;
-use opendc_sim::Command;
-use opendc_sim::business::{Client, ClientState, Waiting};
+use opendc_sim::business::{
+    AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Client, ClientState, Waiting,
+};
+use opendc_sim::{Command, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
-use super::{BUTTON, TALL_ROW, command_button, words};
+use super::{BUTTON, TALL_ROW, command_button, refusal, words};
 use crate::catalog::{bandwidth, money};
 use crate::gear::label_of;
 use crate::hud::column::Column;
-use crate::hud::servers::{row_colors, tall_row};
+use crate::hud::servers::{action_button, row_colors, tall_row};
 use crate::hud::words::{duration, fill, name_of};
 use crate::hud::{Action, Hud, World, text_area, wrapped};
 use crate::strings::Strings;
@@ -37,8 +39,11 @@ fn standing(world: &World<'_>, strings: &Strings, client: &Client) -> (String, b
             }
             None => (strings.get("ui.business.state.setup"), false),
         },
+        ClientState::Suspended => (strings.get("ui.business.state.suspended"), true),
         ClientState::Active => {
-            if client.slow_now {
+            if client.arrears.is_some() {
+                (strings.get("ui.business.state.late"), true)
+            } else if client.slow_now {
                 (strings.get("ui.business.state.slow"), true)
             } else {
                 let mood = words::mood(strings, client.satisfaction);
@@ -79,6 +84,21 @@ fn about(world: &World<'_>, strings: &Strings, client: &Client) -> Vec<(String, 
     }
     let (state, warn) = standing(world, strings, client);
     lines.push((state, warn));
+    if let Some(arrears) = client.arrears {
+        let days = arrears.days.to_string();
+        let owed = fill(strings, "ui.business.owes", &[&money(arrears.owed), &days]);
+        lines.push((owed, true));
+        if arrears.fees > Money::ZERO {
+            let fees = strings.with("ui.business.owes_fees", &money(arrears.fees));
+            lines.push((fees, false));
+        }
+        let key = if client.state == ClientState::Suspended {
+            "ui.business.fee_running"
+        } else {
+            "ui.business.fee_if_suspended"
+        };
+        lines.push((strings.with(key, &money(client.late_fee())), false));
+    }
     let since = client.since.to_string();
     lines.push((strings.with("ui.business.since", &since), false));
     if client.state == ClientState::Active {
@@ -128,6 +148,49 @@ fn about(world: &World<'_>, strings: &Strings, client: &Client) -> Vec<(String, 
     lines
 }
 
+/// The tool that cuts late clients off by itself, along the foot of the tab.
+/// Returns the room left above it.
+fn auto_suspend_row(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    area: Rect,
+    actions: &mut Vec<Action>,
+) -> Rect {
+    let chosen = world.game.business().auto_suspend();
+    let y = area.bottom() - BUTTON;
+    let label = strings.get("ui.business.auto_suspend");
+    pass.text(area.x + 2, y + 4, &label, theme::TEXT);
+    let mut x = area.x + pass.font().width(&label) + 8;
+    let fee = money(AUTO_SUSPEND_FEE);
+    let monthly = money(AUTO_SUSPEND_MONTHLY);
+    let help = fill(strings, "ui.business.auto_suspend.help", &[&fee, &monthly]);
+    let months = (1..=AUTO_SUSPEND_MOST_MONTHS).map(Some);
+    for (i, choice) in std::iter::once(None).chain(months).enumerate() {
+        let (text, width) = match choice {
+            None => (strings.get("ui.business.auto_suspend.off"), 40),
+            Some(1) => (strings.get("ui.business.auto_suspend.one"), 62),
+            Some(n) => (
+                strings.with("ui.business.auto_suspend.months", &n.to_string()),
+                62,
+            ),
+        };
+        let rect = Rect::new(x, y, width, BUTTON);
+        x += width + 2;
+        let id = WidgetId("business.auto_suspend", i as u32);
+        if pass.button(id, rect, &text, choice == chosen, &help) && choice != chosen {
+            actions.push(Action::Issue(Command::SetAutoSuspend { months: choice }));
+        }
+    }
+    let cost = if chosen.is_some() {
+        strings.with("ui.business.auto_suspend.costs", &monthly)
+    } else {
+        fill(strings, "ui.business.auto_suspend.price", &[&fee, &monthly])
+    };
+    pass.text(x + 6, y + 4, &cost, theme::TEXT_SOFT);
+    Rect::new(area.x, area.y, area.w, area.h - BUTTON - 4)
+}
+
 impl Hud {
     pub(super) fn clients_tab(
         &mut self,
@@ -138,10 +201,16 @@ impl Hud {
     ) {
         let strings = &self.strings;
         let business = world.game.business();
+        let area = auto_suspend_row(pass, strings, world, area, actions);
         let state = &mut self.business;
         let mut clients: Vec<&Client> = business.clients().collect();
-        // Those waiting on the player come first, then the newest.
-        clients.sort_by_key(|c| (c.state, std::cmp::Reverse(c.number)));
+        // Those waiting on the player come first, then those behind with
+        // payment, then by state and the newest.
+        clients.sort_by_key(|c| {
+            let waiting = c.state == ClientState::Requested;
+            let behind = c.arrears.is_some();
+            (!waiting, !behind, c.state, std::cmp::Reverse(c.number))
+        });
         if clients.is_empty() {
             let mut column = Column::new(area);
             column.text(
@@ -222,6 +291,24 @@ impl Hud {
                 );
             }
             return;
+        }
+        if client.arrears.is_some() {
+            let suspend = client.state != ClientState::Suspended;
+            let (label, help) = if suspend {
+                ("ui.business.suspend", "ui.business.suspend_help")
+            } else {
+                ("ui.business.resume", "ui.business.resume_help")
+            };
+            let command = Command::SuspendClient {
+                client: number,
+                suspend,
+            };
+            let ok = refusal(world, &command).is_none();
+            let id = WidgetId("business.suspend", 0);
+            let tip = strings.get(help);
+            if action_button(pass, id, first, &strings.get(label), ok, &tip) {
+                actions.push(Action::Issue(command));
+            }
         }
         let armed = state.ending == Some(number);
         let key = if armed {

@@ -148,6 +148,12 @@ Open **Business** (`T`) once a server is running and online.
 3. **Clients** sign up by themselves when a plan suits them. Virtual servers and
    services start on their own if the pool has room. A plan can ask you to
    approve each order.
+   Now and then a client's monthly payment fails: last month's money is taken
+   back and their bill grows until they pay. **Suspend** them and they usually
+   pay much sooner. A suspended client is not billed but pays a late fee for each
+   week, keeps their room, and may walk away without paying. Left connected, most
+   take their time. On the **Clients** tab you can buy auto-suspend, which cuts
+   off anyone 1, 2 or 3 months behind.
 4. **Tickets:** clients ask for help. The support desk does remote work and the
    technician hands-on work. Set which come first, and pay to automate some. To
    answer tickets yourself, click one and pick an answer; you can also stand the
@@ -311,8 +317,9 @@ The game updates itself. Open **Settings → Updates**.
 
 - **Check:** at start and ask first (the default), install by itself, or only
   when you press **Check now**. A check asks GitHub for the list of releases.
-- **Channel:** *Testing* (the default) or *Stable*. Until there is a stable
-  release, that channel has nothing.
+- **Channel:** *Testing* (the default) offers the newest build, whether a test
+  build or a stable release. *Stable* offers only stable releases, and until
+  there is one it has nothing.
 - **From GitHub:** to follow a fork, enter its `owner/name`. Updates are programs
   that run with your access, so **only use a repository you trust**. Downloads
   are checked against the release's SHA-256, but releases have no signature of

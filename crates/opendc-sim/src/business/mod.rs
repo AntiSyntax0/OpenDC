@@ -2,6 +2,7 @@
 //! take them, their support tickets and the money that comes and goes.
 
 mod clients;
+mod collections;
 mod colo;
 mod contracts;
 mod market;
@@ -24,6 +25,9 @@ use crate::server::Shop;
 use crate::{Company, Rng, TICKS_PER_DAY};
 
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};
+pub use collections::{
+    AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Arrears, LATE_FEE_PERCENT,
+};
 pub use colo::units_of;
 pub use contracts::{
     Account, BID_RANGE, BID_STEP, Bid, Contract, ContractState, EARLY_BONUS, EXIT_FEE_DAYS, Job,
@@ -108,6 +112,11 @@ pub enum Event {
     SlaMissed,
     RenewalOffered,
     DirectOffer,
+    // About clients who are behind.
+    PaymentLate,
+    Suspended,
+    Resumed,
+    PaidUp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +152,12 @@ pub struct Business {
     desk_by_hand: bool,
     /// The job board and the contracts.
     jobs: contracts::Jobs,
+    /// How often clients fall behind, in percent of usual.
+    late_percent: u16,
+    /// Months overdue after which clients are cut off by themselves.
+    auto_suspend: Option<u8>,
+    /// How many times each client name has been given out.
+    names_used: BTreeMap<String, u32>,
 }
 
 /// The rest of the game, as the business sees and changes it.
@@ -184,6 +199,9 @@ impl Business {
             staff: Vec::new(),
             desk_by_hand: false,
             jobs: contracts::Jobs::new(seed),
+            late_percent: 100,
+            auto_suspend: None,
+            names_used: BTreeMap::new(),
         }
     }
 }
@@ -275,6 +293,7 @@ impl Business {
         self.age_drives(ground);
         self.age_tickets(ground);
         self.bill_clients(ground);
+        self.collect(ground);
         self.judge_clients(ground);
         self.end_contract_day(ground);
         self.pay_costs(ground);

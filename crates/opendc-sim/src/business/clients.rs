@@ -7,7 +7,7 @@ use opendc_data::defs::{ProductKind, Sizing};
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
 
-use super::{Business, Event, Ground, PlanAddon, PlanTerms, going_rate};
+use super::{Arrears, Business, Event, Ground, PlanAddon, PlanTerms, going_rate};
 use crate::plant::{Network, PowerFlow};
 use crate::{CommandError as E, Money};
 
@@ -33,6 +33,8 @@ pub enum ClientState {
     /// Accepted, and waiting for service to begin.
     Setup,
     Active,
+    /// Cut off until they pay what they owe. Their room is kept.
+    Suspended,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +49,8 @@ pub enum Leaving {
     Declined,
     /// The player ended their service.
     Dropped,
+    /// Left without paying what they owed.
+    Unpaid,
 }
 
 /// Rack space kept for a colocation client.
@@ -129,6 +133,8 @@ pub struct Client {
     pub promo: Option<(u16, u8)>,
     /// Prices that take over at the next renewal.
     pub next_price: Option<(Money, Vec<PlanAddon>)>,
+    /// What they owe, while they are behind with it.
+    pub arrears: Option<Arrears>,
 }
 
 impl Client {
@@ -281,25 +287,35 @@ impl Business {
             .fold(Money::ZERO, |sum, c| sum.plus(c.price_today()))
     }
 
-    fn unused_name(&self, ground: &mut Ground<'_>, segment: &Id) -> String {
+    /// A name for a new client. Every name of their kind is given out once
+    /// before any is given out again.
+    fn new_name(&mut self, ground: &mut Ground<'_>, segment: &Id) -> String {
         let names = ground
             .registry
             .segment
             .get(segment)
             .map(|s| s.spec.names.as_slice())
             .unwrap_or_default();
-        if names.is_empty() {
+        let used = |name: &String| self.names_used.get(name).copied().unwrap_or(0);
+        let Some(fewest) = names.iter().map(used).min() else {
             return "Client".to_owned();
-        }
-        let base = &names[ground.rng.below(names.len() as u32) as usize];
+        };
         let taken = |name: &str| self.clients.values().any(|c| c.name == name);
-        if !taken(base) {
-            return base.clone();
-        }
-        (2..)
-            .map(|n| format!("{base} {n}"))
-            .find(|name| !taken(name))
-            .unwrap_or_default()
+        let due: Vec<&String> = names.iter().filter(|n| used(n) == fewest).collect();
+        // Rather one that nobody goes by now.
+        let free: Vec<&String> = due.iter().copied().filter(|n| !taken(n)).collect();
+        let from = if free.is_empty() { &due } else { &free };
+        let base = from[ground.rng.below(from.len() as u32) as usize];
+        let name = if taken(base) {
+            (2..)
+                .map(|n| format!("{base} {n}"))
+                .find(|name| !taken(name))
+                .unwrap_or_default()
+        } else {
+            base.clone()
+        };
+        *self.names_used.entry(base.clone()).or_default() += 1;
+        name
     }
 
     /// Takes an order, if there is room for it.
@@ -319,7 +335,7 @@ impl Business {
         if !room {
             return false;
         }
-        let name = self.unused_name(ground, &signing.segment);
+        let name = self.new_name(ground, &signing.segment);
         let approval = signing.terms.approval;
         let number = self.next_number();
         let promo = signing
@@ -360,6 +376,7 @@ impl Business {
             complained: (false, false),
             promo,
             next_price: None,
+            arrears: None,
         };
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
         self.clients.insert(number, client);
@@ -439,14 +456,14 @@ impl Business {
             ground.plant.hand_back(number);
         } else if client.terms.product == ProductKind::Dedicated
             && let Some(host) = client.host
-            && client.state == ClientState::Active
+            && matches!(client.state, ClientState::Active | ClientState::Suspended)
             && self.hosted(host).next().is_none()
         {
             // The next one gets a clean machine.
             self.wipe(ground.registry, host);
         }
         let points = match why {
-            Leaving::Cancelled | Leaving::Declined => 0,
+            Leaving::Cancelled | Leaving::Declined | Leaving::Unpaid => 0,
             Leaving::Unhappy | Leaving::GaveUp => 2,
             Leaving::Dropped => 3,
         };
@@ -555,6 +572,8 @@ impl Business {
             let segment = &entry.spec;
             let waited = self.day.saturating_sub(client.state_day);
             match client.state {
+                // Nothing to judge while they are cut off.
+                ClientState::Suspended => {}
                 ClientState::Requested => {
                     if waited >= APPROVAL_DAYS {
                         leaving.push((number, Leaving::Declined));

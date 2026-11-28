@@ -411,6 +411,31 @@ Decided 2026-11-28:
   moving equipment.
   0.2.0 is the finished M1.
 
+- The Testing channel offers whichever is newer, the latest test build or the
+  latest stable release (by build number). So a tested build can be tagged as
+  stable, and testers are offered it too. Builds older than 0.2.0 do not do
+  this.
+
+## 0.2.0: client names and late payments
+
+Asked for and answered on 2026-11-28:
+
+- 100 more client names (190 in all). Each kind of client uses every one of its
+  names before any comes round again.
+- Clients can fail to pay. Each month of service there is a chance, set for each
+  kind of client (`late_milli`, per thousand). The last payment bounces and the
+  bill keeps adding up while they are served.
+- The player can suspend them, or buy auto-suspend ($600, then $12 a month),
+  which acts when a payment is 1, 2 or 3 months late.
+- Suspended clients are not billed, but a late fee of 5% of the monthly price (at
+  least $1) is added each week. Their room is kept. A client the player restores
+  early is left alone by auto-suspend.
+- Daily chance of paying: 2% while served, 12% while suspended. Suspended
+  clients walk away at 1.5% a day; served ones only after 60 days late, at 3% a
+  day. A client who leaves owing takes the debt with them, at no cost to
+  reputation. These numbers wait for the balance pass.
+- A suspended colocation client's machines stay powered on, for now.
+
 ## 0.1.1: prices, inventory, placing and moving
 
 - Every price in a plan can be typed as well as stepped.
@@ -440,12 +465,16 @@ Answers from 2026-11-28:
 
 - **Complexity:** three levels, Technician, Engineer and Expert, from simplest
   to most detailed. It can be changed at any time, unless the change would
-  break what has already been built.
+  break what has already been built. **Engineer is the game as it plays today.**
+  Technician automates and forgives; Expert adds stricter rules, such as
+  breakers tripping when loaded above 80% for a long time.
 - **Currency:** fixed exchange rates. The symbol is chosen in settings, or comes
   from the system's locale if locale support is added.
 - **Difficulty:** Easy, Normal, Hard and Sandbox. It sets how hard the market
   presses on plan prices, how often drives fail, what parts cost, and the like.
-  It replaces the drive failure setting of new games.
+  It replaces the drive failure setting of new games. Sandbox is a set of
+  switches chosen for a new game, each on its own: unlimited money, everything
+  unlocked, drive failures and late payments.
 - **Mods:** a manager to turn mods on and off and order them, a user mods folder,
   changes applied after a restart, and a warning for saves made with other mods.
   Scripts can react to events, show messages, post work, and change money and

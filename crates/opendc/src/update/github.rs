@@ -187,21 +187,45 @@ fn latest_stable(fetch: &dyn Fetch, repo: &str) -> Result<Option<Release>, Probl
 }
 
 /// The newest build on a channel, with the package for a system. The testing
-/// channel of a repository with no test builds offers its stable one.
+/// channel offers whichever is newer of the latest test build and the latest
+/// stable release, so that a test build made into a release is not the end of
+/// the line.
 pub fn find(
     fetch: &dyn Fetch,
     repo: &str,
     channel: Channel,
     system: &str,
 ) -> Result<Found, Problem> {
-    let release = match channel {
-        Channel::Testing => match newest_test(fetch, repo)? {
-            Some(release) => Some(release),
-            None => latest_stable(fetch, repo)?,
-        },
-        Channel::Stable => latest_stable(fetch, repo)?,
+    let test = match channel {
+        Channel::Testing => newest_test(fetch, repo)?,
+        Channel::Stable => None,
+    };
+    let mut best: Option<Found> = None;
+    let mut trouble = None;
+    for release in [test, latest_stable(fetch, repo)?].into_iter().flatten() {
+        match read(fetch, repo, release, system) {
+            Ok(found) => {
+                if best
+                    .as_ref()
+                    .is_none_or(|b| found.manifest.build > b.manifest.build)
+                {
+                    best = Some(found);
+                }
+            }
+            // Not knowing what a release holds, it cannot be said which is
+            // newer.
+            Err(e @ (Problem::Network(_) | Problem::TooSoon)) => return Err(e),
+            // One that is no use here leaves the other.
+            Err(e) => {
+                trouble.get_or_insert(e);
+            }
+        }
     }
-    .ok_or(Problem::NoRelease)?;
+    best.ok_or_else(|| trouble.unwrap_or(Problem::NoRelease))
+}
+
+/// What a release holds for a system.
+fn read(fetch: &dyn Fetch, repo: &str, release: Release, system: &str) -> Result<Found, Problem> {
     let url = address(repo, &release, MANIFEST).ok_or(Problem::NoRelease)?;
     let text = fetch
         .text(url, MOST_MANIFEST)?

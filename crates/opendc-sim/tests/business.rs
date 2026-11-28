@@ -6,7 +6,7 @@ use common::*;
 use opendc_data::Id;
 use opendc_data::geom::Rect;
 use opendc_sim::business::{
-    ClientState, Oversell, PlanTerms, Priority, buy_chance, commit_for, fit, going_rate,
+    ClientState, Event, Oversell, PlanTerms, Priority, buy_chance, commit_for, fit, going_rate,
     terms_from_template,
 };
 use opendc_sim::plant::{Kind, Place};
@@ -47,7 +47,11 @@ fn active(world: &World) -> usize {
 
 /// A room selling virtual servers and web hosting from one server each.
 fn selling() -> Room {
-    let mut room = room("na");
+    selling_with(options("na"))
+}
+
+fn selling_with(options: opendc_sim::NewGame) -> Room {
+    let mut room = room_with(options);
     let servers = room.servers.clone();
     let world = &mut room.world;
     let vps = pool(world, "Virtual", "trestle");
@@ -534,5 +538,152 @@ fn a_ticket_answered_right_closes_and_a_wrong_answer_makes_work() {
     );
     if wrong > 0 {
         assert!(mood(world) < before);
+    }
+}
+
+/// A room whose clients miss every monthly payment.
+fn selling_to_late_payers() -> Room {
+    let mut options = options("na");
+    options.late_percent = u16::MAX;
+    selling_with(options)
+}
+
+fn behind(world: &World) -> Option<u32> {
+    let clients = world.game().business().clients();
+    clients
+        .filter(|c| c.state == ClientState::Active && c.arrears.is_some())
+        .map(|c| c.number)
+        .next()
+}
+
+fn until_someone_is_behind(world: &mut World) -> u32 {
+    for _ in 0..120 {
+        if let Some(number) = behind(world) {
+            return number;
+        }
+        world.run(DAY);
+    }
+    panic!("nobody fell behind");
+}
+
+fn happened(world: &World, event: Event) -> bool {
+    world.game().business().news().any(|n| n.event == event)
+}
+
+#[test]
+fn only_late_clients_can_be_suspended() {
+    let mut room = selling();
+    let world = &mut room.world;
+    world.run(20 * DAY);
+    let number = world.game().business().clients().next().unwrap().number;
+    let command = Command::SuspendClient {
+        client: number,
+        suspend: true,
+    };
+    assert_eq!(world.refused(command), E::NotOverdue);
+    // With nobody ever late, months go by without arrears.
+    world.run(60 * DAY);
+    assert!(
+        world
+            .game()
+            .business()
+            .clients()
+            .all(|c| c.arrears.is_none())
+    );
+}
+
+#[test]
+fn suspended_clients_owe_late_fees_but_no_more_service() {
+    let mut room = selling_to_late_payers();
+    let world = &mut room.world;
+    let number = until_someone_is_behind(world);
+    world.apply(Command::SuspendClient {
+        client: number,
+        suspend: true,
+    });
+    let client = world.game().business().client(number).unwrap();
+    assert_eq!(client.state, ClientState::Suspended);
+    let (owed, fee) = (client.arrears.unwrap().owed, client.late_fee());
+    // At least the payment that failed.
+    assert!(owed > Money::ZERO && fee > Money::ZERO);
+    for day in 1..=21 {
+        world.run(DAY);
+        let Some(client) = world.game().business().client(number) else {
+            break;
+        };
+        if client.state != ClientState::Suspended {
+            break;
+        }
+        let weeks = day / 7;
+        let expected = Money::from_cents(owed.cents() + weeks * fee.cents());
+        assert_eq!(client.arrears.unwrap().owed, expected, "day {day}");
+    }
+}
+
+#[test]
+fn auto_suspend_cuts_off_and_most_pay_up() {
+    let mut room = selling_to_late_payers();
+    let world = &mut room.world;
+    world.apply(Command::SetAutoSuspend { months: Some(1) });
+    assert_eq!(world.game().business().auto_suspend(), Some(1));
+    for months in [Some(1), Some(4), Some(0)] {
+        assert_eq!(
+            world.refused(Command::SetAutoSuspend { months }),
+            E::NothingToDo
+        );
+    }
+    for _ in 0..200 {
+        world.run(DAY);
+        for client in world.game().business().clients() {
+            if let Some(arrears) = client.arrears
+                && client.state == ClientState::Active
+            {
+                assert!(arrears.days < 30 || arrears.spared);
+            }
+        }
+        if happened(world, Event::Suspended) && happened(world, Event::PaidUp) {
+            return;
+        }
+    }
+    panic!("auto-suspend never led to payment");
+}
+
+#[test]
+fn a_restored_client_is_left_alone() {
+    let mut room = selling_to_late_payers();
+    let world = &mut room.world;
+    let number = until_someone_is_behind(world);
+    for suspend in [true, false] {
+        world.apply(Command::SuspendClient {
+            client: number,
+            suspend,
+        });
+    }
+    let client = world.game().business().client(number).unwrap();
+    assert_eq!(client.state, ClientState::Active);
+    assert!(client.arrears.unwrap().spared);
+}
+
+#[test]
+fn every_name_is_used_before_any_comes_round_again() {
+    let mut room = selling();
+    let world = &mut room.world;
+    let mut seen = std::collections::BTreeMap::new();
+    for _ in 0..200 {
+        world.run(DAY);
+        for client in world.game().business().clients() {
+            seen.entry(client.number)
+                .or_insert_with(|| (client.segment.clone(), client.name.clone()));
+        }
+    }
+    let mut given: std::collections::BTreeMap<_, Vec<_>> = Default::default();
+    for (segment, name) in seen.into_values() {
+        given.entry(segment).or_default().push(name);
+    }
+    assert!(!given.is_empty());
+    for (segment, names) in given {
+        let all = world.registry.segment[&segment].spec.names.len();
+        let first: std::collections::BTreeSet<_> = names.iter().take(all).collect();
+        assert_eq!(first.len(), names.len().min(all), "{segment}");
     }
 }
