@@ -242,7 +242,7 @@ see what it does. Drag a window by its title bar.
 Get the newest build from the
 [Releases page](https://github.com/AntiSyntax0/OpenDC/releases). No sign-in is
 needed. Builds marked **Pre-release** (`Test build N`) are made from every change
-that passes its checks, so expect rough edges. Stable releases will follow once
+that passes its checks, so expect rough edges. Only the ten newest are kept. Stable releases will follow once
 the game is further along.
 
 - **Windows:** `OpenDC-windows-x86_64.zip`. Unzip it into a folder of your own

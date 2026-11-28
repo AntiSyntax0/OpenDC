@@ -251,3 +251,13 @@ jobs:
           fi
           gh release upload "$tag" --clobber release/OpenDC-* release/opendc-update.json
           gh release edit "$tag" --draft=false $marks
+      # Only the newest test builds are kept. Stable releases are never touched.
+      - name: Remove old test builds
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,isPrerelease,isDraft > releases.json
+          python3 packaging/prune.py < releases.json | while read -r tag; do
+            gh release delete "$tag" --yes --cleanup-tag
+          done

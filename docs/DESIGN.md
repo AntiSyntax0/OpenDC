@@ -372,7 +372,8 @@ Answers from 2026-11-28 about updating in the game:
 - **Two channels.** Every push to `main` that passes CI publishes a public
   pre-release, tagged `test-N`. Stable releases are made only when the owner
   says, by pushing a `v*` tag. The player picks the channel; testing is the
-  default for now.
+  default for now. Only the ten newest test builds are kept (decided the same
+  day); stable releases are never removed.
 - **Check at start and ask** is the default. It can instead install by itself,
   or look only when asked.
 - **Saves:** before installing a build that cannot load them, the game warns and
