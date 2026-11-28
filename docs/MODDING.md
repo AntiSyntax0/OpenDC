@@ -3,17 +3,41 @@
 This describes mod API **1**. It is young and may still change before the first
 release.
 
-What works today: mods that add, change and remove content, repaint sprites and
-add language files. Check them with `--check-mods`. The window loads every mod in
-the game's own `mods` folder: its parts show in the catalog, and its starts,
-building materials and utility plans can be played. Scripts, a
-user mods folder and the in-game mod manager are planned for M1 (see the
-[roadmap](ROADMAP.md)). Updating the game replaces only `mods/base`, so other
-mods in that folder stay. Do not edit the base mod in place: an update replaces
-it.
+A mod can add, change and remove content (parts, equipment, things to build,
+contracts, clients, currencies and more), repaint sprites, add language files and
+run scripts.
 
 The base game in [`mods/base`](../mods/base) is an ordinary mod and the best
-example.
+example of data. Two small examples come with the game, off until you turn them
+on:
+
+- [`mods/painted-walls`](../mods/painted-walls) adds three things to build, with
+  sprites of their own.
+- [`mods/town-fair`](../mods/town-fair) is a script.
+
+## Installing and turning on
+
+Put your mod, as a folder or a `.zip`, in the `mods` folder beside the game's
+settings. The game makes that folder, and the **Mods** window (`M`) shows where
+it is:
+
+| System | Folder |
+|---|---|
+| Linux | `~/.local/share/opendc/mods` (or under `XDG_DATA_HOME`) |
+| macOS | `~/Library/Application Support/OpenDC/mods` |
+| Windows | `%APPDATA%\OpenDC\mods` |
+| Portable copy | the `mods` folder beside the program |
+
+A new mod is on. In the Mods window you can turn mods off and move them earlier
+or later. Changes apply when the game is started again, and the window has a
+button that does that (a game in play is saved to the autosave first). The
+window's **Report** tab lists what loaded, what did not and why, and conflicts.
+Its **Messages** tab keeps what scripts have said.
+
+The browser demo has only the base game.
+
+Do not edit the base mod in place: updating the game replaces it. Keep your own
+mods in the folder above, which updates never touch.
 
 ## Layout
 
@@ -25,9 +49,12 @@ my_mod/
   data/       any number of .toml files, in any subfolders
   lang/       en.toml and other languages
   sprites/    .png images
+  scripts/    .luau or .lua files
 ```
 
-Check it like this, where `path/to/mods` contains `my_mod`:
+Check it like this, where `path/to/mods` contains `my_mod`. This loads your mod
+with everything that comes with the game, and runs each script through two game
+days:
 
 ```sh
 opendc --check-mods --mods-dir path/to/mods
@@ -113,7 +140,8 @@ socket that boards still use disables the mod that removed it.
 
 ## Command scripts
 
-`--commands file.toml` applies commands to a new game, which is handy for testing
+`--screenshot` also takes `--mods-dir`, and `--enable-mod <id>` turns an example
+mod on. `--commands file.toml` applies commands to a new game, which is handy for testing
 a mod's content. An entry with `wait = 90` lets 90 game minutes pass, and one
 with `order`, `count` and `name` orders a ready-made server design. One with
 `offer` (a ready-made plan) and `pool?` (a pool's number) puts that plan on sale.
@@ -146,6 +174,7 @@ basis points (hundredths of a percent).
 
 | Kind | Fields (`?` marks optional ones) |
 |---|---|
+| `currency` | `symbol`, `after?` (the symbol goes after the number), `per_thousand` (how much of it 1000 US dollars buy), `decimals?` (0 to 2), `countries?` (two-letter codes that use it) |
 | `image` | `file` only (no `name`) |
 | `sprite` | `image`, `x`, `y`, `width`, `height`, `anchor?` (no `name`) |
 | `socket` | none |
@@ -426,6 +455,89 @@ Toolbar icons are the 12x12 sprites named `base:sprite/icon_...`.
 The base sprites are drawn by [`tools/spritegen`](../tools/spritegen). To change
 them in the game itself, edit the generator and run `cargo run -p spritegen`.
 
+## Adding things to build and equipment
+
+Everything in the build, store and catalog windows comes from data, so a new
+entry shows up there on its own. The example
+[`painted-walls`](../mods/painted-walls) is this much for each color, plus four
+sprites:
+
+```toml
+[[wall]]
+id = "blue"
+name = "Blue block wall"
+description = "A block wall, painted."
+price = 70
+build_minutes = 12
+door = false
+sprite = "painted-walls:sprite/blue"
+```
+
+Floors, cable trays, shelving, racks, switches, PDUs, panels, breakers, cables,
+modules and every server part work the same way. What a mod cannot do is add a
+new *kind* of thing with behavior of its own, such as a machine that does
+something no base equipment does. Scripts do not add behavior to equipment.
+
+## Scripts
+
+Scripts are [Luau](https://luau.org/), a small and safe relative of Lua. All the
+`.luau` and `.lua` files under `scripts/` are run in name order, and may define:
+
+| Function | When it is called |
+|---|---|
+| `on_start(game, state)` | once in each game, the first time the mod is in it |
+| `on_hour(game, state)` | every game hour |
+| `on_day(game, state)` | at every game midnight, after `on_hour` |
+
+**Keep what you need in `state`.** Each call runs in a fresh interpreter, so
+global variables are forgotten between calls. `state` is a table that is kept in
+the save. It may hold numbers, text, true or false, and tables of those (a table
+is either a list or has text keys), up to 32 KiB. A loaded game therefore
+carries on exactly as the game it was saved from would have.
+
+`game` holds facts, which a script reads but cannot change:
+
+| Field | Meaning |
+|---|---|
+| `days` | whole game days since the game began |
+| `year`, `month`, `day`, `hour` | the date and hour |
+| `company` | the company's name |
+| `cash`, `loan` | in whole currency units (US dollars, whatever currency is shown) |
+| `reputation` | the company's standing |
+| `clients`, `contracts` | how many there are |
+| `difficulty` | `easy`, `normal`, `hard` or `sandbox` |
+| `complexity` | `technician`, `engineer` or `expert` |
+
+A script changes the game only by asking through `opendc`:
+
+| Call | What it does |
+|---|---|
+| `opendc.message(text)` | shows a message (up to 200 characters, 3 a call) |
+| `opendc.add_money(units)` | pays the company, or with a negative number charges it. Shows in the books as "From mods". |
+| `opendc.give_part(id, count?, length_m?)` | puts equipment, spare parts or cable in the store (`length_m` for cable only) |
+| `opendc.give_server(design_id, count?)` | puts servers built to a `server_design` in the store |
+| `opendc.post_job(contract_id)` | posts a job of a `contract` kind to the board, if there is room |
+| `opendc.random(n)` | a whole number from 1 to `n`, the same when a game is replayed |
+
+`count` is 1 to 100. A call may ask for at most 16 things (messages aside). They
+happen after the function returns, and only if it finishes without an error.
+`print` writes to the game's log. IDs are written in full, such as
+`base:drive/hdd_sata_4t`.
+
+### What a script cannot do
+
+There are no files, network, programs or clock. `os`, `require`, `loadstring`,
+`getfenv`, `setfenv`, `collectgarbage` and `math.random` are not there, and the
+standard libraries cannot be changed. Only source text is loaded, never compiled
+code.
+
+One call may use 16 MiB of memory, and is stopped after a fixed amount of looping
+and calling, or after one second. A script that goes over a limit, raises an
+error, or asks for something impossible is turned off until a game is next begun
+or loaded. The game says so and carries on. These limits keep mistakes from
+harming the game. They are not a promise that a hostile script can never make it
+stutter, so, as with any mod, install ones you have reason to trust.
+
 ## Language files
 
 `lang/en.toml` maps keys to text. Later mods override earlier ones, and other
@@ -449,8 +561,9 @@ Translating them, and choosing a language, will come later.
 
 ## Saves
 
-A save records a fingerprint of the game data it was made with, and the mods that
-were on. When they differ from those now in play, the save still opens as long
+A save records a fingerprint of the game data it was made with, the mods that
+were on, and what their scripts keep in `state`. When the data or the mods differ
+from those now in play, the save still opens as long
 as every ID the game in it uses is still there, and the player is told what
 differs. Repainting sprites changes nothing.
 
@@ -465,6 +578,7 @@ So that players keep their games when your mod changes:
 ## Limits
 
 Mods are treated as untrusted. Only `mod.toml`, `.toml` files under `data/` and
-`lang/`, and `.png` files under `sprites/` are read for now. One mod may have at most 4096 files and folders,
+`lang/`, `.png` files under `sprites/` and `.luau` or `.lua` files under
+`scripts/` are read. One mod may have at most 4096 files and folders,
 4 MiB per file read and 32 MiB read in total. Folder mods may not contain
 symbolic links. Zip files with paths that point outside the mod are rejected.

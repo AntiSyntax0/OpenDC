@@ -105,6 +105,11 @@ pub fn settings_file() -> PathBuf {
     })
 }
 
+/// Where the player puts mods of their own.
+pub fn mods_folder() -> PathBuf {
+    settings_file().with_file_name("mods")
+}
+
 /// The file that server designs are shared through, beside the settings.
 pub fn designs_file() -> PathBuf {
     settings_file().with_file_name("designs.toml")

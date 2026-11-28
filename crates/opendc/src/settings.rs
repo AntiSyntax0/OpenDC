@@ -7,6 +7,7 @@ use std::io;
 use std::path::Path;
 
 use crate::locale::Units;
+use crate::mods::Choice;
 use crate::scene::WallMode;
 use crate::update::{Channel, CheckMode, UpdateSettings, parse_repo};
 
@@ -52,6 +53,8 @@ pub struct Settings {
     pub currency: Option<String>,
     /// How lengths are shown, or none to follow the computer.
     pub units: Option<Units>,
+    /// Which mods are wanted.
+    pub mods: Choice,
     pub updates: UpdateSettings,
 }
 
@@ -64,6 +67,7 @@ impl Default for Settings {
             turn_with: TurnWith::default(),
             currency: None,
             units: None,
+            mods: Choice::default(),
             updates: UpdateSettings::default(),
         }
     }
@@ -109,6 +113,16 @@ impl Settings {
         if let Some(name) = table.get("units").and_then(toml::Value::as_str) {
             settings.units = Units::ALL.into_iter().find(|u| u.name() == name);
         }
+        if let Some(mods) = table.get("mods").and_then(toml::Value::as_table) {
+            let list = |key: &str| {
+                let found = mods.get(key).and_then(toml::Value::as_array);
+                let texts = found.into_iter().flatten().filter_map(toml::Value::as_str);
+                texts.map(str::to_owned)
+            };
+            settings.mods.on = list("on").collect();
+            settings.mods.off = list("off").collect();
+            settings.mods.order = list("order").collect();
+        }
         let Some(updates) = table.get("updates").and_then(toml::Value::as_table) else {
             return settings;
         };
@@ -138,6 +152,16 @@ impl Settings {
         }
         if let Some(units) = self.units {
             table.insert("units".into(), units.name().into());
+        }
+        if self.mods != Choice::default() {
+            let list = |ids: &mut dyn Iterator<Item = &String>| {
+                toml::Value::Array(ids.map(|id| id.as_str().into()).collect())
+            };
+            let mut mods = toml::Table::new();
+            mods.insert("on".into(), list(&mut self.mods.on.iter()));
+            mods.insert("off".into(), list(&mut self.mods.off.iter()));
+            mods.insert("order".into(), list(&mut self.mods.order.iter()));
+            table.insert("mods".into(), mods.into());
         }
         let mut updates = toml::Table::new();
         updates.insert("check".into(), self.updates.check.name().into());
@@ -181,6 +205,11 @@ mod tests {
             turn_with: TurnWith::QAndE,
             currency: Some("base:currency/eur".into()),
             units: Some(Units::Imperial),
+            mods: Choice {
+                on: ["painted-walls".to_owned()].into(),
+                off: ["mine".to_owned()].into(),
+                order: vec!["mine".into(), "painted-walls".into()],
+            },
             updates: UpdateSettings {
                 check: CheckMode::Manual,
                 channel: Channel::Stable,

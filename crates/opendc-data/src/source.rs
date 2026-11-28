@@ -52,6 +52,21 @@ pub struct ModSource {
 }
 
 impl ModSource {
+    /// Its manifest, or why there is none to read.
+    pub fn manifest(&self) -> Result<crate::Manifest, String> {
+        let text = self.files.get("mod.toml").ok_or("has no mod.toml")?;
+        crate::manifest::Manifest::parse(text)
+    }
+
+    /// Its script files and their text, in name order.
+    pub(crate) fn scripts(&self) -> Vec<(String, String)> {
+        self.files
+            .iter()
+            .filter(|(path, _)| is_script(path))
+            .map(|(path, text)| (path.clone(), text.clone()))
+            .collect()
+    }
+
     /// The ID its manifest gives, if that can be read.
     pub fn id(&self) -> Option<String> {
         let manifest = self.files.get("mod.toml")?;
@@ -65,7 +80,12 @@ impl ModSource {
 fn is_wanted(path: &str) -> bool {
     path == "mod.toml"
         || (path.ends_with(".toml") && (path.starts_with("data/") || path.starts_with("lang/")))
+        || is_script(path)
         || is_image(path)
+}
+
+fn is_script(path: &str) -> bool {
+    path.starts_with("scripts/") && (path.ends_with(".luau") || path.ends_with(".lua"))
 }
 
 fn is_image(path: &str) -> bool {

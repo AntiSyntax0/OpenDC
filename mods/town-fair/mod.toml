@@ -1,0 +1,10 @@
+id = "town-fair"
+name = "Town fair (example)"
+version = "1.0.0"
+api = 1
+authors = ["OpenDC contributors"]
+description = "An example mod with a script. The town the company is in sends word now and then, pays a small grant to a firm with clients, and sometimes puts work its way."
+license = "GPL-3.0-or-later"
+
+[dependencies]
+base = ">=0.1.0"

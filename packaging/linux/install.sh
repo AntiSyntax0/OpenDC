@@ -67,7 +67,7 @@ echo "Installing OpenDC in $dir"
 mkdir -p "$dir/mods"
 touch "$dir/$marker"
 # What an earlier version brought goes. Your own mods and saves stay.
-rm -rf -- "${dir:?}/mods/base"
+rm -rf -- "${dir:?}/mods/base" "${dir:?}/mods/painted-walls" "${dir:?}/mods/town-fair"
 if [ -f "$dir/previous-version/previous.toml" ]; then
     rm -rf -- "${dir:?}/previous-version"
 fi

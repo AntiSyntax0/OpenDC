@@ -260,7 +260,7 @@ see what it does. Drag a window by its title bar.
 | `H` | Tutorial |
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
-| `M` | Mods report |
+| `M` | Mods |
 | `O` | Settings |
 | `Ctrl`+`0` (`Cmd`+`0` on macOS) | Interface size back to automatic |
 | Right or middle drag, `WASD`, arrow keys | Pan; a right click during a tool drag cancels it |
@@ -357,9 +357,11 @@ the default for your players, change `DEFAULT_REPO` in
 ## Mods
 
 The base game is itself a mod, in [`mods/base`](mods/base). You can write mods
-that add or change content or repaint the art, and check them with
-`--check-mods`; see the [modding guide](docs/MODDING.md). There is no user mods
-folder or mod manager yet.
+that add hardware, things to build, contracts and more, repaint the art, and run
+sandboxed Luau scripts. The **Mods** window (`M`) turns mods on and off, puts
+them in order and shows where to put your own. Two examples come with the game,
+off until you turn them on: painted walls and a town fair with a script. See the
+[modding guide](docs/MODDING.md). The browser demo has only the base game.
 
 ## Build from source
 

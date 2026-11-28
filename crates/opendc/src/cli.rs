@@ -59,8 +59,9 @@ Usage: opendc [OPTIONS]
   --update-manifest       print what a release says about this build
   --check-mods            load all mods, print a report and exit; fails if any
                           mod could not be loaded
-  --mods-dir <DIR>        also load mods from this folder (with --check-mods;
-                          may be repeated)
+  --mods-dir <DIR>        also load mods from this folder (with --check-mods
+                          or --screenshot; may be repeated)
+  --enable-mod <ID>       turn an example mod on, in a screenshot
   -h, --help              show this help
   -V, --version           show the version";
 
@@ -90,6 +91,8 @@ pub struct Options {
     pub hover: Option<(i32, i32)>,
     pub exit_after: Option<u32>,
     pub mod_dirs: Vec<PathBuf>,
+    /// Examples to turn on in a screenshot.
+    pub enable_mods: Vec<String>,
     /// Minutes after midnight.
     pub time: Option<u32>,
     pub walls: WallMode,
@@ -168,6 +171,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         hover: None,
         exit_after: None,
         mod_dirs: Vec::new(),
+        enable_mods: Vec::new(),
         time: None,
         walls: WallMode::default(),
         day_night: true,
@@ -217,6 +221,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                 let directory = PathBuf::from(value()?);
                 options.mod_dirs.push(directory);
             }
+            "--enable-mod" => options.enable_mods.push(value()?),
             "--screenshot" => screenshot = Some(PathBuf::from(value()?)),
             "--size" => {
                 let (w, h) = pair::<u32>(&value()?, 'x').context("--size expects WxH")?;
@@ -338,8 +343,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             bail!("--check-mods cannot be combined with --headless");
         }
         options.action = Action::CheckMods;
-    } else if !options.mod_dirs.is_empty() {
-        bail!("--mods-dir is only used with --check-mods so far");
+    } else if (!options.mod_dirs.is_empty() || !options.enable_mods.is_empty())
+        && !matches!(options.action, Action::Screenshot(_))
+    {
+        bail!("--mods-dir and --enable-mod go with --check-mods or --screenshot");
     }
     Ok(options)
 }

@@ -8,6 +8,7 @@ use opendc_sim::{
 use web_time::Instant;
 
 use crate::hud::Setup;
+use crate::scripting::{Said, Scripts};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Speed {
@@ -39,6 +40,9 @@ pub struct Clock {
     pending: f64,
     /// Seconds of unpaused real time, which drive blinking lights.
     animation: f64,
+    /// Mods' scripts, run as the game goes, and what they have said.
+    scripts: Scripts,
+    said: Vec<Said>,
 }
 
 impl Clock {
@@ -72,6 +76,8 @@ impl Clock {
             last: None,
             pending: 0.0,
             animation: 0.0,
+            scripts: Scripts::default(),
+            said: Vec::new(),
         })
     }
 
@@ -84,6 +90,8 @@ impl Clock {
             last: None,
             pending: 0.0,
             animation: 0.0,
+            scripts: Scripts::default(),
+            said: Vec::new(),
         }
     }
 
@@ -108,7 +116,7 @@ impl Clock {
         }
         self.pending += elapsed * f64::from(TICKS_PER_SECOND * self.speed.factor());
         while self.pending >= 1.0 {
-            self.game.step(registry);
+            self.step(registry);
             self.pending -= 1.0;
         }
     }
@@ -121,8 +129,25 @@ impl Clock {
     /// Simulates some game minutes at once.
     pub fn skip(&mut self, registry: &Registry, minutes: u32) {
         for _ in 0..minutes {
-            self.game.step(registry);
+            self.step(registry);
         }
+    }
+
+    fn step(&mut self, registry: &Registry) {
+        self.game.step(registry);
+        self.said
+            .extend(self.scripts.after_tick(registry, &mut self.game));
+    }
+
+    /// Runs these scripts from now on, starting any that are new to the game.
+    pub fn use_scripts(&mut self, registry: &Registry, mut scripts: Scripts) {
+        self.said.extend(scripts.begin(registry, &mut self.game));
+        self.scripts = scripts;
+    }
+
+    /// What the scripts have said since the last time of asking.
+    pub fn take_said(&mut self) -> Vec<Said> {
+        std::mem::take(&mut self.said)
     }
 
     pub fn speed(&self) -> Speed {

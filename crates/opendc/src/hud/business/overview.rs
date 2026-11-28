@@ -19,12 +19,14 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 14] = [
+const LINES: [Line; 15] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
     ("contracts", |l| l.contracts, true),
     ("late_fees", |l| l.late_fees, true),
+    // Only shown once a mod has paid or charged something.
+    ("mods", |l| l.mods, true),
     ("power", |l| l.power, false),
     ("utilities", |l| l.utilities, false),
     ("licences", |l| l.licences, false),
@@ -119,6 +121,11 @@ impl Hud {
         month.add(&today);
         let last = business.months().next_back().map(|m| m.ledger);
         for (key, amount, income) in LINES {
+            let unused = |l: &Ledger| amount(l) == Money::ZERO;
+            if key == "mods" && unused(&today) && unused(&month) && last.is_none_or(|l| unused(&l))
+            {
+                continue;
+            }
             let label = strings.get(&format!("ui.business.books.{key}"));
             pass.text(area.x + 2, y, &label, theme::TEXT);
             let color = if income { theme::MONEY } else { theme::TEXT };

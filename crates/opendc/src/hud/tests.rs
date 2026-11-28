@@ -1,6 +1,7 @@
 use opendc_render::Frame;
 use opendc_ui::{Event, TOOLTIP_DELAY_MS};
 
+use super::mods as mods_tab;
 use super::*;
 use crate::clock::Clock;
 use crate::{art, mods};
@@ -235,6 +236,46 @@ fn the_demo_has_no_quit_button() {
     let window = h.ui.window_rect(Screen::Settings.id()).unwrap();
     let quit = (window.right() - 20, window.bottom() - 12);
     assert_eq!(h.click(quit), []);
+}
+
+#[test]
+fn a_mod_is_turned_on_in_the_mods_window() {
+    let mut h = Harness::new();
+    let found = mods::load_chosen(&Default::default(), &[]).unwrap();
+    let offered = found.installed;
+    h.hud.offer_mods(offered, Default::default(), "mods".into());
+    Screen::Mods.open(&mut h.ui);
+    let window = h.ui.window_rect(Screen::Mods.id()).unwrap();
+    h.pass(Event::Idle, 0);
+    assert!(!h.hud.mods.needs_restart());
+    // Click down the left of the list for the first of the examples.
+    let x = window.x + 60;
+    let rows = (window.y + 40..window.y + 120).step_by(4);
+    let mut turned_on = None;
+    for y in rows {
+        h.click((x, y));
+        // The button that turns the picked mod on or off.
+        for dy in (20..70).step_by(8) {
+            let actions = h.click((window.x + 280, window.y + dy));
+            if let [Action::SetMods(choice)] = actions.as_slice()
+                && !choice.on.is_empty()
+            {
+                turned_on = Some(choice.clone());
+                break;
+            }
+        }
+        if turned_on.is_some() {
+            break;
+        }
+    }
+    let choice = turned_on.expect("an example was turned on");
+    assert!(choice.is_on("painted-walls"));
+    assert!(h.hud.mods.needs_restart());
+    for tab in [mods_tab::Tab::Messages, mods_tab::Tab::Report] {
+        h.hud.mods.tab = tab;
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
 #[test]

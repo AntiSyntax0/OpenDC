@@ -1,0 +1,10 @@
+id = "painted-walls"
+name = "Painted walls (example)"
+version = "1.0.0"
+api = 1
+authors = ["OpenDC contributors"]
+description = "An example mod that adds block walls in three colors. It shows how a mod adds something to build, with sprites of its own."
+license = "GPL-3.0-or-later AND CC-BY-SA-4.0"
+
+[dependencies]
+base = ">=0.1.0"

@@ -1,6 +1,6 @@
 //! The complete game state and the passage of time.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 
 use opendc_data::defs::StaffJob;
@@ -116,6 +116,9 @@ pub struct GameState {
     history: VecDeque<DaySummary>,
     #[serde(default)]
     difficulty: Difficulty,
+    /// What each mod's script has asked to be remembered, by the mod's ID.
+    #[serde(default)]
+    pub(crate) script_state: BTreeMap<String, String>,
 }
 
 impl GameState {
@@ -169,6 +172,7 @@ impl GameState {
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
             difficulty: terms.difficulty,
+            script_state: BTreeMap::new(),
         })
     }
 

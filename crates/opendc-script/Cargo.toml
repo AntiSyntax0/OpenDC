@@ -1,0 +1,18 @@
+[package]
+name = "opendc-script"
+description = "OpenDC's sandbox for the Luau scripts that mods bring"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+log.workspace = true
+mlua = { version = "0.12.3", features = ["luau", "vendored", "serde"] }
+opendc-data.workspace = true
+opendc-sim.workspace = true
+serde_json = "1"
+
+[lints]
+workspace = true

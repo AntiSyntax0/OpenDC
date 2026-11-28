@@ -17,6 +17,7 @@ pub use rules::{
     Fault, Reason, board_fits, check, cpu_of_dimm, faults, fitting_order, part_listing, slot_count,
     unavailable,
 };
+pub(crate) use shop::check_stock;
 pub use shop::{
     ASSEMBLY_MINUTES, CARRY_MINUTES, Goods, HANDLING_MINUTES, Line, MAX_DESIGNS, MAX_ORDER_COUNT,
     MAX_ORDERS, MAX_PART_COUNT, Order, SavedDesign, Shop, delivery_minutes, goods_minutes,

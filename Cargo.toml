@@ -4,6 +4,7 @@ members = [
     "crates/opendc",
     "crates/opendc-data",
     "crates/opendc-render",
+    "crates/opendc-script",
     "crates/opendc-sim",
     "crates/opendc-ui",
     "tools/spritegen",
@@ -21,6 +22,7 @@ rust-version = "1.100"
 sys-locale = "0.3.2"
 opendc-data = { path = "crates/opendc-data", version = "0.2.0" }
 opendc-sim = { path = "crates/opendc-sim" }
+opendc-script = { path = "crates/opendc-script" }
 opendc-ui = { path = "crates/opendc-ui" }
 opendc-render = { path = "crates/opendc-render", version = "0.2.0" }
 anyhow = "1"

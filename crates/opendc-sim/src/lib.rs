@@ -15,6 +15,7 @@ pub mod plant;
 mod replay;
 mod rng;
 mod save;
+mod script;
 pub mod server;
 mod state;
 mod terms;
@@ -26,6 +27,9 @@ pub use rng::Rng;
 pub use save::{
     Loaded, OLDEST_SAVE_VERSION, SAVE_VERSION, SaveError, SaveHeader, SavedMod, decode, encode,
     read_header,
+};
+pub use script::{
+    MOST_OFFERS, MOST_SCRIPT_GOODS, MOST_SCRIPT_MONEY, MOST_SCRIPT_STATE, ScriptAction,
 };
 pub use state::{
     Company, DaySummary, GameState, NewGame, NewGameError, TICKS_PER_DAY, TICKS_PER_SECOND,

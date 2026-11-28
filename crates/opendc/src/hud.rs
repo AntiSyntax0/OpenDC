@@ -4,6 +4,7 @@ mod build;
 mod business;
 mod column;
 pub mod inventory;
+mod mods;
 mod monitor;
 mod new_game;
 mod pointing;
@@ -33,6 +34,7 @@ use crate::art::Interface;
 use crate::catalog::{self, Category};
 use crate::clock::Speed;
 use crate::locale::Units;
+use crate::mods::Choice;
 use crate::scene::WallMode;
 use crate::settings::{SCALE_STEP, TurnWith, nearest_scale};
 use crate::strings::Strings;
@@ -141,7 +143,7 @@ impl Screen {
             Self::Saves => (520, 270),
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
-            Self::Mods => (420, 230),
+            Self::Mods => (470, 270),
             Self::Settings => (330, 230),
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
@@ -205,6 +207,10 @@ pub enum Action {
     /// A currency by its ID, or none to follow the computer.
     SetCurrency(Option<String>),
     SetUnits(Option<Units>),
+    /// Which mods are wanted from the next start.
+    SetMods(Choice),
+    /// Closes the game and starts it again.
+    RestartGame,
     /// Something for the simulation to do.
     Issue(Command),
     /// Begin again from the start with this ID, on the mains of a region.
@@ -294,6 +300,7 @@ pub struct Hud {
     chosen: Vec<usize>,
     mod_report: Vec<Line>,
     mod_problems: usize,
+    pub(crate) mods: mods::ModsState,
     build_items: Vec<build::BuildItem>,
     pub utilities: utilities::UtilitiesState,
     pub servers: servers::ServersState,
@@ -320,48 +327,6 @@ pub struct Hud {
     currencies: Vec<(String, String)>,
     /// The browser demo: nothing about saving is offered.
     pub demo: bool,
-}
-
-fn mod_report(outcome: &LoadOutcome, unreadable: &[String], strings: &Strings) -> Vec<Line> {
-    let report = &outcome.report;
-    let mut lines = Vec::new();
-    if !unreadable.is_empty() || !report.disabled.is_empty() {
-        lines.push(Line::Heading(strings.get("ui.mods.not_loaded")));
-        lines.extend(unreadable.iter().map(|e| Line::Problem(e.clone())));
-        for disabled in &report.disabled {
-            lines.push(Line::Problem(format!(
-                "{}: {}",
-                disabled.id, disabled.reason
-            )));
-        }
-        lines.push(Line::Gap);
-    }
-    lines.push(Line::Heading(strings.get("ui.mods.loaded")));
-    for m in &report.loaded {
-        lines.push(Line::Text(format!("{}  {}  ({})", m.name, m.version, m.id)));
-    }
-    lines.push(Line::Gap);
-    lines.push(Line::Heading(strings.get("ui.mods.conflicts")));
-    if report.conflicts.is_empty() {
-        lines.push(Line::Text(strings.get("ui.none")));
-    }
-    for c in &report.conflicts {
-        let field = if c.field.is_empty() {
-            strings.get("ui.mods.whole_entry")
-        } else {
-            c.field.clone()
-        };
-        lines.push(Line::Text(format!(
-            "{}, {field}: {} > {}",
-            c.target, c.winner, c.overridden
-        )));
-    }
-    lines.push(Line::Gap);
-    lines.push(Line::Text(strings.with(
-        "ui.mods.fingerprint",
-        &format!("{:016x}", outcome.registry.fingerprint()),
-    )));
-    lines
 }
 
 /// Text of one color per row, in a scrolling area.
@@ -407,13 +372,14 @@ impl Hud {
         let registry: &Registry = &outcome.registry;
         let strings = Strings::new(registry, "en");
         let categories = catalog::build(registry, &strings);
-        let mod_report = mod_report(outcome, unreadable, &strings);
+        let mod_report = mods::report(outcome, unreadable, &strings);
         Self {
             chosen: vec![0; categories.len()],
             categories,
             category: 0,
             mod_problems: unreadable.len() + outcome.report.disabled.len(),
             mod_report,
+            mods: mods::ModsState::default(),
             build_items: build::items(registry, &strings),
             utilities: utilities::UtilitiesState::default(),
             servers: servers::ServersState::default(),
@@ -486,7 +452,7 @@ impl Hud {
                 Screen::Power => self.power_window(pass, world, &mut actions),
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
                 Screen::Catalog => self.catalog_window(pass),
-                Screen::Mods => self.mods_window(pass),
+                Screen::Mods => self.mods_window(pass, &mut actions),
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
                 Screen::Updates => self.updates_window(pass, &mut actions),
                 Screen::KeepScale => self.keep_scale_window(pass, info, &mut actions),
@@ -832,22 +798,6 @@ impl Hud {
             wrapped(pass, rect, &line, theme::TEXT, &mut rows);
         }
         text_area(pass, DETAILS, rect, &rows);
-    }
-
-    fn mods_window(&self, pass: &mut Pass<'_>) {
-        let title = self.strings.get("ui.window.mods");
-        let area = pass.window(Screen::Mods.id(), &title, theme::TITLE_GREEN);
-        let mut rows = Vec::new();
-        for line in &self.mod_report {
-            let (text, color) = match line {
-                Line::Heading(text) => (text.as_str(), theme::HEADING),
-                Line::Text(text) => (text.as_str(), theme::TEXT),
-                Line::Problem(text) => (text.as_str(), theme::WARNING),
-                Line::Gap => ("", theme::TEXT),
-            };
-            wrapped(pass, area, text, color, &mut rows);
-        }
-        text_area(pass, WidgetId("mods.report", 0), area, &rows);
     }
 
     /// The money in the bank, or that there is no end to it.

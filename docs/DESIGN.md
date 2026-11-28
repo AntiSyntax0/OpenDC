@@ -481,7 +481,7 @@ Asked for and answered on 2026-11-28:
   - Walls, floors, trays and shelving are removed and built again. Utility and
     internet connections are not moved.
 
-## M1 step 8 answers (for 0.2.0, not built yet)
+## M1 step 8 answers (for 0.2.0)
 
 Answers from 2026-11-28:
 
@@ -573,6 +573,27 @@ known by name. A game is brought into step when it is begun or loaded: designs
 only it has are taken in, deleted names stay deleted, and otherwise the shared
 copy wins over an older one in a save. The browser demo keeps them only until
 the page is closed.
+
+## M1 step 8: mods and scripts
+
+- **Choosing:** mods come from the game's own `mods` folder and a `mods` folder
+  beside the settings. A new mod is on; the two examples that come with the game
+  are off. The base game is always on and first. The choice and order are kept
+  in the settings and apply after a restart, which the Mods window offers.
+- **Scripts run outside the simulation.** A script reads a few facts and asks
+  for things; what it asks for goes to the game as ordinary commands. So the
+  simulation stays deterministic, and a replay needs no interpreter.
+- **Each call has a fresh interpreter.** Only the `state` table lasts, and it is
+  kept in the save, so a loaded game carries on as the saved one would have.
+- **Limits:** memory, a count of loop turns and calls (the same on every
+  computer), and a one-second backstop for slow library calls that the count
+  does not see. A script that fails is turned off until a game is begun or
+  loaded.
+- **First hooks:** start, every hour and every day. Scripts can show messages,
+  pay or charge money, put parts and servers in the store and post jobs. Scripts
+  cannot yet react to single events or give equipment new behavior.
+- **Examples:** painted walls (data and sprites) and a town fair (a script).
+- **Not in the browser demo**, which has only the base game.
 
 ## Installers
 

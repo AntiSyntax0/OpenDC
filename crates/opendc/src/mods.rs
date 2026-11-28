@@ -1,5 +1,6 @@
 //! Finding the mods that ship with the game, and the mod check report.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
@@ -41,6 +42,99 @@ fn bundled_dir() -> Result<PathBuf> {
         .into_iter()
         .find(|c| c.join(BASE_MOD).join("mod.toml").is_file())
         .context("the 'mods' folder that belongs next to the game is missing")
+}
+
+/// The mods that come with the game to show what mods can do. They are off
+/// until the player turns them on.
+pub const EXAMPLES: [&str; 2] = ["painted-walls", "town-fair"];
+
+/// Which mods the player wants, and in what order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Choice {
+    /// Examples that have been turned on.
+    pub on: BTreeSet<String>,
+    /// Other mods that have been turned off. A mod that is new is on.
+    pub off: BTreeSet<String>,
+    /// The preferred load order. Mods that are not in it come after, by ID.
+    pub order: Vec<String>,
+}
+
+impl Choice {
+    pub fn is_on(&self, id: &str) -> bool {
+        id == BASE_MOD
+            || self.on.contains(id)
+            || (!EXAMPLES.contains(&id) && !self.off.contains(id))
+    }
+
+    pub fn set(&mut self, id: &str, on: bool) {
+        if id == BASE_MOD {
+            return;
+        }
+        let example = EXAMPLES.contains(&id);
+        if on {
+            self.off.remove(id);
+            if example {
+                self.on.insert(id.to_owned());
+            }
+        } else {
+            self.on.remove(id);
+            if !example {
+                self.off.insert(id.to_owned());
+            }
+        }
+    }
+
+    /// IDs in the order they are to load, the base game first. A mod's own
+    /// needs can still move it later.
+    pub fn arrange<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+        let mut rest: BTreeSet<&str> = ids.into_iter().collect();
+        let mut arranged = Vec::new();
+        let preferred = std::iter::once(BASE_MOD).chain(self.order.iter().map(String::as_str));
+        for id in preferred {
+            if rest.remove(id) {
+                arranged.push(id.to_owned());
+            }
+        }
+        arranged.extend(rest.into_iter().map(str::to_owned));
+        arranged
+    }
+}
+
+/// A mod that is there to be played with, whether or not it is on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Installed {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub authors: String,
+}
+
+fn installed(sources: &[ModSource]) -> Vec<Installed> {
+    let mut found: Vec<Installed> = Vec::new();
+    for source in sources {
+        let Ok(manifest) = source.manifest() else {
+            continue;
+        };
+        if found.iter().all(|m| m.id != manifest.id) {
+            found.push(Installed {
+                id: manifest.id,
+                name: manifest.name,
+                version: manifest.version.to_string(),
+                description: manifest.description,
+                authors: manifest.authors.join(", "),
+            });
+        }
+    }
+    found
+}
+
+/// The content to play with, and everything there is to choose it from.
+pub struct Playing {
+    pub outcome: LoadOutcome,
+    /// Why any mod files could not be read.
+    pub unreadable: Vec<String>,
+    pub installed: Vec<Installed>,
 }
 
 /// Mod files come from strangers, so their text must not control the terminal.
@@ -120,20 +214,57 @@ fn bundled_sources() -> Result<(Vec<ModSource>, Vec<SourceError>)> {
     Ok((vec![crate::bundled::base()], Vec::new()))
 }
 
-/// Loads the mods that ship with the game, for playing. Also returns the
-/// reasons why any mod files could not be read.
-pub fn load_bundled() -> Result<(LoadOutcome, Vec<String>)> {
-    let (sources, errors) = bundled_sources()?;
+/// Loads the chosen mods from those that ship with the game and any in
+/// `folders`.
+pub fn load_chosen(choice: &Choice, folders: &[PathBuf]) -> Result<Playing> {
+    let (mut sources, mut errors) = bundled_sources()?;
+    let mut read = vec![bundled_dir_if_any()];
+    for folder in folders {
+        // A copy that travels keeps both in one folder.
+        let real = folder.canonicalize().ok();
+        if real.is_none() || read.contains(&real) {
+            continue;
+        }
+        read.push(real);
+        let (found, failed) = discover(folder, Limits::default());
+        sources.extend(found);
+        errors.extend(failed);
+    }
     let unreadable: Vec<String> = errors.iter().map(ToString::to_string).collect();
     for error in &unreadable {
         log::warn!("{}", printable(&format!("cannot read {error}")));
     }
-    let outcome = load(sources, None)?;
+    let installed = installed(&sources);
+    // A source without a readable manifest stays, to be reported.
+    let ids: Vec<String> = sources.iter().filter_map(ModSource::id).collect();
+    let mut wanted = choice.arrange(ids.iter().map(String::as_str));
+    wanted.retain(|id| choice.is_on(id));
+    let outcome = load(sources, Some(&wanted))?;
     for disabled in &outcome.report.disabled {
         let message = format!("mod {} not loaded: {}", disabled.id, disabled.reason);
         log::warn!("{}", printable(&message));
     }
-    Ok((outcome, unreadable))
+    Ok(Playing {
+        outcome,
+        unreadable,
+        installed,
+    })
+}
+
+/// Loads the game as it comes: the base game, and no example mods.
+pub fn load_bundled() -> Result<(LoadOutcome, Vec<String>)> {
+    let playing = load_chosen(&Choice::default(), &[])?;
+    Ok((playing.outcome, playing.unreadable))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn bundled_dir_if_any() -> Option<PathBuf> {
+    bundled_dir().ok()?.canonicalize().ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn bundled_dir_if_any() -> Option<PathBuf> {
+    None
 }
 
 /// The fingerprint of the game's own content, without any other mods. A save
@@ -173,6 +304,13 @@ pub fn check(extra: &[PathBuf]) -> Result<()> {
             printable(&format!("Server design {id} cannot be built: {reason}"))
         );
     }
+    let scripts = crate::scripting::try_out(&outcome);
+    for (id, why) in &scripts {
+        println!("{}", printable(&format!("Script of {id} failed: {why}")));
+    }
+    if !scripts.is_empty() {
+        bail!("{} mod script(s) failed", scripts.len());
+    }
     let failed = unreadable.len() + outcome.report.disabled.len();
     if failed == 0 && !designs.is_empty() {
         bail!("{} server design(s) cannot be built", designs.len());
@@ -186,6 +324,44 @@ pub fn check(extra: &[PathBuf]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mods_are_chosen_and_arranged() {
+        let mut choice = Choice::default();
+        assert!(choice.is_on("base") && choice.is_on("mine"));
+        assert!(!choice.is_on("painted-walls"));
+        choice.set("painted-walls", true);
+        choice.set("mine", false);
+        choice.set("base", false);
+        assert!(choice.is_on("base") && choice.is_on("painted-walls"));
+        assert!(!choice.is_on("mine"));
+        choice.set("mine", true);
+        choice.set("painted-walls", false);
+        assert_eq!(choice, Choice::default());
+        choice.order = vec!["zeta".into(), "gone".into(), "base".into()];
+        let arranged = choice.arrange(["alpha", "base", "beta", "zeta"]);
+        assert_eq!(arranged, ["base", "zeta", "alpha", "beta"]);
+    }
+
+    #[test]
+    fn the_examples_load_and_their_scripts_run() {
+        let mut choice = Choice::default();
+        for id in EXAMPLES {
+            choice.set(id, true);
+        }
+        let playing = load_chosen(&choice, &[]).unwrap();
+        assert!(playing.unreadable.is_empty(), "{:?}", playing.unreadable);
+        let report = &playing.outcome.report;
+        assert!(report.disabled.is_empty(), "{:?}", report.disabled);
+        assert_eq!(report.loaded.len(), 1 + EXAMPLES.len());
+        assert_eq!(crate::scripting::try_out(&playing.outcome), []);
+        assert!(
+            crate::art::build(&playing.outcome.registry)
+                .unwrap()
+                .missing
+                .is_empty()
+        );
+    }
 
     #[test]
     fn finds_the_mods_of_a_cargo_build() {

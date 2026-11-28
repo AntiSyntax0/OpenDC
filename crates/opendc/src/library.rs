@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn designs_pass_from_game_to_game_and_stay_deleted() {
-        let registry = crate::load().unwrap().0.registry;
+        let registry = crate::mods::load_bundled().unwrap().0.registry;
         let folder = std::env::temp_dir().join(format!("opendc-library-{}", std::process::id()));
         let file = folder.join("designs.toml");
         let design = registry

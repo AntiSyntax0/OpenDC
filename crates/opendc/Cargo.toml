@@ -26,6 +26,7 @@ sys-locale.workspace = true
 winresource = "0.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+opendc-script.workspace = true
 env_logger.workspace = true
 # Updating from GitHub releases.
 flate2.workspace = true

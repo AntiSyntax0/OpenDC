@@ -36,6 +36,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [InstallDelete]
 ; What an earlier version brought. Mods of the player's own stay.
 Type: filesandordirs; Name: "{app}\mods\base"
+Type: filesandordirs; Name: "{app}\mods\painted-walls"
+Type: filesandordirs; Name: "{app}\mods\town-fair"
 Type: filesandordirs; Name: "{app}\previous-version"; Check: KeptByUpdater
 Type: filesandordirs; Name: "{app}\.opendc-update"; Check: StagedByUpdater
 
@@ -74,4 +76,6 @@ begin
   if FileExists(App + '\.opendc-update\.made-by-opendc') then
     DelTree(App + '\.opendc-update', True, True, True);
   DelTree(App + '\mods\base', True, True, True);
+  DelTree(App + '\mods\painted-walls', True, True, True);
+  DelTree(App + '\mods\town-fair', True, True, True);
 end;

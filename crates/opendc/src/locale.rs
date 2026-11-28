@@ -329,7 +329,7 @@ mod tests {
     use super::*;
 
     fn registry() -> Registry {
-        crate::load().unwrap().0.registry
+        crate::mods::load_bundled().unwrap().0.registry
     }
 
     fn format(code: &str) -> Format {

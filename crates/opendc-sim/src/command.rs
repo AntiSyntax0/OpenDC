@@ -11,7 +11,7 @@ use crate::business::{Business, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::plant::{LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
 use crate::server::{self, Design, Shop};
-use crate::{Complexity, GameState, Money};
+use crate::{Complexity, GameState, Money, ScriptAction};
 
 pub const MAX_NAME_CHARS: usize = 40;
 
@@ -264,6 +264,11 @@ pub enum Command {
     /// Changes how much is looked after by hand.
     SetComplexity {
         complexity: Complexity,
+    },
+    /// Something a mod's script asked for.
+    Script {
+        module: String,
+        action: ScriptAction,
     },
 }
 
@@ -642,6 +647,14 @@ impl GameState {
     /// Works on a copy of the part of the state that a command changes, so
     /// that a refused command leaves no trace.
     fn prepare(&self, registry: &Registry, command: &Command) -> Result<Work, CommandError> {
+        if let Command::Script { module, action } = command {
+            let mut state = self.clone();
+            state.run_script(registry, module, action)?;
+            return Ok(Work {
+                change: Change::Whole(Box::new(state)),
+                cost: Money::ZERO,
+            });
+        }
         if let &Command::SetComplexity { complexity } = command {
             let mut state = self.clone();
             state.set_complexity(registry, complexity)?;
@@ -665,6 +678,7 @@ impl GameState {
             Command::RenameCompany { .. }
             | Command::TakeLoan { .. }
             | Command::RepayLoan { .. } => unreachable!("handled by the caller"),
+            Command::Script { .. } => unreachable!("handled above"),
             &Command::BuyLand { area } => campus.buy_land(area)?,
             &Command::SellLand { area } => campus.sell_land(area)?,
             Command::LayFloor { area, kind } => campus.lay_floor(registry, *area, kind)?,

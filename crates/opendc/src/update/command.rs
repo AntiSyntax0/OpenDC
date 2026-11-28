@@ -11,7 +11,7 @@ use crate::settings::Settings;
 use crate::{hud, mods, saves, strings::Strings};
 
 fn explain(problem: &Problem) -> anyhow::Error {
-    match crate::load() {
+    match mods::load_bundled() {
         Ok((outcome, ..)) => {
             let strings = Strings::new(&outcome.registry, "en");
             anyhow!(hud::update_problem(&strings, problem))

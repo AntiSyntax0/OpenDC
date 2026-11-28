@@ -1,0 +1,29 @@
+# Three more walls for the build window. `sprite` names a set of four
+# sprites: <sprite>_x_full, _y_full, _x_low and _y_low.
+
+[[wall]]
+id = "blue"
+name = "Blue block wall"
+description = "A block wall, painted."
+price = 70
+build_minutes = 12
+door = false
+sprite = "painted-walls:sprite/blue"
+
+[[wall]]
+id = "green"
+name = "Green block wall"
+description = "A block wall, painted."
+price = 70
+build_minutes = 12
+door = false
+sprite = "painted-walls:sprite/green"
+
+[[wall]]
+id = "yellow"
+name = "Yellow block wall"
+description = "A block wall, painted."
+price = 70
+build_minutes = 12
+door = false
+sprite = "painted-walls:sprite/yellow"

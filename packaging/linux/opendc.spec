@@ -10,6 +10,7 @@ License:    GPL-3.0-or-later AND CC-BY-SA-4.0
 URL:        https://github.com/AntiSyntax0/OpenDC
 # Loaded while running, so that they are not found by looking at the program.
 Requires:   vulkan-loader
+Requires:   libstdc++
 Requires:   libwayland-client
 Requires:   libxkbcommon
 Requires:   libxkbcommon-x11

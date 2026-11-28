@@ -194,6 +194,15 @@ fn crew_drawings() -> Vec<(String, Drawing)> {
 /// Packs drawings left to right in rows, with a pixel between them, and writes
 /// their entries.
 fn sheet(name: &'static str, drawings: Vec<(String, Drawing)>, data: &mut String) -> Sheet {
+    sheet_of("base", name, drawings, data)
+}
+
+fn sheet_of(
+    owner: &str,
+    name: &'static str,
+    drawings: Vec<(String, Drawing)>,
+    data: &mut String,
+) -> Sheet {
     let mut places = Vec::new();
     let (mut x, mut y, mut row) = (0, 0, 0);
     for (_, drawing) in &drawings {
@@ -214,7 +223,7 @@ fn sheet(name: &'static str, drawings: Vec<(String, Drawing)>, data: &mut String
         image.blit(&drawing.image, x, y);
         let _ = write!(
             data,
-            "\n[[sprite]]\nid = \"{id}\"\nimage = \"base:image/{name}\"\nx = {x}\ny = {y}\n\
+            "\n[[sprite]]\nid = \"{id}\"\nimage = \"{owner}:image/{name}\"\nx = {x}\ny = {y}\n\
              width = {}\nheight = {}\nanchor = [{}, {}]\n",
             drawing.image.width(),
             drawing.image.height(),
@@ -223,6 +232,38 @@ fn sheet(name: &'static str, drawings: Vec<(String, Drawing)>, data: &mut String
         );
     }
     Sheet { name, image }
+}
+
+/// The colors of the walls in the example mod: the face, the band along the
+/// top and the coping.
+const EXAMPLE_PAINTS: [(&str, [u32; 3]); 3] = [
+    ("blue", [0x6c9cd8, 0x4c7cb8, 0x28487c]),
+    ("green", [0x84bc74, 0x649c58, 0x34602c]),
+    ("yellow", [0xe8cc60, 0xc8a840, 0x7c6020]),
+];
+
+/// The sheet of the example mod that adds painted walls.
+pub fn example_walls() -> Output {
+    let mut drawings = Vec::new();
+    for (color, [face, band, coping]) in EXAMPLE_PAINTS {
+        let paint = walls::Paint {
+            face: paint::rgb(face),
+            band: paint::rgb(band),
+            coping: paint::rgb(coping),
+        };
+        for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
+            for (height, height_name) in [(walls::FULL_HEIGHT, "full"), (walls::LOW_HEIGHT, "low")]
+            {
+                drawings.push((
+                    format!("{color}_{axis_name}_{height_name}"),
+                    walls::painted(axis, height, false, paint),
+                ));
+            }
+        }
+    }
+    let mut data = String::from("# Written by `cargo run -p spritegen`.\n");
+    let sheets = vec![sheet_of("painted-walls", "walls", drawings, &mut data)];
+    Output { sheets, data }
 }
 
 pub fn generate() -> Output {

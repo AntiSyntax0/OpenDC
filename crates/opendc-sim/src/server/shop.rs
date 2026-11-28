@@ -161,6 +161,22 @@ fn check_part(
     part: &Id,
     length_m: u16,
 ) -> Result<(), CommandError> {
+    check_stock(registry, part, length_m)?;
+    let listing = registry.listing(part).ok_or(CommandError::UnknownItem)?;
+    let early = listing.available_from.is_some_and(|from| date < from);
+    let late = listing.available_until.is_some_and(|until| date > until);
+    if early || late {
+        return Err(CommandError::NotSold);
+    }
+    Ok(())
+}
+
+/// Whether a part is one that is kept in the store, in the size asked for.
+pub(crate) fn check_stock(
+    registry: &Registry,
+    part: &Id,
+    length_m: u16,
+) -> Result<(), CommandError> {
     let sold = [
         registry.rack.contains_key(part),
         registry.switch.contains_key(part),
@@ -181,12 +197,6 @@ fn check_part(
         }
         None if length_m != 0 => return Err(CommandError::NoCableLength),
         _ => {}
-    }
-    let listing = registry.listing(part).ok_or(CommandError::UnknownItem)?;
-    let early = listing.available_from.is_some_and(|from| date < from);
-    let late = listing.available_until.is_some_and(|until| date > until);
-    if early || late {
-        return Err(CommandError::NotSold);
     }
     Ok(())
 }

@@ -199,6 +199,16 @@ impl Business {
         Some(job)
     }
 
+    /// Posts a job of one kind on request, whatever the company's name.
+    /// Returns whether there was one to post.
+    pub(crate) fn post_job(&mut self, registry: &Registry, template: &Id) -> bool {
+        let Some(job) = self.draw_job(registry, template, None) else {
+            return false;
+        };
+        self.post(registry, job, Source::Board);
+        true
+    }
+
     /// Puts a job up as an offer.
     pub(super) fn post(&mut self, registry: &Registry, job: Job, source: Source) {
         let biddable = source == Source::Board

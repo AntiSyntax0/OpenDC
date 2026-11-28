@@ -84,7 +84,7 @@ Section: games
 Priority: optional
 Homepage: https://github.com/AntiSyntax0/OpenDC
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)
-Depends: libc6 (>= 2.35), libgcc-s1, libvulkan1, libegl1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2
+Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, libvulkan1, libegl1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2
 Recommends: mesa-vulkan-drivers
 Description: Open source data center building game
  Design servers part by part, build a campus, rack and cable your hardware,

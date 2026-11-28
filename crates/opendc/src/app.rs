@@ -36,9 +36,11 @@ use crate::library::Library;
 use crate::locale;
 use crate::saves;
 use crate::scene::{self, View, WallMode};
+use crate::scripting::Scripts;
 use crate::settings::TurnWith;
 use crate::site_life::{self, Look};
 use crate::tools::{self, Drag, Preview, Tool};
+use opendc_data::ModScripts;
 
 /// How often blinking lights are redrawn.
 const ANIMATION_STEP: Duration = Duration::from_millis(100);
@@ -197,6 +199,8 @@ struct App {
     hud: Hud,
     prefs: prefs::Prefs,
     countries: locale::Countries,
+    /// The scripts of the mods that are loaded.
+    scripts: Vec<ModScripts>,
     library: Library,
     updates: prefs::Updates,
     modifiers: ModifiersState,
@@ -403,6 +407,7 @@ impl App {
                 self.drop_tool();
                 self.hud.forget_game();
                 self.share_designs();
+                self.start_scripts();
                 self.ui.close(Screen::NewGame.id());
                 self.playing = true;
                 self.last_autosave = Instant::now();
@@ -415,6 +420,41 @@ impl App {
             }
         }
     }
+
+    /// Starts the mods' scripts for a game that has just been begun or
+    /// loaded.
+    fn start_scripts(&mut self) {
+        let scripts = Scripts::new(&self.scripts);
+        self.clock.use_scripts(&self.registry, scripts);
+        self.hear_scripts();
+    }
+
+    fn hear_scripts(&mut self) {
+        for said in self.clock.take_said() {
+            let (text, failed) = self.hud.script_said(said);
+            self.notify((text, failed));
+        }
+    }
+
+    /// Closes the game and starts it again, to load other mods. Quitting
+    /// saves the game in play.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn restart(&mut self) {
+        match restart_program() {
+            Ok(program) => {
+                self.updates.restart = Some(program);
+                self.quitting = true;
+            }
+            Err(error) => {
+                log::warn!("cannot start the game again: {error}");
+                let text = self.hud.text("ui.mods.cannot_restart", "");
+                self.notify((text, true));
+            }
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn restart(&mut self) {}
 
     /// Gives a game that has just been begun or loaded the shared designs.
     fn share_designs(&mut self) {
@@ -478,6 +518,7 @@ impl App {
                 self.last_autosave = Instant::now();
                 let said = self.hud.loaded(&loaded.header.name, loaded.other_content);
                 self.notify(said);
+                self.start_scripts();
             }
             Err((error, text)) => {
                 log::warn!("could not load {file}: {text}");
@@ -694,6 +735,11 @@ impl App {
                 self.prefs.kept.turn_with = with;
                 self.keep_settings();
             }
+            Action::SetMods(choice) => {
+                self.prefs.kept.mods = choice;
+                self.keep_settings();
+            }
+            Action::RestartGame => self.restart(),
             Action::SetCurrency(currency) => {
                 self.prefs.kept.currency = currency;
                 self.show_as_chosen();
@@ -1188,6 +1234,7 @@ impl ApplicationHandler<Opened> for App {
         }
         if now >= self.next_animation {
             self.clock.advance(&self.registry, now);
+            self.hear_scripts();
             let step = if self.crews_moving {
                 CREW_STEP
             } else {
@@ -1206,7 +1253,16 @@ impl ApplicationHandler<Opened> for App {
 }
 
 pub fn run(mut options: Options) -> Result<()> {
-    let (outcome, unreadable, art) = crate::load()?;
+    let demo = options.demo;
+    // Mods of the player's own are for the game proper.
+    let kept = prefs::Prefs::open(demo, None).kept;
+    let folders: Vec<_> = (!demo).then(saves::mods_folder).into_iter().collect();
+    let crate::Loaded {
+        outcome,
+        unreadable,
+        installed,
+        art,
+    } = crate::load_chosen(&kept.mods, &folders)?;
     let clock = crate::new_clock(&outcome.registry, &options, options.time.unwrap_or(8 * 60))?;
     let tool = crate::chosen_tool(&outcome.registry, &options)?;
     let mut hud = Hud::new(&outcome, &unreadable);
@@ -1223,13 +1279,18 @@ pub fn run(mut options: Options) -> Result<()> {
         }
     }
     hud.demo = options.demo;
+    let folder = saves::mods_folder();
+    // It is there to be found, ready for mods.
+    if !demo && let Err(error) = std::fs::create_dir_all(&folder) {
+        log::warn!("could not make the mods folder: {error}");
+    }
+    hud.offer_mods(installed, kept.mods, folder.display().to_string());
     let event_loop = EventLoop::<Opened>::with_user_event()
         .build()
         .context("could not start the window system")?;
     let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
-    let demo = options.demo;
     let prefs = prefs::Prefs::open(demo, options.ui_scale);
     let mut app = App {
         proxy: event_loop.create_proxy(),
@@ -1260,6 +1321,7 @@ pub fn run(mut options: Options) -> Result<()> {
         day_night: options.day_night && prefs.kept.day_night,
         prefs,
         countries: locale::Countries::of_this_computer(),
+        scripts: outcome.scripts,
         library: Library::open((!demo).then(saves::designs_file)),
         started: Instant::now(),
         next_animation: Instant::now(),
@@ -1287,6 +1349,23 @@ fn play(event_loop: EventLoop<Opened>, mut app: App) -> Result<()> {
         program.spawn().context("could not start the new build")?;
     }
     app.error.map_or(Ok(()), Err)
+}
+
+/// What starts the game as it is running now.
+#[cfg(not(target_arch = "wasm32"))]
+fn restart_program() -> std::io::Result<std::process::Command> {
+    let running = std::env::current_exe()?;
+    let image = saves::appimage(&running, |name| std::env::var_os(name));
+    let from_image = image.is_some();
+    let mut program = std::process::Command::new(image.unwrap_or(running));
+    program.args(std::env::args_os().skip(1));
+    if from_image {
+        // The new run's own runtime sets these.
+        for name in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+            program.env_remove(name);
+        }
+    }
+    Ok(program)
 }
 
 /// The browser runs the loop, so this returns at once.

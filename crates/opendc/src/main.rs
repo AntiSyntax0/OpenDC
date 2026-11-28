@@ -22,6 +22,7 @@ mod mods;
 mod saves;
 mod scene;
 mod script;
+mod scripting;
 mod settings;
 mod site_life;
 mod street;
@@ -56,15 +57,38 @@ fn write_png(path: &Path, image: &Image) -> Result<()> {
     Ok(())
 }
 
-/// Loads the mods and turns their sprites into an atlas. Also returns why any
-/// mod files could not be read.
-pub fn load() -> Result<(LoadOutcome, Vec<String>, art::Art)> {
-    let (outcome, unreadable) = mods::load_bundled()?;
-    let art = art::build(&outcome.registry)?;
+/// The loaded mods, with their sprites turned into an atlas.
+pub struct Loaded {
+    pub outcome: LoadOutcome,
+    /// Why any mod files could not be read.
+    pub unreadable: Vec<String>,
+    pub installed: Vec<mods::Installed>,
+    pub art: art::Art,
+}
+
+/// Loads the chosen mods from those that ship with the game and any in
+/// `folders`.
+pub fn load_chosen(choice: &mods::Choice, folders: &[std::path::PathBuf]) -> Result<Loaded> {
+    let playing = mods::load_chosen(choice, folders)?;
+    let art = art::build(&playing.outcome.registry)?;
     if !art.missing.is_empty() {
         log::warn!("sprites missing from the mods: {}", art.missing.join(", "));
     }
-    Ok((outcome, unreadable, art))
+    Ok(Loaded {
+        outcome: playing.outcome,
+        unreadable: playing.unreadable,
+        installed: playing.installed,
+        art,
+    })
+}
+
+/// The base game, and the examples named on the command line.
+pub fn load(options: &Options) -> Result<Loaded> {
+    let mut choice = mods::Choice::default();
+    for id in &options.enable_mods {
+        choice.set(id, true);
+    }
+    load_chosen(&choice, &options.mod_dirs)
 }
 
 pub use crate::hud::{starts, usual_region};
@@ -133,7 +157,12 @@ pub fn open_design(hud: &mut hud::Hud, registry: &Registry, options: &Options) -
 }
 
 fn screenshot(options: &Options, path: &Path) -> Result<()> {
-    let (outcome, unreadable, art) = load()?;
+    let loaded = load(options)?;
+    let (outcome, unreadable, art) = (loaded.outcome, loaded.unreadable, loaded.art);
+    let mut choice = mods::Choice::default();
+    for id in &options.enable_mods {
+        choice.set(id, true);
+    }
     let time = options.time.unwrap_or(12 * 60);
     let registry = &outcome.registry;
     let clock = new_clock(registry, options, time)?;
@@ -164,6 +193,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         Some(tools::preview(clock.game(), registry, &command, pointer))
     });
     let mut hud = hud::Hud::new(&outcome, &unreadable);
+    // A screenshot reads no player's folder, so this says where one would be.
+    hud.offer_mods(loaded.installed, choice, "~/OpenDC/mods".to_owned());
     hud.demo = options.demo;
     let world = hud::World {
         registry,

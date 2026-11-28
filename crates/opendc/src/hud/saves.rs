@@ -276,7 +276,11 @@ fn differences(
     content: u64,
     mods: &[SavedMod],
 ) -> Vec<String> {
-    if save.content == content {
+    // A mod can differ in its scripts alone, which the content does not
+    // show.
+    let same_mods = save.mods.is_empty()
+        || (save.mods.len() == mods.len() && save.mods.iter().all(|m| mods.contains(m)));
+    if save.content == content && same_mods {
         return Vec::new();
     }
     let mut lines = vec![strings.get("ui.saves.changed")];

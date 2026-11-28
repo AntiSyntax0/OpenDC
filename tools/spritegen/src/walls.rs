@@ -1,5 +1,6 @@
 //! Walls standing on the lines between tiles.
 
+use opendc_render::Rgba;
 use opendc_render::iso::Axis;
 use opendc_render::rack::Side;
 
@@ -11,8 +12,28 @@ pub const LOW_HEIGHT: i32 = 6;
 const HALF: f32 = 0.06;
 const DOOR_HEIGHT: i32 = 44;
 
+/// The face of a wall, the band along its top and its coping.
+#[derive(Clone, Copy)]
+pub struct Paint {
+    pub face: Rgba,
+    pub band: Rgba,
+    pub coping: Rgba,
+}
+
+/// The block walls of the base game. The red coping echoes OpenTTD's roofs.
+const BLOCK: Paint = Paint {
+    face: rgb(0xe4dcc4),
+    band: rgb(0xc4b89c),
+    coping: rgb(0xb4503c),
+};
+
 /// A wall along the edge that starts at the tile's top corner.
 pub fn wall(axis: Axis, height: i32, door: bool) -> Drawing {
+    painted(axis, height, door, BLOCK)
+}
+
+/// A wall in colors of its own, as the example mod uses.
+pub fn painted(axis: Axis, height: i32, door: bool, paint: Paint) -> Drawing {
     let span = (-HALF, 1.0 + HALF);
     let thin = (-HALF, HALF);
     let (footprint, long_side) = match axis {
@@ -28,8 +49,7 @@ pub fn wall(axis: Axis, height: i32, door: bool) -> Drawing {
                 if door && height == LOW_HEIGHT && opening.contains(&along) {
                     rgb(0x3c78b4)
                 } else {
-                    // The red coping echoes OpenTTD's roofs.
-                    rgb(0xb4503c)
+                    paint.coping
                 }
             }
             Surface::Side {
@@ -55,9 +75,9 @@ pub fn wall(axis: Axis, height: i32, door: bool) -> Drawing {
                     } else if up < 3 {
                         rgb(0x8c8474)
                     } else if up >= height - 3 && height == FULL_HEIGHT {
-                        rgb(0xc4b89c)
+                        paint.band
                     } else {
-                        rgb(0xe4dcc4)
+                        paint.face
                     };
                 shade(base, light)
             }

@@ -1,0 +1,113 @@
+# Written by `cargo run -p spritegen`.
+
+[[image]]
+id = "walls"
+file = "sprites/walls.png"
+
+[[sprite]]
+id = "blue_x_full"
+image = "painted-walls:image/walls"
+x = 0
+y = 0
+width = 38
+height = 78
+anchor = [3, 60]
+
+[[sprite]]
+id = "blue_x_low"
+image = "painted-walls:image/walls"
+x = 39
+y = 0
+width = 38
+height = 26
+anchor = [3, 8]
+
+[[sprite]]
+id = "blue_y_full"
+image = "painted-walls:image/walls"
+x = 78
+y = 0
+width = 38
+height = 78
+anchor = [35, 60]
+
+[[sprite]]
+id = "blue_y_low"
+image = "painted-walls:image/walls"
+x = 117
+y = 0
+width = 38
+height = 26
+anchor = [35, 8]
+
+[[sprite]]
+id = "green_x_full"
+image = "painted-walls:image/walls"
+x = 156
+y = 0
+width = 38
+height = 78
+anchor = [3, 60]
+
+[[sprite]]
+id = "green_x_low"
+image = "painted-walls:image/walls"
+x = 195
+y = 0
+width = 38
+height = 26
+anchor = [3, 8]
+
+[[sprite]]
+id = "green_y_full"
+image = "painted-walls:image/walls"
+x = 234
+y = 0
+width = 38
+height = 78
+anchor = [35, 60]
+
+[[sprite]]
+id = "green_y_low"
+image = "painted-walls:image/walls"
+x = 273
+y = 0
+width = 38
+height = 26
+anchor = [35, 8]
+
+[[sprite]]
+id = "yellow_x_full"
+image = "painted-walls:image/walls"
+x = 312
+y = 0
+width = 38
+height = 78
+anchor = [3, 60]
+
+[[sprite]]
+id = "yellow_x_low"
+image = "painted-walls:image/walls"
+x = 351
+y = 0
+width = 38
+height = 26
+anchor = [3, 8]
+
+[[sprite]]
+id = "yellow_y_full"
+image = "painted-walls:image/walls"
+x = 390
+y = 0
+width = 38
+height = 78
+anchor = [35, 60]
+
+[[sprite]]
+id = "yellow_y_low"
+image = "painted-walls:image/walls"
+x = 429
+y = 0
+width = 38
+height = 26
+anchor = [35, 8]

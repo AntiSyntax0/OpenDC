@@ -33,10 +33,20 @@ pub struct Report {
     pub conflicts: Vec<Conflict>,
 }
 
+/// The scripts of one mod that was loaded. This crate runs none of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModScripts {
+    pub mod_id: String,
+    /// Paths within the mod and their text, in name order.
+    pub files: Vec<(String, String)>,
+}
+
 #[derive(Debug)]
 pub struct LoadOutcome {
     pub registry: Registry,
     pub report: Report,
+    /// In load order, for the mods that have any.
+    pub scripts: Vec<ModScripts>,
 }
 
 #[derive(Debug)]
@@ -509,12 +519,24 @@ pub fn load(sources: Vec<ModSource>, enabled: Option<&[String]>) -> Result<LoadO
         match build(&order, &mut pictures) {
             Ok((registry, conflicts)) => {
                 let loaded = order.iter().map(|c| c.manifest.clone()).collect();
+                let scripts = order
+                    .iter()
+                    .map(|c| ModScripts {
+                        mod_id: c.manifest.id.clone(),
+                        files: c.source.scripts(),
+                    })
+                    .filter(|s| !s.files.is_empty())
+                    .collect();
                 let report = Report {
                     loaded,
                     disabled: reported,
                     conflicts,
                 };
-                return Ok(LoadOutcome { registry, report });
+                return Ok(LoadOutcome {
+                    registry,
+                    report,
+                    scripts,
+                });
             }
             Err(failures) => {
                 if let Some(base) = failures.iter().find(|f| f.mod_id == BASE_MOD) {

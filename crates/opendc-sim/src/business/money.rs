@@ -49,6 +49,9 @@ pub struct Ledger {
     /// Pay, and the fees for finding people.
     pub wages: Money,
     pub interest: Money,
+    /// What mods' scripts paid in, less what they took.
+    #[serde(default)]
+    pub mods: Money,
 }
 
 impl Ledger {
@@ -59,6 +62,7 @@ impl Ledger {
             self.overage,
             self.contracts,
             self.late_fees,
+            self.mods,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
@@ -98,6 +102,7 @@ impl Ledger {
         sum(&mut self.licences, other.licences);
         sum(&mut self.addons, other.addons);
         sum(&mut self.automation, other.automation);
+        sum(&mut self.mods, other.mods);
         sum(&mut self.wages, other.wages);
         sum(&mut self.interest, other.interest);
     }
@@ -156,6 +161,10 @@ fn kwh_price(registry: &Registry, campus: &Campus) -> u64 {
 }
 
 impl Business {
+    pub(crate) fn record_mod_money(&mut self, amount: Money) {
+        self.books.today.mods = self.books.today.mods.plus(amount);
+    }
+
     /// What has come in and gone out so far today.
     pub fn today(&self) -> &Ledger {
         &self.books.today
