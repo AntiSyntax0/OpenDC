@@ -186,10 +186,19 @@ mod tests {
             at("linux", &[("HOME", "/h")]),
             Path::new("/h/.local/share/opendc/saves")
         );
-        assert_eq!(
-            at("linux", &[("HOME", "/h"), ("XDG_DATA_HOME", "/d")]),
-            Path::new("/d/opendc/saves")
-        );
+        // Only an absolute path counts, and what is one depends on the system
+        // the test runs on.
+        let (data, under) = if cfg!(windows) {
+            (r"C:\d", r"C:\d\opendc\saves")
+        } else {
+            ("/d", "/d/opendc/saves")
+        };
+        let moved = move |name: &str| match name {
+            "HOME" => Some(OsString::from("/h")),
+            "XDG_DATA_HOME" => Some(OsString::from(data)),
+            _ => None,
+        };
+        assert_eq!(folder_for(None, "linux", moved), Path::new(under));
         assert_eq!(
             at("linux", &[("HOME", "/h"), ("OPENDC_SAVES", "/mine")]),
             Path::new("/mine")
