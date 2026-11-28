@@ -47,7 +47,7 @@ pub fn cage_color(port: PortType) -> Rgba {
 pub fn label(strings: &Strings, gear: &Gear) -> String {
     let number = gear.number.to_string();
     let key = match &gear.kind {
-        Kind::Server { .. } => return format!("{} {number}", gear.name),
+        Kind::Server { .. } | Kind::Client(_) => return format!("{} {number}", gear.name),
         Kind::Rack(_) => "ui.gear.rack",
         Kind::Switch(_) => "ui.gear.switch",
         Kind::Pdu(_) => "ui.gear.pdu",
@@ -60,6 +60,8 @@ pub fn label(strings: &Strings, gear: &Gear) -> String {
 pub fn model<'a>(registry: &'a Registry, gear: &'a Gear) -> &'a str {
     match &gear.kind {
         Kind::Server { design, .. } => name_of(registry, &design.chassis),
+        // Whose it is says more than what it is.
+        Kind::Client(_) => &gear.name,
         Kind::Rack(part) | Kind::Switch(part) | Kind::Pdu(part) | Kind::Panel(part) => {
             name_of(registry, part)
         }
@@ -105,6 +107,9 @@ pub fn wait_label(strings: &Strings, wait: Wait) -> String {
 fn task_label(strings: &Strings, game: &GameState, task: Task) -> Option<String> {
     Some(match task {
         Task::Install(id) => strings.with("ui.tech.installing", &label_of(strings, game, id)),
+        Task::Ticket { gear, .. } => {
+            strings.with("ui.tech.helping", &label_of(strings, game, gear))
+        }
         Task::Cable(id) => {
             let link = game.plant().link(id)?;
             // The far end says most about which cable it is.

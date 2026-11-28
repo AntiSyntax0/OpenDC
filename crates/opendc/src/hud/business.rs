@@ -1,0 +1,153 @@
+//! The business window: the money, the pools of servers, the plans on sale,
+//! the clients and their support tickets.
+
+mod clients;
+mod overview;
+mod plans;
+mod pools;
+mod tickets;
+mod words;
+
+#[cfg(test)]
+mod tests;
+
+use opendc_sim::{Command, CommandError};
+use opendc_ui::{Pass, Rect, WidgetId, theme};
+
+use super::{Action, Hud, Screen, World};
+use crate::strings::Strings;
+
+const BUTTON: i32 = 16;
+const TALL_ROW: i32 = 22;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Overview,
+    Pools,
+    Plans,
+    Clients,
+    Tickets,
+}
+
+impl Tab {
+    pub const ALL: [Self; 5] = [
+        Self::Overview,
+        Self::Pools,
+        Self::Plans,
+        Self::Clients,
+        Self::Tickets,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Overview => "overview",
+            Self::Pools => "pools",
+            Self::Plans => "plans",
+            Self::Clients => "clients",
+            Self::Tickets => "tickets",
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct BusinessState {
+    pub tab: Tab,
+    pools: pools::PoolsState,
+    plans: plans::PlansState,
+    /// The chosen client, by number.
+    client: Option<u32>,
+    /// The client whose service is to be ended, once asked twice.
+    ending: Option<u32>,
+}
+
+#[cfg(test)]
+impl BusinessState {
+    pub fn show_pool(&mut self, number: u32, server: Option<u32>) {
+        self.tab = Tab::Pools;
+        self.pools.pool = Some(number);
+        self.pools.server = server;
+    }
+
+    pub fn show_plan(&mut self, number: u32) {
+        self.tab = Tab::Plans;
+        self.plans.open(number);
+    }
+
+    pub fn show_client(&mut self, number: u32) {
+        self.tab = Tab::Clients;
+        self.client = Some(number);
+    }
+}
+
+/// Why a command would be refused, if it would.
+fn refusal(world: &World<'_>, command: &Command) -> Option<CommandError> {
+    world.game.quote(world.registry, command).error
+}
+
+/// A button that issues a command, out of use while the command would be
+/// refused. Its tooltip says why.
+fn command_button(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    (id, rect): (WidgetId, Rect),
+    label: &str,
+    command: Command,
+    actions: &mut Vec<Action>,
+) -> Option<CommandError> {
+    let error = refusal(world, &command);
+    let tip = error.map_or_else(String::new, |e| strings.get(e.key()));
+    if super::servers::action_button(pass, id, rect, label, error.is_none(), &tip) {
+        actions.push(Action::Issue(command));
+    }
+    error
+}
+
+impl Hud {
+    pub(super) fn business_window(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        actions: &mut Vec<Action>,
+    ) {
+        let title = self.strings.get("ui.window.business");
+        let area = pass.window(Screen::Business.id(), &title, theme::TITLE_BROWN);
+        let waiting = world
+            .game
+            .business()
+            .clients()
+            .filter(|c| c.state == opendc_sim::business::ClientState::Requested)
+            .count();
+        let open = world.game.business().tickets().len();
+        let mut x = area.x;
+        for (i, tab) in Tab::ALL.into_iter().enumerate() {
+            let mut label = self.strings.get(&format!("ui.business.tab.{}", tab.name()));
+            // What wants attention is counted on the tab.
+            let count = match tab {
+                Tab::Clients => waiting,
+                Tab::Tickets => open,
+                _ => 0,
+            };
+            if count > 0 {
+                label = format!("{label} ({count})");
+            }
+            let rect = Rect::new(x, area.y, 92, BUTTON);
+            let on = self.business.tab == tab;
+            if pass.button(WidgetId("business.tab", i as u32), rect, &label, on, "") {
+                self.business.tab = tab;
+                self.business.ending = None;
+            }
+            x += 94;
+        }
+        let top = area.y + BUTTON + 4;
+        let body = Rect::new(area.x, top, area.w, area.bottom() - top);
+        match self.business.tab {
+            Tab::Overview => self.overview_tab(pass, world, body),
+            Tab::Pools => self.pools_tab(pass, world, body, actions),
+            Tab::Plans => self.plans_tab(pass, world, body, actions),
+            Tab::Clients => self.clients_tab(pass, world, body, actions),
+            Tab::Tickets => self.tickets_tab(pass, world, body, actions),
+        }
+    }
+}

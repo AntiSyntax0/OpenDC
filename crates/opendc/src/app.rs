@@ -547,6 +547,7 @@ impl App {
             }
             KeyCode::KeyK => Some(Action::Toggle(Screen::Rack)),
             KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
+            KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
             KeyCode::KeyX => Some(Action::SetRemove(!self.remove)),
             KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
             KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),
@@ -625,7 +626,7 @@ impl ApplicationHandler for App {
                     screen.open(&mut self.ui);
                 }
                 // Without a start on the command line, ask for one.
-                if self.options.start.is_none() && self.options.commands.is_none() {
+                if self.options.start.is_none() && self.options.commands.is_empty() {
                     Screen::NewGame.open(&mut self.ui);
                     self.clock
                         .set_speed(&self.registry, Speed::Paused, Instant::now());

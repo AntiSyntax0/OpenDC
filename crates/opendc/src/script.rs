@@ -6,6 +6,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use opendc_data::{Id, Registry};
 use opendc_sim::Command;
+use opendc_sim::business::terms_from_template;
 use opendc_sim::server::Design;
 use serde::Deserialize;
 
@@ -17,7 +18,7 @@ struct Script {
     command: Vec<Step>,
 }
 
-/// One entry of a script: a command, or one of two conveniences.
+/// One entry of a script: a command, or one of a few conveniences.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub enum Step {
@@ -30,6 +31,12 @@ pub enum Step {
         order: Id,
         count: u8,
         name: String,
+    },
+    /// Offers a ready-made plan, sold from the pool with this number.
+    Offer {
+        offer: Id,
+        #[serde(default)]
+        pool: Option<u32>,
     },
     Command(Box<Command>),
 }
@@ -57,6 +64,16 @@ pub fn apply(registry: &Registry, clock: &mut Clock, steps: &[Step]) -> Result<(
                     name: name.clone(),
                     design,
                     count: *count,
+                }
+            }
+            Step::Offer { offer, pool } => {
+                let mut terms = terms_from_template(registry, offer)
+                    .with_context(|| format!("there is no ready-made plan {offer}"))?;
+                terms.pool = *pool;
+                Command::SavePlan {
+                    number: None,
+                    terms: Box::new(terms),
+                    keep_old_prices: false,
                 }
             }
             Step::Command(command) => (**command).clone(),

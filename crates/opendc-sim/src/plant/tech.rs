@@ -26,6 +26,8 @@ pub enum Task {
     Install(u32),
     /// Running a cable.
     Cable(u32),
+    /// A support ticket that needs hands on a machine.
+    Ticket { number: u32, gear: u32 },
 }
 
 /// One job: what the player asked for at once.
@@ -70,6 +72,8 @@ impl Plant {
 
     fn minutes_for(&self, registry: &Registry, task: Task) -> u16 {
         match task {
+            // Ticket work comes with its own length.
+            Task::Ticket { .. } => 0,
             Task::Install(id) => match self.item(id).map(|g| &g.kind) {
                 Some(Kind::Rack(_)) => INSTALL_MINUTES_RACK,
                 Some(Kind::Panel(_)) => INSTALL_MINUTES_PANEL,
@@ -89,6 +93,25 @@ impl Plant {
         }
     }
 
+    /// Adds a job to see to a ticket at a machine.
+    pub(crate) fn add_ticket_work(&mut self, number: u32, gear: u32, minutes: u16) {
+        let task = Task::Ticket { number, gear };
+        let job = self.next_number();
+        self.jobs.push_back(Work {
+            number: job,
+            tasks: vec![(task, minutes)],
+        });
+    }
+
+    /// Calls off the work on a ticket.
+    pub(crate) fn drop_ticket_work(&mut self, number: u32) {
+        for work in &mut self.jobs {
+            work.tasks
+                .retain(|&(t, _)| !matches!(t, Task::Ticket { number: n, .. } if n == number));
+        }
+        self.jobs.retain(|w| !w.tasks.is_empty());
+    }
+
     pub(super) fn drop_task(&mut self, task: Task) {
         for work in &mut self.jobs {
             work.tasks.retain(|&(t, _)| t != task);
@@ -100,6 +123,7 @@ impl Plant {
     pub fn waits_for(&self, campus: &Campus, task: Task) -> Option<Wait> {
         let installed = |id: u32| self.item(id).is_some_and(|g| g.installed);
         match task {
+            Task::Ticket { gear, .. } => (!installed(gear)).then_some(Wait::Equipment),
             Task::Install(id) => match self.item(id)?.place {
                 Place::Floor { tile, .. } => {
                     let built = campus.floor(tile).is_some_and(|f| f.todo == 0);
@@ -166,7 +190,7 @@ impl Plant {
     /// Where the work of a task is done.
     pub fn task_tile(&self, campus: &Campus, task: Task) -> Option<Tile> {
         match task {
-            Task::Install(id) => self.tile_of(id),
+            Task::Install(id) | Task::Ticket { gear: id, .. } => self.tile_of(id),
             Task::Cable(id) => {
                 let link = self.link(id)?;
                 [link.a, link.b].into_iter().find_map(|end| match end {
@@ -218,18 +242,24 @@ impl Plant {
     }
 
     /// One minute of the technician's time, after the trucks have moved.
-    pub(crate) fn step_tech(&mut self, campus: &Campus, now: u64, street: &mut Street) {
+    /// Returns the number of a ticket finished in it.
+    pub(crate) fn step_tech(
+        &mut self,
+        campus: &Campus,
+        now: u64,
+        street: &mut Street,
+    ) -> Option<u32> {
         let task = self.next_task(campus);
         let tile = task.and_then(|t| self.task_tile(campus, t));
         let Some(tech) = &mut self.tech else {
-            return;
+            return None;
         };
         if tech.phase == CrewPhase::Leaving {
             tech.minutes += 1;
             if tech.minutes >= CREW_LEAVING_MINUTES {
                 self.tech = None;
             }
-            return;
+            return None;
         }
         let (Some(task), Some(tile)) = (task, tile) else {
             let not_there = street
@@ -239,7 +269,7 @@ impl Plant {
             if tech.phase == CrewPhase::Arriving && not_there {
                 street.remove(Caller::Technician, now);
                 self.tech = None;
-                return;
+                return None;
             }
             let been = match tech.phase {
                 CrewPhase::Arriving => CREW_ARRIVAL_MINUTES - tech.minutes,
@@ -247,7 +277,7 @@ impl Plant {
             };
             (tech.phase, tech.minutes) = (CrewPhase::Leaving, been + 1);
             street.leave(Caller::Technician, now.saturating_sub(u64::from(been) + 1));
-            return;
+            return None;
         };
         if tech.phase == CrewPhase::Arriving {
             (tech.at, tech.from) = (tile, tile);
@@ -263,27 +293,25 @@ impl Plant {
                 (tech.phase, tech.minutes) = (CrewPhase::Working, 0);
                 tech.moved_tick = now;
             }
-            return;
+            return None;
         }
         if tech.at != tile {
             (tech.from, tech.at) = (tech.at, tile);
             tech.moved_tick = now;
         }
-        self.work_on(task);
+        self.work_on(task)
     }
 
-    fn work_on(&mut self, task: Task) {
+    fn work_on(&mut self, task: Task) -> Option<u32> {
         let left = self
             .jobs
             .iter_mut()
             .flat_map(|w| &mut w.tasks)
             .find(|(t, _)| *t == task);
-        let Some((_, left)) = left else {
-            return;
-        };
+        let (_, left) = left?;
         *left = left.saturating_sub(1);
         if *left > 0 {
-            return;
+            return None;
         }
         self.drop_task(task);
         match task {
@@ -297,7 +325,9 @@ impl Plant {
                     link.installed = true;
                 }
             }
+            Task::Ticket { number, .. } => return Some(number),
         }
+        None
     }
 }
 

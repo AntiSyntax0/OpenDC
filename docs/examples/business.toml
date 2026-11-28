@@ -1,0 +1,53 @@
+# A company that has started to sell, in the room that racks.toml builds. Run
+# the two in turn:
+#
+#   opendc --start base:start/starter_room \
+#       --commands docs/examples/racks.toml \
+#       --commands docs/examples/business.toml --open business
+#
+# `offer` puts a ready-made plan on sale. Pools and plans are numbered from the
+# same count, in the order they are made.
+
+# Pool 1 sells virtual servers, pool 2 web hosting and pool 3 whole servers.
+[[command]]
+CreatePool = { name = "Virtual", system = "base:os/trestle" }
+
+[[command]]
+CreatePool = { name = "Web", system = "base:os/porchlight" }
+
+[[command]]
+CreatePool = { name = "Metal", system = "base:os/larkspur" }
+
+[[command]]
+SetOversell = { pool = 1, oversell = { cpu = 300, memory = 100, disk = 150 } }
+
+[[command]]
+AssignServer = { gear = 7, pool = 1 }
+
+[[command]]
+AssignServer = { gear = 8, pool = 2 }
+
+[[command]]
+AssignServer = { gear = 9, pool = 3 }
+
+[[command]]
+offer = "base:plan_template/vps_small"
+pool = 1
+
+[[command]]
+offer = "base:plan_template/vps_medium"
+pool = 1
+
+[[command]]
+offer = "base:plan_template/web_10"
+pool = 2
+
+# The open rack is for clients' own hardware.
+[[command]]
+SetColoRack = { rack = 6, on = true }
+
+[[command]]
+offer = "base:plan_template/colo_1u"
+
+[[command]]
+wait = 43200

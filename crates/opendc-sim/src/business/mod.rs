@@ -1,0 +1,208 @@
+//! Selling to clients: pools of servers, the plans on offer, the clients who
+//! take them, their support tickets and the money that comes and goes.
+
+mod clients;
+mod colo;
+mod market;
+mod money;
+mod plans;
+mod pools;
+mod support;
+mod traffic;
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use opendc_data::{Date, Id, Registry};
+use serde::{Deserialize, Serialize};
+
+use crate::campus::Campus;
+use crate::plant::{Network, Plant, PowerFlow};
+use crate::server::Shop;
+use crate::{Company, Rng, TICKS_PER_DAY};
+
+pub use clients::{Client, ClientState, Leaving, Span, Waiting};
+pub use colo::units_of;
+pub use market::{Lost, Unmet, buy_chance};
+pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
+pub use plans::{
+    MAX_PLANS, Plan, PlanAddon, PlanTerms, Promo, going_rate, rate_of, terms_from_template,
+};
+pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
+pub use support::{Priority, SUPPORT_HOURS, Ticket};
+pub use traffic::{HostLoad, LinkLoad, Traffic, hour_percent};
+
+/// Reputation runs from nothing to this.
+pub const MAX_REPUTATION: u32 = 1000;
+const START_REPUTATION: u32 = 100;
+/// Standing is reputation in thousandths.
+const STANDING: i64 = 1000;
+/// Game minutes between looks at what is up and what is down.
+pub const SAMPLE_MINUTES: u32 = 10;
+/// Pieces of news kept.
+const NEWS_KEPT: usize = 60;
+/// Months of summaries kept.
+const MONTHS_KEPT: usize = 24;
+
+/// Something worth telling the player.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct News {
+    pub date: Date,
+    pub client: String,
+    /// The name of the plan.
+    pub plan: String,
+    pub event: Event,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Event {
+    /// Asked to buy a plan that needs approval.
+    Asked,
+    Signed,
+    /// Service began.
+    Started,
+    Upgraded,
+    Left(Leaving),
+    /// Utilities were disconnected over unpaid bills.
+    CutOff,
+    Reconnected,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Business {
+    /// Days since the game began.
+    day: u32,
+    standing: i64,
+    pools: Vec<Pool>,
+    members: BTreeMap<u32, Member>,
+    plans: Vec<Plan>,
+    clients: BTreeMap<u32, Client>,
+    tickets: Vec<Ticket>,
+    automated: BTreeSet<Id>,
+    priorities: BTreeMap<Id, Priority>,
+    /// Racks whose free space is for sale.
+    colo_racks: BTreeSet<u32>,
+    traffic: Traffic,
+    books: money::Books,
+    lost: BTreeMap<Lost, u32>,
+    unmet: VecDeque<Unmet>,
+    news: VecDeque<News>,
+    /// The last number given to a pool, plan, client or ticket.
+    numbered: u32,
+}
+
+/// The rest of the game, as the business sees and changes it.
+pub(crate) struct Ground<'a> {
+    pub registry: &'a Registry,
+    pub plant: &'a mut Plant,
+    pub shop: &'a mut Shop,
+    pub campus: &'a mut Campus,
+    pub company: &'a mut Company,
+    pub rng: &'a mut Rng,
+    pub date: Date,
+    pub now: u64,
+}
+
+impl Default for Business {
+    fn default() -> Self {
+        Self {
+            day: 0,
+            standing: i64::from(START_REPUTATION) * STANDING,
+            pools: Vec::new(),
+            members: BTreeMap::new(),
+            plans: Vec::new(),
+            clients: BTreeMap::new(),
+            tickets: Vec::new(),
+            automated: BTreeSet::new(),
+            priorities: BTreeMap::new(),
+            colo_racks: BTreeSet::new(),
+            traffic: Traffic::default(),
+            books: money::Books::default(),
+            lost: BTreeMap::new(),
+            unmet: VecDeque::new(),
+            news: VecDeque::new(),
+            numbered: 0,
+        }
+    }
+}
+
+impl Business {
+    pub fn reputation(&self) -> u32 {
+        u32::try_from(self.standing / STANDING).unwrap_or(0)
+    }
+
+    /// Days since the game began.
+    pub fn day(&self) -> u32 {
+        self.day
+    }
+
+    /// News, oldest first.
+    pub fn news(&self) -> impl DoubleEndedIterator<Item = &News> {
+        self.news.iter()
+    }
+
+    fn next_number(&mut self) -> u32 {
+        self.numbered += 1;
+        self.numbered
+    }
+
+    fn tell(&mut self, date: Date, client: &str, plan: &str, event: Event) {
+        if self.news.len() == NEWS_KEPT {
+            self.news.pop_front();
+        }
+        self.news.push_back(News {
+            date,
+            client: client.to_owned(),
+            plan: plan.to_owned(),
+            event,
+        });
+    }
+
+    /// Moves reputation by thousandths of a point.
+    fn credit(&mut self, thousandths: i64) {
+        let top = i64::from(MAX_REPUTATION) * STANDING;
+        self.standing = self.standing.saturating_add(thousandths).clamp(0, top);
+    }
+
+    /// One game minute, after the equipment has had its turn.
+    pub(crate) fn step(&mut self, ground: &mut Ground<'_>) {
+        let minute = (ground.now % u64::from(TICKS_PER_DAY)) as u32;
+        if minute.is_multiple_of(SAMPLE_MINUTES) {
+            let power = ground.plant.power_flow(ground.registry, ground.campus);
+            let network = ground.plant.network(ground.registry, ground.campus, &power);
+            self.sample(ground, &power, &network);
+            if minute.is_multiple_of(60) {
+                self.hour(ground, &network, minute / 60);
+            }
+        }
+        self.work_support(ground, minute);
+    }
+
+    fn sample(&mut self, ground: &mut Ground<'_>, power: &PowerFlow, network: &Network) {
+        self.meter(power);
+        self.install_systems(network);
+        self.watch_clients(ground, power, network);
+    }
+
+    fn hour(&mut self, ground: &mut Ground<'_>, network: &Network, hour: u32) {
+        self.settle_debt(ground);
+        self.arrange_colo(ground);
+        self.measure_traffic(ground, network, hour);
+        self.raise_tickets(ground);
+        self.shoppers(ground);
+    }
+
+    /// Settles the day that is ending. Called at midnight, before the date
+    /// moves on.
+    pub(crate) fn end_day(&mut self, ground: &mut Ground<'_>) {
+        self.age_tickets(ground);
+        self.bill_clients(ground);
+        self.judge_clients(ground);
+        self.pay_costs(ground);
+        self.count_debt(ground);
+        if ground.date.next().month() != ground.date.month() {
+            self.close_month(ground);
+        }
+        self.age_plans();
+        self.day += 1;
+    }
+}

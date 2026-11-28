@@ -36,6 +36,25 @@ build_minutes = 30
 door = true
 sprite = "base:sprite/door"
 
+[[wall]]
+id = "mesh"
+name = "Cage fence"
+description = "Wire mesh on steel posts. Floor closed in with it makes a private cage for a client."
+price = 35
+build_minutes = 8
+door = false
+cage = true
+sprite = "base:sprite/mesh"
+
+[[wall]]
+id = "mesh_door"
+name = "Cage door"
+price = 320
+build_minutes = 20
+door = true
+cage = true
+sprite = "base:sprite/mesh_door"
+
 [[tray]]
 id = "power_overhead"
 name = "Overhead power tray"

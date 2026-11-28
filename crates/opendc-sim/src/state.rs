@@ -6,6 +6,7 @@ use std::fmt;
 use opendc_data::{Date, Id, Registry, fnv1a64};
 use serde::{Deserialize, Serialize};
 
+use crate::business::{Business, Ground, Ledger};
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
 use crate::plant::{Network, Plant, PowerFlow};
@@ -38,9 +39,7 @@ pub struct Company {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaySummary {
     pub date: Date,
-    pub interest: Money,
-    /// Utility connection fees.
-    pub utilities: Money,
+    pub ledger: Ledger,
     pub closing_cash: Money,
 }
 
@@ -83,6 +82,7 @@ pub struct GameState {
     pub(crate) campus: Campus,
     pub(crate) shop: Shop,
     pub(crate) plant: Plant,
+    pub(crate) business: Business,
     street: Street,
     rng: Rng,
     history: VecDeque<DaySummary>,
@@ -125,6 +125,7 @@ impl GameState {
             campus,
             shop: Shop::default(),
             plant: Plant::new(options.region.clone(), start.free_store_units),
+            business: Business::default(),
             street: Street::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
@@ -162,6 +163,11 @@ impl GameState {
         &self.plant
     }
 
+    /// Pools, plans, clients and the books.
+    pub fn business(&self) -> &Business {
+        &self.business
+    }
+
     /// Where the electricity is going at the moment.
     pub fn power_flow(&self, registry: &Registry) -> PowerFlow {
         self.plant.power_flow(registry, &self.campus)
@@ -188,7 +194,7 @@ impl GameState {
     pub fn step(&mut self, registry: &Registry) {
         self.tick += 1;
         if self.minute_of_day() == 0 {
-            self.end_day();
+            self.end_day(registry);
         }
         let now = self.tick;
         self.campus.call_trucks(now, &mut self.street);
@@ -203,11 +209,34 @@ impl GameState {
         if !delivered.is_empty() {
             self.plant.claim();
         }
-        self.plant.step_tech(&self.campus, now, &mut self.street);
+        let ticket = self.plant.step_tech(&self.campus, now, &mut self.street);
         self.plant.step_power(registry, &self.campus);
+        let (business, mut ground) = self.ground(registry);
+        if let Some(number) = ticket {
+            business.resolve(&mut ground, number);
+        }
+        business.step(&mut ground);
     }
 
-    fn end_day(&mut self) {
+    /// The business, and the rest of the game as it sees it.
+    pub(crate) fn ground<'a>(
+        &'a mut self,
+        registry: &'a Registry,
+    ) -> (&'a mut Business, Ground<'a>) {
+        let ground = Ground {
+            registry,
+            plant: &mut self.plant,
+            shop: &mut self.shop,
+            campus: &mut self.campus,
+            company: &mut self.company,
+            rng: &mut self.rng,
+            date: self.date,
+            now: self.tick,
+        };
+        (&mut self.business, ground)
+    }
+
+    fn end_day(&mut self, registry: &Registry) {
         let company = &mut self.company;
         let accrued = i128::from(company.loan.cents()) * i128::from(company.loan_rate_bps)
             + i128::from(company.interest_remainder);
@@ -224,14 +253,18 @@ impl GameState {
         company.fee_remainder = (accrued % DAYS_PER_YEAR) as u32;
         company.cash = company.cash.minus(utilities);
 
+        self.business.record_charges(interest, utilities);
+        let (business, mut ground) = self.ground(registry);
+        business.end_day(&mut ground);
+        let ledger = self.business.close_day();
+
         if self.history.len() == HISTORY_DAYS {
             self.history.pop_front();
         }
         self.history.push_back(DaySummary {
             date: self.date,
-            interest,
-            utilities,
-            closing_cash: company.cash,
+            ledger,
+            closing_cash: self.company.cash,
         });
         self.date = self.date.next();
     }

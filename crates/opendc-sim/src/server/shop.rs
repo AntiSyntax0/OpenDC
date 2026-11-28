@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{Design, part_listing, report, unavailable};
 use crate::campus::{CREW_ARRIVAL_MINUTES, Caller, FRONT_MINUTES, Street};
 use crate::command::valid_name;
+use crate::plant::ClientGear;
 use crate::{CommandError, Money};
 
 pub const MAX_DESIGNS: usize = 100;
@@ -34,6 +35,8 @@ pub struct SavedDesign {
 pub enum Goods {
     /// A server, put together to order.
     Server(Box<Design>),
+    /// A colocation client's own hardware, on its way to be racked.
+    Client(ClientGear),
     /// Anything sold ready-made.
     Part {
         part: Id,
@@ -94,6 +97,7 @@ fn times(amount: Money, count: u16) -> Money {
 pub fn goods_price(registry: &Registry, goods: &Goods) -> Option<Money> {
     match goods {
         Goods::Server(design) => price(registry, design),
+        Goods::Client(_) => Some(Money::ZERO),
         Goods::Part { part, length_m } => {
             let listing = registry.listing(part)?;
             let per_metre = registry
@@ -112,11 +116,20 @@ pub fn goods_price(registry: &Registry, goods: &Goods) -> Option<Money> {
 pub fn goods_minutes(registry: &Registry, goods: &Goods) -> u64 {
     match goods {
         Goods::Server(design) => delivery_minutes(registry, design),
+        // The client says when it will come.
+        Goods::Client(_) => HANDLING_MINUTES,
         Goods::Part { part, .. } => {
             let hours = registry.listing(part).map_or(0, |l| l.lead_hours);
             u64::from(hours) * 60 + HANDLING_MINUTES
         }
     }
+}
+
+/// Whether suppliers sell a part to a company with this reputation.
+pub fn trusted_with(registry: &Registry, part: &Id, reputation: u32) -> bool {
+    registry
+        .listing(part)
+        .is_none_or(|l| l.reputation <= reputation)
 }
 
 /// Whether a part can be bought on a date in the size asked for.
@@ -253,6 +266,7 @@ impl Shop {
         name: &str,
         design: &Design,
         count: u8,
+        reputation: u32,
     ) -> Result<Money, CommandError> {
         if !valid_name(name) {
             return Err(CommandError::InvalidName);
@@ -269,6 +283,9 @@ impl Shop {
         if parts_of(design).any(|id| unavailable(registry, id, date).is_some()) {
             return Err(CommandError::NotSold);
         }
+        if parts_of(design).any(|id| !trusted_with(registry, id, reputation)) {
+            return Err(CommandError::NeedsReputation);
+        }
         let goods = Goods::Server(Box::new(design.clone()));
         self.place(registry, now, name, goods, count.into())
     }
@@ -281,6 +298,7 @@ impl Shop {
         part: &Id,
         length_m: u16,
         count: u16,
+        reputation: u32,
     ) -> Result<Money, CommandError> {
         if count == 0 {
             return Err(CommandError::NothingToDo);
@@ -289,6 +307,9 @@ impl Shop {
             return Err(CommandError::TooMuchAtOnce);
         }
         check_part(registry, date, part, length_m)?;
+        if !trusted_with(registry, part, reputation) {
+            return Err(CommandError::NeedsReputation);
+        }
         let name = registry.name_of(part).unwrap_or_default().to_owned();
         let goods = Goods::Part {
             part: part.clone(),
@@ -350,7 +371,7 @@ impl Shop {
         let open = self
             .orders
             .iter_mut()
-            .find(|o| o.supplies && !due_to_call(o, now));
+            .find(|o| o.supplies && o.name.is_empty() && !due_to_call(o, now));
         match open {
             Some(order) => {
                 for line in lines {
@@ -378,6 +399,35 @@ impl Shop {
             }
         }
         Ok(cost)
+    }
+
+    /// Has a colocation client send their hardware, to arrive after
+    /// `minutes`.
+    pub(crate) fn ship_client(&mut self, now: u64, minutes: u64, name: &str, gear: &[ClientGear]) {
+        let lines = gear
+            .iter()
+            .map(|&gear| Line {
+                goods: Goods::Client(gear),
+                count: 1,
+                paid_each: Money::ZERO,
+            })
+            .collect();
+        let number = self.next_number();
+        self.orders.push(Order {
+            number,
+            name: name.to_owned(),
+            lines,
+            ordered_tick: now,
+            arrives_tick: now.saturating_add(minutes),
+            supplies: true,
+        });
+    }
+
+    /// Calls off a client's shipment that has not arrived.
+    pub(crate) fn recall_client(&mut self, client: u32) {
+        let theirs = |line: &Line| matches!(line.goods, Goods::Client(g) if g.client == client);
+        self.orders
+            .retain(|o| o.lines.is_empty() || !o.lines.iter().all(theirs));
     }
 
     /// Cancels an order and returns what had been paid for it.

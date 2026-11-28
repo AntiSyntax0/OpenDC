@@ -224,6 +224,13 @@ registry! {
         server_design: ServerDesign,
         region: Region,
         shelving: Shelving,
+        os: Os,
+        service_type: ServiceType,
+        market: Market,
+        addon: Addon,
+        segment: Segment,
+        ticket: Ticket,
+        plan_template: PlanTemplate,
     }
     parts {
         chassis: Chassis,

@@ -7,6 +7,7 @@ use opendc_data::geom::{Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
+use crate::business::{Business, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::plant::{LinkSpec, MAX_GEAR, Placement, Plant};
 use crate::server::{Design, Shop};
@@ -138,6 +139,60 @@ pub enum Command {
     RemoveHookup {
         hookup: u32,
     },
+    /// Starts a pool of servers that will run one operating system.
+    CreatePool {
+        name: String,
+        system: Id,
+    },
+    RenamePool {
+        pool: u32,
+        name: String,
+    },
+    DeletePool {
+        pool: u32,
+    },
+    SetOversell {
+        pool: u32,
+        oversell: Oversell,
+    },
+    /// Puts a server in a pool, or takes it out of the one it is in.
+    AssignServer {
+        gear: u32,
+        pool: Option<u32>,
+    },
+    /// Saves a new plan, or changes one.
+    SavePlan {
+        number: Option<u32>,
+        terms: Box<PlanTerms>,
+        /// Whether those who have the plan go on paying what they did.
+        keep_old_prices: bool,
+    },
+    DeletePlan {
+        plan: u32,
+    },
+    /// Accepts or declines an order that waits for approval.
+    AnswerRequest {
+        client: u32,
+        accept: bool,
+    },
+    /// Ends a client's service.
+    DropClient {
+        client: u32,
+    },
+    SetTicketPriority {
+        kind: Id,
+        priority: Priority,
+    },
+    /// Buys or drops the tools that see to a kind of ticket by themselves.
+    SetAutomation {
+        kind: Id,
+        on: bool,
+    },
+    /// Offers a rack's free space for colocation, or stops.
+    SetColoRack {
+        rack: u32,
+        on: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +261,22 @@ pub enum CommandError {
     CablesThere,
     SupplyOrdersFixed,
     UnknownLink,
+    NeedsReputation,
+    UnknownPool,
+    UnknownPlan,
+    UnknownClient,
+    BadPlan,
+    NeedsPool,
+    WrongPool,
+    PoolInUse,
+    PlanInUse,
+    NotAServer,
+    ServerInUse,
+    NoRoom,
+    CannotAutomate,
+    RackRented,
+    SpaceRented,
+    ClientEquipment,
 }
 
 impl CommandError {
@@ -276,6 +347,22 @@ impl CommandError {
             Self::CablesThere => "error.cables_there",
             Self::SupplyOrdersFixed => "error.supply_orders_fixed",
             Self::UnknownLink => "error.unknown_link",
+            Self::NeedsReputation => "error.needs_reputation",
+            Self::UnknownPool => "error.unknown_pool",
+            Self::UnknownPlan => "error.unknown_plan",
+            Self::UnknownClient => "error.unknown_client",
+            Self::BadPlan => "error.bad_plan",
+            Self::NeedsPool => "error.needs_pool",
+            Self::WrongPool => "error.wrong_pool",
+            Self::PoolInUse => "error.pool_in_use",
+            Self::PlanInUse => "error.plan_in_use",
+            Self::NotAServer => "error.not_a_server",
+            Self::ServerInUse => "error.server_in_use",
+            Self::NoRoom => "error.no_room",
+            Self::CannotAutomate => "error.cannot_automate",
+            Self::RackRented => "error.rack_rented",
+            Self::SpaceRented => "error.space_rented",
+            Self::ClientEquipment => "error.client_equipment",
         }
     }
 }
@@ -316,7 +403,9 @@ struct Work {
 enum Change {
     Campus(Box<Campus>),
     Shop(Box<Shop>),
-    Plant(Box<(Plant, Shop)>),
+    Plant(Box<(Plant, Shop, Business)>),
+    /// A change that reaches many parts of the game.
+    Whole(Box<GameState>),
 }
 
 impl GameState {
@@ -352,7 +441,8 @@ impl GameState {
                 match work.change {
                     Change::Campus(campus) => self.campus = *campus,
                     Change::Shop(shop) => self.shop = *shop,
-                    Change::Plant(both) => (self.plant, self.shop) = *both,
+                    Change::Plant(all) => (self.plant, self.shop, self.business) = *all,
+                    Change::Whole(state) => *self = *state,
                 }
                 self.company.cash = self.company.cash.minus(work.cost);
             }
@@ -393,6 +483,9 @@ impl GameState {
     /// Works on a copy of the part of the state that a command changes, so
     /// that a refused command leaves no trace.
     fn prepare(&self, registry: &Registry, command: &Command) -> Result<Work, CommandError> {
+        if let Some(work) = self.prepare_business(registry, command)? {
+            return Ok(work);
+        }
         if let Some(work) = self.prepare_shop(registry, command)? {
             return Ok(work);
         }
@@ -444,6 +537,18 @@ impl GameState {
             | Command::SwitchBreaker { .. }
             | Command::ResetMain { .. }
             | Command::SetLoadTest { .. } => unreachable!("handled by the plant"),
+            Command::CreatePool { .. }
+            | Command::RenamePool { .. }
+            | Command::DeletePool { .. }
+            | Command::SetOversell { .. }
+            | Command::AssignServer { .. }
+            | Command::SavePlan { .. }
+            | Command::DeletePlan { .. }
+            | Command::AnswerRequest { .. }
+            | Command::DropClient { .. }
+            | Command::SetTicketPriority { .. }
+            | Command::SetAutomation { .. }
+            | Command::SetColoRack { .. } => unreachable!("handled by the business"),
         };
         // Nothing may be built over, or taken from under, what is installed.
         self.plant.check_campus(&campus)?;
@@ -451,6 +556,71 @@ impl GameState {
             change: Change::Campus(Box::new(campus)),
             cost,
         })
+    }
+
+    /// [`GameState::prepare`] for commands about selling. Returns nothing for
+    /// others.
+    fn prepare_business(
+        &self,
+        registry: &Registry,
+        command: &Command,
+    ) -> Result<Option<Work>, CommandError> {
+        let selling = matches!(
+            command,
+            Command::CreatePool { .. }
+                | Command::RenamePool { .. }
+                | Command::DeletePool { .. }
+                | Command::SetOversell { .. }
+                | Command::AssignServer { .. }
+                | Command::SavePlan { .. }
+                | Command::DeletePlan { .. }
+                | Command::AnswerRequest { .. }
+                | Command::DropClient { .. }
+                | Command::SetTicketPriority { .. }
+                | Command::SetAutomation { .. }
+                | Command::SetColoRack { .. }
+        );
+        if !selling {
+            return Ok(None);
+        }
+        let mut state = self.clone();
+        let mut cost = Money::ZERO;
+        let (business, mut ground) = state.ground(registry);
+        match command {
+            Command::CreatePool { name, system } => {
+                business.create_pool(registry, name, system)?;
+            }
+            Command::RenamePool { pool, name } => business.rename_pool(*pool, name)?,
+            &Command::DeletePool { pool } => business.delete_pool(pool)?,
+            &Command::SetOversell { pool, oversell } => business.set_oversell(pool, oversell)?,
+            &Command::AssignServer { gear, pool } => {
+                business.assign(registry, ground.plant, gear, pool)?;
+            }
+            Command::SavePlan {
+                number,
+                terms,
+                keep_old_prices,
+            } => business.save_plan(registry, *number, terms, *keep_old_prices)?,
+            &Command::DeletePlan { plan } => business.delete_plan(plan)?,
+            &Command::AnswerRequest { client, accept } => {
+                business.answer_request(&mut ground, client, accept)?;
+            }
+            &Command::DropClient { client } => business.drop_client(&mut ground, client)?,
+            Command::SetTicketPriority { kind, priority } => {
+                business.set_priority(registry, kind, *priority)?;
+            }
+            Command::SetAutomation { kind, on } => {
+                cost = business.set_automation(registry, ground.plant, kind, *on)?;
+            }
+            &Command::SetColoRack { rack, on } => {
+                business.set_colo_rack(ground.plant, rack, on)?;
+            }
+            _ => unreachable!("matched above"),
+        }
+        Ok(Some(Work {
+            change: Change::Whole(Box::new(state)),
+            cost,
+        }))
     }
 
     /// [`GameState::prepare`] for server commands. Returns nothing for others.
@@ -486,7 +656,8 @@ impl GameState {
                 count,
             } => {
                 let when = (self.date(), self.tick());
-                let cost = shop.order(registry, when, name, design, *count)?;
+                let reputation = self.business.reputation();
+                let cost = shop.order(registry, when, name, design, *count, reputation)?;
                 self.check_room(registry, &shop)?;
                 cost
             }
@@ -497,7 +668,8 @@ impl GameState {
             } => {
                 self.check_region(registry, part)?;
                 let when = (self.date(), self.tick());
-                let cost = shop.order_parts(registry, when, part, *length_m, *count)?;
+                let reputation = self.business.reputation();
+                let cost = shop.order_parts(registry, when, part, *length_m, *count, reputation)?;
                 self.check_room(registry, &shop)?;
                 cost
             }
@@ -554,10 +726,17 @@ impl GameState {
             _ => return Ok(None),
         };
         let mut shop = self.shop.clone();
+        let mut business = self.business.clone();
         let mut cost = Money::ZERO;
         match command {
-            Command::Install { items } => plant.install(registry, &self.campus, items)?,
-            Command::Remove { gear } => plant.remove(gear)?,
+            Command::Install { items } => {
+                plant.install(registry, &self.campus, items)?;
+                business.check_spaces(registry, &plant, items)?;
+            }
+            Command::Remove { gear } => {
+                plant.remove(gear)?;
+                business.check_racks(&plant)?;
+            }
             Command::Connect { links } => {
                 let when = (self.date(), self.tick());
                 cost = plant.connect(registry, &self.campus, &mut shop, when, links)?;
@@ -573,8 +752,9 @@ impl GameState {
             &Command::SetLoadTest { gear, on } => plant.set_load_test(gear, on)?,
             _ => unreachable!("matched above"),
         }
+        business.check_tickets(&plant);
         Ok(Some(Work {
-            change: Change::Plant(Box::new((plant, shop))),
+            change: Change::Plant(Box::new((plant, shop, business))),
             cost,
         }))
     }

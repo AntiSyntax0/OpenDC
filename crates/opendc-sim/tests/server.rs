@@ -471,9 +471,14 @@ fn only_complete_designs_of_parts_on_sale_can_be_ordered() {
 
     let mut dear = preset(&registry, "compute");
     for index in 0..16 {
-        dear.set(slot(SlotKind::Memory, index), id("memory/ddr5r_128"));
+        dear.set(slot(SlotKind::Memory, index), id("memory/ddr5r_64"));
     }
     assert_eq!(refused(order(&dear, 8)), CommandError::NotEnoughCash);
+    // The biggest modules are only sold to firms with a name.
+    for index in 0..16 {
+        dear.set(slot(SlotKind::Memory, index), id("memory/ddr5r_128"));
+    }
+    assert_eq!(refused(order(&dear, 1)), CommandError::NeedsReputation);
 }
 
 #[test]

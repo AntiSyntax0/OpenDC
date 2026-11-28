@@ -24,7 +24,7 @@ pub fn order_name(strings: &Strings, registry: &Registry, order: &Order) -> Stri
     match order.lines.as_slice() {
         [line] => match &line.goods {
             Goods::Part { part, .. } => format!("{count} \u{d7} {}", name_of(registry, part)),
-            Goods::Server(_) => count,
+            Goods::Server(_) | Goods::Client(_) => count,
         },
         _ => strings.with("ui.servers.supplies", &count),
     }

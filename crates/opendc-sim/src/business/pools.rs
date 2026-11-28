@@ -1,0 +1,443 @@
+//! Pools of servers: what system they run, how far they are oversold and how
+//! much room they have left.
+
+use opendc_data::defs::{ProductKind, Role, Sizing};
+use opendc_data::{Id, Registry};
+use serde::{Deserialize, Serialize};
+
+use super::{Business, Client, PlanTerms};
+use crate::command::valid_name;
+use crate::plant::{Kind, Network, Place, Plant};
+use crate::{CommandError as E, server};
+
+pub const MAX_POOLS: usize = 30;
+/// The furthest anything can be oversold, in percent of what there is.
+pub const MAX_OVERSELL: u16 = 1600;
+
+/// How much of what a pool has may be sold, in percent. At 100, everything
+/// sold really exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Oversell {
+    pub cpu: u16,
+    pub memory: u16,
+    pub disk: u16,
+}
+
+impl Default for Oversell {
+    fn default() -> Self {
+        Self {
+            cpu: 100,
+            memory: 100,
+            disk: 100,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pool {
+    pub number: u32,
+    pub name: String,
+    /// The operating system its servers run.
+    pub system: Id,
+    pub oversell: Oversell,
+}
+
+/// A server that belongs to a pool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    pub pool: u32,
+    /// Minutes of installing its system still to do. It only goes on while the
+    /// server is online.
+    pub install_left: u16,
+    pub cores: u32,
+    pub threads: u32,
+    pub memory_gb: u32,
+    pub ssd_gb: u32,
+    pub hdd_gb: u32,
+    pub port_mbps: u32,
+}
+
+/// Amounts of what clients take up. Processor time is in thousandths of a
+/// thread.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Resources {
+    pub cpu_milli: u64,
+    pub memory_mb: u64,
+    pub ssd_gb: u64,
+    pub hdd_gb: u64,
+}
+
+impl Resources {
+    pub fn add(&mut self, other: Self) {
+        self.cpu_milli += other.cpu_milli;
+        self.memory_mb += other.memory_mb;
+        self.ssd_gb += other.ssd_gb;
+        self.hdd_gb += other.hdd_gb;
+    }
+
+    fn fits(self, taken: Self, room: Self) -> bool {
+        taken.cpu_milli + self.cpu_milli <= room.cpu_milli
+            && taken.memory_mb + self.memory_mb <= room.memory_mb
+            && taken.ssd_gb + self.ssd_gb <= room.ssd_gb
+            && taken.hdd_gb + self.hdd_gb <= room.hdd_gb
+    }
+}
+
+/// What a client of a plan takes up on a shared server.
+pub(super) fn demand_of(registry: &Registry, terms: &PlanTerms) -> Resources {
+    let size: &Sizing = &terms.size;
+    let (cpu_milli, memory_mb) = match terms.service.as_ref() {
+        Some(service) => registry.service_type.get(service).map_or((0, 0), |s| {
+            (u64::from(s.spec.thread_milli), u64::from(s.spec.memory_mb))
+        }),
+        None => (
+            u64::from(size.cores) * 1000,
+            u64::from(size.memory_gb) * 1024,
+        ),
+    };
+    Resources {
+        cpu_milli,
+        memory_mb,
+        ssd_gb: size.ssd_gb.into(),
+        hdd_gb: size.hdd_gb.into(),
+    }
+}
+
+/// Where a client would go.
+pub(super) struct Lodging {
+    pub host: u32,
+    /// The server that holds their backups, the space and whether it is on
+    /// solid state drives.
+    pub backup: Option<(u32, u32, bool)>,
+}
+
+impl Business {
+    pub fn pools(&self) -> &[Pool] {
+        &self.pools
+    }
+
+    pub fn pool(&self, number: u32) -> Option<&Pool> {
+        self.pools.iter().find(|p| p.number == number)
+    }
+
+    pub fn members(&self) -> impl Iterator<Item = (u32, &Member)> {
+        self.members.iter().map(|(&g, m)| (g, m))
+    }
+
+    pub fn member(&self, gear: u32) -> Option<&Member> {
+        self.members.get(&gear)
+    }
+
+    /// The role of pool a plan is sold from.
+    pub fn role_for(&self, registry: &Registry, terms: &PlanTerms) -> Option<Role> {
+        match terms.product {
+            ProductKind::Dedicated => Some(Role::BareMetal),
+            ProductKind::Vps => Some(Role::Hypervisor),
+            ProductKind::Service => {
+                let service = registry.service_type.get(terms.service.as_ref()?)?;
+                Some(service.spec.role)
+            }
+            ProductKind::Colo => None,
+        }
+    }
+
+    /// The clients on a server.
+    pub fn hosted(&self, gear: u32) -> impl Iterator<Item = &Client> {
+        self.clients.values().filter(move |c| c.host == Some(gear))
+    }
+
+    /// What may be sold on a server, with its pool's overselling.
+    pub fn room_on(&self, registry: &Registry, gear: u32) -> Resources {
+        let Some(member) = self.members.get(&gear) else {
+            return Resources::default();
+        };
+        let Some(pool) = self.pool(member.pool) else {
+            return Resources::default();
+        };
+        let kept = registry
+            .os
+            .get(&pool.system)
+            .map_or(0, |o| o.spec.memory_gb);
+        let over = |amount: u64, percent: u16| amount * u64::from(percent) / 100;
+        let oversell = pool.oversell;
+        Resources {
+            cpu_milli: over(u64::from(member.threads) * 1000, oversell.cpu),
+            memory_mb: over(
+                u64::from(member.memory_gb.saturating_sub(kept)) * 1024,
+                oversell.memory,
+            ),
+            ssd_gb: over(member.ssd_gb.into(), oversell.disk),
+            hdd_gb: over(member.hdd_gb.into(), oversell.disk),
+        }
+    }
+
+    /// What has been sold on a server, backups included.
+    pub fn taken_on(&self, registry: &Registry, gear: u32) -> Resources {
+        let mut taken = Resources::default();
+        for client in self.clients.values() {
+            if client.host == Some(gear) && client.terms.product != ProductKind::Dedicated {
+                taken.add(demand_of(registry, &client.terms));
+            }
+            if let Some((at, gb, solid)) = client.backup
+                && at == gear
+            {
+                let gb = u64::from(gb);
+                taken.add(Resources {
+                    ssd_gb: if solid { gb } else { 0 },
+                    hdd_gb: if solid { 0 } else { gb },
+                    ..Resources::default()
+                });
+            }
+        }
+        taken
+    }
+
+    /// What a pool has and has sold, over the servers that are mounted.
+    pub fn pool_figures(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        pool: u32,
+    ) -> (Resources, Resources) {
+        let mut room = Resources::default();
+        let mut taken = Resources::default();
+        for (&gear, member) in &self.members {
+            if member.pool == pool && mounted(plant, gear) {
+                room.add(self.room_on(registry, gear));
+                taken.add(self.taken_on(registry, gear));
+            }
+        }
+        (room, taken)
+    }
+
+    /// Whether a server has nobody on it and could take a whole-server client.
+    pub fn suits_dedicated(&self, gear: u32, size: &Sizing) -> bool {
+        let Some(m) = self.members.get(&gear) else {
+            return false;
+        };
+        m.cores >= size.cores
+            && m.memory_gb >= size.memory_gb
+            && m.ssd_gb >= size.ssd_gb
+            && m.hdd_gb >= size.hdd_gb
+            && m.port_mbps >= size.port_mbps
+            && self.hosted(gear).next().is_none()
+    }
+
+    /// A place for backups: a mounted server of a storage pool with the room.
+    fn backup_place(&self, registry: &Registry, plant: &Plant, gb: u32) -> Option<(u32, bool)> {
+        [false, true].into_iter().find_map(|solid| {
+            let wanted = Resources {
+                ssd_gb: if solid { gb.into() } else { 0 },
+                hdd_gb: if solid { 0 } else { gb.into() },
+                ..Resources::default()
+            };
+            self.members.iter().find_map(|(&gear, member)| {
+                let storage = self
+                    .pool(member.pool)
+                    .and_then(|p| registry.os.get(&p.system))
+                    .is_some_and(|o| o.spec.role == Role::Storage);
+                let fits = storage
+                    && mounted(plant, gear)
+                    && wanted.fits(self.taken_on(registry, gear), self.room_on(registry, gear));
+                fits.then_some((gear, solid))
+            })
+        })
+    }
+
+    /// The best place in a plan's pool for one more client with these add-ons.
+    pub(super) fn lodging(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        terms: &PlanTerms,
+        addons: &[Id],
+    ) -> Option<Lodging> {
+        let pool = terms.pool?;
+        let candidates = self
+            .members
+            .iter()
+            .filter(|&(&g, m)| m.pool == pool && mounted(plant, g));
+        let host = if terms.product == ProductKind::Dedicated {
+            // The smallest that will do, ready ones first.
+            candidates
+                .filter(|&(&g, _)| self.suits_dedicated(g, &terms.size))
+                .min_by_key(|&(&g, m)| (m.install_left > 0, m.cores, m.memory_gb, g))
+                .map(|(&g, _)| g)?
+        } else {
+            let wanted = demand_of(registry, terms);
+            // Spread them out: the emptiest first, ready ones before others.
+            candidates
+                .filter_map(|(&g, m)| {
+                    let room = self.room_on(registry, g);
+                    let taken = self.taken_on(registry, g);
+                    let free = room.memory_mb.saturating_sub(taken.memory_mb);
+                    wanted.fits(taken, room).then_some((
+                        m.install_left == 0,
+                        free,
+                        std::cmp::Reverse(g),
+                    ))
+                })
+                .max()
+                .map(|(_, _, g)| g.0)?
+        };
+        let percent: u32 = addons
+            .iter()
+            .filter_map(|id| registry.addon.get(id))
+            .map(|a| u32::from(a.spec.backup_percent))
+            .sum();
+        let gb = (terms.size.ssd_gb + terms.size.hdd_gb).saturating_mul(percent) / 100;
+        let backup = if gb == 0 {
+            None
+        } else {
+            let (gear, solid) = self.backup_place(registry, plant, gb)?;
+            Some((gear, gb, solid))
+        };
+        Some(Lodging { host, backup })
+    }
+
+    pub(crate) fn create_pool(
+        &mut self,
+        registry: &Registry,
+        name: &str,
+        system: &Id,
+    ) -> Result<(), E> {
+        if !valid_name(name) {
+            return Err(E::InvalidName);
+        }
+        if !registry.os.contains_key(system) {
+            return Err(E::UnknownItem);
+        }
+        if self.pools.len() >= MAX_POOLS {
+            return Err(E::TooMuchAtOnce);
+        }
+        let number = self.next_number();
+        self.pools.push(Pool {
+            number,
+            name: name.to_owned(),
+            system: system.clone(),
+            oversell: Oversell::default(),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn rename_pool(&mut self, number: u32, name: &str) -> Result<(), E> {
+        if !valid_name(name) {
+            return Err(E::InvalidName);
+        }
+        let pool = self.pools.iter_mut().find(|p| p.number == number);
+        name.clone_into(&mut pool.ok_or(E::UnknownPool)?.name);
+        Ok(())
+    }
+
+    /// Takes a pool apart. No plan may be sold from it.
+    pub(crate) fn delete_pool(&mut self, number: u32) -> Result<(), E> {
+        if self.pool(number).is_none() {
+            return Err(E::UnknownPool);
+        }
+        let used = self.plans.iter().any(|p| p.terms.pool == Some(number))
+            || self
+                .members
+                .iter()
+                .any(|(&g, m)| m.pool == number && self.occupied(g));
+        if used {
+            return Err(E::PoolInUse);
+        }
+        self.pools.retain(|p| p.number != number);
+        self.members.retain(|_, m| m.pool != number);
+        Ok(())
+    }
+
+    /// Overselling cannot be wound back below what is already sold, but the
+    /// clients stay.
+    pub(crate) fn set_oversell(&mut self, number: u32, oversell: Oversell) -> Result<(), E> {
+        let all = [oversell.cpu, oversell.memory, oversell.disk];
+        if all.iter().any(|p| !(100..=MAX_OVERSELL).contains(p)) {
+            return Err(E::BadPlan);
+        }
+        let pool = self.pools.iter_mut().find(|p| p.number == number);
+        pool.ok_or(E::UnknownPool)?.oversell = oversell;
+        Ok(())
+    }
+
+    /// Whether anyone's service or backups are on a server.
+    pub fn occupied(&self, gear: u32) -> bool {
+        self.clients
+            .values()
+            .any(|c| c.host == Some(gear) || c.backup.is_some_and(|(g, ..)| g == gear))
+    }
+
+    /// Puts a server in a pool, moves it to another, or takes it out. A server
+    /// that joins a pool is wiped and has its system installed.
+    pub(crate) fn assign(
+        &mut self,
+        registry: &Registry,
+        plant: &Plant,
+        gear: u32,
+        pool: Option<u32>,
+    ) -> Result<(), E> {
+        let item = plant.item(gear).ok_or(E::NoSuchGear)?;
+        let Kind::Server { design, .. } = &item.kind else {
+            return Err(E::NotAServer);
+        };
+        if self.members.get(&gear).map(|m| m.pool) == pool {
+            return Err(E::NothingToDo);
+        }
+        if self.occupied(gear) {
+            return Err(E::ServerInUse);
+        }
+        let Some(pool) = pool else {
+            self.members.remove(&gear);
+            return Ok(());
+        };
+        let system = &self.pool(pool).ok_or(E::UnknownPool)?.system;
+        let os = registry.os.get(system).ok_or(E::UnknownItem)?;
+        let figures = server::report(registry, design).figures;
+        let fastest = crate::plant::device_ports(registry, &item.kind)
+            .iter()
+            .map(|p| p.speed_mbps)
+            .max();
+        let gb = |gb: u64| u32::try_from(gb).unwrap_or(u32::MAX);
+        let member = Member {
+            pool,
+            install_left: os.spec.install_minutes,
+            cores: figures.cores,
+            threads: figures.threads,
+            memory_gb: figures.memory_gb,
+            ssd_gb: gb(figures.ssd_gb),
+            hdd_gb: gb(figures.hdd_gb),
+            port_mbps: fastest.unwrap_or(0),
+        };
+        self.members.insert(gear, member);
+        Ok(())
+    }
+
+    /// Wipes a server and installs its system again.
+    pub(super) fn wipe(&mut self, registry: &Registry, gear: u32) {
+        let Some(pool) = self.members.get(&gear).map(|m| m.pool) else {
+            return;
+        };
+        let minutes = self
+            .pool(pool)
+            .and_then(|p| registry.os.get(&p.system))
+            .map_or(0, |o| o.spec.install_minutes);
+        if let Some(member) = self.members.get_mut(&gear) {
+            member.install_left = minutes;
+        }
+    }
+
+    /// Systems install over the network.
+    pub(super) fn install_systems(&mut self, network: &Network) {
+        for (gear, member) in &mut self.members {
+            if member.install_left > 0 && network.online.contains_key(gear) {
+                member.install_left = member
+                    .install_left
+                    .saturating_sub(super::SAMPLE_MINUTES as u16);
+            }
+        }
+    }
+}
+
+/// Whether a piece of gear is mounted, or waiting for the technician to do it.
+pub(super) fn mounted(plant: &Plant, gear: u32) -> bool {
+    plant.item(gear).is_some_and(|g| g.place != Place::Store)
+}

@@ -1,8 +1,8 @@
 //! Checks that need the whole registry: references and sensible values.
 
 use crate::defs::{
-    BoardLayout, FormFactorUse, Media, Medium, Motherboard, NetPorts, PortType, Service, Site,
-    board_size,
+    BoardLayout, FormFactorUse, Media, Medium, Motherboard, NetPorts, PortType, ProductKind, Role,
+    Service, Site, Sizing, board_size,
 };
 use crate::geom::{Edge, Tile};
 use crate::{Id, Registry};
@@ -10,6 +10,8 @@ use crate::{Id, Registry};
 /// Upper bound for money amounts, in whole currency units. It keeps all
 /// arithmetic far from overflow.
 const MAX_MONEY: i64 = 1_000_000_000_000;
+/// Upper bound for a monthly rate, in hundredths.
+const MAX_RATE_CENTS: i64 = 1_000_000_000;
 const MAX_LOAN_RATE_BPS: u32 = 100_000;
 const MAX_SPRITE_SIDE: u32 = 256;
 const SITE_SIDES: std::ops::RangeInclusive<u16> = 16..=128;
@@ -198,6 +200,48 @@ impl Checker<'_> {
         self.require(
             amounts.iter().all(|m| (0..=MAX_MONEY).contains(m)),
             "money amounts are out of range",
+        );
+    }
+
+    /// Monthly rates, in hundredths.
+    fn rate(&mut self, amounts: &[i64]) {
+        self.require(
+            amounts.iter().all(|m| (0..=MAX_RATE_CENTS).contains(m)),
+            "money amounts are out of range",
+        );
+    }
+
+    fn service(&mut self, product: ProductKind, service: Option<&Id>) {
+        self.require(
+            service.is_some() == (product == ProductKind::Service),
+            "a service, and only a service, names its 'service'",
+        );
+        if let Some(service) = service {
+            let exists = self.registry.service_type.contains_key(service);
+            self.reference(service, "service_type", exists);
+        }
+    }
+
+    fn sizing(&mut self, product: ProductKind, size: &Sizing) {
+        let ok = match product {
+            ProductKind::Dedicated | ProductKind::Vps => {
+                size.cores > 0 && size.memory_gb > 0 && size.ssd_gb + size.hdd_gb > 0
+            }
+            ProductKind::Service => size.ssd_gb + size.hdd_gb > 0,
+            ProductKind::Colo => size.watts > 0 && (size.units > 0) != (size.cage_racks > 0),
+        };
+        self.require(ok, "a size is missing what its product needs");
+        self.require(
+            size.cores <= 1024
+                && size.memory_gb <= 1 << 16
+                && size.ssd_gb <= 1 << 22
+                && size.hdd_gb <= 1 << 22
+                && size.port_mbps <= 1_000_000
+                && size.traffic_gb <= 1 << 24
+                && size.units <= MAX_RACK_UNITS
+                && size.cage_racks <= 16
+                && size.watts <= 1_000_000,
+            "a size is out of range",
         );
     }
 
@@ -696,6 +740,143 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
     });
     plain!(site, |check, s| {
         check.site(s);
+    });
+    plain!(os, |check, o| {
+        check.money(&[o.monthly_fee]);
+        check.positive(&[("install_minutes", o.install_minutes.into())]);
+        check.require(
+            o.install_minutes <= MAX_BUILD_MINUTES && o.memory_gb <= 1024,
+            "'install_minutes' or 'memory_gb' is out of range",
+        );
+    });
+    plain!(service_type, |check, s| {
+        check.rate(&[s.base_cents, s.per_100gb_cents]);
+        check.require(
+            s.role != Role::BareMetal && s.role != Role::Hypervisor,
+            "a service runs on 'storage' or 'web' pools",
+        );
+        check.require(
+            s.thread_milli <= 64_000 && s.memory_mb <= 1 << 20,
+            "'thread_milli' or 'memory_mb' is out of range",
+        );
+    });
+    plain!(market, |check, m| {
+        check.rate(&[
+            m.base_cents,
+            m.core_cents,
+            m.memory_gb_cents,
+            m.ssd_100gb_cents,
+            m.hdd_100gb_cents,
+            m.port_100mbps_cents,
+            m.unit_cents,
+            m.watts_100_cents,
+            m.traffic_tb_cents,
+        ]);
+        check.require(
+            m.product != ProductKind::Service,
+            "each service type has its own rates",
+        );
+        let first = registry
+            .market
+            .iter()
+            .find(|(_, other)| other.spec.product == m.product);
+        check.require(
+            first.is_some_and(|(other, _)| other == check.entry),
+            "another market already prices this product",
+        );
+    });
+    plain!(addon, |check, a| {
+        check.require(!a.products.is_empty(), "goes with no product");
+        check.rate(&[a.market_cents, a.cost_cents]);
+        check.require(
+            a.backup_percent <= 1000 && a.ticket_percent <= 1000,
+            "percentages are out of range",
+        );
+    });
+    plain!(segment, |check, s| {
+        check.require(
+            s.price_percent <= 1000 && s.uptime_percent <= 1000 && s.speed_percent <= 1000,
+            "tastes are out of range",
+        );
+        check.require(s.patience <= 1000, "'patience' is above 1000");
+        check.require(
+            s.tickets_milli <= 100_000,
+            "'tickets_milli' is out of range",
+        );
+        check.require(
+            s.cpu_percent <= 100 && s.memory_percent <= 100 && s.disk_percent <= 100,
+            "use is above 100 percent",
+        );
+        check.require(s.peak_hour < 24, "'peak_hour' must be 0 to 23");
+        check.require(
+            s.term_weights.iter().any(|&w| w > 0),
+            "'term_weights' are all zero",
+        );
+        check.require(
+            !s.wants.is_empty() && s.wants.len() <= 16,
+            "needs 1 to 16 'wants'",
+        );
+        check.require(
+            !s.names.is_empty()
+                && s.names
+                    .iter()
+                    .all(|n| (1..=30).contains(&n.chars().count())),
+            "needs 'names' of 1 to 30 characters",
+        );
+        for want in &s.wants {
+            check.require(
+                !want.sizes.is_empty() && want.sizes.len() <= 16,
+                "each want needs 1 to 16 'sizes'",
+            );
+            check.require(
+                want.leads_milli <= 1_000_000,
+                "'leads_milli' is out of range",
+            );
+            check.service(want.product, want.service.as_ref());
+            for size in &want.sizes {
+                check.sizing(want.product, size);
+            }
+        }
+        for wish in &s.addons {
+            let exists = registry.addon.contains_key(&wish.addon);
+            check.reference(&wish.addon, "addon", exists);
+            check.require(wish.percent <= 100, "an add-on wish is above 100 percent");
+        }
+    });
+    plain!(ticket, |check, t| {
+        check.require(!t.products.is_empty(), "goes with no product");
+        check.positive(&[
+            ("minutes", t.minutes.into()),
+            ("due_hours", t.due_hours.into()),
+        ]);
+        check.require(
+            t.minutes <= MAX_BUILD_MINUTES && t.late_penalty <= 1000,
+            "'minutes' or 'late_penalty' is out of range",
+        );
+        check.money(&[t.automate_fee.unwrap_or(0), t.automate_monthly]);
+        check.require(
+            t.automate_fee.is_none() || !t.hands_on,
+            "hands-on work cannot be automated",
+        );
+    });
+    plain!(plan_template, |check, p| {
+        check.service(p.product, p.service.as_ref());
+        check.sizing(p.product, &p.size);
+        check.rate(&[
+            p.price_cents,
+            p.setup_cents,
+            p.overage_tb_cents,
+            p.overage_kwh_cents,
+        ]);
+        for offer in &p.addons {
+            let found = registry.addon.get(&offer.addon);
+            check.reference(&offer.addon, "addon", found.is_some());
+            check.require(
+                found.is_none_or(|a| a.spec.products.contains(&p.product)),
+                "offers an add-on that does not go with its product",
+            );
+            check.rate(&[offer.price_cents]);
+        }
     });
     for (id, value) in &registry.start {
         let mut check = Checker {

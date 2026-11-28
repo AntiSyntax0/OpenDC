@@ -65,3 +65,54 @@ pub fn wall(axis: Axis, height: i32, door: bool) -> Drawing {
     });
     canvas.finish()
 }
+
+/// A cage wall of wire mesh on steel posts, which can be seen through.
+pub fn mesh(axis: Axis, height: i32, door: bool) -> Drawing {
+    // Thinner than a wall, so that only one face of the wire shows.
+    let thin = (-0.02, 0.02);
+    let span = (-0.02, 1.02);
+    let footprint = match axis {
+        Axis::X => (span.0, span.1, thin.0, thin.1),
+        Axis::Y => (thin.0, thin.1, span.0, span.1),
+    };
+    let long_side = match axis {
+        Axis::X => Side::Left,
+        Axis::Y => Side::Right,
+    };
+    let opening = 0.18..0.82;
+    let mut canvas = Canvas::new();
+    canvas.extrude(footprint, 0, height, |surface| match surface {
+        Surface::Top { u, v } => {
+            let along = if axis == Axis::X { u } else { v };
+            Some(
+                if door && height == LOW_HEIGHT && opening.contains(&along) {
+                    rgb(0x3c78b4)
+                } else {
+                    rgb(0xc8ccd4)
+                },
+            )
+        }
+        Surface::Side { side, along, up, x } => {
+            if side != long_side {
+                return Some(rgb(0x787c88));
+            }
+            let post = !(0.04..0.96).contains(&along);
+            let rail = up < 3 || up >= height - 2 || (height == FULL_HEIGHT && up == height / 2);
+            let jamb = door
+                && opening.contains(&along)
+                && (!(0.22..0.78).contains(&along) || up == DOOR_HEIGHT);
+            let handle = door && (0.66..0.72).contains(&along) && (19..22).contains(&up);
+            if handle {
+                Some(rgb(0xf0d060))
+            } else if jamb && up <= DOOR_HEIGHT {
+                Some(rgb(0x3c78b4))
+            } else if post || rail || height == LOW_HEIGHT {
+                Some(rgb(0x9498a4))
+            } else {
+                // Crossed wires, with gaps between them.
+                ((x + up).rem_euclid(6) == 0 || (x - up).rem_euclid(6) == 0).then(|| rgb(0xb0b4bc))
+            }
+        }
+    });
+    canvas.finish()
+}

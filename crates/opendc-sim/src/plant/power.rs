@@ -161,7 +161,7 @@ impl Plant {
             }
         }
         for (&id, gear) in &self.gear {
-            if !gear.installed || !matches!(gear.kind, Kind::Server { .. } | Kind::Switch(_)) {
+            if !gear.installed || !gear.kind.is_device() {
                 continue;
             }
             let mut live = cords.remove(&id).unwrap_or_default();
@@ -174,6 +174,7 @@ impl Plant {
             if !live.is_empty() {
                 load.state = DeviceState::Running;
                 load.watts = match &gear.kind {
+                    Kind::Client(theirs) => theirs.watts,
                     Kind::Switch(part) => registry.switch.get(part).map_or(0, |s| {
                         u32::from(if gear.load_test {
                             s.spec.item.max_w

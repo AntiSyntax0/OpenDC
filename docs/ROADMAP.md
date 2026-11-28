@@ -25,8 +25,13 @@ and a downloadable build to play-test.
        saved designs. Servers are ordered, delivered by truck and held in storage.
 6. [x] Racks and cabling: front and rear views, panel, breakers, PDUs, overload
        trips (both power regions), switches, Cat6, DAC and fiber, tray routing
-7. [ ] Contracts and economy: OS roles, simple RAID, batch, burst and daily
-       contracts, SLAs, power bill, basic reputation unlocks
+7. Economy, in two builds:
+   - 7a. [x] OS roles, server pools, retail sales (dedicated servers, VPS,
+     colocation and cages, services), plans and price books, clients and support
+     tickets, metered network traffic, daily money with a measured power bill,
+     reputation unlocks
+   - 7b. [ ] Job board and repeat clients, batch, burst, hosting and storage
+     contracts, SLAs, RAID, drive failures and backups
 8. [ ] Saves, settings (including a complexity setting), sandbox, mod manager,
        first script hooks, example mod, `MODDING.md`
 9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,

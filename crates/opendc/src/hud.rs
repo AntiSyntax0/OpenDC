@@ -1,6 +1,7 @@
 //! The interface over the game: the toolbar, the status bar and the windows.
 
 mod build;
+mod business;
 mod column;
 mod new_game;
 mod pointing;
@@ -55,10 +56,11 @@ pub enum Screen {
     Catalog,
     Mods,
     Settings,
+    Business,
 }
 
 impl Screen {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -68,6 +70,7 @@ impl Screen {
         Self::Catalog,
         Self::Mods,
         Self::Settings,
+        Self::Business,
     ];
 
     pub fn id(self) -> WindowId {
@@ -81,6 +84,7 @@ impl Screen {
             Self::Servers => (632, 322),
             Self::Rack => (632, 322),
             Self::Power => (632, 300),
+            Self::Business => (632, 322),
             Self::NewGame => (330, 210),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
@@ -99,6 +103,7 @@ impl Screen {
             Self::Catalog => "catalog",
             Self::Mods => "mods",
             Self::Settings => "settings",
+            Self::Business => "business",
         }
     }
 
@@ -195,6 +200,7 @@ pub struct Hud {
     pub servers: servers::ServersState,
     pub racks: rack::RackState,
     power: power::PowerState,
+    pub business: business::BusinessState,
     /// The cable whose way is lit up in the world.
     pub shown_link: Option<u32>,
     /// The region picked for the next new game.
@@ -280,6 +286,7 @@ impl Hud {
             servers: servers::ServersState::default(),
             racks: rack::RackState::default(),
             power: power::PowerState::default(),
+            business: business::BusinessState::default(),
             shown_link: None,
             region: usual_region(),
             parts: catalog::by_id(registry, &strings),
@@ -297,7 +304,7 @@ impl Hud {
     ) -> Vec<Action> {
         let mut actions = Vec::new();
         self.toolbar(pass, art, info, &mut actions);
-        self.status_bar(pass, info);
+        self.status_bar(pass, info, world);
         for id in pass.windows() {
             let Some(screen) = Screen::ALL.into_iter().find(|s| s.id() == id) else {
                 continue;
@@ -312,6 +319,7 @@ impl Hud {
                 Screen::Catalog => self.catalog_window(pass),
                 Screen::Mods => self.mods_window(pass),
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
+                Screen::Business => self.business_window(pass, world, &mut actions),
             }
         }
         self.cost_label(pass, info);
@@ -403,6 +411,11 @@ impl Hud {
                     (Action::Toggle(Screen::Rack), false),
                 ),
                 (
+                    icons.business,
+                    "ui.tool.business",
+                    (Action::Toggle(Screen::Business), false),
+                ),
+                (
                     icons.catalog,
                     "ui.tool.catalog",
                     (Action::Toggle(Screen::Catalog), false),
@@ -460,7 +473,7 @@ impl Hud {
         }
     }
 
-    fn status_bar(&self, pass: &mut Pass<'_>, info: &Info) {
+    fn status_bar(&self, pass: &mut Pass<'_>, info: &Info, world: &World<'_>) {
         let (width, height) = pass.screen();
         let top = height - STATUS_HEIGHT;
         pass.bar(1, Rect::new(0, top, width, STATUS_HEIGHT));
@@ -485,6 +498,8 @@ impl Hud {
             Some((self.strings.get("ui.status.via"), theme::HEADING))
         } else if let Some(text) = &info.shown {
             Some((text.clone(), theme::HEADING))
+        } else if world.game.campus().suspended() {
+            Some((self.strings.get("ui.status.cut_off"), theme::WARNING))
         } else if info.speed == Speed::Paused {
             Some((self.strings.get("ui.status.paused"), theme::WARNING))
         } else if self.mod_problems > 0 {

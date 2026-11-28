@@ -1,0 +1,402 @@
+//! Selling: pools, plans, clients, colocation, tickets and money.
+
+mod common;
+
+use common::*;
+use opendc_data::Id;
+use opendc_data::geom::Rect;
+use opendc_sim::business::{
+    ClientState, Oversell, PlanTerms, Priority, buy_chance, going_rate, terms_from_template,
+};
+use opendc_sim::plant::{Kind, Place};
+use opendc_sim::{Command, CommandError as E, Money};
+
+fn template(world: &World, name: &str, pool: Option<u32>) -> PlanTerms {
+    let mut terms = terms_from_template(&world.registry, &id(&format!("plan_template/{name}")))
+        .unwrap_or_else(|| panic!("no template {name}"));
+    terms.pool = pool;
+    terms
+}
+
+fn pool(world: &mut World, name: &str, system: &str) -> u32 {
+    world.apply(Command::CreatePool {
+        name: name.into(),
+        system: id(&format!("os/{system}")),
+    });
+    world.game().business().pools().last().unwrap().number
+}
+
+fn sell(world: &mut World, terms: PlanTerms) -> u32 {
+    world.apply(Command::SavePlan {
+        number: None,
+        terms: Box::new(terms),
+        keep_old_prices: false,
+    });
+    world.game().business().plans().last().unwrap().number
+}
+
+fn active(world: &World) -> usize {
+    world
+        .game()
+        .business()
+        .clients()
+        .filter(|c| c.state == ClientState::Active)
+        .count()
+}
+
+/// A room selling virtual servers and web hosting from one server each.
+fn selling() -> Room {
+    let mut room = room("na");
+    let servers = room.servers.clone();
+    let world = &mut room.world;
+    let vps = pool(world, "Virtual", "trestle");
+    let web = pool(world, "Web", "porchlight");
+    world.apply(Command::SetOversell {
+        pool: vps,
+        oversell: Oversell {
+            cpu: 300,
+            memory: 100,
+            disk: 150,
+        },
+    });
+    for (server, pool) in [(servers[0], vps), (servers[1], web)] {
+        world.apply(Command::AssignServer {
+            gear: server,
+            pool: Some(pool),
+        });
+    }
+    for name in ["vps_small", "vps_medium"] {
+        let terms = template(world, name, Some(vps));
+        sell(world, terms);
+    }
+    let terms = template(world, "web_10", Some(web));
+    sell(world, terms);
+    room
+}
+
+#[test]
+fn people_buy_less_the_dearer_it_is() {
+    assert_eq!(buy_chance(20), 95);
+    assert_eq!(buy_chance(100), 55);
+    assert_eq!(buy_chance(160), 0);
+    assert_eq!(buy_chance(1000), 0);
+    let mut last = 100;
+    for price in 0..200 {
+        let chance = buy_chance(price);
+        assert!(chance <= last);
+        last = chance;
+    }
+}
+
+#[test]
+fn ready_made_plans_are_priced_near_the_going_rate() {
+    let world = World::new("na");
+    for id in world.registry.plan_template.keys() {
+        let terms = terms_from_template(&world.registry, id).unwrap();
+        let ratio = terms.price.cents() * 100 / going_rate(&world.registry, &terms).cents();
+        assert!((85..=115).contains(&ratio), "{id}: {ratio}%");
+    }
+}
+
+#[test]
+fn plans_need_a_pool_that_runs_the_right_system() {
+    let mut world = World::new("na");
+    let web = pool(&mut world, "Web", "porchlight");
+    let save = |terms: PlanTerms| Command::SavePlan {
+        number: None,
+        terms: Box::new(terms),
+        keep_old_prices: false,
+    };
+    let none = template(&world, "vps_small", None);
+    assert_eq!(world.refused(save(none)), E::NeedsPool);
+    let wrong = template(&world, "vps_small", Some(web));
+    assert_eq!(world.refused(save(wrong)), E::WrongPool);
+    let mut empty = template(&world, "colo_1u", None);
+    empty.size.watts = 0;
+    assert_eq!(world.refused(save(empty)), E::BadPlan);
+    let plan = template(&world, "web_10", Some(web));
+    sell(&mut world, plan);
+    assert_eq!(
+        world.refused(Command::DeletePool { pool: web }),
+        E::PoolInUse
+    );
+}
+
+#[test]
+fn clients_sign_up_start_and_pay() {
+    let mut room = selling();
+    let world = &mut room.world;
+    world.run(20 * DAY);
+    let business = world.game().business();
+    let clients = active(world);
+    assert!(
+        clients >= 5,
+        "only {clients}: {:?}",
+        business.news().count()
+    );
+    assert!(business.monthly_sales() > Money::from_units(40));
+    let day = world.game().history().last().unwrap().ledger;
+    assert!(day.sales > Money::ZERO, "{day:?}");
+    assert!(day.power > Money::ZERO, "{day:?}");
+    assert!(business.traffic().internet.peak_kbps > 0);
+    // Nobody is sold more than there is room for.
+    for (gear, _) in business.members() {
+        let room = business.room_on(&world.registry, gear);
+        let taken = business.taken_on(&world.registry, gear);
+        assert!(taken.memory_mb <= room.memory_mb);
+        assert!(taken.cpu_milli <= room.cpu_milli);
+        assert!(taken.ssd_gb <= room.ssd_gb);
+    }
+}
+
+#[test]
+fn a_server_with_clients_stays_in_its_pool() {
+    let mut room = selling();
+    let server = room.servers[0];
+    let world = &mut room.world;
+    world.run(10 * DAY);
+    assert!(world.game().business().occupied(server));
+    let out = Command::AssignServer {
+        gear: server,
+        pool: None,
+    };
+    assert_eq!(world.refused(out), E::ServerInUse);
+}
+
+#[test]
+fn turning_a_client_away_and_dropping_one() {
+    let mut room = selling();
+    let world = &mut room.world;
+    let plans: Vec<_> = world.game().business().plans().to_vec();
+    for plan in plans {
+        let mut terms = plan.terms;
+        terms.approval = true;
+        world.apply(Command::SavePlan {
+            number: Some(plan.number),
+            terms: Box::new(terms),
+            keep_old_prices: false,
+        });
+    }
+    let first = |world: &World| world.game().business().clients().next().map(|c| c.number);
+    for _ in 0..20 * DAY {
+        if first(world).is_some() {
+            break;
+        }
+        world.run(1);
+    }
+    let client = first(world).expect("somebody asks");
+    let state = |world: &World, n| world.game().business().client(n).map(|c| c.state);
+    assert_eq!(state(world, client), Some(ClientState::Requested));
+    world.apply(Command::AnswerRequest {
+        client,
+        accept: true,
+    });
+    world.run(DAY);
+    assert_eq!(state(world, client), Some(ClientState::Active));
+    let before = world.game().business().reputation();
+    world.apply(Command::DropClient { client });
+    assert_eq!(state(world, client), None);
+    assert!(world.game().business().reputation() < before);
+}
+
+#[test]
+fn outages_upset_clients() {
+    let mut room = selling();
+    let world = &mut room.world;
+    world.run(15 * DAY);
+    let mood = |world: &World| {
+        let clients: Vec<u32> = world
+            .game()
+            .business()
+            .clients()
+            .filter(|c| c.state == ClientState::Active)
+            .map(|c| u32::from(c.satisfaction))
+            .collect();
+        clients.iter().sum::<u32>() / clients.len().max(1) as u32
+    };
+    let before = mood(world);
+    // Cut the power at the panel.
+    let feed = world
+        .game()
+        .plant()
+        .links()
+        .find(|(_, l)| l.breaker.is_some())
+        .map(|(n, _)| n)
+        .unwrap();
+    world.apply(Command::SwitchBreaker {
+        link: feed,
+        on: false,
+    });
+    // Two midnights, so at least one whole day without service is judged.
+    world.run(2 * DAY);
+    assert!(
+        mood(world) < before.saturating_sub(100),
+        "{before} {}",
+        mood(world)
+    );
+    // Nobody pays for a day without service.
+    world.run(DAY);
+    assert_eq!(
+        world.game().history().last().unwrap().ledger.sales,
+        Money::ZERO
+    );
+}
+
+#[test]
+fn colocation_gear_arrives_and_is_racked_and_cabled() {
+    let mut room = room("na");
+    let rack = room.rack;
+    let world = &mut room.world;
+    world.apply(Command::SetColoRack { rack, on: true });
+    for name in ["colo_1u", "colo_2u"] {
+        let mut terms = template(world, name, None);
+        // Cheap enough to be snapped up.
+        terms.price = Money::from_cents(terms.price.cents() * 7 / 10);
+        terms.limit = 1;
+        sell(world, terms);
+    }
+    world.run(30 * DAY);
+    let business = world.game().business();
+    assert!(
+        active(world) >= 1,
+        "{:?}",
+        business.clients().collect::<Vec<_>>()
+    );
+    let client = business
+        .clients()
+        .find(|c| c.state == ClientState::Active)
+        .unwrap();
+    let gear: Vec<_> = world.game().plant().client_gear(client.number).collect();
+    assert_eq!(gear.len(), usize::from(client.boxes));
+    let network = world.game().network(&world.registry);
+    for (number, item) in &gear {
+        assert!(matches!(item.place, Place::Rack { .. }) && item.installed);
+        assert!(network.online.contains_key(number));
+        assert!(matches!(item.kind, Kind::Client(_)));
+    }
+    let (number, theirs) = (client.number, gear[0].0);
+    let all: Vec<u32> = gear.iter().map(|(id, _)| *id).collect();
+    // Their space cannot be sold from under them, nor their gear fiddled with.
+    assert_eq!(
+        world.refused(Command::SetColoRack { rack, on: false }),
+        E::RackRented
+    );
+    assert_eq!(
+        world.refused(Command::SetLoadTest {
+            gear: theirs,
+            on: true
+        }),
+        E::ClientEquipment
+    );
+    assert_eq!(
+        world.refused(Command::Remove { gear: vec![theirs] }),
+        E::ClientEquipment
+    );
+    let cabled = |world: &World| {
+        let links = world.game().plant().links();
+        links
+            .flat_map(|(_, l)| [l.a.gear(), l.b.gear()])
+            .flatten()
+            .filter(|id| all.contains(id))
+            .count()
+    };
+    assert!(cabled(world) >= all.len() * 2);
+    world.apply(Command::DropClient { client: number });
+    assert_eq!(world.game().plant().client_gear(number).count(), 0);
+    // Their cables are pulled out with their gear.
+    assert_eq!(cabled(world), 0);
+}
+
+#[test]
+fn automation_costs_a_fee_and_priorities_are_kept() {
+    let mut world = World::new("na");
+    let kind: Id = id("ticket/reboot");
+    let cash = world.game().company().cash;
+    world.apply(Command::SetAutomation {
+        kind: kind.clone(),
+        on: true,
+    });
+    assert_eq!(
+        cash.minus(world.game().company().cash),
+        Money::from_units(400)
+    );
+    world.apply(Command::SetTicketPriority {
+        kind: kind.clone(),
+        priority: Priority::High,
+    });
+    assert_eq!(world.game().business().priority(&kind), Priority::High);
+    assert_eq!(
+        world.refused(Command::SetAutomation {
+            kind: id("ticket/console"),
+            on: true
+        }),
+        E::CannotAutomate
+    );
+}
+
+#[test]
+fn unpaid_bills_cut_the_utilities_off_until_paid() {
+    let mut world = World::new("na");
+    // Spend everything, then let the fees mount.
+    spend_almost_all(&mut world);
+    for _ in 0..200 {
+        if world.game().campus().suspended() {
+            break;
+        }
+        world.run(DAY);
+    }
+    assert!(world.game().campus().suspended());
+    assert!(world.game().business().days_in_debt() >= 28);
+    let amount = Money::from_units(5000);
+    world
+        .session
+        .issue(&world.registry, Command::TakeLoan { amount })
+        .unwrap();
+    world.run(60);
+    assert!(!world.game().campus().suspended());
+}
+
+/// Buys land until there is next to no money left.
+fn spend_almost_all(world: &mut World) {
+    let (width, height) = {
+        let campus = world.game().campus();
+        (campus.width(), campus.height())
+    };
+    for size in [8, 4, 2, 1] {
+        for y in (0..height).step_by(size as usize) {
+            for x in (0..width).step_by(size as usize) {
+                let command = Command::BuyLand {
+                    area: Rect {
+                        x,
+                        y,
+                        width: size,
+                        height: size,
+                    },
+                };
+                if world
+                    .game()
+                    .quote(&world.registry, &command)
+                    .error
+                    .is_none()
+                {
+                    world.apply(command);
+                }
+            }
+        }
+    }
+    let left = world.game().company().cash;
+    assert!(left < Money::from_units(200), "{left}");
+}
+
+#[test]
+fn selling_is_the_same_every_time() {
+    let run = || {
+        let mut room = selling();
+        room.world.run(40 * DAY);
+        let replay = room.world.session.replay();
+        let again = replay.run(&room.world.registry).expect("replays");
+        assert_eq!(again.hash(), room.world.game().hash());
+        room.world.game().hash()
+    };
+    assert_eq!(run(), run());
+}

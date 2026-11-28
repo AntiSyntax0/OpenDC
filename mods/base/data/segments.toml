@@ -1,0 +1,476 @@
+# Kinds of client. Tastes are in percent of usual: how much price, outages and
+# slowness matter to them. `leads_milli` is how many shoppers come each month, in
+# thousandths, for a company of middling name. Each shopper wants one of the
+# sizes at least. These numbers are placeholders until the balance pass.
+
+[[segment]]
+id = "hobbyists"
+name = "Hobbyists"
+description = "Tinkerers who watch every coin and forgive a lot."
+price_percent = 160
+uptime_percent = 60
+speed_percent = 70
+patience = 320
+tickets_milli = 160
+cpu_percent = 25
+memory_percent = 60
+disk_percent = 45
+peak_hour = 21
+term_weights = [80, 15, 5]
+addons = [
+    { addon = "base:addon/backups", percent = 15 },
+    { addon = "base:addon/extra_ip", percent = 8 },
+]
+names = [
+    "pixelforge",
+    "nightowl",
+    "byteshed",
+    "voidgarden",
+    "mothlamp",
+    "tinkerpad",
+    "quietloop",
+    "rustbucket",
+    "solderfox",
+    "homelabber",
+]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 14000
+sizes = [
+    { cores = 1, memory_gb = 1, ssd_gb = 20, port_mbps = 100, traffic_gb = 500 },
+    { cores = 1, memory_gb = 1, ssd_gb = 25, port_mbps = 100, traffic_gb = 1000 },
+    { cores = 2, memory_gb = 4, ssd_gb = 60, port_mbps = 100, traffic_gb = 2000 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 700
+sizes = [
+    { cores = 4, memory_gb = 16, ssd_gb = 480, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/backup"
+leads_milli = 2500
+sizes = [
+    { hdd_gb = 500, port_mbps = 100 },
+]
+
+[[segment]]
+id = "site_owners"
+name = "Site owners"
+description = "Blogs, clubs and corner shops that just want their website up."
+price_percent = 120
+uptime_percent = 100
+speed_percent = 80
+patience = 400
+tickets_milli = 220
+cpu_percent = 20
+memory_percent = 50
+disk_percent = 50
+peak_hour = 13
+term_weights = [60, 10, 30]
+addons = [
+    { addon = "base:addon/backups", percent = 35 },
+    { addon = "base:addon/managed", percent = 8 },
+]
+names = [
+    "Bramble Bakery",
+    "Fern and Co",
+    "The Chess Club",
+    "Larch Studio",
+    "Pennyfarthing Books",
+    "Dockside Yoga",
+    "Mill Lane Vets",
+    "Copper Kettle Cafe",
+    "Owlet Pottery",
+    "Harbor Choir",
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/web"
+leads_milli = 16000
+sizes = [
+    { ssd_gb = 5, port_mbps = 100 },
+    { ssd_gb = 10, port_mbps = 100 },
+    { ssd_gb = 25, port_mbps = 100 },
+]
+
+[[segment]]
+id = "small_business"
+name = "Small businesses"
+description = "They pay a little more for something that stays up."
+price_percent = 80
+uptime_percent = 160
+speed_percent = 100
+patience = 460
+tickets_milli = 300
+cpu_percent = 30
+memory_percent = 60
+disk_percent = 55
+peak_hour = 11
+term_weights = [40, 20, 40]
+addons = [
+    { addon = "base:addon/backups", percent = 60 },
+    { addon = "base:addon/managed", percent = 20 },
+    { addon = "base:addon/extra_ip", percent = 10 },
+]
+names = [
+    "Alder Accounting",
+    "Brightline Dental",
+    "Cobb Freight",
+    "Dunmore Legal",
+    "Eastgate Motors",
+    "Finch Logistics",
+    "Garnet Interiors",
+    "Holt Surveying",
+    "Ivy Health",
+    "Juniper Foods",
+]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 6000
+sizes = [
+    { cores = 2, memory_gb = 4, ssd_gb = 60, port_mbps = 100, traffic_gb = 1000 },
+    { cores = 2, memory_gb = 4, ssd_gb = 80, port_mbps = 1000, traffic_gb = 2000 },
+    { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/web"
+leads_milli = 4000
+sizes = [
+    { ssd_gb = 10, port_mbps = 100 },
+    { ssd_gb = 25, port_mbps = 100 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/backup"
+leads_milli = 3500
+sizes = [
+    { hdd_gb = 500, port_mbps = 100 },
+    { hdd_gb = 2000, port_mbps = 100 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 800
+sizes = [
+    { cores = 4, memory_gb = 16, ssd_gb = 480, port_mbps = 1000, traffic_gb = 3000 },
+    { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment]]
+id = "game_hosts"
+name = "Game hosts"
+description = "Communities whose players notice every stutter. Busy in the evening."
+price_percent = 110
+uptime_percent = 130
+speed_percent = 220
+patience = 420
+tickets_milli = 260
+cpu_percent = 65
+memory_percent = 70
+disk_percent = 40
+peak_hour = 20
+term_weights = [70, 20, 10]
+addons = [
+    { addon = "base:addon/ddos", percent = 70 },
+    { addon = "base:addon/extra_ip", percent = 10 },
+]
+names = [
+    "Blockhaven",
+    "Frag Harbor",
+    "Skyloom Realms",
+    "Ironvale RP",
+    "Crit Happens",
+    "Lagless Legends",
+    "Moonbase Arcade",
+    "Dragonwell",
+    "Pixel Raiders",
+    "Outpost Nine",
+]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 3500
+sizes = [
+    { cores = 4, memory_gb = 8, ssd_gb = 80, port_mbps = 1000, traffic_gb = 3000 },
+    { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 1500
+sizes = [
+    { cores = 6, memory_gb = 32, ssd_gb = 480, port_mbps = 1000, traffic_gb = 10000 },
+    { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, traffic_gb = 10000 },
+]
+
+[[segment]]
+id = "developers"
+name = "Developers"
+description = "Young software firms that outgrow plans quickly and want them roomy."
+price_percent = 100
+uptime_percent = 120
+speed_percent = 130
+patience = 400
+tickets_milli = 240
+cpu_percent = 45
+memory_percent = 65
+disk_percent = 45
+peak_hour = 15
+term_weights = [60, 20, 20]
+min_reputation = 150
+addons = [
+    { addon = "base:addon/backups", percent = 30 },
+    { addon = "base:addon/extra_ip", percent = 25 },
+]
+names = [
+    "Quillstack",
+    "Nimblework",
+    "Parsewell",
+    "Hexmoor Labs",
+    "Kiteline",
+    "Otterbyte",
+    "Plumbline AI",
+    "Segfault Society",
+    "Tandem Forge",
+    "Zephyr Apps",
+]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 3000
+sizes = [
+    { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 },
+    { cores = 4, memory_gb = 16, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 },
+    { cores = 8, memory_gb = 16, ssd_gb = 320, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 900
+sizes = [
+    { cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 },
+]
+
+[[segment]]
+id = "agencies"
+name = "Agencies"
+description = "They look after other firms' sites, so they insist on supported systems."
+price_percent = 70
+uptime_percent = 170
+speed_percent = 120
+patience = 500
+tickets_milli = 350
+cpu_percent = 35
+memory_percent = 60
+disk_percent = 50
+peak_hour = 10
+term_weights = [30, 20, 50]
+supported_os = true
+min_reputation = 200
+addons = [
+    { addon = "base:addon/backups", percent = 80 },
+    { addon = "base:addon/managed", percent = 35 },
+]
+names = [
+    "Beacon Digital",
+    "Cartwheel Media",
+    "Foxglove Creative",
+    "Kindred Web",
+    "Lantern Works",
+    "Marlowe Studio",
+    "Northpoint Agency",
+    "Rookery Design",
+]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 2000
+sizes = [
+    { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 },
+]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/web"
+leads_milli = 3000
+sizes = [
+    { ssd_gb = 25, port_mbps = 100 },
+]
+
+[[segment]]
+id = "enterprise"
+name = "Enterprise teams"
+description = "Large budgets, long terms and no patience for outages."
+price_percent = 50
+uptime_percent = 250
+speed_percent = 150
+patience = 600
+tickets_milli = 400
+cpu_percent = 40
+memory_percent = 55
+disk_percent = 50
+peak_hour = 11
+term_weights = [10, 20, 70]
+supported_os = true
+min_reputation = 350
+addons = [
+    { addon = "base:addon/backups", percent = 90 },
+    { addon = "base:addon/managed", percent = 40 },
+    { addon = "base:addon/ddos", percent = 50 },
+]
+names = [
+    "Aldergrove Insurance",
+    "Calder Pharma",
+    "Meridia Bank",
+    "Northstar Rail",
+    "Paragon Energy",
+    "Sterling Mutual",
+    "Vantage Retail Group",
+    "Westmere Council",
+]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 700
+sizes = [
+    { cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 },
+    { cores = 32, memory_gb = 128, ssd_gb = 3840, port_mbps = 1000, traffic_gb = 10000 },
+]
+
+[[segment]]
+id = "colo_regulars"
+name = "Colocation regulars"
+description = "People with a server or two of their own and nowhere good to put it."
+price_percent = 140
+uptime_percent = 100
+speed_percent = 80
+patience = 380
+tickets_milli = 150
+cpu_percent = 40
+memory_percent = 50
+disk_percent = 50
+peak_hour = 19
+term_weights = [60, 20, 20]
+addons = [
+    { addon = "base:addon/extra_ip", percent = 20 },
+    { addon = "base:addon/remote_hands", percent = 10 },
+]
+names = [
+    "K. Marsh",
+    "R. Okafor",
+    "J. Lindqvist",
+    "M. Duarte",
+    "S. Tanaka",
+    "A. Novak",
+    "P. Haddad",
+    "L. Brennan",
+    "D. Kowalski",
+    "T. Mbeki",
+]
+
+[[segment.wants]]
+product = "colo"
+leads_milli = 2200
+sizes = [
+    { units = 1, watts = 150, port_mbps = 100, traffic_gb = 500 },
+    { units = 1, watts = 200, port_mbps = 100, traffic_gb = 1000 },
+    { units = 2, watts = 350, port_mbps = 100, traffic_gb = 1000 },
+]
+
+[[segment]]
+id = "it_firms"
+name = "IT service firms"
+description = "Firms that run gear for others and rent space by the part rack."
+price_percent = 100
+uptime_percent = 170
+speed_percent = 110
+patience = 480
+tickets_milli = 200
+cpu_percent = 45
+memory_percent = 55
+disk_percent = 50
+peak_hour = 10
+term_weights = [20, 20, 60]
+min_reputation = 200
+addons = [
+    { addon = "base:addon/extra_ip", percent = 40 },
+    { addon = "base:addon/ddos", percent = 25 },
+    { addon = "base:addon/remote_hands", percent = 35 },
+]
+names = [
+    "Anvil IT",
+    "Brookfield Systems",
+    "Corewright",
+    "Halyard Networks",
+    "Keystone Managed IT",
+    "Redshank Solutions",
+    "Switchback Tech",
+    "Tessellate IT",
+]
+
+[[segment.wants]]
+product = "colo"
+leads_milli = 700
+sizes = [
+    { units = 10, watts = 1000, port_mbps = 1000, traffic_gb = 5000 },
+    { units = 10, watts = 1200, port_mbps = 1000, traffic_gb = 10000 },
+]
+
+[[segment.wants]]
+product = "colo"
+leads_milli = 300
+sizes = [
+    { units = 21, watts = 2500, port_mbps = 1000, traffic_gb = 20000 },
+]
+
+[[segment]]
+id = "anchor_tenants"
+name = "Anchor tenants"
+description = "Companies that take whole racks, or a cage of their own, and stay for years."
+price_percent = 60
+uptime_percent = 260
+speed_percent = 140
+patience = 620
+tickets_milli = 300
+cpu_percent = 45
+memory_percent = 55
+disk_percent = 50
+peak_hour = 11
+term_weights = [5, 15, 80]
+min_reputation = 400
+addons = [
+    { addon = "base:addon/ddos", percent = 60 },
+    { addon = "base:addon/remote_hands", percent = 60 },
+]
+names = [
+    "Ardent Health Trust",
+    "Borealis Media Group",
+    "Cinder Payments",
+    "Fathom Research",
+    "Galena Mutual",
+    "Orrery Aerospace",
+]
+
+[[segment.wants]]
+product = "colo"
+leads_milli = 250
+sizes = [
+    { units = 42, watts = 4500, port_mbps = 1000, traffic_gb = 30000 },
+]
+
+[[segment.wants]]
+product = "colo"
+leads_milli = 120
+sizes = [
+    { cage_racks = 3, watts = 10000, port_mbps = 1000, traffic_gb = 60000 },
+]

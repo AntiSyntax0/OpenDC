@@ -508,6 +508,9 @@ spec! {
         /// Per tile edge, in whole currency units.
         pub price: i64,
         pub door: bool,
+        /// Mesh that closes off a private cage.
+        #[serde(default)]
+        pub cage: bool,
         /// The start of four sprite names, which end in `_x_full`, `_y_full`,
         /// `_x_low` and `_y_low`.
         pub sprite: Id,
@@ -668,6 +671,233 @@ spec! {
         pub board: Id,
         /// Fitted in this order, each into the best free slots.
         pub parts: Vec<DesignParts>,
+    }
+}
+
+choice! {
+    /// What a server's operating system makes it good for.
+    pub enum Role { BareMetal, Hypervisor, Storage, Web, }
+}
+choice! {
+    /// A kind of thing sold to clients.
+    pub enum ProductKind { Dedicated, Vps, Service, Colo, }
+}
+choice! {
+    /// What makes a client open a ticket.
+    pub enum TicketCause { Routine, Slow, Down, Upgrade, }
+}
+
+spec! {
+    /// An operating system that pools of servers run. Money is in whole
+    /// currency units.
+    pub struct Os {
+        pub role: Role,
+        /// The licence and support fee for each server.
+        #[serde(default)]
+        pub monthly_fee: i64,
+        pub install_minutes: u16,
+        /// Memory it keeps for itself.
+        pub memory_gb: u32,
+        /// Whether a vendor stands behind it, which some clients insist on.
+        #[serde(default)]
+        pub supported: bool,
+    }
+}
+
+/// How much of everything a plan offers, or a client wants. Fields that do not
+/// apply are zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Sizing {
+    /// Processor cores of a dedicated server, or virtual processors of a VPS.
+    pub cores: u32,
+    pub memory_gb: u32,
+    pub ssd_gb: u32,
+    pub hdd_gb: u32,
+    pub port_mbps: u32,
+    /// Traffic included each month. Zero is unmetered.
+    pub traffic_gb: u32,
+    /// Rack units of colocation space.
+    pub units: u8,
+    /// Racks in a private cage. Zero is space in shared racks.
+    pub cage_racks: u8,
+    /// Power included with colocation.
+    pub watts: u32,
+}
+
+spec! {
+    /// A service sold by the account, such as web hosting. What a plan of it
+    /// offers is disk space. Money is in hundredths.
+    pub struct ServiceType {
+        /// The role of the pools it runs on.
+        pub role: Role,
+        /// Thousandths of a processor thread that an account keeps busy at
+        /// most.
+        pub thread_milli: u32,
+        pub memory_mb: u32,
+        /// The going monthly rate: this, plus a rate for each 100 GB.
+        pub base_cents: i64,
+        pub per_100gb_cents: i64,
+    }
+}
+
+spec! {
+    /// The going monthly rates for a kind of product, in hundredths.
+    pub struct Market {
+        pub product: ProductKind,
+        pub base_cents: i64,
+        #[serde(default)]
+        pub core_cents: i64,
+        #[serde(default)]
+        pub memory_gb_cents: i64,
+        #[serde(default)]
+        pub ssd_100gb_cents: i64,
+        #[serde(default)]
+        pub hdd_100gb_cents: i64,
+        #[serde(default)]
+        pub port_100mbps_cents: i64,
+        /// Colocation: each rack unit.
+        #[serde(default)]
+        pub unit_cents: i64,
+        /// Colocation: each 100 watts included.
+        #[serde(default)]
+        pub watts_100_cents: i64,
+        /// Added for each terabyte of included traffic.
+        #[serde(default)]
+        pub traffic_tb_cents: i64,
+    }
+}
+
+spec! {
+    /// An extra that plans can offer. Money is in hundredths per month.
+    pub struct Addon {
+        pub products: Vec<ProductKind>,
+        /// What clients expect to pay for it.
+        pub market_cents: i64,
+        /// What it costs you for each client who takes it.
+        pub cost_cents: i64,
+        /// Backup space it takes on a storage pool, in percent of the plan's
+        /// disk.
+        #[serde(default)]
+        pub backup_percent: u16,
+        /// How many tickets a client who takes it opens, in percent of usual.
+        #[serde(default = "hundred")]
+        pub ticket_percent: u16,
+    }
+}
+
+fn hundred() -> u16 {
+    100
+}
+
+/// Something a kind of client shops for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Want {
+    pub product: ProductKind,
+    /// For a service, which one.
+    #[serde(default)]
+    pub service: Option<Id>,
+    /// Shoppers a month, in thousandths, for a company of middling name.
+    pub leads_milli: u32,
+    /// The sizes they come in. Each shopper wants one of them at least.
+    pub sizes: Vec<Sizing>,
+}
+
+/// How often a kind of client asks for an add-on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddonWish {
+    pub addon: Id,
+    pub percent: u8,
+}
+
+spec! {
+    /// A kind of client. Tastes are in percent of usual.
+    pub struct Segment {
+        #[serde(default)]
+        pub min_reputation: u32,
+        /// How much price matters to them.
+        pub price_percent: u16,
+        /// How much outages upset them.
+        pub uptime_percent: u16,
+        /// How much slowness upsets them.
+        pub speed_percent: u16,
+        /// Whether they insist on a supported operating system.
+        #[serde(default)]
+        pub supported_os: bool,
+        /// Below this satisfaction, of 1000, they may leave at once.
+        pub patience: u16,
+        /// Tickets each client opens a month, in thousandths.
+        pub tickets_milli: u32,
+        /// How much of what they buy they use at busy times, in percent.
+        pub cpu_percent: u8,
+        pub memory_percent: u8,
+        pub disk_percent: u8,
+        /// The hour their traffic peaks.
+        pub peak_hour: u8,
+        /// How the shoppers who buy split between paying monthly, quarterly and
+        /// yearly.
+        pub term_weights: [u8; 3],
+        pub wants: Vec<Want>,
+        #[serde(default)]
+        pub addons: Vec<AddonWish>,
+        /// Names that clients of this kind go by.
+        pub names: Vec<String>,
+    }
+}
+
+spec! {
+    /// A kind of support ticket.
+    pub struct Ticket {
+        pub products: Vec<ProductKind>,
+        pub cause: TicketCause,
+        /// Whether the technician has to go to the machine.
+        #[serde(default)]
+        pub hands_on: bool,
+        /// Work it takes.
+        pub minutes: u16,
+        /// How soon the client expects it done.
+        pub due_hours: u16,
+        /// Among tickets with the same cause, how common it is.
+        pub weight: u16,
+        /// Satisfaction, of 1000, lost for each day it is late.
+        pub late_penalty: u16,
+        /// What it costs, in whole currency units, to have this kind handled
+        /// automatically: once, and then each month.
+        #[serde(default)]
+        pub automate_fee: Option<i64>,
+        #[serde(default)]
+        pub automate_monthly: i64,
+    }
+}
+
+/// An add-on that a plan offers, and its monthly price in hundredths.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateAddon {
+    pub addon: Id,
+    pub price_cents: i64,
+}
+
+spec! {
+    /// A ready-made plan that players can start theirs from.
+    pub struct PlanTemplate {
+        pub product: ProductKind,
+        #[serde(default)]
+        pub service: Option<Id>,
+        pub size: Sizing,
+        pub price_cents: i64,
+        #[serde(default)]
+        pub setup_cents: i64,
+        /// Charged for each terabyte over the included traffic.
+        #[serde(default)]
+        pub overage_tb_cents: i64,
+        /// Colocation: charged for each kilowatt hour over the included power.
+        #[serde(default)]
+        pub overage_kwh_cents: i64,
+        #[serde(default)]
+        pub addons: Vec<TemplateAddon>,
     }
 }
 

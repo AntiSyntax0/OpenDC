@@ -4,14 +4,14 @@ An open source data center building game with low-pixel isometric art, written i
 Rust for Linux (x86-64), macOS (Apple Silicon) and Windows (x86-64).
 
 Design servers part by part, build a campus, rack and cable your hardware, keep
-it powered and cooled, and take on client contracts. The whole game is meant to
-be moddable.
+it powered and cooled, sell hosting and take on client contracts. The whole game
+is meant to be moddable.
 
-> **Status: early development.** You can build a campus: buy land, lay floors,
-> put up walls and doors, run cable trays, order power and internet connections,
-> design servers, and rack, power and cable your equipment. There are no
-> contracts yet, nothing earns money and games cannot be saved. All prices are
-> placeholders. See the
+> **Status: early development.** You can build a campus, design servers, rack,
+> power and cable your equipment, and sell dedicated servers, virtual servers,
+> services and colocation to clients. There are no contracts or hardware failures
+> yet, cooling is not simulated and games cannot be saved. All prices are
+> placeholders and the economy is not balanced. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -96,6 +96,42 @@ To see two racks already cabled, run:
 opendc --start base:start/starter_room --commands docs/examples/racks.toml
 ```
 
+### Selling
+
+Open **Business** (`T`) once a server is running and online.
+
+1. **Pools:** make a pool and choose its system: whole servers, virtual servers,
+   web hosting or storage. Add servers to it. Installing takes a while. A pool
+   can sell more than its servers have; busy hours may then run slow.
+2. **Plans:** start from a ready-made plan, then set its price, size, limits,
+   add-ons, discounts and promotion. The window shows the going rate. When you
+   change a plan, clients can keep their old prices.
+3. **Clients** sign up by themselves when a plan suits them. Virtual servers and
+   services start on their own if the pool has room. A plan can ask you to
+   approve each order.
+4. **Tickets:** clients ask for help. The support desk does remote work and the
+   technician hands-on work. Set which come first, and pay to automate some.
+5. **Overview** shows your reputation, the accounts and why shoppers went
+   elsewhere.
+
+For **colocation**, open a rack, switch on *Rent out free space* and sell a
+colocation plan. The client's equipment comes by truck, and the technician racks
+and cables it if a free power outlet, a free switch port, trays and cable money
+allow. For a private cage, close in floor with the cage fence and its door, put
+empty racks inside and rent them out.
+
+Money settles every day, and electricity is billed by what your equipment draws.
+Better reputation brings larger clients and lets you buy high-end parts. Without
+money, suppliers stop taking orders, and after weeks unpaid the utilities are cut
+off until you pay.
+
+To see a company already selling, run:
+
+```sh
+opendc --start base:start/starter_room --commands docs/examples/racks.toml \
+    --commands docs/examples/business.toml
+```
+
 Floored tiles count as indoors. Trays only go indoors, and under-floor trays need
 a raised floor.
 
@@ -114,6 +150,7 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 | `V` | Servers window |
 | `K` | Racks window; finishes choosing a cable's way |
 | `P` | Electrical panel window |
+| `T` | Business window |
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
 | `M` | Mods report |

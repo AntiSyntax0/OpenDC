@@ -113,10 +113,12 @@ socket that boards still use disables the mod that removed it.
 
 `--commands file.toml` applies commands to a new game, which is handy for testing
 a mod's content. An entry with `wait = 90` lets 90 game minutes pass, and one
-with `order`, `count` and `name` orders a ready-made server design. `--design <id>` opens the server builder on one of the
+with `order`, `count` and `name` orders a ready-made server design. One with
+`offer` (a ready-made plan) and `pool?` (a pool's number) puts that plan on sale.
+`--commands` may be repeated to run several scripts in turn. `--design <id>` opens the server builder on one of the
 ready-made designs, to check a mod's parts. See
-the [building](examples/campus.toml) and [racks and cabling](examples/racks.toml)
-examples. `--rack <number>` (with `--front` or `--port`) and `--show-cable <number>`
+the [building](examples/campus.toml), [racks and cabling](examples/racks.toml)
+and [selling](examples/business.toml) examples. `--rack <number>` (with `--front` or `--port`) and `--show-cable <number>`
 open a rack or light up a cable. Add `--advance 90` to let 90 game minutes
 pass afterwards, for example to see the builders at work. This is a developer tool, not the mod
 scripting API.
@@ -132,7 +134,8 @@ Parts for sale also have `price` (whole currency units) and may have
 `available_from` and `available_until` (`YYYY-MM-DD`), `reputation` (needed to
 buy it) and `lead_hours` (delivery time, 8 if left out; the slowest part of a
 server sets the date). Servers can only be ordered while their parts are on sale.
-Reputation is recorded but not enforced yet.
+Suppliers will not sell a part
+with a `reputation` to a company whose name is not that good yet.
 
 Units are in field names: `_w` watts, `_mw` milliwatts, `_gb` gigabytes, `_tbw`
 terabytes written, `_mbps` megabits per second, `_mbs` megabytes per second,
@@ -161,7 +164,7 @@ basis points (hundredths of a percent).
 | `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?` |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `pull_overs?` (one-tile-wide rectangles beside a road, where trucks stop), `plot` (a rectangle), `building?` |
 | `flooring` | `price`, `raised`, `build_minutes`, `sprite` |
-| `wall` | `price`, `door`, `build_minutes`, `sprite` (a name prefix) |
+| `wall` | `price`, `door`, `cage?` (a fence: floor closed in with one can be rented as a private cage), `build_minutes`, `sprite` (a name prefix) |
 | `tray` | `price`, `carries` (`power`, `data`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
 | `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
 | `rack` | `units`, `side_slots?`, `store_units`, `sprite` (a name prefix) |
@@ -237,7 +240,34 @@ take the fields for parts above. A cable's `price` is paid per cable, plus
 `price_per_m` for each metre. How the electrical and cable figures are used is in
 [ELECTRICAL.md](ELECTRICAL.md). Shelving is a building material, like flooring.
 
-Contracts will be added with the economy.
+### Selling
+
+These kinds hold everything the game sells and who buys it, so a mod can add
+systems, services, add-ons, kinds of client, tickets and ready-made plans. Fields
+ending in `_cents` are in hundredths of a currency unit. Contracts are not here
+yet.
+
+| Kind | Fields (`?` marks optional ones) |
+|---|---|
+| `os` | `role` (`bare_metal`, `hypervisor`, `storage`, `web`), `monthly_fee?` (whole currency units for each server), `install_minutes`, `memory_gb` (kept for itself), `supported?` |
+| `service_type` | `role` (the pools it runs on), `thread_milli` (thousandths of a processor thread that an account keeps busy at most), `memory_mb`, `base_cents` and `per_100gb_cents` (the going monthly rate) |
+| `market` | `product` (`dedicated`, `vps`, `service`, `colo`), `base_cents`, and rates `core_cents?`, `memory_gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`, `port_100mbps_cents?`, `unit_cents?`, `watts_100_cents?`, `traffic_tb_cents?`. A service takes its rate from its `service_type`. |
+| `addon` | `products`, `market_cents` (what clients expect to pay a month), `cost_cents` (what it costs you for each client), `backup_percent?` (storage taken, as a share of the plan's disk), `ticket_percent?` (100 is usual) |
+| `segment` | `min_reputation?`, `price_percent`, `uptime_percent`, `speed_percent` (how much each matters; 100 is usual), `supported_os?`, `patience` (0 to 1000), `tickets_milli` (thousandths of a ticket for each client a month), `cpu_percent`, `memory_percent`, `disk_percent` (use at busy times), `peak_hour`, `term_weights` (monthly, quarterly, yearly), `wants`, `addons?` (each an `addon` and a `percent` chance), `names` |
+| `ticket` | `products`, `cause` (`routine`, `slow`, `down`, `upgrade`), `hands_on?`, `minutes`, `due_hours`, `weight`, `late_penalty` (satisfaction of 1000 lost for each day late), `automate_fee?` (leave out if it cannot be automated), `automate_monthly?` |
+| `plan_template` | `product`, `service?`, `size`, `price_cents`, `setup_cents?`, `overage_tb_cents?`, `overage_kwh_cents?`, `addons?` (each an `addon` and its `price_cents`) |
+
+A segment's `wants` are each a `product`, a `service?`, `leads_milli`
+(thousandths of a shopper a month, for a middling reputation) and `sizes`. A size,
+here and in a plan template, has any of `cores`, `memory_gb`, `ssd_gb`, `hdd_gb`,
+`port_mbps`, `traffic_gb` (0 is unmetered), `units`, `cage_racks` and `watts`.
+
+See [`segments.toml`](../mods/base/data/segments.toml),
+[`systems.toml`](../mods/base/data/systems.toml),
+[`plans.toml`](../mods/base/data/plans.toml),
+[`addons.toml`](../mods/base/data/addons.toml),
+[`tickets.toml`](../mods/base/data/tickets.toml) and
+[`market.toml`](../mods/base/data/market.toml).
 
 ## Sprites
 

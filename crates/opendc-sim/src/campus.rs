@@ -159,6 +159,8 @@ pub struct Campus {
     /// What the builders have yet to finish, first job first.
     queue: VecDeque<Piece>,
     crew: Option<Crew>,
+    /// Whether the providers have cut everything off over unpaid bills.
+    suspended: bool,
 }
 
 fn require(ok: bool, error: E) -> Result<(), E> {
@@ -243,6 +245,7 @@ impl Campus {
             trays: BTreeMap::new(),
             shelves: BTreeMap::new(),
             hookups: BTreeMap::new(),
+            suspended: false,
             next_hookup: 1,
             queue: VecDeque::new(),
             crew: None,
@@ -479,8 +482,20 @@ impl Campus {
         self.hookups().find(|(_, h)| h.edge == edge)
     }
 
+    /// Whether the providers have cut everything off over unpaid bills.
+    pub fn suspended(&self) -> bool {
+        self.suspended
+    }
+
+    pub(crate) fn set_suspended(&mut self, suspended: bool) {
+        self.suspended = suspended;
+    }
+
     /// The total capacity in service: kilowatts or megabits per second.
     pub fn capacity(&self, service: Service) -> u64 {
+        if self.suspended {
+            return 0;
+        }
         self.hookups
             .values()
             .filter_map(|h| h.active.as_ref())
@@ -491,6 +506,9 @@ impl Campus {
 
     /// The monthly fees of everything in service.
     pub fn monthly_fees(&self) -> Money {
+        if self.suspended {
+            return Money::ZERO;
+        }
         self.hookups
             .values()
             .filter_map(|h| h.active.as_ref())

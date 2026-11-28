@@ -31,6 +31,17 @@ pub use specs::{
 };
 pub use tech::{INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
 
+/// A piece of a colocation client's own hardware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientGear {
+    /// The client's number.
+    pub client: u32,
+    pub units: u8,
+    /// What it draws as it usually runs.
+    pub watts: u32,
+    pub port_mbps: u32,
+}
+
 /// Pieces of equipment the company can own.
 pub const MAX_GEAR: usize = 2000;
 pub const MAX_LINKS: usize = 6000;
@@ -113,6 +124,8 @@ pub enum Kind {
         idle_w: u32,
         max_w: u32,
     },
+    /// A client's own hardware, in colocation.
+    Client(ClientGear),
     Rack(Id),
     Switch(Id),
     Pdu(Id),
@@ -120,10 +133,18 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Whether it runs on mains power and has network ports.
+    pub fn is_device(&self) -> bool {
+        matches!(
+            self,
+            Self::Server { .. } | Self::Switch(_) | Self::Client(_)
+        )
+    }
+
     /// The part it was bought as. A server is made of many.
     pub fn part(&self) -> Option<&Id> {
         match self {
-            Self::Server { .. } => None,
+            Self::Server { .. } | Self::Client(_) => None,
             Self::Rack(id) | Self::Switch(id) | Self::Pdu(id) | Self::Panel(id) => Some(id),
         }
     }
@@ -248,6 +269,7 @@ fn bulk_of(registry: &Registry, goods: &Goods) -> Bulk {
     let units = |units: u32| Bulk { units, small: 0 };
     match goods {
         Goods::Server(design) => units(server_units(registry, design)),
+        Goods::Client(gear) => units(u32::from(gear.units) + 1),
         Goods::Part { part, .. } => {
             if let Some(rack) = registry.rack.get(part) {
                 units(rack.spec.item.store_units.into())
@@ -274,6 +296,7 @@ fn server_units(registry: &Registry, design: &Design) -> u32 {
 fn goods_of(gear: &Gear) -> Goods {
     match &gear.kind {
         Kind::Server { design, .. } => Goods::Server(Box::new(design.clone())),
+        Kind::Client(box_) => Goods::Client(*box_),
         Kind::Rack(part) | Kind::Switch(part) | Kind::Pdu(part) | Kind::Panel(part) => {
             Goods::Part {
                 part: part.clone(),
@@ -381,6 +404,7 @@ impl Plant {
                 .get(part)
                 .map_or(1, |s| s.spec.item.rack_units),
             Kind::Pdu(part) => registry.pdu.get(part).map_or(1, |p| p.spec.item.rack_units),
+            Kind::Client(gear) => gear.units,
             Kind::Rack(_) | Kind::Panel(_) => 0,
         }
     }
@@ -410,6 +434,22 @@ impl Plant {
         self.numbered
     }
 
+    /// The hardware of a colocation client, wherever it is.
+    pub fn client_gear(&self, client: u32) -> impl Iterator<Item = (u32, &Gear)> {
+        self.gear()
+            .filter(move |(_, g)| matches!(g.kind, Kind::Client(c) if c.client == client))
+    }
+
+    /// Takes a departing client's hardware out, and they take it with them.
+    pub(crate) fn hand_back(&mut self, client: u32) {
+        let theirs: Vec<u32> = self.client_gear(client).map(|(id, _)| id).collect();
+        for id in theirs {
+            self.take_out(id);
+            self.gear.remove(&id);
+        }
+        self.claim();
+    }
+
     /// The next number for gear of a kind, for its name.
     fn next_of_kind(&self, kind: &Kind) -> u32 {
         let same = std::mem::discriminant(kind);
@@ -437,6 +477,7 @@ impl Plant {
                         };
                         (kind, order.name.clone())
                     }
+                    Goods::Client(gear) => (Kind::Client(*gear), order.name.clone()),
                     Goods::Part { part, length_m } => {
                         let kind = if registry.rack.contains_key(part) {
                             Kind::Rack(part.clone())

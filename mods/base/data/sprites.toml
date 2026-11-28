@@ -91,67 +91,139 @@ height = 78
 anchor = [3, 60]
 
 [[sprite]]
-id = "door_x_full"
+id = "mesh_x_full"
 image = "base:image/walls"
 x = 39
+y = 0
+width = 32
+height = 74
+anchor = [0, 58]
+
+[[sprite]]
+id = "door_x_full"
+image = "base:image/walls"
+x = 72
 y = 0
 width = 38
 height = 78
 anchor = [3, 60]
 
 [[sprite]]
+id = "mesh_door_x_full"
+image = "base:image/walls"
+x = 111
+y = 0
+width = 32
+height = 74
+anchor = [0, 58]
+
+[[sprite]]
 id = "wall_x_low"
 image = "base:image/walls"
-x = 78
+x = 144
 y = 0
 width = 38
 height = 26
 anchor = [3, 8]
+
+[[sprite]]
+id = "mesh_x_low"
+image = "base:image/walls"
+x = 183
+y = 0
+width = 32
+height = 22
+anchor = [0, 6]
 
 [[sprite]]
 id = "door_x_low"
 image = "base:image/walls"
-x = 117
+x = 216
 y = 0
 width = 38
 height = 26
 anchor = [3, 8]
 
 [[sprite]]
+id = "mesh_door_x_low"
+image = "base:image/walls"
+x = 255
+y = 0
+width = 32
+height = 22
+anchor = [0, 6]
+
+[[sprite]]
 id = "wall_y_full"
 image = "base:image/walls"
-x = 156
+x = 288
 y = 0
 width = 38
 height = 78
 anchor = [35, 60]
+
+[[sprite]]
+id = "mesh_y_full"
+image = "base:image/walls"
+x = 327
+y = 0
+width = 32
+height = 74
+anchor = [32, 58]
 
 [[sprite]]
 id = "door_y_full"
 image = "base:image/walls"
-x = 195
+x = 360
 y = 0
 width = 38
 height = 78
 anchor = [35, 60]
 
 [[sprite]]
+id = "mesh_door_y_full"
+image = "base:image/walls"
+x = 399
+y = 0
+width = 32
+height = 74
+anchor = [32, 58]
+
+[[sprite]]
 id = "wall_y_low"
 image = "base:image/walls"
-x = 234
+x = 432
 y = 0
 width = 38
 height = 26
 anchor = [35, 8]
 
 [[sprite]]
+id = "mesh_y_low"
+image = "base:image/walls"
+x = 471
+y = 0
+width = 32
+height = 22
+anchor = [32, 6]
+
+[[sprite]]
 id = "door_y_low"
 image = "base:image/walls"
-x = 273
-y = 0
+x = 0
+y = 79
 width = 38
 height = 26
 anchor = [35, 8]
+
+[[sprite]]
+id = "mesh_door_y_low"
+image = "base:image/walls"
+x = 39
+y = 79
+width = 32
+height = 22
+anchor = [32, 6]
 
 [[image]]
 id = "props"
@@ -2806,9 +2878,18 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_new_game"
+id = "icon_business"
 image = "base:image/icons"
 x = 221
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_new_game"
+image = "base:image/icons"
+x = 234
 y = 0
 width = 12
 height = 12

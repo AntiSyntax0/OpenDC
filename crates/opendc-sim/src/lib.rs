@@ -7,6 +7,7 @@
 
 #![deny(clippy::float_arithmetic)]
 
+pub mod business;
 pub mod campus;
 mod command;
 mod money;

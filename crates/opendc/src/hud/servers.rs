@@ -12,7 +12,9 @@ mod tests;
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
 use opendc_sim::campus::Caller;
-use opendc_sim::server::{Design, MAX_ORDER_COUNT, delivery_minutes, price, report, unavailable};
+use opendc_sim::server::{
+    Design, MAX_ORDER_COUNT, delivery_minutes, price, report, trusted_with, unavailable,
+};
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -166,12 +168,11 @@ fn blocked(
     if let Some(reason) = problem.or(found.missing.first()) {
         return Some(say(strings, reason));
     }
-    let date = world.game.date();
     let parts = parts_list(world.registry, design);
     let unsold = parts.iter().find_map(|(id, _)| {
-        let reason = unavailable(world.registry, id, date)?;
+        let reason = not_sold(strings, world, id)?;
         let name = name_of(world.registry, id);
-        Some(format!("{name}: {}", say(strings, &reason)))
+        Some(format!("{name}: {reason}"))
     });
     if unsold.is_some() {
         return unsold;
@@ -185,12 +186,30 @@ fn blocked(
     Some(strings.get(error.key()))
 }
 
+/// Why suppliers will not sell a part today, if they will not.
+fn not_sold(strings: &Strings, world: &World<'_>, id: &Id) -> Option<String> {
+    if let Some(reason) = unavailable(world.registry, id, world.game.date()) {
+        return Some(say(strings, &reason));
+    }
+    let reputation = world.game.business().reputation();
+    if trusted_with(world.registry, id, reputation) {
+        return None;
+    }
+    let needed = world.registry.listing(id).map_or(0, |l| l.reputation);
+    Some(words::fill(
+        strings,
+        "ui.servers.needs_reputation",
+        &[&needed.to_string(), &reputation.to_string()],
+    ))
+}
+
 impl Hud {
     /// Drops what refers to the game that has ended.
     pub fn forget_game(&mut self) {
         self.servers = ServersState::default();
         self.racks = super::rack::RackState::default();
         self.power = super::power::PowerState::default();
+        self.business = super::business::BusinessState::default();
         self.shown_link = None;
     }
 

@@ -1,0 +1,200 @@
+# Ready-made plans to start from. Money is in hundredths: `price_cents` and the
+# add-ons are per month.
+
+[[plan_template]]
+id = "vps_small"
+name = "VPS Small"
+product = "vps"
+size = { cores = 1, memory_gb = 1, ssd_gb = 25, port_mbps = 100, traffic_gb = 1000 }
+price_cents = 1400
+overage_tb_cents = 600
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+]
+
+[[plan_template]]
+id = "vps_medium"
+name = "VPS Medium"
+product = "vps"
+size = { cores = 2, memory_gb = 4, ssd_gb = 80, port_mbps = 1000, traffic_gb = 3000 }
+price_cents = 3400
+overage_tb_cents = 600
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+]
+
+[[plan_template]]
+id = "vps_large"
+name = "VPS Large"
+product = "vps"
+size = { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 5000 }
+price_cents = 6400
+overage_tb_cents = 600
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "dedicated_starter"
+name = "Dedicated Starter"
+product = "dedicated"
+size = { cores = 4, memory_gb = 16, ssd_gb = 480, port_mbps = 1000, traffic_gb = 10000 }
+price_cents = 17500
+setup_cents = 5000
+overage_tb_cents = 500
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+]
+
+[[plan_template]]
+id = "dedicated_pro"
+name = "Dedicated Pro"
+product = "dedicated"
+size = { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000, traffic_gb = 10000 }
+price_cents = 25900
+setup_cents = 5000
+overage_tb_cents = 500
+addons = [
+    { addon = "base:addon/backups", price_cents = 600 },
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed", price_cents = 2500 },
+]
+
+[[plan_template]]
+id = "web_10"
+name = "Web Hosting 10 GB"
+product = "service"
+service = "base:service_type/web"
+size = { ssd_gb = 10, port_mbps = 100 }
+price_cents = 900
+addons = [
+    { addon = "base:addon/backups", price_cents = 300 },
+]
+
+[[plan_template]]
+id = "web_25"
+name = "Web Hosting 25 GB"
+product = "service"
+service = "base:service_type/web"
+size = { ssd_gb = 25, port_mbps = 100 }
+price_cents = 1350
+addons = [
+    { addon = "base:addon/backups", price_cents = 400 },
+    { addon = "base:addon/managed", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "backup_500"
+name = "Backup 500 GB"
+product = "service"
+service = "base:service_type/backup"
+size = { hdd_gb = 500, port_mbps = 100 }
+price_cents = 1500
+
+[[plan_template]]
+id = "backup_2000"
+name = "Backup 2 TB"
+product = "service"
+service = "base:service_type/backup"
+size = { hdd_gb = 2000, port_mbps = 1000 }
+price_cents = 4800
+
+[[plan_template]]
+id = "colo_1u"
+name = "Colocation 1U"
+product = "colo"
+size = { units = 1, watts = 200, port_mbps = 100, traffic_gb = 1000 }
+price_cents = 8200
+setup_cents = 5000
+overage_tb_cents = 600
+overage_kwh_cents = 28
+addons = [
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/remote_hands", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "colo_2u"
+name = "Colocation 2U"
+product = "colo"
+size = { units = 2, watts = 400, port_mbps = 100, traffic_gb = 2000 }
+price_cents = 14700
+setup_cents = 5000
+overage_tb_cents = 600
+overage_kwh_cents = 28
+addons = [
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/remote_hands", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "colo_quarter"
+name = "Quarter Rack"
+product = "colo"
+size = { units = 10, watts = 1200, port_mbps = 1000, traffic_gb = 10000 }
+price_cents = 57000
+setup_cents = 15000
+overage_tb_cents = 500
+overage_kwh_cents = 26
+addons = [
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/remote_hands", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "colo_half"
+name = "Half Rack"
+product = "colo"
+size = { units = 21, watts = 2500, port_mbps = 1000, traffic_gb = 20000 }
+price_cents = 116000
+setup_cents = 25000
+overage_tb_cents = 500
+overage_kwh_cents = 26
+addons = [
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/remote_hands", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "colo_full"
+name = "Full Rack"
+product = "colo"
+size = { units = 42, watts = 5000, port_mbps = 1000, traffic_gb = 40000 }
+price_cents = 230000
+setup_cents = 50000
+overage_tb_cents = 400
+overage_kwh_cents = 25
+addons = [
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/remote_hands", price_cents = 2000 },
+]
+
+[[plan_template]]
+id = "colo_cage"
+name = "Private Cage, 3 Racks"
+product = "colo"
+size = { cage_racks = 3, watts = 12000, port_mbps = 1000, traffic_gb = 100000 }
+price_cents = 620000
+setup_cents = 250000
+overage_tb_cents = 400
+overage_kwh_cents = 24
+addons = [
+    { addon = "base:addon/extra_ip", price_cents = 500 },
+    { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/remote_hands", price_cents = 2000 },
+]

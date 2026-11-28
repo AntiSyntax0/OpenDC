@@ -8,13 +8,13 @@ use opendc_data::defs::SlotKind;
 use opendc_sim::Command;
 use opendc_sim::server::{
     Design, Report, Shop, Slot, board_fits, check, delivery_minutes, fitting_order, price, report,
-    slot_count, unavailable,
+    slot_count,
 };
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::words::{self, duration, fill, name_of, say, slot_name, summary};
 use super::{BUTTON, TALL_ROW, Tab, action_button, blocked, row_colors, tall_row, unused_name};
-use super::{Replace, board, price_of};
+use super::{Replace, board, not_sold, price_of};
 use crate::catalog::{Item, money};
 use crate::hud::{Action, Hud, World, text_area, wrapped};
 
@@ -189,7 +189,6 @@ impl Hud {
         ids: impl IntoIterator<Item = Id>,
         fits: impl Fn(&Id) -> Option<String>,
     ) -> Vec<Offer> {
-        let date = world.game.date();
         let registry = world.registry;
         let (sort, hide) = self
             .servers
@@ -199,8 +198,7 @@ impl Hud {
         let mut offers: Vec<Offer> = ids
             .into_iter()
             .map(|id| {
-                let unsold = unavailable(registry, &id, date);
-                let unfit = unsold.map(|r| say(&self.strings, &r)).or_else(|| fits(&id));
+                let unfit = not_sold(&self.strings, world, &id).or_else(|| fits(&id));
                 let (summary, size) = summary(registry, &self.strings, &id);
                 let listing = opendc_sim::server::part_listing(registry, &id);
                 Offer {
@@ -639,9 +637,10 @@ impl Hud {
         );
         // The candidate, even if it is hidden from the list.
         let unfit = candidate.as_ref().and_then(|id| {
-            let unsold = unavailable(registry, id, world.game.date());
-            let reason = unsold.or_else(|| check(registry, design, slot, id).err())?;
-            Some(say(&self.strings, &reason))
+            not_sold(&self.strings, world, id).or_else(|| {
+                let reason = check(registry, design, slot, id).err()?;
+                Some(say(&self.strings, &reason))
+            })
         });
         let strings = &self.strings;
         let mut rows = Vec::new();
@@ -724,7 +723,7 @@ impl Hud {
         }
         // Whether any free slot would take it.
         let room = candidate.as_ref().is_some_and(|part| {
-            unavailable(registry, part, world.game.date()).is_none()
+            not_sold(strings, world, part).is_none()
                 && design.clone().fill(registry, slot.kind, part, 1) == Ok(1)
         });
         let id = WidgetId("builder.fill", 0);

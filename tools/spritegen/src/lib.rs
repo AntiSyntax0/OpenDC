@@ -54,6 +54,11 @@ fn wall_drawings() -> Vec<(String, Drawing)> {
                     format!("{door_name}_{axis_name}_{height_name}"),
                     walls::wall(axis, height, door),
                 ));
+                let mesh = if door { "mesh_door" } else { "mesh" };
+                list.push((
+                    format!("{mesh}_{axis_name}_{height_name}"),
+                    walls::mesh(axis, height, door),
+                ));
             }
         }
     }

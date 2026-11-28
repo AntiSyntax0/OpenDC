@@ -1,12 +1,12 @@
 //! Ordering racks, power gear, switches, cables and modules.
 
 use opendc_data::{Id, Registry};
-use opendc_sim::server::{Goods, MAX_PART_COUNT, goods_minutes, goods_price, unavailable};
+use opendc_sim::server::{Goods, MAX_PART_COUNT, goods_minutes, goods_price, trusted_with};
 use opendc_sim::{Command, GameState, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
-use super::words::{duration, name_of, say};
-use super::{Tab, action_button, row_colors};
+use super::words::{duration, name_of};
+use super::{Tab, action_button, not_sold, row_colors};
 use crate::catalog::money;
 use crate::hud::{Action, Hud, World, text_area, wrapped};
 
@@ -94,6 +94,7 @@ impl Hud {
             .as_ref()
             .and_then(|c| parts.iter().position(|p| p == c))
             .unwrap_or(0);
+        let reputation = world.game.business().reputation();
         let clicked = pass.list(
             LIST,
             list,
@@ -102,7 +103,11 @@ impl Hud {
             Some(chosen),
             |pass, i, row, _| {
                 let id = &parts[i];
-                let color = row_colors(i == chosen)[0];
+                let mut color = row_colors(i == chosen)[0];
+                // What suppliers will not sell yet stands out.
+                if i != chosen && !trusted_with(registry, id, reputation) {
+                    color = theme::WARNING;
+                }
                 let price = registry
                     .listing(id)
                     .map_or_else(String::new, |l| money(Money::from_units(l.price)));
@@ -212,7 +217,7 @@ impl Hud {
             part: id.clone(),
             length_m,
         };
-        let unsold = unavailable(registry, &id, world.game.date()).map(|r| say(strings, &r));
+        let unsold = not_sold(strings, world, &id);
         let stop = unsold.or_else(|| {
             let error = world.game.quote(registry, &command).error?;
             Some(strings.get(error.key()))

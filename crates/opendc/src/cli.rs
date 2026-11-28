@@ -22,7 +22,7 @@ Usage: opendc [OPTIONS]
   --center <X,Y>          start with the view centered on this point, in tiles
   --start <ID>            begin this start at once, without the new game window
   --region <ID>           the mains of the new game [default: base:region/na]
-  --commands <FILE>       carry out the building commands in a TOML file
+  --commands <FILE>       carry out the commands in a TOML file; may be repeated
   --advance <MINUTES>     then let this much game time pass
   --hover <X,Y>           highlight a tile in the screenshot
   --time <HH:MM>          time of day in the screenshot, or when the window
@@ -94,7 +94,7 @@ pub struct Options {
     pub center: Option<(f32, f32)>,
     pub start: Option<String>,
     pub region: Option<String>,
-    pub commands: Option<PathBuf>,
+    pub commands: Vec<PathBuf>,
     /// Game minutes to simulate after the commands.
     pub advance: u32,
     pub tool: Option<String>,
@@ -152,7 +152,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         center: None,
         start: None,
         region: None,
-        commands: None,
+        commands: Vec::new(),
         advance: 0,
         tool: None,
         remove: false,
@@ -258,7 +258,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             }
             "--start" => options.start = Some(value()?),
             "--region" => options.region = Some(value()?),
-            "--commands" => options.commands = Some(PathBuf::from(value()?)),
+            "--commands" => options.commands.push(PathBuf::from(value()?)),
             "--advance" => {
                 let minutes: u32 = value()?.parse().context("--advance expects a number")?;
                 if minutes > MAX_ADVANCE {
@@ -358,7 +358,7 @@ mod tests {
         let o = run("--start a:start/b --commands c.toml --tool land --remove --drag 1,2,3.5,4 --center 5,6 --advance 90")
             .unwrap();
         assert_eq!(o.start.as_deref(), Some("a:start/b"));
-        assert_eq!(o.commands, Some("c.toml".into()));
+        assert_eq!(o.commands, [PathBuf::from("c.toml")]);
         assert_eq!((o.tool.as_deref(), o.remove), (Some("land"), true));
         assert_eq!(o.drag, Some([1.0, 2.0, 3.5, 4.0]));
         assert_eq!(o.center, Some((5.0, 6.0)));

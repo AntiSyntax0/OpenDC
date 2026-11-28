@@ -83,6 +83,7 @@ id = "qsfp28_2"
 name = "Sablewire C2"
 description = "Dual 100 gigabit."
 price = 820
+reputation = 200
 lead_hours = 24
 ports = { count = 2, speed_mbps = 100000, port = "qsfp28" }
 pcie_lanes = 16
@@ -96,6 +97,7 @@ id = "qsfp112_1"
 name = "Sablewire D1"
 description = "One 400 gigabit port, for those in a real hurry."
 price = 1900
+reputation = 400
 lead_hours = 24
 available_from = "2027-03-01"
 ports = { count = 1, speed_mbps = 400000, port = "qsfp112" }

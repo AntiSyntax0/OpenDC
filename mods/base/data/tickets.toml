@@ -1,0 +1,134 @@
+# Support tickets. Remote work is done by the support queue, between 08:00 and
+# 22:00, and hands-on work by the technician. `automate_fee` and
+# `automate_monthly` are in whole currency units.
+
+[[ticket]]
+id = "reboot"
+name = "Reboot a hung machine"
+products = ["dedicated", "vps"]
+cause = "routine"
+minutes = 10
+due_hours = 4
+weight = 30
+late_penalty = 50
+automate_fee = 400
+automate_monthly = 10
+
+[[ticket]]
+id = "reinstall"
+name = "Reinstall a system"
+products = ["dedicated", "vps"]
+cause = "routine"
+minutes = 25
+due_hours = 12
+weight = 20
+late_penalty = 30
+automate_fee = 700
+automate_monthly = 15
+
+[[ticket]]
+id = "access"
+name = "Locked out"
+products = ["dedicated", "vps", "service"]
+cause = "routine"
+minutes = 8
+due_hours = 8
+weight = 30
+late_penalty = 25
+automate_fee = 250
+automate_monthly = 5
+
+[[ticket]]
+id = "question"
+name = "Question about the account"
+products = ["dedicated", "vps", "service", "colo"]
+cause = "routine"
+minutes = 15
+due_hours = 24
+weight = 30
+late_penalty = 15
+
+[[ticket]]
+id = "site_help"
+name = "Website will not load"
+products = ["service"]
+cause = "routine"
+minutes = 20
+due_hours = 12
+weight = 25
+late_penalty = 30
+
+[[ticket]]
+id = "restore"
+name = "Restore deleted files"
+products = ["vps", "service"]
+cause = "routine"
+minutes = 40
+due_hours = 12
+weight = 10
+late_penalty = 35
+
+[[ticket]]
+id = "console"
+name = "Check the console at the machine"
+products = ["dedicated"]
+cause = "routine"
+hands_on = true
+minutes = 20
+due_hours = 8
+weight = 8
+late_penalty = 40
+
+[[ticket]]
+id = "remote_hands"
+name = "Remote hands at their hardware"
+products = ["colo"]
+cause = "routine"
+hands_on = true
+minutes = 25
+due_hours = 8
+weight = 60
+late_penalty = 40
+
+[[ticket]]
+id = "reseat"
+name = "Reseat a cable or drive"
+products = ["colo"]
+cause = "routine"
+hands_on = true
+minutes = 15
+due_hours = 12
+weight = 25
+late_penalty = 25
+
+[[ticket]]
+id = "slow"
+name = "Complaint: everything is slow"
+products = ["dedicated", "vps", "service", "colo"]
+cause = "slow"
+minutes = 30
+due_hours = 12
+weight = 1
+late_penalty = 30
+
+[[ticket]]
+id = "outage"
+name = "Complaint: it is down"
+products = ["dedicated", "vps", "service", "colo"]
+cause = "down"
+minutes = 20
+due_hours = 2
+weight = 1
+late_penalty = 60
+
+[[ticket]]
+id = "upgrade"
+name = "Move to a bigger plan"
+products = ["dedicated", "vps", "service"]
+cause = "upgrade"
+minutes = 30
+due_hours = 24
+weight = 1
+late_penalty = 20
+automate_fee = 800
+automate_monthly = 10

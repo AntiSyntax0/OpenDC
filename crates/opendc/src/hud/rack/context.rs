@@ -3,7 +3,7 @@
 use opendc_data::defs::PortType;
 use opendc_data::geom::Tile;
 use opendc_sim::plant::{DeviceState, End, Gear, Kind, Link, LinkClass, Place, Placement, Task};
-use opendc_sim::{Command, Money};
+use opendc_sim::{Command, GameState, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::cabling::{self, Choices};
@@ -38,6 +38,15 @@ pub struct Cache {
     choices: Choices,
 }
 
+/// The name of the client a unit is kept for.
+pub(super) fn rented_by(game: &GameState, rack: u32, unit: u8) -> Option<&str> {
+    let business = game.business();
+    let (client, _) = business.spans_in(rack).find(|(_, span)| {
+        unit >= span.unit && u16::from(unit) < u16::from(span.unit) + u16::from(span.units)
+    })?;
+    business.client(client).map(|c| c.name.as_str())
+}
+
 /// A wrapped list of buttons, one to a row.
 fn button_list(pass: &mut Pass<'_>, id: WidgetId, rect: Rect, labels: &[String]) -> Option<usize> {
     pass.list(
@@ -69,6 +78,14 @@ impl Hud {
             (Some(a), None) => self.first_end(pass, world, &mut column, a),
             _ => match self.racks.selection {
                 Selection::Rack => self.about_rack(pass, world, &mut column, rack, live, actions),
+                Selection::Unit(unit) if rented_by(world.game, rack, unit).is_some() => {
+                    let heading = self.strings.with("ui.rack.unit", &unit.to_string());
+                    column.text(pass, &heading, theme::HEADING);
+                    if let Some(name) = rented_by(world.game, rack, unit) {
+                        let text = self.strings.with("ui.rack.rented_to", name);
+                        column.text(pass, &text, theme::TEXT);
+                    }
+                }
                 Selection::Unit(unit) => {
                     let places = [Place::Rack { rack, unit }];
                     let heading = self.strings.with("ui.rack.unit", &unit.to_string());
@@ -133,6 +150,23 @@ impl Hud {
         }
         column.gap();
         let strings = &self.strings;
+        let business = world.game.business();
+        let renting = business.rents_out(rack);
+        let command = Command::SetColoRack { rack, on: !renting };
+        let error = world.game.quote(registry, &command).error;
+        let text = strings.get("ui.rack.colo");
+        if column.toggle(pass, WidgetId("rack.colo", 0), &text, renting) && error.is_none() {
+            actions.push(Action::Issue(command));
+        }
+        if renting {
+            let sold: u32 = business
+                .spans_in(rack)
+                .map(|(_, span)| u32::from(span.units))
+                .sum();
+            let text = strings.with("ui.rack.colo_sold", &sold.to_string());
+            column.text(pass, &text, theme::TEXT_SOFT);
+        }
+        column.gap();
         if let Some(status) = tech_status(strings, world.game) {
             column.text(pass, &status, theme::HEADING);
             column.gap();
@@ -140,10 +174,16 @@ impl Hud {
 
         let stored: Vec<u32> = plant
             .stored()
-            .filter(|(_, g)| !matches!(g.kind, Kind::Rack(_) | Kind::Panel(_)))
+            .filter(|(_, g)| !matches!(g.kind, Kind::Rack(_) | Kind::Panel(_) | Kind::Client(_)))
             .map(|(id, _)| id)
             .collect();
-        let items = plant.plan_mount(registry, world.game.campus(), rack, &stored);
+        let rented: Vec<(u8, u8)> = world
+            .game
+            .business()
+            .spans_in(rack)
+            .map(|(_, span)| (span.unit, span.units))
+            .collect();
+        let items = plant.plan_mount(registry, world.game.campus(), rack, &stored, &rented);
         let count = items.len().to_string();
         let text = strings.with("ui.rack.mount_all", &count);
         let tip = strings.get("ui.rack.mount_all_tip");
@@ -282,7 +322,8 @@ impl Hud {
         column.text(pass, &label(strings, gear), theme::HEADING);
         column.text(pass, model(registry, gear), theme::TEXT_SOFT);
         column.text(pass, &state, theme::TEXT);
-        let is_device = matches!(gear.kind, Kind::Server { .. } | Kind::Switch(_));
+        let is_device = gear.kind.is_device();
+        let own = !matches!(gear.kind, Kind::Client(_));
         if is_device && gear.installed {
             let watts = live.power.devices.get(&id).map_or(0, |d| d.watts);
             let text = strings.with("ui.rack.draws", &quantity("watts", watts.into()));
@@ -296,7 +337,7 @@ impl Hud {
             }
         }
         column.gap();
-        if is_device {
+        if is_device && own {
             let id_widget = WidgetId("rack.load", 0);
             let text = strings.get("ui.rack.load_test");
             if column.toggle(pass, id_widget, &text, gear.load_test) {

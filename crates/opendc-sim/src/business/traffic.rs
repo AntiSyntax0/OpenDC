@@ -1,0 +1,294 @@
+//! How busy everything is: traffic on the cables and the internet lines, and
+//! the load that clients put on shared servers. Busy means slow.
+
+use std::collections::BTreeMap;
+
+use opendc_data::Registry;
+use opendc_data::defs::{ProductKind, Service};
+use serde::{Deserialize, Serialize};
+
+use super::pools::demand_of;
+use super::{Business, Client, ClientState, Ground};
+use crate::campus::Campus;
+use crate::plant::{End, Network, Plant};
+
+/// Seconds in the thirty days a traffic allowance covers.
+const MONTH_SECONDS: u64 = 30 * 24 * 60 * 60;
+/// How long a client's disk takes to fill up, in days.
+const FILL_DAYS: u32 = 180;
+
+/// How busy a time of day is for someone busiest at `peak`, in percent of
+/// their average.
+pub fn hour_percent(hour: u32, peak: u8) -> u32 {
+    let apart = hour.abs_diff(peak.into()) % 24;
+    let apart = apart.min(24 - apart);
+    60 + 120 * 6u32.saturating_sub(apart) / 6
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkLoad {
+    /// In the hour last measured, in kilobits per second.
+    pub kbps: u64,
+    /// The most in any hour of the last day or so.
+    pub peak_kbps: u64,
+    pub capacity_mbps: u32,
+}
+
+impl LinkLoad {
+    pub fn percent(self) -> u32 {
+        percent(self.kbps, u64::from(self.capacity_mbps) * 1000)
+    }
+
+    pub fn peak_percent(self) -> u32 {
+        percent(self.peak_kbps, u64::from(self.capacity_mbps) * 1000)
+    }
+
+    fn measure(&mut self, kbps: u64) {
+        self.kbps = kbps;
+        // The peak fades, so old rushes are forgotten.
+        self.peak_kbps = kbps.max(self.peak_kbps * 98 / 100);
+    }
+}
+
+/// The load on a shared server in percent of what it really has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostLoad {
+    pub cpu: u32,
+    pub memory: u32,
+    pub disk: u32,
+    /// The most the processors have had to do in the last day or so.
+    pub peak_cpu: u32,
+}
+
+impl HostLoad {
+    pub fn overloaded(self) -> bool {
+        self.cpu > 100 || self.memory > 100 || self.disk > 100
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Traffic {
+    pub links: BTreeMap<u32, LinkLoad>,
+    /// All internet lines together.
+    pub internet: LinkLoad,
+    pub hosts: BTreeMap<u32, HostLoad>,
+}
+
+fn percent(amount: u64, of: u64) -> u32 {
+    if amount == 0 {
+        return 0;
+    }
+    u32::try_from(amount.saturating_mul(100) / of.max(1)).unwrap_or(u32::MAX)
+}
+
+/// The traffic a client sends in a month, in gigabytes.
+fn monthly_gb(client: &Client) -> u64 {
+    let said = match client.need.traffic_gb {
+        0 => u64::from(client.need.ssd_gb + client.need.hdd_gb) * 4 / 10,
+        gb => gb.into(),
+    };
+    said.max(20) * u64::from(client.appetite) / 100
+}
+
+/// The cables between a machine and the internet, nearest first.
+fn path(network: &Network, gear: u32) -> impl Iterator<Item = u32> {
+    let mut at = network.toward.get(&gear).copied();
+    std::iter::from_fn(move || {
+        let (cable, next) = at?;
+        at = next.and_then(|g| network.toward.get(&g).copied());
+        Some(cable)
+    })
+}
+
+impl Business {
+    pub fn traffic(&self) -> &Traffic {
+        &self.traffic
+    }
+
+    /// An hour's traffic and load, and who found it slow.
+    pub(super) fn measure_traffic(
+        &mut self,
+        ground: &mut Ground<'_>,
+        network: &Network,
+        hour: u32,
+    ) {
+        let (registry, plant, campus) = (ground.registry, &*ground.plant, &*ground.campus);
+        let mut flows: Vec<(u32, u32, u64)> = Vec::new();
+        for client in self.clients.values_mut() {
+            client.slow_now = false;
+            if client.state != ClientState::Active {
+                continue;
+            }
+            let Some(segment) = registry.segment.get(&client.segment) else {
+                continue;
+            };
+            let curve = u64::from(hour_percent(hour, segment.spec.peak_hour));
+            let machines: Vec<u32> = if client.terms.product == ProductKind::Colo {
+                plant.client_gear(client.number).map(|(id, _)| id).collect()
+            } else {
+                client.host.into_iter().collect()
+            };
+            let machines: Vec<u32> = machines
+                .into_iter()
+                .filter(|g| network.online.contains_key(g))
+                .collect();
+            if machines.is_empty() {
+                continue;
+            }
+            let usual = monthly_gb(client) * 8_000_000 / MONTH_SECONDS;
+            let port = u64::from(client.terms.size.port_mbps) * 1000;
+            let mut kbps = usual * curve / 100;
+            if port > 0 {
+                kbps = kbps.min(port);
+            }
+            client.month_traffic_mb += kbps * 3600 / 8 / 1000;
+            for &gear in &machines {
+                flows.push((client.number, gear, kbps / machines.len() as u64));
+            }
+        }
+        let mut cables: BTreeMap<u32, u64> = BTreeMap::new();
+        for &(_, gear, kbps) in &flows {
+            for cable in path(network, gear) {
+                *cables.entry(cable).or_default() += kbps;
+            }
+        }
+        let slowed = self.load_lines(registry, plant, campus, network, &cables);
+        let crowded: Vec<u32> = flows
+            .iter()
+            .filter(|&&(_, gear, _)| path(network, gear).any(|c| slowed.contains(&c)))
+            .map(|&(client, ..)| client)
+            .collect();
+        for number in crowded {
+            if let Some(client) = self.clients.get_mut(&number) {
+                client.slow_now = true;
+            }
+        }
+        self.load_hosts(registry, hour);
+        for client in self.clients.values_mut() {
+            if client.slow_now {
+                client.slow_hours = (client.slow_hours + 1).min(24);
+            }
+        }
+    }
+
+    /// Records the load on each data cable, and says which carry more than
+    /// they can.
+    fn load_lines(
+        &mut self,
+        registry: &Registry,
+        plant: &Plant,
+        campus: &Campus,
+        network: &Network,
+        cables: &BTreeMap<u32, u64>,
+    ) -> Vec<u32> {
+        // Cables to one internet line share its plan.
+        let uplink = |cable: u32| {
+            let link = plant.link(cable)?;
+            [link.a, link.b].into_iter().find_map(|end| match end {
+                End::Uplink { hookup, .. } => Some(hookup),
+                _ => None,
+            })
+        };
+        let mut lines: BTreeMap<u32, u64> = BTreeMap::new();
+        for (&cable, &kbps) in cables {
+            if let Some(hookup) = uplink(cable) {
+                *lines.entry(hookup).or_default() += kbps;
+            }
+        }
+        let plan = |hookup: u32| {
+            campus
+                .hookup(hookup)
+                .and_then(|h| h.active.as_ref())
+                .map_or(0, |s| s.capacity)
+        };
+        let mut slowed = Vec::new();
+        self.traffic
+            .links
+            .retain(|id, _| network.links.contains_key(id));
+        for &id in network.links.keys() {
+            let speed = plant
+                .link(id)
+                .and_then(|l| plant.link_speed(registry, campus, l))
+                .unwrap_or(0);
+            let load = self.traffic.links.entry(id).or_default();
+            load.capacity_mbps = speed;
+            load.measure(cables.get(&id).copied().unwrap_or(0));
+            let mut over = load.percent() > 100;
+            if let Some(hookup) = uplink(id) {
+                let all = lines.get(&hookup).copied().unwrap_or(0);
+                over |= all > u64::from(plan(hookup)) * 1000;
+            }
+            if over {
+                slowed.push(id);
+            }
+        }
+        let capacity = campus.capacity(Service::Internet);
+        self.traffic.internet.capacity_mbps = u32::try_from(capacity).unwrap_or(u32::MAX);
+        self.traffic.internet.measure(lines.values().sum());
+        slowed
+    }
+
+    /// The load on shared servers, and the clients who feel it.
+    fn load_hosts(&mut self, registry: &Registry, hour: u32) {
+        let mut loads = BTreeMap::new();
+        let mut slow = Vec::new();
+        for (&gear, member) in &self.members {
+            let Some(pool) = self.pool(member.pool) else {
+                continue;
+            };
+            let kept = registry
+                .os
+                .get(&pool.system)
+                .map_or(0, |o| o.spec.memory_gb);
+            let (mut cpu, mut memory, mut disk) = (0u64, 0u64, 0u64);
+            let mut tenants = Vec::new();
+            for client in self.clients.values() {
+                let stores = client.backup.filter(|&(at, ..)| at == gear);
+                if let Some((_, gb, _)) = stores {
+                    disk += u64::from(gb) / 2;
+                }
+                if client.host != Some(gear)
+                    || client.state != ClientState::Active
+                    || client.terms.product == ProductKind::Dedicated
+                {
+                    continue;
+                }
+                let Some(segment) = registry.segment.get(&client.segment) else {
+                    continue;
+                };
+                let use_ = &segment.spec;
+                let sold = demand_of(registry, &client.terms);
+                let curve = u64::from(hour_percent(hour, use_.peak_hour));
+                cpu += sold.cpu_milli * u64::from(use_.cpu_percent) * curve / 10_000;
+                memory += sold.memory_mb * u64::from(use_.memory_percent) / 100;
+                // Disks start a third as full as they will get.
+                let age = self.day.saturating_sub(client.state_day).min(FILL_DAYS);
+                let full = u64::from(use_.disk_percent) * u64::from(FILL_DAYS + 2 * age)
+                    / u64::from(3 * FILL_DAYS);
+                disk += (sold.ssd_gb + sold.hdd_gb) * full / 100;
+                tenants.push(client.number);
+            }
+            let peak = self.traffic.hosts.get(&gear).map_or(0, |l| l.peak_cpu);
+            let busy = percent(cpu, u64::from(member.threads) * 1000);
+            let load = HostLoad {
+                cpu: busy,
+                memory: percent(
+                    memory,
+                    u64::from(member.memory_gb.saturating_sub(kept)) * 1024,
+                ),
+                disk: percent(disk, u64::from(member.ssd_gb + member.hdd_gb)),
+                peak_cpu: busy.max(peak * 98 / 100),
+            };
+            if load.overloaded() {
+                slow.extend(tenants);
+            }
+            loads.insert(gear, load);
+        }
+        self.traffic.hosts = loads;
+        for number in slow {
+            if let Some(client) = self.clients.get_mut(&number) {
+                client.slow_now = true;
+            }
+        }
+    }
+}

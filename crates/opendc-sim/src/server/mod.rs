@@ -18,7 +18,7 @@ pub use rules::{
 pub use shop::{
     ASSEMBLY_MINUTES, CARRY_MINUTES, Goods, HANDLING_MINUTES, Line, MAX_DESIGNS, MAX_ORDER_COUNT,
     MAX_ORDERS, MAX_PART_COUNT, Order, SavedDesign, Shop, delivery_minutes, goods_minutes,
-    goods_price, price,
+    goods_price, price, trusted_with,
 };
 
 /// One place in a server that takes a part.

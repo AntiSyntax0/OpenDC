@@ -132,15 +132,31 @@ impl Plant {
         campus: &Campus,
         rack: u32,
         gear: &[u32],
+        reserved: &[(u8, u8)],
     ) -> Vec<Placement> {
         let mut trial = self.clone();
         let mut placements = Vec::new();
         for &id in gear {
+            // Clients' gear goes into the space kept for it by itself.
+            if matches!(self.item(id).map(|g| &g.kind), Some(Kind::Client(_))) {
+                continue;
+            }
             let sides = (0..4).map(|slot| Place::Side { rack, slot });
             let units = (1..=u8::MAX)
                 .take(48)
                 .map(|unit| Place::Rack { rack, unit });
-            let found = units.chain(sides).find_map(|place| {
+            let height = self
+                .item(id)
+                .map_or(1, |g| u16::from(self.height_of(registry, g)));
+            // Units kept for somebody else, as (lowest unit, how many).
+            let clear = |place: &Place| match *place {
+                Place::Rack { unit, .. } => reserved.iter().all(|&(low, count)| {
+                    let (unit, low) = (u16::from(unit), u16::from(low));
+                    unit + height <= low || low + u16::from(count) <= unit
+                }),
+                _ => true,
+            };
+            let found = units.chain(sides).filter(clear).find_map(|place| {
                 let placement = Placement { gear: id, place };
                 trial
                     .check_place(registry, campus, placement)

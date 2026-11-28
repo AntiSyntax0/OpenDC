@@ -1,0 +1,305 @@
+//! The books: what comes in and goes out each day, and what happens when the
+//! money runs out.
+
+use std::collections::VecDeque;
+
+use opendc_data::Registry;
+use opendc_data::defs::{ProductKind, Service};
+use serde::{Deserialize, Serialize};
+
+use super::{Business, ClientState, Event, Ground, MONTHS_KEPT};
+use crate::Money;
+use crate::campus::Campus;
+use crate::plant::PowerFlow;
+
+/// Days in debt before the warning and before the utilities are cut off.
+pub const DEBT_DAYS: (u16, u16) = (14, 28);
+pub const RECONNECT_FEE: Money = Money::from_units(500);
+const DAYS_PER_YEAR: u128 = 365;
+/// Watt minutes in a kilowatt hour, times the thousandths in a price, over the
+/// cents in a unit.
+const POWER_DIVISOR: u128 = 60 * 1000 * 10;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ledger {
+    /// Monthly fees from clients, by the day.
+    pub sales: Money,
+    pub setup: Money,
+    /// Traffic and power beyond what plans include.
+    pub overage: Money,
+    /// Electricity used.
+    pub power: Money,
+    /// Utility connection fees.
+    pub utilities: Money,
+    /// Operating system licences.
+    pub licences: Money,
+    /// What add-ons cost to provide.
+    pub addons: Money,
+    pub automation: Money,
+    pub interest: Money,
+}
+
+impl Ledger {
+    pub fn income(&self) -> Money {
+        self.sales.plus(self.setup).plus(self.overage)
+    }
+
+    pub fn costs(&self) -> Money {
+        [
+            self.power,
+            self.utilities,
+            self.licences,
+            self.addons,
+            self.automation,
+            self.interest,
+        ]
+        .into_iter()
+        .fold(Money::ZERO, Money::plus)
+    }
+
+    pub fn net(&self) -> Money {
+        self.income().minus(self.costs())
+    }
+
+    pub fn add(&mut self, other: &Self) {
+        let sum = |a: &mut Money, b: Money| *a = a.plus(b);
+        sum(&mut self.sales, other.sales);
+        sum(&mut self.setup, other.setup);
+        sum(&mut self.overage, other.overage);
+        sum(&mut self.power, other.power);
+        sum(&mut self.utilities, other.utilities);
+        sum(&mut self.licences, other.licences);
+        sum(&mut self.addons, other.addons);
+        sum(&mut self.automation, other.automation);
+        sum(&mut self.interest, other.interest);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonthSummary {
+    pub year: i32,
+    pub month: u8,
+    pub ledger: Ledger,
+    /// Clients at the end of it.
+    pub clients: u32,
+    pub reputation: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Books {
+    pub today: Ledger,
+    month: Ledger,
+    months: VecDeque<MonthSummary>,
+    /// Electricity used today.
+    watt_minutes: u64,
+    /// Parts of a cent still owed: electricity, licences, add-ons and
+    /// automation.
+    owed: [u64; 4],
+    days_in_debt: u16,
+    /// Whether today is already counted in a filed month.
+    filed: bool,
+}
+
+/// Takes whole cents from an amount with a remainder carried over.
+fn settle(owed: &mut u64, amount: u128, divisor: u128) -> Money {
+    let total = amount + u128::from(*owed);
+    *owed = (total % divisor) as u64;
+    Money::from_cents(i64::try_from(total / divisor).unwrap_or(i64::MAX))
+}
+
+/// The price of a kilowatt hour in thousandths, across the power connections
+/// in service by how much each can carry.
+fn kwh_price(registry: &Registry, campus: &Campus) -> u64 {
+    let (mut sum, mut capacity) = (0u64, 0u64);
+    for (_, hookup) in campus.hookups() {
+        let Some(line) = &hookup.active else {
+            continue;
+        };
+        if line.service != Service::Power {
+            continue;
+        }
+        let Some(plan) = registry.utility_plan.get(&line.plan) else {
+            continue;
+        };
+        sum += u64::from(plan.spec.kwh_price_mills) * u64::from(line.capacity);
+        capacity += u64::from(line.capacity);
+    }
+    sum.checked_div(capacity).unwrap_or(0)
+}
+
+impl Business {
+    /// What has come in and gone out so far today.
+    pub fn today(&self) -> &Ledger {
+        &self.books.today
+    }
+
+    /// This month before today.
+    pub fn this_month(&self) -> &Ledger {
+        &self.books.month
+    }
+
+    /// Past months, oldest first.
+    pub fn months(&self) -> impl DoubleEndedIterator<Item = &MonthSummary> {
+        self.books.months.iter()
+    }
+
+    pub fn days_in_debt(&self) -> u16 {
+        self.books.days_in_debt
+    }
+
+    /// Reads the electricity meter.
+    pub(super) fn meter(&mut self, power: &PowerFlow) {
+        let watts = power.panel.map_or(0, |p| p.watts);
+        self.books.watt_minutes += u64::from(watts) * u64::from(super::SAMPLE_MINUTES);
+    }
+
+    /// Takes a day's fees from the clients in service.
+    pub(super) fn bill_clients(&mut self, ground: &mut Ground<'_>) {
+        let mut sales = Money::ZERO;
+        for client in self.clients.values_mut() {
+            if client.state != ClientState::Active {
+                continue;
+            }
+            // Nobody pays for the time their service was down.
+            let up = u128::from(24 * 60 - client.down_minutes.min(24 * 60));
+            let amount = client.price_today().cents().max(0) as u128 * 12 * up;
+            let mut owed = u64::from(client.pay_remainder);
+            sales = sales.plus(settle(&mut owed, amount, DAYS_PER_YEAR * 24 * 60));
+            client.pay_remainder = owed as u32;
+        }
+        self.books.today.sales = self.books.today.sales.plus(sales);
+        ground.company.cash = ground.company.cash.plus(sales);
+    }
+
+    /// Pays the day's own costs: electricity, licences, add-ons and tools.
+    pub(super) fn pay_costs(&mut self, ground: &mut Ground<'_>) {
+        let registry = ground.registry;
+        let price = kwh_price(registry, ground.campus);
+        let used = std::mem::take(&mut self.books.watt_minutes);
+        let power = settle(
+            &mut self.books.owed[0],
+            u128::from(used) * u128::from(price),
+            POWER_DIVISOR,
+        );
+        let monthly = |cents: i64| cents.max(0) as u128 * 12;
+        let licences: u128 = self
+            .members
+            .values()
+            .filter_map(|m| self.pool(m.pool))
+            .filter_map(|p| registry.os.get(&p.system))
+            .map(|os| monthly(os.spec.monthly_fee * 100))
+            .sum();
+        let licences = settle(&mut self.books.owed[1], licences, DAYS_PER_YEAR);
+        let addons: u128 = self
+            .clients
+            .values()
+            .filter(|c| c.state == ClientState::Active)
+            .flat_map(|c| &c.addons)
+            .filter_map(|a| registry.addon.get(a))
+            .map(|a| monthly(a.spec.cost_cents))
+            .sum();
+        let addons = settle(&mut self.books.owed[2], addons, DAYS_PER_YEAR);
+        let tools: u128 = self
+            .automated
+            .iter()
+            .filter_map(|id| registry.ticket.get(id))
+            .map(|t| monthly(t.spec.automate_monthly * 100))
+            .sum();
+        let tools = settle(&mut self.books.owed[3], tools, DAYS_PER_YEAR);
+        let today = &mut self.books.today;
+        today.power = today.power.plus(power);
+        today.licences = today.licences.plus(licences);
+        today.addons = today.addons.plus(addons);
+        today.automation = today.automation.plus(tools);
+        let total = [power, licences, addons, tools]
+            .into_iter()
+            .fold(Money::ZERO, Money::plus);
+        ground.company.cash = ground.company.cash.minus(total);
+    }
+
+    /// Notes charges that were taken elsewhere.
+    pub(crate) fn record_charges(&mut self, interest: Money, utilities: Money) {
+        let today = &mut self.books.today;
+        today.interest = today.interest.plus(interest);
+        today.utilities = today.utilities.plus(utilities);
+    }
+
+    pub(super) fn count_debt(&mut self, ground: &mut Ground<'_>) {
+        if ground.company.cash >= Money::ZERO {
+            self.books.days_in_debt = 0;
+            return;
+        }
+        self.books.days_in_debt = self.books.days_in_debt.saturating_add(1);
+        if self.books.days_in_debt >= DEBT_DAYS.1 && !ground.campus.suspended() {
+            ground.campus.set_suspended(true);
+            self.tell(ground.date, "", "", Event::CutOff);
+        }
+    }
+
+    /// Utilities come back once there is money for the fee.
+    pub(super) fn settle_debt(&mut self, ground: &mut Ground<'_>) {
+        if ground.campus.suspended() && ground.company.cash >= RECONNECT_FEE {
+            ground.company.cash = ground.company.cash.minus(RECONNECT_FEE);
+            self.books.today.utilities = self.books.today.utilities.plus(RECONNECT_FEE);
+            self.books.days_in_debt = 0;
+            ground.campus.set_suspended(false);
+            self.tell(ground.date, "", "", Event::Reconnected);
+        }
+    }
+
+    /// Charges for what went over this month's allowances.
+    fn bill_overage(&mut self, ground: &mut Ground<'_>) {
+        let mut total = Money::ZERO;
+        for client in self.clients.values_mut() {
+            let terms = &client.terms;
+            let allowed = u64::from(terms.size.traffic_gb) * 1000;
+            let over = client.month_traffic_mb.saturating_sub(allowed);
+            if allowed > 0 {
+                let cents = u128::from(over) * terms.overage_tb.cents().max(0) as u128 / 1_000_000;
+                total = total.plus(Money::from_cents(cents as i64));
+            }
+            if terms.product == ProductKind::Colo {
+                let included = u64::from(terms.size.watts) * u64::from(client.month_minutes);
+                let over = client.month_watt_minutes.saturating_sub(included);
+                let cents =
+                    u128::from(over) * terms.overage_kwh.cents().max(0) as u128 / (60 * 1000);
+                total = total.plus(Money::from_cents(cents as i64));
+            }
+            client.month_traffic_mb = 0;
+            client.month_watt_minutes = 0;
+            client.month_minutes = 0;
+            client.month_down = 0;
+        }
+        self.books.today.overage = self.books.today.overage.plus(total);
+        ground.company.cash = ground.company.cash.plus(total);
+    }
+
+    /// Hands over the day's ledger and starts a new one.
+    pub(crate) fn close_day(&mut self) -> Ledger {
+        let day = std::mem::take(&mut self.books.today);
+        if !std::mem::take(&mut self.books.filed) {
+            self.books.month.add(&day);
+        }
+        day
+    }
+
+    /// The last day of a month: overage is billed, and the month is filed once
+    /// the day itself is closed.
+    pub(super) fn close_month(&mut self, ground: &mut Ground<'_>) {
+        self.bill_overage(ground);
+        let mut ledger = std::mem::take(&mut self.books.month);
+        ledger.add(&self.books.today);
+        if self.books.months.len() == MONTHS_KEPT {
+            self.books.months.pop_front();
+        }
+        self.books.months.push_back(MonthSummary {
+            year: ground.date.year(),
+            month: ground.date.month(),
+            ledger,
+            clients: self.clients.len() as u32,
+            reputation: self.reputation(),
+        });
+        self.books.filed = true;
+        self.lost.clear();
+    }
+}

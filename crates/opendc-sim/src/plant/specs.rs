@@ -96,6 +96,16 @@ pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
                 expand(&switch.spec.item.ports, &mut ports);
             }
         }
+        // A port for copper and one for a cage, so either sort of switch does.
+        Kind::Client(gear) => {
+            let speed_mbps = if gear.port_mbps > 1000 { 10_000 } else { 1000 };
+            let cage = if speed_mbps > 1000 {
+                PortType::SfpPlus
+            } else {
+                PortType::Rj45
+            };
+            ports.extend([PortType::Rj45, cage].map(|port| DevicePort { speed_mbps, port }));
+        }
         Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) => {}
     }
     ports
@@ -122,6 +132,10 @@ pub fn device_inlets(registry: &Registry, kind: &Kind) -> Vec<InletInfo> {
             };
             vec![info; usize::from(s.spec.item.inlets)]
         }),
+        Kind::Client(_) => vec![InletInfo {
+            inlet: Inlet::C14,
+            min_volts: 100,
+        }],
         Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) => Vec::new(),
     }
 }

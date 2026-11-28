@@ -42,6 +42,7 @@ id = "sfp28_48"
 name = "Tern 48Y"
 description = "Forty-eight 25 gigabit ports and eight 100 gigabit uplinks."
 price = 9800
+reputation = 250
 lead_hours = 48
 rack_units = 1
 ports = [{ count = 48, speed_mbps = 25000, port = "sfp28" }, { count = 8, speed_mbps = 100000, port = "qsfp28" }]

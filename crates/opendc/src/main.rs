@@ -85,7 +85,7 @@ pub fn new_clock(registry: &Registry, options: &Options, minute: u32) -> Result<
     let start = chosen_start(registry, options)?;
     let region = chosen_region(registry, options)?;
     let mut clock = clock::Clock::new(registry, &start, &region, minute)?;
-    if let Some(path) = &options.commands {
+    for path in &options.commands {
         script::run(registry, &mut clock, path)?;
     }
     clock.skip(registry, options.advance);

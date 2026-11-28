@@ -242,6 +242,87 @@ Choices made while building it, open to change (the values are in
 - An order of parts takes an hour of handling on top of the supplier's lead time.
 - The technician walks through doors but not around racks.
 
+## Contracts and economy
+
+M1 step 7, delivered as two builds. 7a is retail selling and the daily economy.
+7b is contracts, RAID, drive failures, backups and service level agreements.
+
+Contracts are not the main business. Much of the money comes from selling to
+individual clients, and contracts are a small to medium part.
+
+### Retail (7a)
+
+- Four things can be sold: dedicated servers, virtual servers (VPS), colocation
+  and services such as web hosting, backup and storage.
+- The player builds plans: specs, price, setup fee, limits (traffic, power, port
+  speed, stock) and add-ons such as backups, extra addresses or managed support.
+  Ready-made plans are included. Price books add discounts for longer terms and
+  sales promotions, and existing clients can keep old prices when a price rises.
+- Customer segments, hobbyists and small businesses among them, weigh price,
+  specs, uptime, speed and reputation against market rates. Every sale is a
+  listed client who can renew, upgrade or leave.
+- Clients open support tickets, such as reboots, reinstalls and upgrades. Remote
+  tickets take the support queue's time and hands-on ones join the technician's
+  jobs. The player sets priorities and can automate routine kinds for a fee.
+  More staff come in M6.
+- Colocation is sold per unit in shared racks, by the quarter, half or full rack,
+  and as private cages: walled areas of several racks built for one large client.
+  Plans include power and bandwidth allowances with fees for more. The client's
+  equipment arrives by truck and the technician racks and cables it.
+- Pools can be oversold, with separate ratios for processor, memory and disk.
+  Clients use only part of what they buy, but busy hours on an oversold pool slow
+  them down, which brings tickets, cancellations and lost reputation.
+- Orders are set up by themselves when a pool has room. Only physical work waits
+  for the technician. A plan can be set to need approval.
+
+### Pools, systems and money (7a)
+
+- The player makes server pools, several of one kind if wanted. The game spreads
+  work over a pool's servers and shows what is free.
+- Operating systems are a few roles, such as bare metal, hypervisor and storage
+  node. Some roles come free and in a paid edition with fees that some clients
+  require.
+- Pay and all costs, power by measured use included, settle every day.
+- Network capacity limits work: server links, switch uplinks and the internet
+  plan, with traffic that rises and falls through the day.
+- Reputation opens larger, better paid work and high-end parts.
+- Out of money, suppliers stop taking orders, and utilities left unpaid for weeks
+  are cut off. There is no game over.
+- Compared with Dead Sector: deeper decisions, with clients who differ in taste
+  and risk, and a steadier climb that is tight early without grinding and keeps
+  costs meaningful later.
+
+### Contracts and failures (7b)
+
+- Work comes from a job board, plus named clients who remember how they were
+  treated and send renewals, expansions and direct offers.
+- Three kinds of work: hosting that pays by the day, batch and burst computing
+  for a lump sum, and storage and backup. The player picks a pool for each
+  accepted contract.
+- Batch work finishes sooner on more or faster servers. Early earns a small
+  bonus, late loses pay by the hour, and very late is cancelled.
+- Service level agreements come in tiers of promised uptime. Missing one costs
+  credits and reputation, a long outage can lose the client, and higher tiers pay
+  more.
+- Drives fail, brought forward from M4. Failure follows real rates with ageing:
+  more on brand new and old drives, wear on written SSDs, and cheaper drives
+  fail more.
+- A failed drive is swapped by the technician with a spare from the store. Idle
+  hot spares in a server let a rebuild start at once.
+- If an array loses too many drives its data is gone: a large penalty and loss of
+  reputation, and the client may leave. A backup copy kept in another pool
+  restores it after downtime that counts against the agreement.
+
+Choices made while building 7a, all open to change:
+
+- No role for GPU nodes yet, since GPU work was not among the contract types.
+- Reputation falls at a third of the rate at which it rises.
+- A month of a client's term is 30 days. Clients do not pay for the time their
+  service is down.
+- The game has no text entry yet, so pools and plans are named automatically.
+- Clients' equipment cannot be removed or load tested. Their space cannot be used
+  for anything else.
+
 ## Complexity setting
 
 A setting for players who are not network or power engineers, to arrive with

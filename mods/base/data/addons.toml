@@ -1,0 +1,44 @@
+# Extras that plans can offer. Money is in hundredths per month: what clients
+# expect to pay, and what each client who takes it costs you.
+
+[[addon]]
+id = "backups"
+name = "Nightly backups"
+description = "A copy of the client's disk on one of your storage pools."
+products = ["dedicated", "vps", "service"]
+market_cents = 600
+cost_cents = 40
+backup_percent = 100
+
+[[addon]]
+id = "extra_ip"
+name = "Extra addresses"
+products = ["dedicated", "vps", "colo"]
+market_cents = 500
+cost_cents = 150
+
+[[addon]]
+id = "ddos"
+name = "Attack filtering"
+description = "Traffic scrubbing bought from an upstream firm."
+products = ["dedicated", "vps", "service", "colo"]
+market_cents = 900
+cost_cents = 300
+
+[[addon]]
+id = "managed"
+name = "Managed support"
+description = "You look after their software too. Expect more tickets."
+products = ["dedicated", "vps", "service"]
+market_cents = 2500
+cost_cents = 700
+ticket_percent = 180
+
+[[addon]]
+id = "remote_hands"
+name = "Remote hands plan"
+description = "Priority help at the client's own hardware."
+products = ["colo"]
+market_cents = 2000
+cost_cents = 500
+ticket_percent = 200

@@ -123,9 +123,10 @@ impl Plant {
                     _ => Err(E::DoesNotFit),
                 }
             }
-            (Kind::Server { .. } | Kind::Switch(_), Place::Rack { rack, unit }) => {
-                self.check_units(registry, gear, rack, unit)
-            }
+            (
+                Kind::Server { .. } | Kind::Switch(_) | Kind::Client(_),
+                Place::Rack { rack, unit },
+            ) => self.check_units(registry, gear, rack, unit),
             _ => Err(E::DoesNotFit),
         }
     }
@@ -190,27 +191,34 @@ impl Plant {
         for id in items {
             let gear = self.item(id).ok_or(E::NoSuchGear)?;
             require(gear.place != Place::Store, E::NothingToDo)?;
+            // What clients own stays where it was put for them.
+            require(!matches!(gear.kind, Kind::Client(_)), E::ClientEquipment)?;
             if matches!(gear.kind, Kind::Rack(_)) {
                 require(self.mounted(id).next().is_none(), E::RackNotEmpty)?;
             }
-            let cables: Vec<u32> = self
-                .links()
-                .filter(|(_, l)| l.a.gear() == Some(id) || l.b.gear() == Some(id))
-                .map(|(l, _)| l)
-                .collect();
-            for link in cables {
-                self.unplug(link);
-            }
-            self.drop_task(Task::Install(id));
-            if let Some(gear) = self.gear.get_mut(&id) {
-                gear.place = Place::Store;
-                gear.installed = false;
-                gear.load_test = false;
-                gear.main = Trip::default();
-            }
+            self.take_out(id);
         }
         self.claim();
         Ok(())
+    }
+
+    /// Unplugs a piece of equipment and puts it in the store.
+    pub(super) fn take_out(&mut self, id: u32) {
+        let cables: Vec<u32> = self
+            .links()
+            .filter(|(_, l)| l.a.gear() == Some(id) || l.b.gear() == Some(id))
+            .map(|(l, _)| l)
+            .collect();
+        for link in cables {
+            self.unplug(link);
+        }
+        self.drop_task(Task::Install(id));
+        if let Some(gear) = self.gear.get_mut(&id) {
+            gear.place = Place::Store;
+            gear.installed = false;
+            gear.load_test = false;
+            gear.main = Trip::default();
+        }
     }
 
     fn unplug(&mut self, id: u32) {
@@ -628,6 +636,7 @@ impl Plant {
         let targets: Vec<u32> = match gear.kind {
             Kind::Rack(_) => self.mounted(id).map(|(id, _)| id).collect(),
             Kind::Server { .. } | Kind::Switch(_) => vec![id],
+            Kind::Client(_) => return Err(E::ClientEquipment),
             Kind::Pdu(_) | Kind::Panel(_) => return Err(E::NothingToDo),
         };
         let mut changed = false;

@@ -1,0 +1,75 @@
+# Operating systems. A pool of servers runs one of them. `monthly_fee` is in
+# whole currency units for each server. Some clients only buy from pools whose
+# system is `supported`.
+
+[[os]]
+id = "larkspur"
+name = "Larkspur Linux"
+description = "A free server system for renting out whole machines."
+role = "bare_metal"
+install_minutes = 25
+memory_gb = 1
+
+[[os]]
+id = "larkspur_enterprise"
+name = "Larkspur Enterprise"
+description = "The same, with a vendor who answers for it."
+role = "bare_metal"
+monthly_fee = 25
+install_minutes = 35
+memory_gb = 1
+supported = true
+
+[[os]]
+id = "trestle"
+name = "Trestle VE"
+description = "A free hypervisor that carves a server into virtual machines."
+role = "hypervisor"
+install_minutes = 30
+memory_gb = 4
+
+[[os]]
+id = "veridian"
+name = "Veridian Hypervisor"
+description = "The hypervisor that cautious businesses ask for by name."
+role = "hypervisor"
+monthly_fee = 55
+install_minutes = 45
+memory_gb = 6
+supported = true
+
+[[os]]
+id = "cistern"
+name = "Cistern"
+description = "A free storage system for selling disk space."
+role = "storage"
+install_minutes = 40
+memory_gb = 4
+
+[[os]]
+id = "cistern_business"
+name = "Cistern Business"
+description = "Cistern with a support contract."
+role = "storage"
+monthly_fee = 40
+install_minutes = 45
+memory_gb = 4
+supported = true
+
+[[os]]
+id = "porchlight"
+name = "Porchlight"
+description = "A free web hosting stack and control panel."
+role = "web"
+install_minutes = 40
+memory_gb = 2
+
+[[os]]
+id = "porchlight_pro"
+name = "Porchlight Pro"
+description = "A licensed control panel that clients already know their way around."
+role = "web"
+monthly_fee = 35
+install_minutes = 40
+memory_gb = 2
+supported = true

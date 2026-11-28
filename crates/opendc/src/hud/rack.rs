@@ -37,6 +37,7 @@ const LED_GOOD: opendc_render::Rgba = [70, 220, 90, 255];
 const LED_BAD: opendc_render::Rgba = [230, 60, 40, 255];
 const LED_OFF: opendc_render::Rgba = [90, 90, 90, 255];
 const EMPTY_UNIT: opendc_render::Rgba = [150, 142, 124, 255];
+const RENTED: opendc_render::Rgba = [128, 108, 84, 255];
 
 /// What has been clicked on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -320,6 +321,11 @@ impl Hud {
             pass.scroll_to(UNIT_LIST, usize::from(units) - top);
         }
 
+        // The units kept for clients, and which row of each carries the name.
+        let rented: Vec<Option<&str>> = (0..=units)
+            .map(|unit| context::rented_by(world.game, rack, unit))
+            .collect();
+
         let selection = self.racks.selection;
         let selected_row = match selection {
             Selection::Unit(unit) if unit <= units => Some(usize::from(units - unit)),
@@ -342,7 +348,23 @@ impl Hud {
                 pass.text(x, row.y + 3, &number, theme::TEXT_SOFT);
                 let slab = Rect::new(row.x + NAME_AT - 2, row.y, row.w - NAME_AT + 2, row.h);
                 let Some((id, gear, height)) = filled[usize::from(unit)] else {
-                    pass.fill(Rect::new(slab.x, row.bottom() - 1, slab.w, 1), EMPTY_UNIT);
+                    let Some(name) = rented[usize::from(unit)] else {
+                        pass.fill(Rect::new(slab.x, row.bottom() - 1, slab.w, 1), EMPTY_UNIT);
+                        return;
+                    };
+                    let chosen = selection == Selection::Unit(unit);
+                    let face = if chosen { theme::SELECTED } else { RENTED };
+                    pass.fill(Rect::new(slab.x, row.y, slab.w, row.h - 1), face);
+                    // The name goes on the highest empty unit of the space.
+                    let above = usize::from(unit) + 1;
+                    let named = above > usize::from(units)
+                        || rented[above] != Some(name)
+                        || filled[above].is_some();
+                    if named {
+                        let text = strings.with("ui.rack.rented_to", name);
+                        let text = pass.font().fit(&text, slab.w - 8);
+                        pass.text(row.x + NAME_AT, row.y + 3, &text, theme::TEXT_LIGHT);
+                    }
                     return;
                 };
                 let Place::Rack { unit: lowest, .. } = gear.place else {
@@ -477,6 +499,7 @@ fn face_color(gear: &Gear) -> opendc_render::Rgba {
     match gear.kind {
         Kind::Switch(_) => [44, 76, 92, 255],
         Kind::Pdu(_) => [44, 44, 48, 255],
+        Kind::Client(_) => [96, 74, 58, 255],
         _ => [70, 72, 80, 255],
     }
 }
@@ -590,7 +613,7 @@ fn ports_of(
     // Where the network ports start, after a gap.
     let mut gap_after = 0;
     match &gear.kind {
-        Kind::Server { .. } | Kind::Switch(_) => {
+        Kind::Server { .. } | Kind::Switch(_) | Kind::Client(_) => {
             for (i, _) in device_inlets(registry, &gear.kind).iter().enumerate() {
                 let end = End::Inlet {
                     gear: id,

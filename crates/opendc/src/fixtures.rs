@@ -127,6 +127,10 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                                 format!("{}_{height}u", server_front(registry, design)),
                                 format!("rear_server_{height}u"),
                             ),
+                            Kind::Client(_) => (
+                                format!("front_blank_{height}u"),
+                                format!("rear_server_{height}u"),
+                            ),
                             Kind::Switch(_) => {
                                 ("front_switch_1u".to_owned(), "rear_switch_1u".to_owned())
                             }

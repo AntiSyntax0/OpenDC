@@ -1,0 +1,215 @@
+//! The money, the name the company has made and the shoppers it lost.
+
+use opendc_render::Rgba;
+use opendc_sim::Money;
+use opendc_sim::business::{
+    ClientState, DEBT_DAYS, Event, Leaving, Ledger, Lost, MAX_REPUTATION, News, RECONNECT_FEE,
+};
+use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
+
+use super::words;
+use crate::catalog::{bandwidth, money};
+use crate::hud::words::{fill, name_of};
+use crate::hud::{Hud, World, text_area, wrapped};
+use crate::strings::Strings;
+
+const LEFT: i32 = 330;
+const FEED: WidgetId = WidgetId("business.feed", 0);
+
+/// A line of the accounts: its text, its figure, and whether it is money in.
+type Line = (&'static str, fn(&Ledger) -> Money, bool);
+
+const LINES: [Line; 9] = [
+    ("sales", |l| l.sales, true),
+    ("setup", |l| l.setup, true),
+    ("overage", |l| l.overage, true),
+    ("power", |l| l.power, false),
+    ("utilities", |l| l.utilities, false),
+    ("licences", |l| l.licences, false),
+    ("addons", |l| l.addons, false),
+    ("automation", |l| l.automation, false),
+    ("interest", |l| l.interest, false),
+];
+
+fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
+    let (key, color) = match news.event {
+        Event::Asked => ("asked", theme::HEADING),
+        Event::Signed => ("signed", theme::TEXT),
+        Event::Started => ("started", theme::MONEY),
+        Event::Upgraded => ("upgraded", theme::MONEY),
+        Event::Left(Leaving::Cancelled) => ("cancelled", theme::TEXT_SOFT),
+        Event::Left(Leaving::Unhappy) => ("left_unhappy", theme::WARNING),
+        Event::Left(Leaving::GaveUp) => ("gave_up", theme::WARNING),
+        Event::Left(Leaving::Declined) => ("declined", theme::TEXT_SOFT),
+        Event::Left(Leaving::Dropped) => ("dropped", theme::TEXT_SOFT),
+        Event::CutOff => ("cut_off", theme::WARNING),
+        Event::Reconnected => ("reconnected", theme::MONEY),
+    };
+    let key = format!("ui.business.news.{key}");
+    let text = fill(strings, &key, &[&news.client, &news.plan]);
+    (format!("{}  {text}", news.date), color)
+}
+
+impl Hud {
+    pub(super) fn overview_tab(&mut self, pass: &mut Pass<'_>, world: &World<'_>, area: Rect) {
+        let strings = &self.strings;
+        let business = world.game.business();
+        let in_service = business
+            .clients()
+            .filter(|c| c.state == ClientState::Active)
+            .count();
+        let reputation = fill(
+            strings,
+            "ui.business.reputation",
+            &[
+                &business.reputation().to_string(),
+                &MAX_REPUTATION.to_string(),
+            ],
+        );
+        pass.text(area.x + 2, area.y + 2, &reputation, theme::TEXT);
+        let selling = fill(
+            strings,
+            "ui.business.selling",
+            &[&in_service.to_string(), &money(business.monthly_sales())],
+        );
+        pass.text(area.x + 2, area.y + 2 + Font::LINE, &selling, theme::TEXT);
+
+        // The books, a column each for today, this month and the last one.
+        let columns = [area.x + 190, area.x + 258, area.x + LEFT - 4];
+        let mut y = area.y + 2 + 2 * Font::LINE + 4;
+        let right = |pass: &mut Pass<'_>, x: i32, y: i32, text: &str, color| {
+            let width = pass.font().width(text);
+            pass.text(x - width, y, text, color);
+        };
+        for (x, key) in columns.into_iter().zip(["today", "month", "last_month"]) {
+            let heading = strings.get(&format!("ui.business.books.{key}"));
+            right(pass, x, y, &heading, theme::HEADING);
+        }
+        y += Font::LINE + 2;
+        let today = *business.today();
+        let mut month = *business.this_month();
+        month.add(&today);
+        let last = business.months().next_back().map(|m| m.ledger);
+        for (key, amount, income) in LINES {
+            let label = strings.get(&format!("ui.business.books.{key}"));
+            pass.text(area.x + 2, y, &label, theme::TEXT);
+            let color = if income { theme::MONEY } else { theme::TEXT };
+            for (x, ledger) in columns.into_iter().zip([Some(today), Some(month), last]) {
+                let text = ledger.map_or_else(|| "-".to_owned(), |l| money(amount(&l)));
+                right(pass, x, y, &text, color);
+            }
+            y += Font::LINE;
+        }
+        pass.fill(Rect::new(area.x, y, LEFT, 1), theme::DARK);
+        y += 3;
+        pass.text(
+            area.x + 2,
+            y,
+            &strings.get("ui.business.books.net"),
+            theme::TEXT,
+        );
+        for (x, ledger) in columns.into_iter().zip([Some(today), Some(month), last]) {
+            let net = ledger.map(|l| l.net());
+            let color = if net.is_some_and(|n| n < Money::ZERO) {
+                theme::WARNING
+            } else {
+                theme::MONEY
+            };
+            right(
+                pass,
+                x,
+                y,
+                &net.map_or_else(|| "-".to_owned(), money),
+                color,
+            );
+        }
+        y += Font::LINE + 6;
+
+        let warning = if world.game.campus().suspended() {
+            Some(strings.with("ui.business.cut_off", &money(RECONNECT_FEE)))
+        } else if business.days_in_debt() > 0 {
+            let left = DEBT_DAYS.1.saturating_sub(business.days_in_debt());
+            Some(strings.with("ui.business.in_debt", &left.to_string()))
+        } else {
+            None
+        };
+        if let Some(warning) = warning {
+            for line in pass.font().wrap(&warning, LEFT - 4) {
+                pass.text(area.x + 2, y, &line, theme::WARNING);
+                y += Font::LINE;
+            }
+        }
+        let internet = business.traffic().internet;
+        if internet.capacity_mbps > 0 {
+            let color = if internet.peak_percent() > 100 {
+                theme::WARNING
+            } else {
+                theme::TEXT_SOFT
+            };
+            let text = fill(
+                strings,
+                "ui.business.internet",
+                &[
+                    &bandwidth(internet.capacity_mbps.into()),
+                    &internet.percent().to_string(),
+                    &internet.peak_percent().to_string(),
+                ],
+            );
+            pass.text(area.x + 2, y, &text, color);
+        }
+
+        // The side tells who was turned away and what has happened.
+        let rect = Rect::new(area.x + LEFT + 6, area.y, area.w - LEFT - 6, area.h);
+        let mut rows = Vec::new();
+        let lost: Vec<(Lost, u32)> = business.lost().collect();
+        if !lost.is_empty() {
+            let heading = strings.get("ui.business.lost");
+            wrapped(pass, rect, &heading, theme::HEADING, &mut rows);
+            for (why, count) in lost {
+                let reason = strings.get(&format!("ui.business.lost.{}", lost_key(why)));
+                let line = format!("{reason}: {count}");
+                wrapped(pass, rect, &line, theme::TEXT, &mut rows);
+            }
+            for unmet in business.unmet().rev().take(4) {
+                let who = name_of(world.registry, &unmet.segment);
+                let what = words::kind(
+                    world.registry,
+                    strings,
+                    unmet.product,
+                    unmet.service.as_ref(),
+                );
+                let line = fill(
+                    strings,
+                    "ui.business.wanted",
+                    &[
+                        who,
+                        &what,
+                        &words::size(strings, unmet.product, &unmet.size),
+                    ],
+                );
+                wrapped(pass, rect, &line, theme::TEXT_SOFT, &mut rows);
+            }
+            rows.push((String::new(), theme::TEXT));
+        }
+        let heading = strings.get("ui.business.news");
+        wrapped(pass, rect, &heading, theme::HEADING, &mut rows);
+        if business.news().next().is_none() {
+            let text = strings.get("ui.business.no_news");
+            wrapped(pass, rect, &text, theme::TEXT_SOFT, &mut rows);
+        }
+        for news in business.news().rev() {
+            let (text, color) = news_line(strings, news);
+            wrapped(pass, rect, &text, color, &mut rows);
+        }
+        text_area(pass, FEED, rect, &rows);
+    }
+}
+
+fn lost_key(why: Lost) -> &'static str {
+    match why {
+        Lost::NoPlan => "no_plan",
+        Lost::Price => "price",
+        Lost::SoldOut => "sold_out",
+        Lost::NoRoom => "no_room",
+    }
+}

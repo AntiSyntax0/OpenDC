@@ -363,7 +363,10 @@ fn connections_cost_by_distance_and_take_days() {
     run(&mut state, 1);
     assert_eq!(state.campus().capacity(Service::Power), 60);
     // Fees start once it is in service.
-    assert_eq!(state.history().last().unwrap().utilities, Money::ZERO);
+    assert_eq!(
+        state.history().last().unwrap().ledger.utilities,
+        Money::ZERO
+    );
 }
 
 #[test]

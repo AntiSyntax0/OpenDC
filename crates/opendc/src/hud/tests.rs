@@ -88,6 +88,10 @@ fn toolbar_buttons_ask_for_their_actions() {
     );
     assert_eq!(
         h.click((3 + 8 * 19 + 10 + 9, 11)),
+        [Action::Toggle(Screen::Business)]
+    );
+    assert_eq!(
+        h.click((3 + 9 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }

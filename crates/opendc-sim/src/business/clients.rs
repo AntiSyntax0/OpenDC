@@ -1,0 +1,663 @@
+//! The clients: signing them up, getting them going, keeping them content and
+//! seeing them off.
+
+use opendc_data::defs::{ProductKind, Sizing};
+use opendc_data::{Date, Id, Registry};
+use serde::{Deserialize, Serialize};
+
+use super::{Business, Event, Ground, PlanAddon, PlanTerms, going_rate};
+use crate::plant::{Network, PowerFlow};
+use crate::{CommandError as E, Money};
+
+/// Satisfaction runs from nothing to this.
+const CONTENT: u16 = 1000;
+const FIRST_SATISFACTION: u16 = 750;
+/// Days a month of a term counts as.
+pub(super) const DAYS_PER_MONTH: u32 = 30;
+/// Days an order waits for approval.
+const APPROVAL_DAYS: u32 = 3;
+/// Days of waiting for service before it starts to grate, and before they give
+/// up. Colocation clients allow more, as they have to ship their gear.
+const SETUP_GRACE_DAYS: u32 = 3;
+const SETUP_LIMIT_DAYS: u32 = 7;
+const COLO_LIMIT_DAYS: u32 = 14;
+/// Minutes from being ready to going into service.
+const SETUP_MINUTES: u16 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum ClientState {
+    /// Waiting for the player to accept their order.
+    Requested,
+    /// Accepted, and waiting for service to begin.
+    Setup,
+    Active,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Leaving {
+    /// Did not renew.
+    Cancelled,
+    /// Left in annoyance.
+    Unhappy,
+    /// Gave up waiting for service to begin.
+    GaveUp,
+    /// The player turned them down.
+    Declined,
+    /// The player ended their service.
+    Dropped,
+}
+
+/// Rack space kept for a colocation client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Span {
+    pub rack: u32,
+    /// The lowest unit, counted from 1.
+    pub unit: u8,
+    pub units: u8,
+}
+
+/// What stands between a colocation client and service.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Waiting {
+    /// No free outlet on a power strip in the rack.
+    Outlet,
+    /// No free port on a switch that a cable can reach.
+    SwitchPort,
+    /// Not enough cash for the cables.
+    Funds,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Client {
+    pub number: u32,
+    pub name: String,
+    pub segment: Id,
+    /// The plan they bought.
+    pub plan: u32,
+    /// What they signed up for, which may differ from the plan as it is now.
+    pub terms: PlanTerms,
+    /// What they really need.
+    pub need: Sizing,
+    /// The add-ons they take.
+    pub addons: Vec<Id>,
+    /// The length of a term in months.
+    pub months: u8,
+    pub state: ClientState,
+    /// The server that runs their service.
+    pub host: Option<u32>,
+    /// The server that holds their backups, the gigabytes, and whether they
+    /// are on solid state drives.
+    pub backup: Option<(u32, u32, bool)>,
+    /// Colocation: the rack space that is theirs.
+    pub spans: Vec<Span>,
+    /// Colocation: how many pieces of gear they send.
+    pub boxes: u8,
+    pub waiting: Option<Waiting>,
+    pub since: Date,
+    /// The day number when they signed or went into service.
+    pub(super) state_day: u32,
+    /// The day number when their term is up.
+    pub renews_day: u32,
+    pub satisfaction: u16,
+    /// How much traffic they send, in percent of what they said.
+    pub(super) appetite: u8,
+    pub(super) setup_wait: u16,
+    /// Minutes out of service today, and this month.
+    pub down_minutes: u16,
+    pub month_down: u32,
+    /// Hours of slow service today.
+    pub slow_hours: u8,
+    /// Whether they have been slow in the hour being measured.
+    pub slow_now: bool,
+    pub month_traffic_mb: u64,
+    pub(super) month_watt_minutes: u64,
+    pub(super) month_minutes: u32,
+    pub(super) pay_remainder: u32,
+    /// Whether they have already had their chance today to complain of an
+    /// outage, and of slowness.
+    pub(super) complained: (bool, bool),
+    /// Days of a sales promotion left, and its percent off.
+    pub promo: Option<(u16, u8)>,
+    /// Prices that take over at the next renewal.
+    pub next_price: Option<(Money, Vec<PlanAddon>)>,
+}
+
+impl Client {
+    /// What they pay a month, before any promotion.
+    pub fn monthly_price(&self) -> Money {
+        let full = self
+            .terms
+            .addons
+            .iter()
+            .filter(|a| self.addons.contains(&a.addon))
+            .fold(self.terms.price, |sum, a| sum.plus(a.price));
+        let off = i64::from(self.terms.discount(self.months));
+        Money::from_cents(full.cents().saturating_mul(100 - off) / 100)
+    }
+
+    /// What they pay a month today.
+    pub fn price_today(&self) -> Money {
+        let price = self.monthly_price();
+        match self.promo {
+            Some((_, percent)) => {
+                Money::from_cents(price.cents() * (100 - i64::from(percent)) / 100)
+            }
+            None => price,
+        }
+    }
+
+    pub(super) fn reprice(&mut self, plan: &PlanTerms, keep_old_prices: bool) {
+        // What was sold stays as it was, and so do the prices of add-ons the
+        // plan no longer offers.
+        let addons: Vec<PlanAddon> = self
+            .terms
+            .addons
+            .iter()
+            .map(|old| plan.addon(&old.addon).unwrap_or(old).clone())
+            .collect();
+        let new = (plan.price, addons);
+        let same = new == (self.terms.price, self.terms.addons.clone());
+        self.next_price = (!keep_old_prices && !same).then_some(new);
+        self.terms.overage_tb = plan.overage_tb;
+        self.terms.overage_kwh = plan.overage_kwh;
+    }
+
+    /// How much their custom counts towards a good name.
+    pub(super) fn weight(&self) -> i64 {
+        match self.terms.product {
+            ProductKind::Vps | ProductKind::Service => 1,
+            ProductKind::Dedicated => 3,
+            ProductKind::Colo => match (self.terms.size.cage_racks, self.terms.size.units) {
+                (1.., _) => 10,
+                (_, 42..) => 6,
+                (_, 21..) => 4,
+                (_, 10..) => 3,
+                _ => 2,
+            },
+        }
+    }
+
+    fn feel(&mut self, change: i64) {
+        let new = i64::from(self.satisfaction) + change;
+        self.satisfaction = new.clamp(0, i64::from(CONTENT)) as u16;
+    }
+
+    pub(super) fn upset(&mut self, by: i64) {
+        self.feel(-by);
+    }
+
+    pub(super) fn please(&mut self, by: i64) {
+        self.feel(by);
+    }
+}
+
+/// An order that is about to become a client.
+pub(super) struct Signing {
+    pub segment: Id,
+    pub plan: u32,
+    pub terms: PlanTerms,
+    pub need: Sizing,
+    pub addons: Vec<Id>,
+    pub months: u8,
+}
+
+/// How a client's price strikes them, in percent of the going rate.
+fn strikes(registry: &Registry, client: &Client) -> i64 {
+    let taken: Vec<PlanAddon> = client
+        .terms
+        .addons
+        .iter()
+        .filter(|a| client.addons.contains(&a.addon))
+        .cloned()
+        .collect();
+    let worth = going_rate(registry, &client.terms)
+        .plus(Business::addon_worth(registry, &taken))
+        .cents();
+    let ratio = client.monthly_price().cents().saturating_mul(100) / worth.max(1);
+    let sensitivity = registry
+        .segment
+        .get(&client.segment)
+        .map_or(100, |s| i64::from(s.spec.price_percent));
+    100 + (ratio - 100) * sensitivity / 100
+}
+
+/// The chance in percent that a client does not renew.
+fn churn_percent(satisfaction: u16, strikes: i64) -> u32 {
+    let base = match satisfaction {
+        700.. => 1,
+        500..700 => 10,
+        300..500 => 40,
+        _ => 90,
+    };
+    base + u32::try_from((strikes - 120).max(0) / 2).unwrap_or(100)
+}
+
+impl Business {
+    pub fn clients(&self) -> impl Iterator<Item = &Client> {
+        self.clients.values()
+    }
+
+    pub fn client(&self, number: u32) -> Option<&Client> {
+        self.clients.get(&number)
+    }
+
+    /// What the clients in service pay a month between them.
+    pub fn monthly_sales(&self) -> Money {
+        self.clients
+            .values()
+            .filter(|c| c.state == ClientState::Active)
+            .fold(Money::ZERO, |sum, c| sum.plus(c.price_today()))
+    }
+
+    fn unused_name(&self, ground: &mut Ground<'_>, segment: &Id) -> String {
+        let names = ground
+            .registry
+            .segment
+            .get(segment)
+            .map(|s| s.spec.names.as_slice())
+            .unwrap_or_default();
+        if names.is_empty() {
+            return "Client".to_owned();
+        }
+        let base = &names[ground.rng.below(names.len() as u32) as usize];
+        let taken = |name: &str| self.clients.values().any(|c| c.name == name);
+        if !taken(base) {
+            return base.clone();
+        }
+        (2..)
+            .map(|n| format!("{base} {n}"))
+            .find(|name| !taken(name))
+            .unwrap_or_default()
+    }
+
+    /// Takes an order, if there is room for it.
+    pub(super) fn sign(&mut self, ground: &mut Ground<'_>, signing: Signing) -> bool {
+        let room = if signing.terms.product == ProductKind::Colo {
+            self.find_space(ground.registry, ground.plant, ground.campus, &signing.terms)
+                .is_some()
+        } else {
+            self.lodging(
+                ground.registry,
+                ground.plant,
+                &signing.terms,
+                &signing.addons,
+            )
+            .is_some()
+        };
+        if !room {
+            return false;
+        }
+        let name = self.unused_name(ground, &signing.segment);
+        let approval = signing.terms.approval;
+        let number = self.next_number();
+        let promo = signing
+            .terms
+            .promo
+            .map(|p| (u16::from(p.months) * DAYS_PER_MONTH as u16, p.percent));
+        let client = Client {
+            number,
+            name,
+            segment: signing.segment,
+            plan: signing.plan,
+            terms: signing.terms,
+            need: signing.need,
+            addons: signing.addons,
+            months: signing.months,
+            state: ClientState::Requested,
+            host: None,
+            backup: None,
+            spans: Vec::new(),
+            boxes: 0,
+            waiting: None,
+            since: ground.date,
+            state_day: self.day,
+            renews_day: 0,
+            satisfaction: FIRST_SATISFACTION,
+            appetite: 40 + ground.rng.below(81) as u8,
+            setup_wait: SETUP_MINUTES,
+            down_minutes: 0,
+            month_down: 0,
+            slow_hours: 0,
+            slow_now: false,
+            month_traffic_mb: 0,
+            month_watt_minutes: 0,
+            month_minutes: 0,
+            pay_remainder: 0,
+            complained: (false, false),
+            promo,
+            next_price: None,
+        };
+        let (who, plan) = (client.name.clone(), client.terms.name.clone());
+        self.clients.insert(number, client);
+        if approval {
+            self.tell(ground.date, &who, &plan, Event::Asked);
+        } else if self.begin_setup(ground, number).is_err() {
+            self.clients.remove(&number);
+            return false;
+        }
+        true
+    }
+
+    /// Sets room aside for a client, and has colocation clients ship their
+    /// gear.
+    fn begin_setup(&mut self, ground: &mut Ground<'_>, number: u32) -> Result<(), E> {
+        let client = self.clients.get(&number).ok_or(E::UnknownClient)?;
+        let (terms, addons) = (client.terms.clone(), client.addons.clone());
+        if terms.product == ProductKind::Colo {
+            let spans = self
+                .find_space(ground.registry, ground.plant, ground.campus, &terms)
+                .ok_or(E::NoRoom)?;
+            self.ship(ground, number, spans);
+        } else {
+            let lodging = self
+                .lodging(ground.registry, ground.plant, &terms, &addons)
+                .ok_or(E::NoRoom)?;
+            if let Some(client) = self.clients.get_mut(&number) {
+                client.host = Some(lodging.host);
+                client.backup = lodging.backup;
+            }
+        }
+        let day = self.day;
+        let Some(client) = self.clients.get_mut(&number) else {
+            return Ok(());
+        };
+        client.state = ClientState::Setup;
+        client.state_day = day;
+        client.since = ground.date;
+        let (who, plan) = (client.name.clone(), client.terms.name.clone());
+        self.tell(ground.date, &who, &plan, Event::Signed);
+        Ok(())
+    }
+
+    pub(crate) fn answer_request(
+        &mut self,
+        ground: &mut Ground<'_>,
+        number: u32,
+        accept: bool,
+    ) -> Result<(), E> {
+        let client = self.clients.get(&number).ok_or(E::UnknownClient)?;
+        if client.state != ClientState::Requested {
+            return Err(E::NothingToDo);
+        }
+        if accept {
+            self.begin_setup(ground, number)
+        } else {
+            self.leave(ground, number, Leaving::Declined);
+            Ok(())
+        }
+    }
+
+    pub(crate) fn drop_client(&mut self, ground: &mut Ground<'_>, number: u32) -> Result<(), E> {
+        if !self.clients.contains_key(&number) {
+            return Err(E::UnknownClient);
+        }
+        self.leave(ground, number, Leaving::Dropped);
+        Ok(())
+    }
+
+    pub(super) fn leave(&mut self, ground: &mut Ground<'_>, number: u32, why: Leaving) {
+        let Some(client) = self.clients.remove(&number) else {
+            return;
+        };
+        self.close_tickets(ground.plant, number);
+        if client.terms.product == ProductKind::Colo {
+            ground.shop.recall_client(number);
+            ground.plant.hand_back(number);
+        } else if client.terms.product == ProductKind::Dedicated
+            && let Some(host) = client.host
+            && client.state == ClientState::Active
+        {
+            // The next one gets a clean machine.
+            self.wipe(ground.registry, host);
+        }
+        let points = match why {
+            Leaving::Cancelled | Leaving::Declined => 0,
+            Leaving::Unhappy | Leaving::GaveUp => 2,
+            Leaving::Dropped => 3,
+        };
+        self.credit(-points * client.weight() * 1000);
+        self.tell(
+            ground.date,
+            &client.name,
+            &client.terms.name,
+            Event::Left(why),
+        );
+    }
+
+    /// Starts those who are ready, and notes who is out of service.
+    pub(super) fn watch_clients(
+        &mut self,
+        ground: &mut Ground<'_>,
+        power: &PowerFlow,
+        network: &Network,
+    ) {
+        let step = super::SAMPLE_MINUTES as u16;
+        let mut ready = Vec::new();
+        for client in self.clients.values_mut() {
+            if client.state == ClientState::Requested {
+                continue;
+            }
+            let (up, watts) = if client.terms.product == ProductKind::Colo {
+                let mut count = 0;
+                let mut online = 0;
+                let mut watts = 0;
+                for (id, _) in ground.plant.client_gear(client.number) {
+                    count += 1;
+                    online += u8::from(network.online.contains_key(&id));
+                    watts += power.devices.get(&id).map_or(0, |d| d.watts);
+                }
+                (count == client.boxes && online == count, watts)
+            } else {
+                let up = client.host.is_some_and(|host| {
+                    network.online.contains_key(&host)
+                        && self.members.get(&host).is_some_and(|m| m.install_left == 0)
+                });
+                (up, 0)
+            };
+            match client.state {
+                ClientState::Setup if up => {
+                    client.setup_wait = client.setup_wait.saturating_sub(step);
+                    if client.setup_wait == 0 {
+                        ready.push(client.number);
+                    }
+                }
+                ClientState::Active => {
+                    if !up {
+                        client.down_minutes = (client.down_minutes + step).min(24 * 60);
+                    }
+                    client.month_watt_minutes += u64::from(watts) * u64::from(step);
+                    client.month_minutes += u32::from(step);
+                }
+                _ => {}
+            }
+        }
+        for number in ready {
+            self.start_service(ground, number);
+        }
+    }
+
+    fn start_service(&mut self, ground: &mut Ground<'_>, number: u32) {
+        let day = self.day;
+        let Some(client) = self.clients.get_mut(&number) else {
+            return;
+        };
+        client.state = ClientState::Active;
+        client.state_day = day;
+        client.since = ground.date;
+        client.waiting = None;
+        client.renews_day = day + u32::from(client.months) * DAYS_PER_MONTH;
+        let (who, plan, setup) = (
+            client.name.clone(),
+            client.terms.name.clone(),
+            client.terms.setup,
+        );
+        self.books.today.setup = self.books.today.setup.plus(setup);
+        ground.company.cash = ground.company.cash.plus(setup);
+        self.tell(ground.date, &who, &plan, Event::Started);
+    }
+
+    /// The day's verdict from every client: how they feel, and whether they
+    /// stay.
+    pub(super) fn judge_clients(&mut self, ground: &mut Ground<'_>) {
+        let numbers: Vec<u32> = self.clients.keys().copied().collect();
+        let reputation = i64::from(self.reputation());
+        let mut praise = 0;
+        let mut leaving = Vec::new();
+        let mut moving_up = Vec::new();
+        for number in numbers {
+            let Some(client) = self.clients.get_mut(&number) else {
+                continue;
+            };
+            let Some(entry) = ground.registry.segment.get(&client.segment) else {
+                continue;
+            };
+            let segment = &entry.spec;
+            let waited = self.day.saturating_sub(client.state_day);
+            match client.state {
+                ClientState::Requested => {
+                    if waited >= APPROVAL_DAYS {
+                        leaving.push((number, Leaving::Declined));
+                    }
+                }
+                ClientState::Setup => {
+                    let limit = if client.terms.product == ProductKind::Colo {
+                        COLO_LIMIT_DAYS
+                    } else {
+                        SETUP_LIMIT_DAYS
+                    };
+                    if waited >= limit {
+                        leaving.push((number, Leaving::GaveUp));
+                    } else if waited >= SETUP_GRACE_DAYS {
+                        client.upset(40);
+                    }
+                }
+                ClientState::Active => {
+                    let outage = i64::from(client.down_minutes) * i64::from(segment.uptime_percent)
+                        / 100
+                        / 4;
+                    let slow =
+                        i64::from(client.slow_hours) * i64::from(segment.speed_percent) * 4 / 100;
+                    client.upset(outage + slow);
+                    let strikes = strikes(ground.registry, client);
+                    if client.down_minutes == 0 && client.slow_hours == 0 {
+                        // Good days settle them where the price leaves them.
+                        let settle = 750 + ((100 - strikes) * 3).clamp(-150, 150);
+                        let gap = settle - i64::from(client.satisfaction);
+                        client.please(gap.clamp(-6, 6));
+                    }
+                    client.month_down += u32::from(client.down_minutes);
+                    client.down_minutes = 0;
+                    client.slow_hours = 0;
+                    if let Some((days, percent)) = client.promo {
+                        client.promo = (days > 1).then(|| (days - 1, percent));
+                    }
+                    let gain = client.weight() * (i64::from(client.satisfaction) - 650);
+                    praise += if gain > 0 {
+                        // A good name gets harder to better.
+                        gain * 200 / (200 + reputation)
+                    } else {
+                        // Word of a bad day gets around more slowly than the day
+                        // is long.
+                        gain / 3
+                    };
+                    let fed_up = if client.months >= 12 {
+                        client.satisfaction < 250
+                    } else {
+                        client.satisfaction < segment.patience
+                    };
+                    if fed_up && ground.rng.below(100) < 5 {
+                        leaving.push((number, Leaving::Unhappy));
+                    } else if self.day + 1 >= client.renews_day {
+                        if ground.rng.below(100) < churn_percent(client.satisfaction, strikes) {
+                            let why = if client.satisfaction < 500 {
+                                Leaving::Unhappy
+                            } else {
+                                Leaving::Cancelled
+                            };
+                            leaving.push((number, why));
+                        } else {
+                            client.renews_day += u32::from(client.months) * DAYS_PER_MONTH;
+                            if let Some((price, addons)) = client.next_price.take() {
+                                let before = client.monthly_price().cents().max(1);
+                                (client.terms.price, client.terms.addons) = (price, addons);
+                                let rise = (client.monthly_price().cents() - before) * 100 / before;
+                                client.upset((rise * 4).max(0));
+                            }
+                        }
+                    } else if client.satisfaction > 800 && ground.rng.below(3000) == 0 {
+                        moving_up.push(number);
+                    }
+                }
+            }
+        }
+        self.credit(praise);
+        for (number, why) in leaving {
+            self.leave(ground, number, why);
+        }
+        for number in moving_up {
+            self.ask_for_upgrade(ground, number);
+        }
+        self.complaints_reset();
+    }
+
+    /// The next plan up that a client could move to.
+    pub(super) fn better_plan(&self, number: u32) -> Option<u32> {
+        let client = self.client(number)?;
+        self.plans
+            .iter()
+            .filter(|p| {
+                let t = &p.terms;
+                t.on_sale
+                    && t.product == client.terms.product
+                    && t.product != ProductKind::Colo
+                    && t.service == client.terms.service
+                    && t.price > client.terms.price
+                    && super::market::covers(t, &client.terms.size)
+                    && (t.limit == 0 || self.subscribers(p.number) < usize::from(t.limit))
+            })
+            .min_by_key(|p| (p.terms.price, p.number))
+            .map(|p| p.number)
+    }
+
+    /// Moves a client to another plan, if there is room for them on it.
+    pub(super) fn move_to(&mut self, ground: &mut Ground<'_>, number: u32, plan: u32) {
+        let Some(terms) = self.plan(plan).map(|p| p.terms.clone()) else {
+            return;
+        };
+        let Some(client) = self.clients.get_mut(&number) else {
+            return;
+        };
+        let addons: Vec<Id> = client
+            .addons
+            .iter()
+            .filter(|a| terms.addon(a).is_some())
+            .cloned()
+            .collect();
+        // Their present room does not count against them.
+        let old = (client.host.take(), client.backup.take());
+        let Some(lodging) = self.lodging(ground.registry, ground.plant, &terms, &addons) else {
+            if let Some(client) = self.clients.get_mut(&number) {
+                (client.host, client.backup) = old;
+            }
+            return;
+        };
+        let dedicated = terms.product == ProductKind::Dedicated;
+        if let Some(client) = self.clients.get_mut(&number) {
+            client.host = Some(lodging.host);
+            client.backup = lodging.backup;
+            client.plan = plan;
+            client.need = terms.size;
+            client.terms = terms;
+            client.addons = addons;
+            client.next_price = None;
+            let (who, name) = (client.name.clone(), client.terms.name.clone());
+            self.tell(ground.date, &who, &name, Event::Upgraded);
+        }
+        if dedicated
+            && let Some(from) = old.0
+            && from != lodging.host
+        {
+            self.wipe(ground.registry, from);
+        }
+    }
+}
