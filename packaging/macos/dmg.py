@@ -15,7 +15,9 @@ icon = os.path.join(art, "opendc.icns")
 # The sharper `@2x` picture beside it is taken along.
 background = os.path.join(art, "dmg-background.png")
 
-window_rect = ((200, 120), (640, 448))
+# The height includes the title bar, which would otherwise hide the bottom of the
+# picture.
+window_rect = ((200, 120), (640, 476))
 default_view = "icon-view"
 show_status_bar = False
 show_tab_view = False
