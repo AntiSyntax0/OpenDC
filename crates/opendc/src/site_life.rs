@@ -15,8 +15,10 @@ use opendc_sim::campus::{
     BOARDING_MINUTES, CREW_DRIVE_MINUTES, Caller, Campus, CrewPhase, FRONT_MINUTES, Hookup, Piece,
     Truck, UTILITY_WORK_MINUTES,
 };
+use opendc_sim::plant::{Facing, Kind, Place};
 use opendc_sim::server::CARRY_MINUTES;
 
+use crate::fixtures::{self, Fixtures};
 use crate::street::{self, Lane};
 use crate::walk::{Obstacles, Route};
 
@@ -46,6 +48,7 @@ pub enum Trade {
     Power,
     Data,
     Delivery,
+    Technician,
 }
 
 impl Trade {
@@ -89,6 +92,7 @@ pub struct SiteLife {
     pub rising: Option<Edge>,
     /// Connections still being installed whose cabinet is already in place.
     pub fitted: BTreeSet<u32>,
+    pub fixtures: Fixtures,
 }
 
 fn center((x, y): Tile) -> Point {
@@ -305,6 +309,66 @@ fn builders(site: Site<'_>, fraction: f64, out: &mut Vec<Actor>) {
     }
 }
 
+/// Where the technician stands to work on a tile: in front of the rack
+/// there, if there is one.
+fn bench(site: Site<'_>, tile: Tile) -> Point {
+    let front = site
+        .game
+        .plant()
+        .gear()
+        .find_map(|(_, g)| match (&g.kind, g.place) {
+            (Kind::Rack(_), Place::Floor { tile: on, facing }) if on == tile => Some(facing),
+            _ => None,
+        });
+    let (dx, dy) = front.map_or((0, 1), Facing::step);
+    offset(center(tile), (dx as f32 * 0.62, dy as f32 * 0.62))
+}
+
+/// The technician, who walks from the truck to each job in turn.
+fn technician(site: Site<'_>, fraction: f64, out: &mut Vec<Actor>) {
+    let plant = site.game.plant();
+    let (Some(tech), Some(truck)) = (plant.tech(), site.game.street().truck(Caller::Technician))
+    else {
+        return;
+    };
+    let trade = Trade::Technician;
+    let spot = bench(site, tech.at);
+    match tech.phase {
+        CrewPhase::Arriving => {
+            let out_for = f64::from(tech.minutes) + fraction - f64::from(CREW_DRIVE_MINUTES);
+            let waiting = site.game.street().is_waiting(Caller::Technician);
+            if tech.minutes >= CREW_DRIVE_MINUTES && !waiting {
+                let part = (out_for / f64::from(FRONT_MINUTES)).clamp(0.0, 1.0);
+                let route = site.walls().route(site.door_of(truck), spot);
+                site.walkers(trade, &[route], part as f32, out);
+            }
+        }
+        CrewPhase::Leaving => {
+            let Some(since) = truck.leaving_tick else {
+                return;
+            };
+            let part = (site.now - since as f64) / f64::from(BOARDING_MINUTES);
+            if part < 1.0 {
+                let route = site.walls().route(site.door_of(truck), spot);
+                site.walkers(trade, &[route], 1.0 - part.max(0.0) as f32, out);
+            }
+        }
+        CrewPhase::Working => {
+            if tech.from != tech.at {
+                let route = site.walls().route(bench(site, tech.from), spot);
+                // Many jobs are over in minutes, so the walk is brisk.
+                let takes = (route.length() / (WALK_SPEED * 3.0)).min(2.0);
+                let since = (site.now - tech.moved_tick as f64) as f32;
+                if since < takes {
+                    site.walkers(trade, &[route], since / takes, out);
+                    return;
+                }
+            }
+            busy(trade, site.now, &[spot], out);
+        }
+    }
+}
+
 fn rising_wall(registry: &Registry, campus: &Campus) -> Option<Edge> {
     let Some(Piece::Wall(edge)) = campus.queue().next() else {
         return None;
@@ -515,6 +579,17 @@ fn drop_off(site: Site<'_>) -> Option<Point> {
     let campus = site.campus;
     let from = site.lane.door(0.0);
     let away = |p: Point| (p.0 - from.0).abs() + (p.1 - from.1).abs();
+    let nearest = |points: &mut dyn Iterator<Item = Point>| {
+        points.min_by(|&a, &b| away(a).total_cmp(&away(b)))
+    };
+    // Workers carry what arrives to the store room's shelving.
+    let mut shelves = campus
+        .shelves()
+        .filter(|(_, shelf)| shelf.todo == 0)
+        .map(|(tile, _)| center(tile));
+    if let Some(shelf) = nearest(&mut shelves) {
+        return Some(shelf);
+    }
     let doors = campus.walls().filter(|(edge, wall)| {
         let door = site
             .registry
@@ -538,9 +613,6 @@ fn drop_off(site: Site<'_>) -> Option<Point> {
         };
         (x + dx * side, y + dy * side)
     });
-    let nearest = |points: &mut dyn Iterator<Item = Point>| {
-        points.min_by(|&a, &b| away(a).total_cmp(&away(b)))
-    };
     nearest(&mut outside.into_iter()).or_else(|| nearest(&mut campus.owned().map(center)))
 }
 
@@ -599,6 +671,7 @@ fn trucks(site: Site<'_>, out: &mut Vec<Actor>) {
         let trade = match truck.caller {
             Caller::Builders => Trade::Builders,
             Caller::Delivery(_) => Trade::Delivery,
+            Caller::Technician => Trade::Technician,
             Caller::Provider(number) => match site.campus.hookup(number) {
                 Some(hookup) => Trade::of(hookup.service()),
                 None => continue,
@@ -641,6 +714,8 @@ pub fn observe(registry: &Registry, game: &GameState, fraction: f32) -> SiteLife
     let mut life = SiteLife::default();
     trucks(site, &mut life.actors);
     builders(site, fraction, &mut life.actors);
+    technician(site, fraction, &mut life.actors);
+    life.fixtures = fixtures::observe(registry, game);
     life.rising = rising_wall(registry, campus);
     for (number, hookup) in campus.hookups() {
         provider(site, number, hookup, &mut life);
@@ -675,6 +750,7 @@ mod tests {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
             seed: 1,
+            region: "base:region/na".parse().unwrap(),
         };
         let mut game = GameState::new(&registry, &options).unwrap();
         let plan = "base:utility_plan/hedgerow_1g";
@@ -694,10 +770,11 @@ mod tests {
     }
 
     fn at(game: &mut GameState, tick: u64) -> SiteLife {
+        let registry = registry();
         while game.tick() < tick {
-            game.step();
+            game.step(&registry);
         }
-        observe(&registry(), game, 0.0)
+        observe(&registry, game, 0.0)
     }
 
     fn has(life: &SiteLife, wanted: impl Fn(Look) -> bool) -> bool {
@@ -768,6 +845,7 @@ mod tests {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
             seed: 1,
+            region: "base:region/na".parse().unwrap(),
         };
         let mut game = GameState::new(&registry, &options).unwrap();
         let id = "base:server_design/web".parse().unwrap();
@@ -804,6 +882,7 @@ mod tests {
             start: crate::starts(&registry)[0].clone(),
             company_name: "Test".into(),
             seed: 1,
+            region: "base:region/na".parse().unwrap(),
         };
         let game = GameState::new(&registry, &options).unwrap();
         assert!(observe(&registry, &game, 0.5).actors.is_empty());
@@ -841,7 +920,7 @@ mod tests {
         let due = game.shop().orders()[0].arrives_tick;
         assert!(due < ready);
         while game.tick() < due - 75 {
-            game.step();
+            game.step(&registry);
         }
         // Building work calls the builders just before the deliveries.
         let command = Command::LayFloor {
@@ -853,7 +932,7 @@ mod tests {
         let mut before: Vec<(Caller, Point)> = Vec::new();
         let (mut most_waiting, mut most_parked) = (0, 0);
         while game.tick() < due + 200 {
-            game.step();
+            game.step(&registry);
             let lane = Lane::of(game.campus());
             let street = game.street();
             let mut places = Vec::new();
@@ -911,6 +990,7 @@ mod tests {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
             seed: 1,
+            region: "base:region/na".parse().unwrap(),
         };
         let mut game = GameState::new(&registry, &options).unwrap();
         order(&mut game, &registry, "One");
@@ -933,6 +1013,7 @@ mod tests {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
             seed: 1,
+            region: "base:region/na".parse().unwrap(),
         };
         let mut game = GameState::new(&registry, &options).unwrap();
         // One job west of the room and one east of it.
@@ -947,7 +1028,7 @@ mod tests {
         let mut longest = 0.0_f32;
         let mut went_round = false;
         while game.campus().crew().is_some() || game.campus().queue().len() > 0 {
-            game.step();
+            game.step(&registry);
             for quarter in 0..4_u8 {
                 let life = observe(&registry, &game, f32::from(quarter) / 4.0);
                 let people: Vec<Point> = life

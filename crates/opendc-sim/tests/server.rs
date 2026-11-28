@@ -360,6 +360,7 @@ fn new_game(registry: &Registry) -> GameState {
         registry,
         &NewGame {
             start: id("start/starter_room"),
+            region: id("region/na"),
             company_name: "Test".into(),
             seed: 7,
         },
@@ -393,18 +394,24 @@ fn ordered_servers_arrive_when_their_slowest_part_does() {
     let wait = delivery_minutes(&registry, &design);
     assert_eq!(wait, 12 * 60 + ASSEMBLY_MINUTES);
     for _ in 1..wait {
-        game.step();
+        game.step(&registry);
     }
     assert_eq!(
-        (game.shop().orders().len(), game.shop().storage().len()),
+        (
+            game.shop().orders().len(),
+            game.plant().stored().collect::<Vec<_>>().len()
+        ),
         (1, 0)
     );
-    game.step();
+    game.step(&registry);
     assert_eq!(
-        (game.shop().orders().len(), game.shop().storage().len()),
+        (
+            game.shop().orders().len(),
+            game.plant().stored().collect::<Vec<_>>().len()
+        ),
         (0, 2)
     );
-    let numbers: Vec<u32> = game.shop().storage().iter().map(|s| s.number).collect();
+    let numbers: Vec<u32> = game.plant().stored().map(|(number, _)| number).collect();
     assert_ne!(numbers[0], numbers[1]);
 
     // Large or high-end parts take days.
@@ -466,7 +473,7 @@ fn only_complete_designs_of_parts_on_sale_can_be_ordered() {
     for index in 0..16 {
         dear.set(slot(SlotKind::Memory, index), id("memory/ddr5r_128"));
     }
-    assert_eq!(refused(order(&dear, 20)), CommandError::NotEnoughCash);
+    assert_eq!(refused(order(&dear, 8)), CommandError::NotEnoughCash);
 }
 
 #[test]

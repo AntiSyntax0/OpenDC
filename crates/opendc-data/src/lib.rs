@@ -21,4 +21,4 @@ pub use manifest::{API_VERSION, BASE_MOD, Manifest};
 pub use picture::Picture;
 pub use registry::{Entry, Listing, Part, PartInfo, Registry};
 pub use source::{Limits, ModSource, SourceError, discover};
-pub use validate::{TRAY_SPRITES, WALL_SPRITES};
+pub use validate::{RACK_SPRITES, SHELF_SPRITES, TRAY_SPRITES, WALL_SPRITES};

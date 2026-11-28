@@ -4,6 +4,7 @@
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use opendc_sim::campus::MAX_PIECES;
+use opendc_sim::plant::{Facing, Kind, Place, Placement};
 use opendc_sim::{Command, CommandError, GameState, Quote};
 
 use crate::scene::Mark;
@@ -23,6 +24,15 @@ pub enum Tool {
     /// A wall or a door.
     Wall(Id),
     Tray(Id),
+    /// Storeroom shelving, by its ID.
+    Shelving(Id),
+    /// Stands a rack from the store on the floor, or hangs a panel on a wall.
+    Place {
+        gear: u32,
+        wall: bool,
+    },
+    /// Picks the tiles a cable must run through. It gives no command.
+    Via,
     /// Chooses the wall where a connection that is being ordered enters.
     Hookup {
         plan: Id,
@@ -33,7 +43,10 @@ pub enum Tool {
 impl Tool {
     /// Whether the tool belongs to the build window.
     pub fn is_construction(&self) -> bool {
-        !matches!(self, Self::Hookup { .. })
+        matches!(
+            self,
+            Self::Land | Self::Floor(_) | Self::Wall(_) | Self::Tray(_) | Self::Shelving(_)
+        )
     }
 
     /// The tool for `land`, or for the content with this ID.
@@ -48,6 +61,8 @@ impl Tool {
             Some(Self::Wall(id))
         } else if registry.tray.contains_key(&id) {
             Some(Self::Tray(id))
+        } else if registry.shelving.contains_key(&id) {
+            Some(Self::Shelving(id))
         } else if registry.utility_plan.contains_key(&id) {
             Some(Self::Hookup {
                 plan: id,
@@ -131,6 +146,21 @@ fn area(drag: Drag) -> Rect {
     Rect::spanning(tile(drag.from), tile(drag.to))
 }
 
+/// Where something would stand with the pointer here: on the tile under it,
+/// turned to the nearest side.
+fn standing_place(wall: bool, at: (f32, f32)) -> Place {
+    let (tile, edge) = (tile(at), nearest_edge(at));
+    let facing = Facing::ALL
+        .into_iter()
+        .find(|f| f.edge_of(tile) == edge)
+        .expect("the nearest side is one of the tile's own");
+    if wall {
+        Place::Wall { tile, side: facing }
+    } else {
+        Place::Floor { tile, facing }
+    }
+}
+
 /// What releasing the button would ask the simulation to do.
 pub fn command(registry: &Registry, tool: &Tool, remove: bool, drag: Drag) -> Option<Command> {
     Some(match tool {
@@ -174,12 +204,43 @@ pub fn command(registry: &Registry, tool: &Tool, remove: bool, drag: Drag) -> Op
                 }
             }
         }
+        Tool::Shelving(kind) => {
+            let tiles = tile_run(drag);
+            if remove {
+                Command::RemoveShelving { tiles }
+            } else {
+                Command::LayShelving {
+                    tiles,
+                    kind: kind.clone(),
+                }
+            }
+        }
+        Tool::Place { gear, wall } => Command::Install {
+            items: vec![Placement {
+                gear: *gear,
+                place: standing_place(*wall, drag.to),
+            }],
+        },
+        Tool::Via => return None,
         Tool::Hookup { plan, express } => Command::OrderHookup {
             plan: plan.clone(),
             edge: nearest_edge(drag.to),
             express: *express,
         },
     })
+}
+
+/// The tool for standing up the next rack in the store, or hanging the next
+/// panel, if there is one.
+pub fn next_to_place(game: &GameState, wall: bool) -> Option<Tool> {
+    game.plant()
+        .stored()
+        .find(|(_, g)| match g.kind {
+            Kind::Rack(_) => !wall,
+            Kind::Panel(_) => wall,
+            _ => false,
+        })
+        .map(|(gear, _)| Tool::Place { gear, wall })
 }
 
 /// A command a tool would give, what it would cost and how to show it.
@@ -227,6 +288,21 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command) -> Prev
         Command::LayTrays { tiles, .. } | Command::RemoveTrays { tiles, .. } => {
             tiles.iter().map(|&t| Mark::Tile(t, color)).collect()
         }
+        Command::LayShelving { tiles, .. } | Command::RemoveShelving { tiles } => {
+            tiles.iter().map(|&t| Mark::Tile(t, color)).collect()
+        }
+        Command::Install { items } => items
+            .iter()
+            .flat_map(|item| match item.place {
+                // The rack's front is marked on the floor.
+                Place::Floor { tile, facing } => vec![
+                    Mark::Tile(tile, color),
+                    Mark::Edge(facing.edge_of(tile), color),
+                ],
+                Place::Wall { tile, side } => vec![Mark::Edge(side.edge_of(tile), color)],
+                Place::Store | Place::Rack { .. } | Place::Side { .. } => Vec::new(),
+            })
+            .collect(),
         Command::OrderHookup { edge, .. } => {
             let mut marks = vec![Mark::Edge(*edge, color)];
             if let Some(route) = game.campus().trench_route(*edge) {
@@ -271,6 +347,26 @@ mod tests {
         assert_eq!(line.len(), 4);
         assert!(line.iter().all(|e| e.axis == Axis::Y && e.x == 2));
         assert_eq!(wall_run(drag((1.0, 1.0), (4.0, 3.0))).len(), 10);
+    }
+
+    #[test]
+    fn racks_stand_on_the_tile_with_their_front_to_the_nearest_side() {
+        let place = standing_place(false, (3.9, 7.5));
+        assert_eq!(
+            place,
+            Place::Floor {
+                tile: (3, 7),
+                facing: Facing::PosX
+            }
+        );
+        let place = standing_place(true, (3.5, 7.1));
+        assert_eq!(
+            place,
+            Place::Wall {
+                tile: (3, 7),
+                side: Facing::NegY
+            }
+        );
     }
 
     #[test]

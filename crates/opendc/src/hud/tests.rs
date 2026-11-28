@@ -23,7 +23,8 @@ impl Harness {
         let hud = Hud::new(&outcome, &unreadable);
         let registry = outcome.registry;
         let start = starts(&registry)[0].clone();
-        let clock = Clock::new(&registry, &start, 8 * 60).unwrap();
+        let region = crate::usual_region();
+        let clock = Clock::new(&registry, &start, &region, 8 * 60).unwrap();
         Self {
             ui,
             hud,
@@ -45,6 +46,7 @@ impl Harness {
             tile: None,
             tool: self.tool.clone(),
             remove: false,
+            shown: None,
             quote: None,
             refused: None,
             pointer: None,
@@ -82,6 +84,10 @@ fn toolbar_buttons_ask_for_their_actions() {
     );
     assert_eq!(
         h.click((3 + 7 * 19 + 10 + 9, 11)),
+        [Action::Toggle(Screen::Rack)]
+    );
+    assert_eq!(
+        h.click((3 + 8 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -105,9 +111,8 @@ fn every_window_has_all_of_its_text() {
     let mut h = Harness::new();
     // An order and a change, so every kind of connection is shown.
     let orders = include_str!("../../../../docs/examples/campus.toml");
-    for command in crate::script::parse(orders).unwrap() {
-        h.clock.apply(&h.registry, &command).unwrap();
-    }
+    let steps = crate::script::parse(orders).unwrap();
+    crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
     Screen::Utilities.open(&mut h.ui);
     for tab in [Tab::Power, Tab::Internet, Tab::Connections] {
         h.hud.utilities.tab = tab;
@@ -172,7 +177,10 @@ fn choosing_a_start_asks_for_a_new_game() {
     let second = starts(&h.registry)[1].clone();
     assert_eq!(
         h.click((window.x + 100, window.y + 16 + 52 + 20)),
-        [Action::NewGame(second)]
+        [Action::NewGame {
+            start: second,
+            region: usual_region(),
+        }]
     );
 }
 
@@ -183,7 +191,7 @@ fn catalog_clicks_change_what_is_shown() {
     let window = h.ui.window_rect(Screen::Catalog.id()).unwrap();
     let area = (window.x + 4, window.y + 16);
     // The third category button, then the second part.
-    h.click((area.0 + 40, area.1 + 2 * 17 + 8));
+    h.click((area.0 + 40, area.1 + 1 + 2 * 12 + 6));
     assert_eq!(h.hud.category, 2);
     h.click((area.0 + 150, area.1 + 1 + 12 + 6));
     assert_eq!(h.hud.chosen[2], 1);
@@ -219,4 +227,110 @@ fn the_interface_scale_follows_the_display_but_keeps_windows_on_screen() {
     assert_eq!(scale(Some(3), 1.0, (2560, 1400)), 3);
     assert_eq!(scale(Some(4), 1.0, (1280, 800)), 2);
     assert_eq!(scale(Some(4), 1.0, (320, 200)), 1);
+}
+
+/// The rack and power windows, looking at everything in two cabled racks.
+#[test]
+fn racks_and_the_panel_have_all_of_their_text() {
+    use super::rack::Selection;
+    use opendc_sim::plant::{End, Kind};
+
+    let mut h = Harness::new();
+    let script = include_str!("../../../../docs/examples/racks.toml");
+    let steps = crate::script::parse(script).unwrap();
+    crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+    Screen::Rack.open(&mut h.ui);
+    let plant = h.clock.game().plant();
+    let gear: Vec<u32> = plant.gear().map(|(n, _)| n).collect();
+    let links: Vec<u32> = plant.links().map(|(n, _)| n).collect();
+    let racks = super::rack::standing_racks(h.clock.game());
+    let server = plant
+        .gear()
+        .find(|(_, g)| matches!(g.kind, Kind::Server { .. }))
+        .map(|(n, _)| n)
+        .unwrap();
+    for front in [true, false] {
+        for &rack in &racks {
+            h.hud.show_rack(rack);
+            h.hud.racks.front = front;
+            let mut selections = vec![Selection::Rack, Selection::Unit(30), Selection::Side(0)];
+            selections.extend(gear.iter().map(|&g| Selection::Gear(g)));
+            selections.extend(links.iter().map(|&l| Selection::Link(l)));
+            for selection in selections {
+                h.hud.racks.selection = selection;
+                h.pass(Event::Idle, 0);
+            }
+        }
+    }
+    // One port picked, then two, with every kind of far end.
+    let free = |gear, port| End::Net { gear, port };
+    h.hud.racks.first = Some(free(server, 1));
+    h.pass(Event::Idle, 0);
+    for other in [free(server + 1, 1), free(4, 25)] {
+        h.hud.racks.second = Some(other);
+        h.pass(Event::Idle, 0);
+    }
+    h.hud.racks.via = vec![(22, 33)];
+    h.pass(Event::Idle, 0);
+    h.hud.racks.cancel_cable();
+
+    Screen::Power.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    for &link in &links {
+        h.hud.power.select(link);
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+/// One art pixel down the screen, with the view not turned.
+const DOWN: (f32, f32) = (1.0 / 32.0, 1.0 / 32.0);
+
+#[test]
+fn clicking_a_rack_or_a_tray_in_the_world_looks_at_it() {
+    let mut h = Harness::new();
+    let script = include_str!("../../../../docs/examples/racks.toml");
+    let steps = crate::script::parse(script).unwrap();
+    crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+    };
+    assert_eq!(
+        h.hud.world_click(&world, (23.5, 31.5), DOWN),
+        [Action::Open(Screen::Rack)]
+    );
+    assert_eq!(h.hud.racks.rack, Some(6));
+    // The upper part of a rack is drawn over the floor behind it.
+    let drawn_at = |floor: (f32, f32), up: f32| (floor.0 - up * DOWN.0, floor.1 - up * DOWN.1);
+    h.hud.racks.rack = None;
+    assert_eq!(
+        h.hud
+            .world_click(&world, drawn_at((23.5, 31.5), 30.0), DOWN),
+        [Action::Open(Screen::Rack)]
+    );
+    assert_eq!(h.hud.racks.rack, Some(6));
+    // So is a tray overhead.
+    h.hud.shown_link = None;
+    h.hud
+        .world_click(&world, drawn_at((24.5, 36.5), 47.0), DOWN);
+    assert!(h.hud.shown_link.take().is_some());
+    assert_eq!(
+        h.hud.world_click(&world, (21.5, 29.1), DOWN),
+        [Action::Open(Screen::Power)]
+    );
+    // Each click on a tray lights the next cable in it, then none.
+    let tile = (24, 36);
+    let mut seen = Vec::new();
+    loop {
+        h.hud.world_click(&world, (24.5, 36.5), DOWN);
+        let Some(link) = h.hud.shown_link else {
+            break;
+        };
+        assert!(world.game.plant().link(link).unwrap().route.contains(&tile));
+        assert!(h.hud.shown_text(&world).is_some());
+        assert!(!h.hud.route_marks(&world, false).is_empty());
+        seen.push(link);
+    }
+    assert_eq!(seen.len(), 1, "{seen:?}");
 }

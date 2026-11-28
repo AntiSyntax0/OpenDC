@@ -1,11 +1,15 @@
 //! The interface over the game: the toolbar, the status bar and the windows.
 
 mod build;
+mod column;
 mod new_game;
+mod pointing;
+mod power;
+mod rack;
 mod servers;
+mod utilities;
 
 pub use servers::words;
-mod utilities;
 
 use std::collections::BTreeMap;
 
@@ -21,7 +25,7 @@ use crate::scene::WallMode;
 use crate::strings::Strings;
 use crate::tools::Tool;
 
-pub use new_game::starts;
+pub use new_game::{starts, usual_region};
 #[cfg(test)]
 pub use utilities::Tab;
 
@@ -45,6 +49,8 @@ pub enum Screen {
     Build,
     Utilities,
     Servers,
+    Rack,
+    Power,
     NewGame,
     Catalog,
     Mods,
@@ -52,10 +58,12 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
+        Self::Rack,
+        Self::Power,
         Self::NewGame,
         Self::Catalog,
         Self::Mods,
@@ -71,7 +79,9 @@ impl Screen {
             Self::Build => (176, 224),
             Self::Utilities => (560, 264),
             Self::Servers => (632, 322),
-            Self::NewGame => (330, 168),
+            Self::Rack => (632, 322),
+            Self::Power => (632, 300),
+            Self::NewGame => (330, 210),
             Self::Catalog => (580, 270),
             Self::Mods => (420, 230),
             Self::Settings => (330, 136),
@@ -83,6 +93,8 @@ impl Screen {
             Self::Build => "build",
             Self::Utilities => "utilities",
             Self::Servers => "servers",
+            Self::Rack => "rack",
+            Self::Power => "power",
             Self::NewGame => "new_game",
             Self::Catalog => "catalog",
             Self::Mods => "mods",
@@ -114,12 +126,17 @@ pub enum Action {
     SetSpeed(Speed),
     Toggle(Screen),
     Close(Screen),
+    /// Opens a window, or brings it to the front.
+    Open(Screen),
     PickTool(Option<Tool>),
     SetRemove(bool),
     /// Something for the simulation to do.
     Issue(Command),
-    /// Begin again from the start with this ID.
-    NewGame(Id),
+    /// Begin again from the start with this ID, on the mains of a region.
+    NewGame {
+        start: Id,
+        region: Id,
+    },
     RotateLeft,
     RotateRight,
     ZoomIn,
@@ -142,6 +159,8 @@ pub struct Info {
     pub tile: Option<(i32, i32)>,
     pub tool: Option<Tool>,
     pub remove: bool,
+    /// What there is to say about a cable that is lit up.
+    pub shown: Option<String>,
     /// What the tool would do here: its price and any new trench.
     pub quote: Option<(Quote, Option<usize>)>,
     /// Why the last thing asked for was refused.
@@ -174,6 +193,12 @@ pub struct Hud {
     build_items: Vec<build::BuildItem>,
     pub utilities: utilities::UtilitiesState,
     pub servers: servers::ServersState,
+    pub racks: rack::RackState,
+    power: power::PowerState,
+    /// The cable whose way is lit up in the world.
+    pub shown_link: Option<u32>,
+    /// The region picked for the next new game.
+    pub region: Id,
     /// What the catalog says about each part.
     parts: BTreeMap<Id, catalog::Item>,
 }
@@ -234,6 +259,7 @@ fn wrapped(pass: &Pass<'_>, rect: Rect, text: &str, color: Rgba, rows: &mut Vec<
     rows.extend(lines.into_iter().map(|line| (line, color)));
 }
 
+const KINDS: WidgetId = WidgetId("catalog.kinds", 0);
 const PARTS: WidgetId = WidgetId("catalog.parts", 0);
 const DETAILS: WidgetId = WidgetId("catalog.details", 0);
 
@@ -252,6 +278,10 @@ impl Hud {
             build_items: build::items(registry, &strings),
             utilities: utilities::UtilitiesState::default(),
             servers: servers::ServersState::default(),
+            racks: rack::RackState::default(),
+            power: power::PowerState::default(),
+            shown_link: None,
+            region: usual_region(),
             parts: catalog::by_id(registry, &strings),
             strings,
         }
@@ -276,6 +306,8 @@ impl Hud {
                 Screen::Build => self.build_window(pass, info, world, &mut actions),
                 Screen::Utilities => self.utilities_window(pass, world, &mut actions),
                 Screen::Servers => self.servers_window(pass, world, &mut actions),
+                Screen::Rack => self.rack_window(pass, world, &mut actions),
+                Screen::Power => self.power_window(pass, world, &mut actions),
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
                 Screen::Catalog => self.catalog_window(pass),
                 Screen::Mods => self.mods_window(pass),
@@ -366,6 +398,11 @@ impl Hud {
                     (Action::Toggle(Screen::Servers), false),
                 ),
                 (
+                    icons.racks,
+                    "ui.tool.racks",
+                    (Action::Toggle(Screen::Rack), false),
+                ),
+                (
                     icons.catalog,
                     "ui.tool.catalog",
                     (Action::Toggle(Screen::Catalog), false),
@@ -440,6 +477,14 @@ impl Hud {
             Some((self.strings.get(error.key()), theme::WARNING))
         } else if matches!(info.tool, Some(Tool::Hookup { .. })) {
             Some((self.strings.get("ui.status.place_hookup"), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::Place { wall: false, .. })) {
+            Some((self.strings.get("ui.status.place_rack"), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::Place { wall: true, .. })) {
+            Some((self.strings.get("ui.status.place_panel"), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::Via)) {
+            Some((self.strings.get("ui.status.via"), theme::HEADING))
+        } else if let Some(text) = &info.shown {
+            Some((text.clone(), theme::HEADING))
         } else if info.speed == Speed::Paused {
             Some((self.strings.get("ui.status.paused"), theme::WARNING))
         } else if self.mod_problems > 0 {
@@ -464,15 +509,28 @@ impl Hud {
         let title = self.strings.get("ui.window.catalog");
         let area = pass.window(Screen::Catalog.id(), &title, theme::TITLE_BROWN);
 
-        let mut switched = false;
-        for (i, category) in self.categories.iter().enumerate() {
-            let rect = Rect::new(area.x, area.y + 17 * i as i32, 88, 16);
-            let id = WidgetId("catalog.kind", i as u32);
-            if pass.button(id, rect, &category.label, i == self.category, "") && i != self.category
-            {
-                self.category = i;
-                switched = true;
-            }
+        let kinds = Rect::new(area.x, area.y, 88, area.h);
+        let current = self.category;
+        let categories = &self.categories;
+        let clicked = pass.list(
+            KINDS,
+            kinds,
+            12,
+            categories.len(),
+            Some(current),
+            |pass, i, row, _| {
+                let color = if i == current {
+                    theme::TEXT_LIGHT
+                } else {
+                    theme::TEXT
+                };
+                let label = pass.font().fit(&categories[i].label, row.w - 6);
+                pass.text(row.x + 3, row.y + 3, &label, color);
+            },
+        );
+        let switched = clicked.is_some_and(|i| i != current);
+        if let Some(index) = clicked {
+            self.category = index;
         }
         if switched {
             pass.scroll_to_top(PARTS);

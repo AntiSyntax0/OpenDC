@@ -219,12 +219,59 @@ impl App {
         self.drag = None;
         if let Some(command) = command
             && self.issue(&command)
-            && matches!(command, Command::OrderHookup { .. })
         {
-            // A connection is ordered once.
-            self.tool = None;
+            if matches!(command, Command::OrderHookup { .. }) {
+                // A connection is ordered once.
+                self.tool = None;
+            }
+            if let Some(Tool::Place { wall, .. }) = self.tool {
+                // Carry on with the next one in the store.
+                self.tool = tools::next_to_place(self.clock.game(), wall);
+            }
         }
         self.redraw_soon();
+    }
+
+    /// A press on the world: with a tool it starts a drag, and without one it
+    /// looks at what is there. Returns whether that opened a window, which must
+    /// not then take the same press.
+    fn press_world(&mut self) -> bool {
+        let Some(at) = self.world_point() else {
+            return false;
+        };
+        let mut opened = false;
+        match self.tool {
+            Some(Tool::Via) => {
+                self.hud
+                    .toggle_via((at.0.floor() as i32, at.1.floor() as i32));
+            }
+            Some(_) => self.drag = Some(at),
+            None => {
+                let world = World {
+                    registry: &self.registry,
+                    game: self.clock.game(),
+                };
+                let map = scene::map_size(self.clock.game().campus());
+                // One art pixel down the screen, in tiles across the map.
+                let origin = map.unrotate(self.camera.rotation, (0.0, 0.0));
+                let step = map.unrotate(self.camera.rotation, (1.0 / 32.0, 1.0 / 32.0));
+                let down = (step.0 - origin.0, step.1 - origin.1);
+                for action in self.hud.world_click(&world, at, down) {
+                    opened |= matches!(action, Action::Open(_));
+                    self.apply(action);
+                }
+            }
+        }
+        opened
+    }
+
+    /// Puts down the tool for choosing a cable's way, and goes back to the
+    /// rack where it was being planned.
+    fn finish_via(&mut self) {
+        if self.tool == Some(Tool::Via) {
+            self.drop_tool();
+            Screen::Rack.open(&mut self.ui);
+        }
     }
 
     fn drop_tool(&mut self) {
@@ -243,9 +290,9 @@ impl App {
         }
     }
 
-    fn new_game(&mut self, start: &Id) {
+    fn new_game(&mut self, start: &Id, region: &Id) {
         let minute = self.options.time.unwrap_or(8 * 60);
-        match Clock::new(&self.registry, start, minute) {
+        match Clock::new(&self.registry, start, region, minute) {
             Ok(clock) => {
                 self.clock = clock;
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
@@ -326,6 +373,10 @@ impl App {
             tile: self.hover(),
             tool: self.tool.clone(),
             remove: self.remove,
+            shown: self.hud.shown_text(&World {
+                registry: &self.registry,
+                game: self.clock.game(),
+            }),
             quote: preview.and_then(Preview::label),
             refused,
             pointer,
@@ -359,13 +410,16 @@ impl App {
 
     fn apply(&mut self, action: Action) {
         match action {
-            Action::SetSpeed(speed) => self.clock.set_speed(speed, Instant::now()),
+            Action::SetSpeed(speed) => {
+                self.clock.set_speed(&self.registry, speed, Instant::now());
+            }
             Action::Toggle(screen) => {
                 let build_was_open = self.ui.is_open(Screen::Build.id());
                 screen.toggle(&mut self.ui);
                 self.after_windows_change(build_was_open);
             }
             Action::Close(screen) => self.ui.close(screen.id()),
+            Action::Open(screen) => screen.open(&mut self.ui),
             Action::PickTool(tool) => {
                 self.drop_tool();
                 self.tool = tool;
@@ -374,7 +428,7 @@ impl App {
             Action::Issue(command) => {
                 self.issue(&command);
             }
-            Action::NewGame(start) => self.new_game(&start),
+            Action::NewGame { start, region } => self.new_game(&start, &region),
             Action::RotateLeft => {
                 self.camera.rotation = self.camera.rotation.counter_clockwise();
             }
@@ -400,6 +454,12 @@ impl App {
         // Survey stakes stand still, sometimes for days.
         self.crews_moving = self.clock.speed() != Speed::Paused
             && life.actors.iter().any(|a| a.look != Look::Stake);
+        let mut marks = preview.as_ref().map_or_else(Vec::new, |p| p.marks.clone());
+        let world = World {
+            registry: &self.registry,
+            game,
+        };
+        marks.extend(self.hud.route_marks(&world, self.tool == Some(Tool::Via)));
         let view = View {
             walls: self.walls,
             light: if self.day_night {
@@ -408,7 +468,7 @@ impl App {
                 daylight::NOON
             },
             hover,
-            marks: preview.as_ref().map_or(&[], |p| &p.marks),
+            marks: &marks,
             life: &life,
         };
         let campus = self.clock.game().campus();
@@ -472,7 +532,7 @@ impl App {
         let speed = |speed| Some(Action::SetSpeed(speed));
         let action = match code {
             KeyCode::Space => {
-                self.clock.toggle_pause(Instant::now());
+                self.clock.toggle_pause(&self.registry, Instant::now());
                 None
             }
             KeyCode::Digit1 | KeyCode::Numpad1 => speed(Speed::Normal),
@@ -481,6 +541,12 @@ impl App {
             KeyCode::KeyG => Some(Action::Toggle(Screen::Build)),
             KeyCode::KeyU => Some(Action::Toggle(Screen::Utilities)),
             KeyCode::KeyV => Some(Action::Toggle(Screen::Servers)),
+            KeyCode::KeyK if self.tool == Some(Tool::Via) => {
+                self.finish_via();
+                None
+            }
+            KeyCode::KeyK => Some(Action::Toggle(Screen::Rack)),
+            KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
             KeyCode::KeyX => Some(Action::SetRemove(!self.remove)),
             KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
             KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),
@@ -503,12 +569,15 @@ impl App {
                 None
             }
             KeyCode::Escape => {
-                // The drag first, then the tool, then the front window.
+                // The drag first, then the tool, the front window, and a lit
+                // cable.
                 if self.drag.take().is_none() {
-                    if self.tool.is_some() {
+                    if self.tool == Some(Tool::Via) {
+                        self.finish_via();
+                    } else if self.tool.is_some() {
                         self.drop_tool();
-                    } else {
-                        self.ui.close_front();
+                    } else if !self.ui.close_front() {
+                        self.hud.shown_link = None;
                     }
                 }
                 None
@@ -558,7 +627,8 @@ impl ApplicationHandler for App {
                 // Without a start on the command line, ask for one.
                 if self.options.start.is_none() && self.options.commands.is_none() {
                     Screen::NewGame.open(&mut self.ui);
-                    self.clock.set_speed(Speed::Paused, Instant::now());
+                    self.clock
+                        .set_speed(&self.registry, Speed::Paused, Instant::now());
                 }
             }
             Err(error) => {
@@ -605,10 +675,11 @@ impl ApplicationHandler for App {
                         self.sync_ui();
                         let on_world = !self.ui.owns_pointer();
                         if pressed {
-                            self.drag = self
-                                .world_point()
-                                .filter(|_| on_world && self.tool.is_some());
-                            if self.drag.is_none() {
+                            self.drag = None;
+                            let opened = on_world && self.press_world();
+                            // The interface hears of any press that did not
+                            // start a drag.
+                            if self.drag.is_none() && !opened {
                                 self.ui_input(event_loop, Event::Press);
                             }
                         } else if self.drag.is_some() && on_world {
@@ -704,7 +775,7 @@ impl ApplicationHandler for App {
         self.pan_from_keys();
         let now = Instant::now();
         if now >= self.next_animation {
-            self.clock.advance(now);
+            self.clock.advance(&self.registry, now);
             let step = if self.crews_moving {
                 CREW_STEP
             } else {
@@ -731,6 +802,13 @@ pub fn run(mut options: Options) -> Result<()> {
         && !options.open.contains(&Screen::Servers)
     {
         options.open.push(Screen::Servers);
+    }
+    hud.shown_link = options.show_cable;
+    if let Some(rack) = options.rack {
+        hud.preset_rack(rack, options.front, &options.ports);
+        if !options.open.contains(&Screen::Rack) {
+            options.open.push(Screen::Rack);
+        }
     }
     let event_loop = EventLoop::new().context("could not start the window system")?;
     let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));

@@ -5,11 +5,13 @@ use std::collections::BTreeMap;
 use opendc_data::Id;
 use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_render::iso::{self, Camera, MapSize, Rotation, TILE_H, TILE_W, project};
+use opendc_render::rack::{self as pixels, Side};
 use opendc_render::{Frame, Rgba, WHITE, modulate};
 use opendc_sim::campus::{Campus, TraySlot};
 
-use crate::art::{self, Placed, Sprites};
+use crate::art::{self, Placed, Sprites, TrayLook};
 use crate::daylight::Light;
+use crate::fixtures;
 use crate::site_life::{Actor, Look, SiteLife, Trade};
 
 /// Pixels that anything on a tile may reach above it or beside it.
@@ -193,6 +195,7 @@ impl Painter<'_> {
             Trade::Power => 1,
             Trade::Data => 2,
             Trade::Delivery => 3,
+            Trade::Technician => 4,
         };
         let crew = &self.sprites.crew;
         let sprite = match actor.look {
@@ -261,7 +264,75 @@ impl Painter<'_> {
 
     fn tray_look(&mut self, at: (i32, i32), kind: &Id, joined: [bool; 4], tint: Rgba) {
         let look = self.sprites.tray(kind);
-        // Far arms, the middle, then near arms.
+        self.layout(at, look, joined, tint);
+    }
+
+    /// A rack and what can be seen of the equipment in it.
+    fn rack(&mut self, at: (i32, i32), rack: &fixtures::Rack) {
+        let steps = arm_steps(self.rotation);
+        let facing = steps
+            .iter()
+            .position(|&s| s == rack.facing.step())
+            .unwrap_or(0);
+        let tint = |painter: &Self, installed| {
+            if installed {
+                painter.view.light.ambient
+            } else {
+                painter.faded(PENDING_ALPHA)
+            }
+        };
+        let shade = tint(self, rack.installed);
+        let sprites = self.sprites;
+        sprites
+            .rack(&rack.part, facing)
+            .draw(&mut self.frame, at, shade);
+        // The front shows when it points down the screen; otherwise the back
+        // does.
+        let front = facing < 2;
+        let right = facing.is_multiple_of(2);
+        let columns = pixels::face(if right { Side::Right } else { Side::Left });
+        for device in &rack.devices {
+            let name = if front { &device.front } else { &device.rear };
+            let up = i32::from(device.unit) - 1;
+            let shade = tint(self, device.installed);
+            sprites
+                .unit(name, right)
+                .draw(&mut self.frame, (at.0, at.1 - up), shade);
+            if let Some(light) = device.light.filter(|_| front) {
+                let (x, y) = pixels::unit_pixel(&columns, 1, up);
+                let color = match light {
+                    fixtures::Light::Good => [90, 255, 110, 255],
+                    fixtures::Light::Bad => [255, 80, 50, 255],
+                };
+                // Lights shine whatever the time of day.
+                sprites
+                    .led
+                    .draw(&mut self.frame, (at.0 + x, at.1 + y), color);
+            }
+        }
+    }
+
+    /// The cables lying in the trays of one tile that are mounted above or
+    /// below.
+    fn bundles(&mut self, at: (i32, i32), tile: Tile, overhead: bool) {
+        let steps = arm_steps(self.rotation);
+        let life = self.view.life;
+        for power in [true, false] {
+            let Some(bundle) = life.fixtures.bundles.get(&(tile, overhead, power)) else {
+                continue;
+            };
+            let joined = steps.map(|step| bundle.joined.contains(&step));
+            let look = self.sprites.bundle(power, overhead);
+            for (layer, &color) in bundle.layers.iter().enumerate() {
+                let tint = modulate(color, self.view.light.ambient);
+                let at = (at.0, at.1 - layer as i32);
+                self.layout(at, look, joined, tint);
+            }
+        }
+    }
+
+    /// Far arms, the middle, then near arms.
+    fn layout(&mut self, at: (i32, i32), look: TrayLook, joined: [bool; 4], tint: Rgba) {
         for arm in [2, 3] {
             if joined[arm] {
                 look.arms[arm].draw(&mut self.frame, at, tint);
@@ -476,6 +547,15 @@ pub fn build_frame(
                             .draw(&mut painter.frame, at, tint);
                     }
                 }
+                // The panel hangs on the wall, and shows with or without it.
+                if let Some(&installed) = view.life.fixtures.panels.get(&edge) {
+                    let tint = if installed {
+                        view.light.ambient
+                    } else {
+                        painter.faded(PENDING_ALPHA)
+                    };
+                    sprites.panel(axis).draw(&mut painter.frame, at, tint);
+                }
                 // Connections show even when walls are hidden.
                 if let Some((number, hookup)) = campus.hookup_at(edge) {
                     let mut tint = view.light.ambient;
@@ -502,6 +582,7 @@ pub fn build_frame(
         };
         let here = crowd.get(&spot).map_or(&[][..], Vec::as_slice);
         painter.trays(at, tile, false);
+        painter.bundles(at, tile, false);
         // Markers lie on the floor, so things in front cover them.
         if view.hover == Some(tile) {
             sprites.highlight.draw(&mut painter.frame, at, WHITE);
@@ -517,10 +598,27 @@ pub fn build_frame(
                     .draw(&mut painter.frame, at, [255, 255, 255, view.light.lamps]);
             }
         }
+        if let Some(shelf) = view.life.fixtures.shelves.get(&tile) {
+            let tint = if shelf.done {
+                view.light.ambient
+            } else {
+                painter.faded(GHOST_ALPHA)
+            };
+            // Turning the view a quarter swaps the two ways it can run.
+            let along_y = shelf.along_x == (rotation.quarter_turns() % 2 == 1);
+            sprites
+                .shelving(&shelf.kind, along_y)
+                .draw(&mut painter.frame, at, tint);
+        }
+        if let Some(rack) = view.life.fixtures.racks.get(&tile) {
+            // Someone in front of a rack is drawn after it.
+            painter.rack(at, rack);
+        }
         for placing in here {
             painter.actor(placing.at, placing.actor);
         }
         painter.trays(at, tile, true);
+        painter.bundles(at, tile, true);
     }
     painter.frame
 }

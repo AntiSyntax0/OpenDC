@@ -192,6 +192,68 @@ The picture of a server (answers given after the first version):
   would be. They are not a wiring or clearance rule: what fits is still decided
   by the rules alone.
 
+## Racks and cabling
+
+Answers for M1 step 6. It is delivered as one build.
+
+- Cables are connected by clicking one port and then another, in the same rack or
+  not. Ports that fit light up.
+- Mounting gear and running cables is done by a technician, in order, taking game
+  time. Orders can be queued while paused.
+- North America or Europe is chosen on the New game screen.
+- Power is built by hand: a wall panel fed by the utility line, breakers with
+  chosen rating and poles, a feed along power trays to a rack's PDU, and server
+  supplies plugged into outlets. Branch panels are not part of this step.
+- Breakers trip after a delay that shrinks as the overload grows, with warnings
+  first. A tripped breaker stays off until it is reset.
+- Servers draw idle power. A load test runs a server or a rack at full power.
+- Networking is links and an uplink: servers to switches, switches to each other
+  and to the internet cabinet. Port speeds, transceivers and length limits
+  matter, and each server shows whether it is online and how fast.
+- A rack is opened as one large view, front or rear, with a button to flip it.
+- Trays in the map fill with bundles of cable. Routes can be highlighted, and a
+  full tray takes no more.
+- Routes follow trays automatically, and can be forced through chosen tiles.
+- Cables come in stock lengths, and the shortest that fits is used.
+- Fiber needs a transceiver at each end, and the fiber type, the modules and the
+  distance must all agree.
+- Several types and heights of rack, with no depth rule. A rack takes one floor
+  tile and faces the way it was placed.
+- Everything physical is delivered by truck and kept in store. Store space is one
+  inventory counted in size units. Shelving adds space, and nothing sits on a
+  particular shelf. A little space is free, and orders that would not fit are
+  refused.
+- Cables and transceivers need no restocking: a job uses spares from the store
+  and orders what is missing. Spares can also be ordered ahead.
+- Building materials, shelving included, still come with the builders. Racks and
+  all IT and power gear are ordered.
+
+Choices made while building it, open to change (the values are in
+[ELECTRICAL.md](ELECTRICAL.md)):
+
+- One panel per game. It is fed by the power line, so its phases are limited by
+  the plan as well as by its main breaker.
+- A panel takes the technician 3 hours, a feed an hour, a rack 45 minutes, other
+  equipment 10 minutes, a network cable 4 and a power cord 2.
+- Equipment is taken out, and cables are unplugged, at once.
+- Click a rack, the panel or a tray in the map. A tray click lights each cable in
+  it in turn.
+- Shelves are drawn with boxes on them whatever the store holds.
+- An order of parts takes an hour of handling on top of the supplier's lead time.
+- The technician walks through doors but not around racks.
+
+## Complexity setting
+
+A setting for players who are not network or power engineers, to arrive with
+settings in M1 step 8. Until then everything plays in full detail.
+
+- Presets such as Relaxed and Engineer, over a separate level for each area
+  (networking and power first, others as they are built).
+- Later features, VLANs among them, are designed with both levels.
+- On the simple level the game picks cable types and transceivers, picks
+  breakers, can cable a racked server by itself, and only warns about overloads
+  instead of tripping.
+
 ## Rules that are expensive to change later
 
 - All state changes are serializable commands applied on a fixed tick. The

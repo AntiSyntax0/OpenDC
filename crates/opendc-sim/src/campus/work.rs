@@ -25,13 +25,14 @@ pub enum Piece {
     Floor(Tile),
     Wall(Edge),
     Tray(TraySlot),
+    Shelf(Tile),
 }
 
 impl Piece {
     /// A tile at or beside the piece.
     pub fn tile(self) -> Tile {
         match self {
-            Self::Floor(tile) => tile,
+            Self::Floor(tile) | Self::Shelf(tile) => tile,
             Self::Wall(edge) => (edge.x, edge.y),
             Self::Tray(slot) => slot.tile,
         }
@@ -76,6 +77,7 @@ impl Campus {
             Piece::Floor(tile) => self.floors.get(&tile).map_or(0, |f| f.todo),
             Piece::Wall(edge) => self.walls.get(&edge).map_or(0, |w| w.todo),
             Piece::Tray(slot) => self.trays.get(&slot).map_or(0, |t| t.todo),
+            Piece::Shelf(tile) => self.shelves.get(&tile).map_or(0, |s| s.todo),
         }
     }
 
@@ -137,7 +139,7 @@ impl Campus {
                 .get(&id)
                 .is_some_and(|h| h.pending.is_some() || truck.leaving_tick.is_some()),
             Caller::Builders => self.crew.is_some(),
-            Caller::Delivery(_) => true,
+            Caller::Delivery(_) | Caller::Technician => true,
         });
         for (&id, hookup) in &self.hookups {
             if hookup.pending.as_ref().is_some_and(|o| due_to_call(o, now)) {
@@ -251,6 +253,10 @@ impl Campus {
             },
             Piece::Tray(slot) => match self.trays.get_mut(&slot) {
                 Some(t) => (&mut t.todo, None),
+                None => return self.unschedule(job),
+            },
+            Piece::Shelf(tile) => match self.shelves.get_mut(&tile) {
+                Some(s) => (&mut s.todo, None),
                 None => return self.unschedule(job),
             },
         };

@@ -5,11 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use opendc_data::defs::{Service, Site, TrayCarries, TrayMount, UtilityPlan};
+use opendc_data::defs::{NetPorts, PortType, Service, Site, TrayCarries, TrayMount, UtilityPlan};
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
+use crate::plant::DevicePort;
 use crate::{CommandError as E, Money, Rng, TICKS_PER_DAY};
 
 mod street;
@@ -65,6 +66,14 @@ pub struct TraySlot {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tray {
+    pub kind: Id,
+    pub paid: Money,
+    pub todo: u16,
+}
+
+/// Shelving in a store room. It holds nothing in particular: it adds room.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shelf {
     pub kind: Id,
     pub paid: Money,
     pub todo: u16,
@@ -144,6 +153,7 @@ pub struct Campus {
     floors: BTreeMap<Tile, Floor>,
     walls: BTreeMap<Edge, Wall>,
     trays: BTreeMap<TraySlot, Tray>,
+    shelves: BTreeMap<Tile, Shelf>,
     hookups: BTreeMap<u32, Hookup>,
     next_hookup: u32,
     /// What the builders have yet to finish, first job first.
@@ -231,6 +241,7 @@ impl Campus {
             floors: BTreeMap::new(),
             walls: BTreeMap::new(),
             trays: BTreeMap::new(),
+            shelves: BTreeMap::new(),
             hookups: BTreeMap::new(),
             next_hookup: 1,
             queue: VecDeque::new(),
@@ -408,6 +419,52 @@ impl Campus {
 
     pub fn trays(&self) -> impl Iterator<Item = (TraySlot, &Tray)> {
         self.trays.iter().map(|(s, t)| (*s, t))
+    }
+
+    pub fn shelf(&self, tile: Tile) -> Option<&Shelf> {
+        self.shelves.get(&tile)
+    }
+
+    pub fn shelves(&self) -> impl Iterator<Item = (Tile, &Shelf)> {
+        self.shelves.iter().map(|(t, s)| (*t, s))
+    }
+
+    /// The room that finished shelving adds to the store.
+    pub fn shelf_room(&self, registry: &Registry) -> u32 {
+        self.shelves
+            .values()
+            .filter(|s| s.todo == 0)
+            .filter_map(|s| registry.shelving.get(&s.kind))
+            .map(|s| u32::from(s.spec.store_units))
+            .sum()
+    }
+
+    /// The ports where an internet connection is handed over: how many, and
+    /// what each is. None for other connections.
+    pub fn handoff(&self, registry: &Registry, hookup: u32) -> Option<(u16, DevicePort)> {
+        let subscription = self.hookups.get(&hookup)?.subscription();
+        if subscription.service != Service::Internet {
+            return None;
+        }
+        let plan = registry.utility_plan.get(&subscription.plan)?;
+        let ports = plan.spec.handoff.clone().unwrap_or(NetPorts {
+            count: 1,
+            speed_mbps: 1000,
+            port: PortType::Rj45,
+        });
+        let port = DevicePort {
+            speed_mbps: ports.speed_mbps,
+            port: ports.port,
+        };
+        Some((u16::from(ports.count), port))
+    }
+
+    /// The tile just inside the wall where a connection comes in.
+    pub fn indoor_end(&self, hookup: u32) -> Option<Tile> {
+        let edge = self.hookups.get(&hookup)?.edge;
+        edge.tiles()
+            .into_iter()
+            .find(|t| self.floors.contains_key(t))
     }
 
     pub fn hookups(&self) -> impl Iterator<Item = (u32, &Hookup)> {
@@ -628,6 +685,7 @@ impl Campus {
             if let Some(floor) = self.floors.remove(&tile) {
                 self.unschedule(Piece::Floor(tile));
                 require(!self.trays.keys().any(|s| s.tile == tile), E::TraysInTheWay)?;
+                require(!self.shelves.contains_key(&tile), E::ShelvingInTheWay)?;
                 refund = refund.plus(floor.paid);
                 changed = true;
             }
@@ -762,6 +820,56 @@ impl Campus {
             if let Some(tray) = self.trays.remove(&slot) {
                 self.unschedule(Piece::Tray(slot));
                 refund = refund.plus(tray.paid);
+                changed = true;
+            }
+        }
+        require(changed, E::NothingToDo)?;
+        Ok(Money::ZERO.minus(refund))
+    }
+
+    pub(crate) fn lay_shelving(
+        &mut self,
+        registry: &Registry,
+        tiles: &[Tile],
+        kind: &Id,
+    ) -> Result<Money, E> {
+        let spec = &registry.shelving.get(kind).ok_or(E::UnknownItem)?.spec;
+        self.check_count(tiles.len())?;
+        let mut cost = Money::ZERO;
+        let mut changed = false;
+        for &tile in tiles {
+            require(self.contains(tile), E::OutsideSite)?;
+            require(self.floors.contains_key(&tile), E::NeedsFloor)?;
+            let old = self.shelves.get(&tile);
+            if old.is_some_and(|s| s.kind == *kind) {
+                continue;
+            }
+            let refund = old.map_or(Money::ZERO, |s| s.paid);
+            let price = units(spec.price);
+            cost = cost.plus(price).minus(refund);
+            self.shelves.insert(
+                tile,
+                Shelf {
+                    kind: kind.clone(),
+                    paid: price,
+                    todo: spec.build_minutes,
+                },
+            );
+            self.schedule(Piece::Shelf(tile), spec.build_minutes);
+            changed = true;
+        }
+        require(changed, E::NothingToDo)?;
+        Ok(cost)
+    }
+
+    pub(crate) fn remove_shelving(&mut self, tiles: &[Tile]) -> Result<Money, E> {
+        self.check_count(tiles.len())?;
+        let mut refund = Money::ZERO;
+        let mut changed = false;
+        for &tile in tiles {
+            if let Some(shelf) = self.shelves.remove(&tile) {
+                self.unschedule(Piece::Shelf(tile));
+                refund = refund.plus(shelf.paid);
                 changed = true;
             }
         }

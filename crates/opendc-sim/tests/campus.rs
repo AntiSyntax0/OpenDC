@@ -21,6 +21,12 @@ fn registry() -> Registry {
         .registry
 }
 
+/// The same content, loaded once, for helpers that only pass time.
+fn content() -> &'static Registry {
+    static CONTENT: std::sync::OnceLock<Registry> = std::sync::OnceLock::new();
+    CONTENT.get_or_init(registry)
+}
+
 fn id(text: &str) -> Id {
     text.parse().unwrap()
 }
@@ -28,6 +34,7 @@ fn id(text: &str) -> Id {
 fn options(start: &str) -> NewGame {
     NewGame {
         start: id(&format!("base:start/{start}")),
+        region: "base:region/na".parse().unwrap(),
         company_name: "Test Co".into(),
         seed: 1,
     }
@@ -333,7 +340,7 @@ fn order(plan: &str, x: i32, express: bool) -> Command {
 
 fn run(state: &mut GameState, ticks: u64) {
     for _ in 0..ticks {
-        state.step();
+        state.step(content());
     }
 }
 
@@ -520,7 +527,7 @@ fn construction_replays_exactly() {
     ] {
         session.issue(&r, command).unwrap();
         for _ in 0..DAY {
-            session.step();
+            session.step(&r);
         }
     }
     let replay = session.replay();
@@ -532,7 +539,7 @@ fn construction_replays_exactly() {
 
 fn minutes(state: &mut GameState, count: u64) {
     for _ in 0..count {
-        state.step();
+        state.step(content());
     }
 }
 
@@ -810,12 +817,12 @@ fn trucks_take_turns_at_the_front_spot_and_the_wait_is_real() {
 
     // Each has to wait for the ones ahead, and is that much later.
     assert_eq!(state.tick(), due);
-    assert_eq!(state.shop().storage().len(), 1);
+    assert_eq!(state.plant().stored().count(), 1);
     let mut arrived = vec![due];
-    while state.shop().storage().len() < 3 {
-        let before = state.shop().storage().len();
-        state.step();
-        if state.shop().storage().len() > before {
+    while state.plant().stored().count() < 3 {
+        let before = state.plant().stored().count();
+        state.step(content());
+        if state.plant().stored().count() > before {
             arrived.push(state.tick());
         }
         assert!(state.tick() < due + 1000);

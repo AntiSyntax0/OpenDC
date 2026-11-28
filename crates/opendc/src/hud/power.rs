@@ -1,0 +1,502 @@
+//! The power window: the electrical panel, its circuits and their loads.
+
+use opendc_data::Id;
+use opendc_sim::Command;
+use opendc_sim::plant::{End, Kind, LinkSpec, Place, PowerFlow, Task};
+use opendc_ui::{Pass, Rect, WidgetId, theme};
+
+use super::column::Column;
+use super::rack::cabling;
+use super::rack::context::amps;
+use super::servers::{action_button, row_colors, tall_row};
+use super::words::{fill, name_of};
+use super::{Action, Hud, Screen, World};
+use crate::catalog::money;
+use crate::gear::{label, label_of, tech_status, wait_label};
+
+/// The width of the side that shows the panel as it is.
+const LEFT: i32 = 372;
+const ROW: i32 = 22;
+const BUTTON: i32 = 16;
+const CIRCUITS: WidgetId = WidgetId("power.circuits", 0);
+const BREAKERS: WidgetId = WidgetId("power.breakers", 0);
+const STRIPS: WidgetId = WidgetId("power.strips", 0);
+const FEED: &str = "base:cable/feed";
+
+const BAR_GOOD: opendc_render::Rgba = [70, 140, 60, 255];
+const BAR_HIGH: opendc_render::Rgba = [200, 150, 30, 255];
+const BAR_OVER: opendc_render::Rgba = [180, 40, 30, 255];
+
+#[derive(Default)]
+pub struct PowerState {
+    /// The chosen circuit, by its cable.
+    circuit: Option<u32>,
+    /// What is picked for a new circuit.
+    breaker: Option<Id>,
+    strip: Option<u32>,
+}
+
+impl PowerState {
+    /// Shows one circuit, by its cable.
+    #[cfg(test)]
+    pub fn select(&mut self, link: u32) {
+        self.circuit = Some(link);
+    }
+}
+
+/// A load against a rating, with a mark where continuous load should stop.
+fn bar(pass: &mut Pass<'_>, rect: Rect, current: u32, rating: u32, continuous: u16) {
+    pass.bevel(rect, theme::WELL, false);
+    let inner = rect.inset(1);
+    let rating = u64::from(rating.max(1));
+    let percent = u64::from(current) * 100 / rating;
+    let color = if percent > 100 {
+        BAR_OVER
+    } else if percent > u64::from(continuous) {
+        BAR_HIGH
+    } else {
+        BAR_GOOD
+    };
+    let width = (u64::from(current) * inner.w as u64 / rating).min(inner.w as u64) as i32;
+    pass.fill(Rect::new(inner.x, inner.y, width, inner.h), color);
+    let mark = inner.x + inner.w * i32::from(continuous) / 100;
+    pass.fill(Rect::new(mark, inner.y, 1, inner.h), theme::OUTLINE);
+}
+
+struct Circuit {
+    link: u32,
+    title: String,
+    under: String,
+    right: String,
+    warn: bool,
+}
+
+impl Hud {
+    pub(super) fn power_window(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        actions: &mut Vec<Action>,
+    ) {
+        let title = self.strings.get("ui.window.power");
+        let area = pass.window(Screen::Power.id(), &title, theme::TITLE_GREEN);
+        let plant = world.game.plant();
+        let panel = plant
+            .gear()
+            .find(|(_, g)| {
+                matches!(g.kind, Kind::Panel(_)) && matches!(g.place, Place::Wall { .. })
+            })
+            .map(|(id, _)| id);
+        let Some(panel) = panel else {
+            let mut column = Column::new(Rect::new(area.x + 2, area.y + 2, area.w - 4, area.h - 4));
+            column.text(pass, &self.strings.get("ui.power.no_panel"), theme::TEXT);
+            return;
+        };
+        let flow = world.game.power_flow(world.registry);
+        let left = Rect::new(area.x, area.y, LEFT, area.h);
+        self.panel_side(pass, world, left, panel, &flow, actions);
+        let x = left.right() + 6;
+        let right = Rect::new(x, area.y, area.right() - x, area.h);
+        self.new_circuit(pass, world, right, panel, actions);
+    }
+
+    /// The main breaker, the phases and the circuits.
+    fn panel_side(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        area: Rect,
+        panel: u32,
+        flow: &PowerFlow,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let (registry, plant) = (world.registry, world.game.plant());
+        let Some(gear) = plant.item(panel) else {
+            return;
+        };
+        let Kind::Panel(part) = &gear.kind else {
+            return;
+        };
+        let region = registry.region.get(plant.region());
+        let continuous = region.map_or(80, |r| r.spec.continuous_percent);
+        let heading = pass.font().fit(name_of(registry, part), area.w - 4);
+        pass.text(area.x + 2, area.y + 2, &heading, theme::HEADING);
+        let volts = region.map_or_else(String::new, |r| {
+            fill(
+                strings,
+                "ui.power.mains",
+                &[
+                    &r.name,
+                    &r.spec.phase_volts.to_string(),
+                    &r.spec.line_volts.to_string(),
+                    &r.spec.hertz.to_string(),
+                ],
+            )
+        });
+        pass.text(area.x + 2, area.y + 12, &volts, theme::TEXT_SOFT);
+
+        let load = flow.panel.filter(|p| p.panel == panel);
+        let state = if !gear.installed {
+            match plant.waits_for(world.game.campus(), Task::Install(panel)) {
+                Some(wait) => wait_label(strings, wait),
+                None => strings.get("ui.state.queued"),
+            }
+        } else if gear.main.tripped {
+            strings.get("ui.power.main_tripped")
+        } else if load.is_some_and(|l| l.live) {
+            strings.get("ui.power.live")
+        } else {
+            strings.get("ui.power.no_utility")
+        };
+        let color = if gear.installed && load.is_some_and(|l| l.live) {
+            theme::MONEY
+        } else {
+            theme::WARNING
+        };
+        pass.text(area.x + 2, area.y + 23, &state, color);
+        if gear.main.tripped {
+            let rect = Rect::new(area.right() - 110, area.y + 19, 110, BUTTON);
+            let text = strings.get("ui.power.reset_main");
+            if pass.button(WidgetId("power.reset_main", 0), rect, &text, false, "") {
+                actions.push(Action::Issue(Command::ResetMain { panel }));
+            }
+        }
+
+        // One bar to a phase.
+        let mut y = area.y + 37;
+        if let Some(load) = load {
+            for (i, &current) in load.phase_ma.iter().enumerate() {
+                let name = strings.with("ui.power.phase", &(i + 1).to_string());
+                pass.text(area.x + 2, y + 1, &name, theme::TEXT);
+                let rect = Rect::new(area.x + 52, y, area.w - 150, 9);
+                bar(pass, rect, current, load.rating_ma, continuous);
+                let text = fill(
+                    strings,
+                    "ui.state.amps",
+                    &[&amps(current), &amps(load.rating_ma)],
+                );
+                pass.text(rect.right() + 5, y + 1, &text, theme::TEXT);
+                y += 11;
+            }
+        }
+        y = area.y + 73;
+
+        let circuits: Vec<Circuit> = plant
+            .links()
+            .filter_map(|(number, link)| {
+                let (End::Breaker { panel: on, slot }, End::Input { pdu }) = (link.a, link.b)
+                else {
+                    return None;
+                };
+                if on != panel {
+                    return None;
+                }
+                let breaker = link.breaker.as_ref()?;
+                let poles = registry
+                    .breaker
+                    .get(breaker)
+                    .map_or(1, |b| b.spec.item.poles);
+                let first = u16::from(slot) + 1;
+                let slots = if poles > 1 {
+                    format!("{first}-{}", first + u16::from(poles) - 1)
+                } else {
+                    first.to_string()
+                };
+                let mut strip = label_of(strings, world.game, pdu);
+                if let Some(rack) = plant.rack_of(pdu) {
+                    strip = format!("{strip}, {}", label_of(strings, world.game, rack));
+                }
+                let title = format!("{slots}: {} > {strip}", name_of(registry, breaker));
+                let circuit = flow.circuits.get(&pdu);
+                let mut warn = false;
+                let under = if !link.installed {
+                    match plant.waits_for(world.game.campus(), Task::Cable(number)) {
+                        Some(wait) => wait_label(strings, wait),
+                        None => strings.get("ui.state.queued"),
+                    }
+                } else if link.trip.tripped {
+                    warn = true;
+                    strings.get("ui.state.tripped")
+                } else if !link.on {
+                    strings.get("ui.state.off")
+                } else {
+                    let current = circuit.map_or(0, |c| c.peak_ma());
+                    let rating = circuit.map_or(1, |c| c.rating_ma.max(1));
+                    let percent = u64::from(current) * 100 / u64::from(rating);
+                    if percent > 100 {
+                        warn = true;
+                        strings.get("ui.power.overloaded")
+                    } else if percent > u64::from(continuous) {
+                        warn = true;
+                        strings.with("ui.power.over_continuous", &continuous.to_string())
+                    } else if circuit.is_some_and(|c| c.live) {
+                        strings.get("ui.state.on")
+                    } else {
+                        strings.get("ui.state.feed_dead")
+                    }
+                };
+                let right = circuit
+                    .filter(|_| link.installed)
+                    .map_or_else(String::new, |c| {
+                        fill(
+                            strings,
+                            "ui.state.amps",
+                            &[&amps(c.peak_ma()), &amps(c.rating_ma)],
+                        )
+                    });
+                Some(Circuit {
+                    link: number,
+                    title,
+                    under,
+                    right,
+                    warn,
+                })
+            })
+            .collect();
+
+        let title = strings.with("ui.power.circuits", &circuits.len().to_string());
+        pass.text(area.x + 2, y, &title, theme::HEADING);
+        let list = Rect::new(area.x, y + 10, area.w, area.bottom() - y - 10 - BUTTON - 3);
+        let chosen = self
+            .power
+            .circuit
+            .and_then(|c| circuits.iter().position(|x| x.link == c));
+        let clicked = pass.list(
+            CIRCUITS,
+            list,
+            ROW,
+            circuits.len(),
+            Some(chosen.unwrap_or(usize::MAX)),
+            |pass, i, row, _| {
+                let circuit = &circuits[i];
+                let mut colors = row_colors(chosen == Some(i));
+                if circuit.warn && chosen != Some(i) {
+                    colors[1] = theme::WARNING;
+                }
+                tall_row(
+                    pass,
+                    row,
+                    colors,
+                    [&circuit.title, &circuit.right],
+                    &circuit.under,
+                );
+            },
+        );
+        if let Some(index) = clicked {
+            self.power.circuit = Some(circuits[index].link);
+        }
+        let y = list.bottom() + 3;
+        let Some(link) = self
+            .power
+            .circuit
+            .and_then(|c| plant.link(c).map(|l| (c, l)))
+        else {
+            let text = tech_status(strings, world.game)
+                .unwrap_or_else(|| strings.get("ui.power.pick_circuit"));
+            let text = pass.font().fit(&text, area.w - 4);
+            pass.text(area.x + 2, y + 4, &text, theme::TEXT_SOFT);
+            return;
+        };
+        let (number, link) = link;
+        let third = area.w / 3;
+        let place = |i: i32| Rect::new(area.x + i * third, y, third - 2, BUTTON);
+        let key = if link.on {
+            "ui.power.switch_off"
+        } else {
+            "ui.power.switch_on"
+        };
+        let command = Command::SwitchBreaker {
+            link: number,
+            on: !link.on,
+        };
+        if pass.button(
+            WidgetId("power.switch", 0),
+            place(0),
+            &strings.get(key),
+            false,
+            "",
+        ) {
+            actions.push(Action::Issue(command));
+        }
+        let text = strings.get("ui.power.reset");
+        let id = WidgetId("power.reset", 0);
+        if action_button(pass, id, place(1), &text, link.trip.tripped, "") {
+            actions.push(Action::Issue(Command::ResetBreaker { link: number }));
+        }
+        let text = strings.get("ui.power.remove");
+        if pass.button(WidgetId("power.remove", 0), place(2), &text, false, "") {
+            actions.push(Action::Issue(Command::Disconnect {
+                links: vec![number],
+            }));
+            self.power.circuit = None;
+        }
+    }
+
+    /// Picking a breaker and a power strip for it to feed.
+    fn new_circuit(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        area: Rect,
+        panel: u32,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let (registry, plant) = (world.registry, world.game.plant());
+        pass.text(
+            area.x + 2,
+            area.y + 2,
+            &strings.get("ui.power.add"),
+            theme::HEADING,
+        );
+        // Strips that stand somewhere and have no feed yet.
+        let strips: Vec<(u32, &Id)> = plant
+            .gear()
+            .filter(|(id, g)| {
+                g.place != Place::Store && plant.link_at(End::Input { pdu: *id }).is_none()
+            })
+            .filter_map(|(id, g)| match &g.kind {
+                Kind::Pdu(part) => Some((id, part)),
+                _ => None,
+            })
+            .collect();
+        if strips.is_empty() {
+            let mut column = Column::new(Rect::new(area.x, area.y + 14, area.w, area.h - 14));
+            column.text(pass, &strings.get("ui.power.no_strips"), theme::TEXT_SOFT);
+            return;
+        }
+        let strip = self
+            .power
+            .strip
+            .and_then(|s| strips.iter().position(|x| x.0 == s))
+            .unwrap_or(0);
+        pass.text(
+            area.x + 2,
+            area.y + 13,
+            &strings.get("ui.power.strip"),
+            theme::TEXT,
+        );
+        let list = Rect::new(area.x, area.y + 23, area.w, 4 * 12 + 2);
+        let clicked = pass.list(
+            STRIPS,
+            list,
+            12,
+            strips.len(),
+            Some(strip),
+            |pass, i, row, _| {
+                let (id, part) = strips[i];
+                let mut text = plant
+                    .item(id)
+                    .map_or_else(String::new, |g| label(strings, g));
+                if let Some(rack) = plant.rack_of(id) {
+                    text = format!("{text}, {}", label_of(strings, world.game, rack));
+                }
+                text = format!("{text}: {}", name_of(registry, part));
+                let text = pass.font().fit(&text, row.w - 6);
+                let color = row_colors(i == strip)[0];
+                pass.text(row.x + 3, row.y + 3, &text, color);
+            },
+        );
+        let strip = clicked.unwrap_or(strip);
+        let (pdu, part) = strips[strip];
+        self.power.strip = Some(pdu);
+
+        // The breakers made for this region that suit the strip, largest
+        // first.
+        let spec = registry.pdu.get(part).map(|p| &p.spec.item);
+        let mut breakers: Vec<(&Id, u16)> = registry
+            .breaker
+            .iter()
+            .filter(|(_, b)| {
+                let item = &b.spec.item;
+                item.regions.contains(plant.region())
+                    && spec.is_some_and(|s| item.poles == s.poles && item.amps <= s.amps)
+            })
+            .map(|(id, b)| (id, b.spec.item.amps))
+            .collect();
+        breakers.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let top = list.bottom() + 4;
+        pass.text(
+            area.x + 2,
+            top,
+            &strings.get("ui.power.breaker"),
+            theme::TEXT,
+        );
+        let list = Rect::new(area.x, top + 10, area.w, 3 * 12 + 2);
+        let breaker = self
+            .power
+            .breaker
+            .as_ref()
+            .and_then(|b| breakers.iter().position(|x| x.0 == b))
+            .unwrap_or(0);
+        let clicked = pass.list(
+            BREAKERS,
+            list,
+            12,
+            breakers.len(),
+            Some(breaker),
+            |pass, i, row, _| {
+                let id = breakers[i].0;
+                let color = row_colors(i == breaker)[0];
+                let price = registry.listing(id).map_or_else(String::new, |l| {
+                    money(opendc_sim::Money::from_units(l.price))
+                });
+                let w = pass.font().width(&price);
+                let name = pass.font().fit(name_of(registry, id), row.w - w - 12);
+                pass.text(row.x + 3, row.y + 3, &name, color);
+                pass.text(row.right() - w - 3, row.y + 3, &price, color);
+            },
+        );
+        let breaker = clicked.unwrap_or(breaker);
+        let Some(&(breaker, _)) = breakers.get(breaker) else {
+            return;
+        };
+        self.power.breaker = Some(breaker.clone());
+
+        let mut column = Column::new(Rect::new(
+            area.x,
+            list.bottom() + 4,
+            area.w,
+            area.bottom() - list.bottom() - 4,
+        ));
+        // The first free place in the panel with room for the poles.
+        let Some(board) = plant.item(panel).and_then(|g| match &g.kind {
+            Kind::Panel(part) => registry.panel.get(part).map(|p| &p.spec.item),
+            _ => None,
+        }) else {
+            return;
+        };
+        let poles = registry
+            .breaker
+            .get(breaker)
+            .map_or(1, |b| b.spec.item.poles);
+        let taken = plant.pole_spaces(registry, panel);
+        let slot = (0..board.slots.saturating_sub(poles - 1))
+            .find(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))
+            .unwrap_or(board.slots);
+        let mut spec = LinkSpec::new(
+            End::Breaker { panel, slot },
+            End::Input { pdu },
+            FEED.parse().expect("a valid ID"),
+        );
+        spec.breaker = Some(breaker.clone());
+        let command = Command::Connect {
+            links: vec![spec.clone()],
+        };
+        let quote = world.game.quote(registry, &command);
+        let run = strings.with("ui.power.run", &money(quote.cost));
+        let id = WidgetId("power.run", 0);
+        if column.button(pass, id, &run, quote.error.is_none(), "") {
+            actions.push(Action::Issue(command));
+        }
+        if let Some(error) = quote.error {
+            column.text(pass, &strings.get(error.key()), theme::WARNING);
+            let trouble =
+                cabling::route_trouble(registry, strings, world.game, spec.a, spec.b, &[]);
+            if let Some((text, _)) = trouble {
+                column.text(pass, &text, theme::WARNING);
+            }
+        }
+    }
+}

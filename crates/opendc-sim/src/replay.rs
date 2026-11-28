@@ -85,8 +85,8 @@ impl Session {
         Ok(())
     }
 
-    pub fn step(&mut self) {
-        self.state.step();
+    pub fn step(&mut self, registry: &Registry) {
+        self.state.step(registry);
     }
 
     pub fn replay(&self) -> Replay {
@@ -112,7 +112,7 @@ impl Replay {
                 return Err(ReplayError::BadOrder);
             }
             while state.tick() < recorded.tick {
-                state.step();
+                state.step(registry);
             }
             state
                 .apply(registry, &recorded.command)
@@ -122,7 +122,7 @@ impl Replay {
                 })?;
         }
         while state.tick() < self.final_tick {
-            state.step();
+            state.step(registry);
         }
         if state.hash() != self.final_hash {
             return Err(ReplayError::Diverged);

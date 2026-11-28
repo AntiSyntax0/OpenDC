@@ -10,6 +10,11 @@ use crate::catalog::money;
 const STARTS: WidgetId = WidgetId("new_game.starts", 0);
 const ROW: i32 = 52;
 
+/// The region a new game is in unless the player picks another.
+pub fn usual_region() -> Id {
+    "base:region/na".parse().expect("a valid ID")
+}
+
 /// The ways to begin, those that need the least borrowing first.
 pub fn starts(registry: &Registry) -> Vec<Id> {
     let mut found: Vec<_> = registry.start.iter().collect();
@@ -19,7 +24,7 @@ pub fn starts(registry: &Registry) -> Vec<Id> {
 
 impl Hud {
     pub(super) fn new_game_window(
-        &self,
+        &mut self,
         pass: &mut Pass<'_>,
         world: &World<'_>,
         actions: &mut Vec<Action>,
@@ -49,14 +54,45 @@ impl Hud {
             pass.text(row.x + 6, row.y + 39, &funds, theme::MONEY);
         });
         if let Some(index) = clicked {
-            actions.push(Action::NewGame(ids[index].clone()));
+            actions.push(Action::NewGame {
+                start: ids[index].clone(),
+                region: self.region.clone(),
+            });
         }
+        let strings = &self.strings;
+
+        // The mains, which stay the same for the whole game.
+        let mut y = list.bottom() + 4;
+        let label = strings.get("ui.new_game.region");
+        pass.text(area.x + 3, y + 3, &label, theme::TEXT);
+        let mut x = area.x + 52;
+        for (i, (id, entry)) in world.registry.region.iter().enumerate() {
+            let rect = Rect::new(x, y, 92, 13);
+            let on = *id == self.region;
+            let widget = WidgetId("new_game.region", i as u32);
+            if pass.button(widget, rect, &entry.name, on, &entry.description) {
+                self.region = id.clone();
+            }
+            x += 94;
+        }
+        y += 16;
+        if let Some(region) = world.registry.region.get(&self.region) {
+            for line in pass
+                .font()
+                .wrap(&region.description, area.w - 6)
+                .iter()
+                .take(2)
+            {
+                pass.text(area.x + 3, y, line, theme::TEXT_SOFT);
+                y += 10;
+            }
+        }
+        y += 4;
 
         let notes = [
             (strings.get("ui.new_game.choose"), theme::TEXT),
             (strings.get("ui.new_game.not_saved"), theme::TEXT_SOFT),
         ];
-        let mut y = list.bottom() + 4;
         for (note, color) in notes {
             for line in pass.font().wrap(&note, area.w - 6) {
                 pass.text(area.x + 3, y, &line, color);

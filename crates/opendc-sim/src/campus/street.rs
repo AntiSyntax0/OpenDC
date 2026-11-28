@@ -25,8 +25,10 @@ pub enum Caller {
     Builders,
     /// The provider installing a connection, by its number.
     Provider(u32),
-    /// An order of servers, by its number.
+    /// An order, by its number.
     Delivery(u32),
+    /// Who mounts equipment and runs cables.
+    Technician,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

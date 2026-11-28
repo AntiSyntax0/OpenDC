@@ -1,4 +1,4 @@
-//! Saved designs, servers on order and servers waiting to be installed.
+//! Saved designs and everything on order.
 
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
@@ -11,9 +11,12 @@ use crate::{CommandError, Money};
 pub const MAX_DESIGNS: usize = 100;
 /// Orders on the way at once.
 pub const MAX_ORDERS: usize = 100;
-pub const MAX_STORED: usize = 1000;
 /// Servers in one order.
 pub const MAX_ORDER_COUNT: u8 = 20;
+/// Ready-made parts in one order.
+pub const MAX_PART_COUNT: u16 = 100;
+/// Picking and packing ready-made parts, once they are in.
+pub const HANDLING_MINUTES: u64 = 60;
 /// Putting a server together, once its parts are in.
 pub const ASSEMBLY_MINUTES: u64 = 2 * 60;
 /// Carrying a delivery from the pull-over lane to the door.
@@ -26,35 +29,129 @@ pub struct SavedDesign {
     pub design: Design,
 }
 
-/// Servers that have been paid for and not yet delivered.
+/// Something that can be ordered.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Goods {
+    /// A server, put together to order.
+    Server(Box<Design>),
+    /// Anything sold ready-made.
+    Part {
+        part: Id,
+        /// For cable, the length. Otherwise zero.
+        length_m: u16,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Line {
+    pub goods: Goods,
+    pub count: u16,
+    pub paid_each: Money,
+}
+
+/// Things that have been paid for and not yet delivered. One truck brings
+/// them all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Order {
     pub number: u32,
+    /// For servers, the name they will have.
     pub name: String,
-    pub design: Design,
-    pub count: u8,
-    /// What was paid for all of them.
-    pub paid: Money,
+    pub lines: Vec<Line>,
     pub ordered_tick: u64,
     pub arrives_tick: u64,
+    /// Parts the game ordered for a cabling job. Such an order cannot be
+    /// cancelled, as the job counts on it.
+    pub supplies: bool,
 }
 
-/// A delivered server, waiting in storage.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Server {
-    pub number: u32,
-    pub name: String,
-    pub design: Design,
-    pub delivered_tick: u64,
+impl Order {
+    /// What was paid for all of it.
+    pub fn paid(&self) -> Money {
+        self.lines.iter().fold(Money::ZERO, |sum, line| {
+            sum.plus(times(line.paid_each, line.count))
+        })
+    }
+
+    /// The number of things in it.
+    pub fn count(&self) -> u32 {
+        self.lines.iter().map(|l| u32::from(l.count)).sum()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shop {
     designs: Vec<SavedDesign>,
     orders: Vec<Order>,
-    storage: Vec<Server>,
-    /// The last number given to a design, an order or a server.
+    /// The last number given to a design or an order.
     numbered: u32,
+}
+
+fn times(amount: Money, count: u16) -> Money {
+    Money::from_cents(amount.cents().saturating_mul(i64::from(count)))
+}
+
+/// What one of some goods costs. A cable is priced by its ends and its length.
+pub fn goods_price(registry: &Registry, goods: &Goods) -> Option<Money> {
+    match goods {
+        Goods::Server(design) => price(registry, design),
+        Goods::Part { part, length_m } => {
+            let listing = registry.listing(part)?;
+            let per_metre = registry
+                .cable
+                .get(part)
+                .map_or(0, |c| c.spec.item.price_per_m);
+            let units = listing
+                .price
+                .saturating_add(per_metre.saturating_mul(i64::from(*length_m)));
+            Some(Money::from_units(units))
+        }
+    }
+}
+
+/// How long from ordering some goods to their delivery.
+pub fn goods_minutes(registry: &Registry, goods: &Goods) -> u64 {
+    match goods {
+        Goods::Server(design) => delivery_minutes(registry, design),
+        Goods::Part { part, .. } => {
+            let hours = registry.listing(part).map_or(0, |l| l.lead_hours);
+            u64::from(hours) * 60 + HANDLING_MINUTES
+        }
+    }
+}
+
+/// Whether a part can be bought on a date in the size asked for.
+fn check_part(
+    registry: &Registry,
+    date: Date,
+    part: &Id,
+    length_m: u16,
+) -> Result<(), CommandError> {
+    let sold = [
+        registry.rack.contains_key(part),
+        registry.switch.contains_key(part),
+        registry.pdu.contains_key(part),
+        registry.panel.contains_key(part),
+        registry.breaker.contains_key(part),
+        registry.cable.contains_key(part),
+        registry.transceiver.contains_key(part),
+    ];
+    if !sold.contains(&true) {
+        return Err(CommandError::UnknownItem);
+    }
+    match registry.cable.get(part) {
+        Some(cable) if !cable.spec.item.lengths_m.contains(&length_m) => {
+            return Err(CommandError::NoCableLength);
+        }
+        None if length_m != 0 => return Err(CommandError::NoCableLength),
+        _ => {}
+    }
+    let listing = registry.listing(part).ok_or(CommandError::UnknownItem)?;
+    let early = listing.available_from.is_some_and(|from| date < from);
+    let late = listing.available_until.is_some_and(|until| date > until);
+    if early || late {
+        return Err(CommandError::NotSold);
+    }
+    Ok(())
 }
 
 /// What every part of a design costs together, if all of them exist.
@@ -95,11 +192,6 @@ impl Shop {
     /// Orders on the way, oldest first.
     pub fn orders(&self) -> &[Order] {
         &self.orders
-    }
-
-    /// Delivered servers, oldest first.
-    pub fn storage(&self) -> &[Server] {
-        &self.storage
     }
 
     fn next_number(&mut self) -> u32 {
@@ -153,7 +245,7 @@ impl Shop {
         Ok(())
     }
 
-    /// Places an order and returns what it costs.
+    /// Places an order for servers and returns what it costs.
     pub(crate) fn order(
         &mut self,
         registry: &Registry,
@@ -168,12 +260,8 @@ impl Shop {
         if count == 0 {
             return Err(CommandError::NothingToDo);
         }
-        let waiting: usize = self.orders.iter().map(|o| usize::from(o.count)).sum();
         if count > MAX_ORDER_COUNT || self.orders.len() >= MAX_ORDERS {
             return Err(CommandError::TooMuchAtOnce);
-        }
-        if self.storage.len() + waiting + usize::from(count) > MAX_STORED {
-            return Err(CommandError::StorageFull);
         }
         if !design.is_tidy() || !report(registry, design).complete() {
             return Err(CommandError::BadDesign);
@@ -181,26 +269,125 @@ impl Shop {
         if parts_of(design).any(|id| unavailable(registry, id, date).is_some()) {
             return Err(CommandError::NotSold);
         }
-        let each = price(registry, design).ok_or(CommandError::UnknownItem)?;
-        let paid = Money::from_cents(each.cents().saturating_mul(i64::from(count)));
+        let goods = Goods::Server(Box::new(design.clone()));
+        self.place(registry, now, name, goods, count.into())
+    }
+
+    /// Places an order for ready-made parts.
+    pub(crate) fn order_parts(
+        &mut self,
+        registry: &Registry,
+        (date, now): (Date, u64),
+        part: &Id,
+        length_m: u16,
+        count: u16,
+    ) -> Result<Money, CommandError> {
+        if count == 0 {
+            return Err(CommandError::NothingToDo);
+        }
+        if count > MAX_PART_COUNT || self.orders.len() >= MAX_ORDERS {
+            return Err(CommandError::TooMuchAtOnce);
+        }
+        check_part(registry, date, part, length_m)?;
+        let name = registry.name_of(part).unwrap_or_default().to_owned();
+        let goods = Goods::Part {
+            part: part.clone(),
+            length_m,
+        };
+        self.place(registry, now, &name, goods, count)
+    }
+
+    fn place(
+        &mut self,
+        registry: &Registry,
+        now: u64,
+        name: &str,
+        goods: Goods,
+        count: u16,
+    ) -> Result<Money, CommandError> {
+        let paid_each = goods_price(registry, &goods).ok_or(CommandError::UnknownItem)?;
+        let arrives_tick = now.saturating_add(goods_minutes(registry, &goods));
         let number = self.next_number();
         self.orders.push(Order {
             number,
             name: name.to_owned(),
-            design: design.clone(),
-            count,
-            paid,
+            lines: vec![Line {
+                goods,
+                count,
+                paid_each,
+            }],
             ordered_tick: now,
-            arrives_tick: now.saturating_add(delivery_minutes(registry, design)),
+            arrives_tick,
+            supplies: false,
         });
-        Ok(paid)
+        Ok(times(paid_each, count))
+    }
+
+    /// Orders parts that a job is short of. They join an order for supplies
+    /// whose truck has not set out, if there is one.
+    pub(crate) fn order_supplies(
+        &mut self,
+        registry: &Registry,
+        (date, now): (Date, u64),
+        wanted: &[(Goods, u16)],
+    ) -> Result<Money, CommandError> {
+        let mut cost = Money::ZERO;
+        let mut lines = Vec::new();
+        let mut arrives = now;
+        for (goods, count) in wanted {
+            if let Goods::Part { part, length_m } = goods {
+                check_part(registry, date, part, *length_m)?;
+            }
+            let paid_each = goods_price(registry, goods).ok_or(CommandError::UnknownItem)?;
+            cost = cost.plus(times(paid_each, *count));
+            arrives = arrives.max(now.saturating_add(goods_minutes(registry, goods)));
+            lines.push(Line {
+                goods: goods.clone(),
+                count: *count,
+                paid_each,
+            });
+        }
+        let open = self
+            .orders
+            .iter_mut()
+            .find(|o| o.supplies && !due_to_call(o, now));
+        match open {
+            Some(order) => {
+                for line in lines {
+                    let same = order
+                        .lines
+                        .iter_mut()
+                        .find(|l| l.goods == line.goods && l.paid_each == line.paid_each);
+                    match same {
+                        Some(same) => same.count = same.count.saturating_add(line.count),
+                        None => order.lines.push(line),
+                    }
+                }
+                order.arrives_tick = order.arrives_tick.max(arrives);
+            }
+            None => {
+                let number = self.next_number();
+                self.orders.push(Order {
+                    number,
+                    name: String::new(),
+                    lines,
+                    ordered_tick: now,
+                    arrives_tick: arrives,
+                    supplies: true,
+                });
+            }
+        }
+        Ok(cost)
     }
 
     /// Cancels an order and returns what had been paid for it.
     pub(crate) fn cancel(&mut self, number: u32) -> Result<Money, CommandError> {
         let found = self.orders.iter().position(|o| o.number == number);
         let index = found.ok_or(CommandError::UnknownOrder)?;
-        Ok(self.orders.remove(index).paid)
+        if self.orders[index].supplies {
+            return Err(CommandError::SupplyOrdersFixed);
+        }
+        Ok(self.orders.remove(index).paid())
     }
 
     /// Sends for the trucks of orders that are nearly due, and takes away
@@ -217,8 +404,8 @@ impl Shop {
         }
     }
 
-    /// Takes in whatever has arrived, after the trucks have moved.
-    pub(crate) fn step(&mut self, now: u64, street: &mut Street) {
+    /// Hands over whatever has arrived, after the trucks have moved.
+    pub(crate) fn step(&mut self, now: u64, street: &mut Street) -> Vec<Order> {
         for order in &mut self.orders {
             let caller = Caller::Delivery(order.number);
             let there = street.truck(caller).is_some_and(|t| t.space.is_some());
@@ -229,19 +416,13 @@ impl Shop {
                 order.arrives_tick = order.arrives_tick.max(soonest);
             }
         }
+        let mut delivered = Vec::new();
         while let Some(index) = self.orders.iter().position(|o| o.arrives_tick <= now) {
             let order = self.orders.remove(index);
             street.leave(Caller::Delivery(order.number), now);
-            for _ in 0..order.count {
-                let number = self.next_number();
-                self.storage.push(Server {
-                    number,
-                    name: order.name.clone(),
-                    design: order.design.clone(),
-                    delivered_tick: now,
-                });
-            }
+            delivered.push(order);
         }
+        delivered
     }
 }
 

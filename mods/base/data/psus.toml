@@ -107,6 +107,8 @@ watts = 2000
 efficiency_20 = 940
 efficiency_50 = 960
 efficiency_100 = 915
+inlet = "c20"
+min_volts = 200
 
 [[psu]]
 id = "crps_2700"
@@ -119,3 +121,5 @@ watts = 2700
 efficiency_20 = 940
 efficiency_50 = 960
 efficiency_100 = 915
+inlet = "c20"
+min_volts = 200

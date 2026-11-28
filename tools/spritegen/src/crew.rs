@@ -12,17 +12,20 @@ use crate::paint::{Canvas, Drawing, Footprint, Surface, noise, rgb, shade};
 /// Whose crew it is, which decides the colors.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Trade {
+    /// Mounts equipment and runs cables.
+    Technician,
     Builders,
     Power,
     Data,
     Delivery,
 }
 
-pub const TRADES: [(Trade, &str); 4] = [
+pub const TRADES: [(Trade, &str); 5] = [
     (Trade::Builders, "builders"),
     (Trade::Power, "power"),
     (Trade::Data, "data"),
     (Trade::Delivery, "delivery"),
+    (Trade::Technician, "tech"),
 ];
 
 /// A box of a vehicle, measured in tiles along it (forward is positive) and
@@ -107,6 +110,7 @@ pub fn truck(trade: Trade, direction: u8) -> Drawing {
         Trade::Power => (0xe8a020, 0x303030),
         Trade::Data => (0xf0f0e8, 0x2868b8),
         Trade::Delivery => (0x3c7c50, 0xf0d860),
+        Trade::Technician => (0x28303c, 0x38d0c0),
     };
     let mut canvas = Canvas::new();
     // Wheels on the far side go under the chassis, the near ones over it.
@@ -283,6 +287,8 @@ pub fn worker(trade: Trade, pose: usize) -> Drawing {
         Trade::Data => (rgb(0xf8f8f8), rgb(0x2878d8)),
         // A cap and a polo shirt.
         Trade::Delivery => (rgb(0x2c5c3c), rgb(0x4c9c64)),
+        // No hard hat indoors: dark hair and a teal polo shirt.
+        Trade::Technician => (rgb(0x382818), rgb(0x28a89c)),
     };
     let mut canvas = Canvas::new();
     shadow(&mut canvas, 5);

@@ -1,0 +1,119 @@
+# Power distribution units. `poles` and `amps` say which breaker may feed one:
+# the same number of poles, rated no higher than the unit.
+
+[[pdu]]
+id = "na_120v_20a"
+name = "Conduit 1U 120 V 20 A"
+description = "Eight outlets at 120 V. The biggest supplies will not run on it."
+price = 90
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 20
+poles = 1
+c13_outlets = 8
+c19_outlets = 0
+rack_units = 1
+
+[[pdu]]
+id = "na_208v_20a"
+name = "Conduit 1U 208 V 20 A"
+description = "Eight outlets at 208 V."
+price = 130
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 20
+poles = 2
+c13_outlets = 8
+c19_outlets = 0
+rack_units = 1
+
+[[pdu]]
+id = "na_208v_30a"
+name = "Conduit strip 208 V 30 A"
+description = "A side mounted strip."
+price = 260
+lead_hours = 8
+regions = ["base:region/na"]
+amps = 30
+poles = 2
+c13_outlets = 16
+c19_outlets = 4
+rack_units = 0
+
+[[pdu]]
+id = "na_208v_30a_3p"
+name = "Conduit strip 208 V 30 A three-phase"
+description = "A side mounted strip that spreads its outlets over three phases."
+price = 480
+lead_hours = 24
+regions = ["base:region/na"]
+amps = 30
+poles = 3
+c13_outlets = 21
+c19_outlets = 6
+rack_units = 0
+
+[[pdu]]
+id = "na_208v_50a_3p"
+name = "Conduit strip 208 V 50 A three-phase"
+description = "For dense racks."
+price = 780
+lead_hours = 48
+regions = ["base:region/na"]
+amps = 50
+poles = 3
+c13_outlets = 24
+c19_outlets = 12
+rack_units = 0
+
+[[pdu]]
+id = "eu_1u_16a"
+name = "Conduit 1U 230 V 16 A"
+description = "Eight outlets at 230 V."
+price = 95
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+c13_outlets = 8
+c19_outlets = 0
+rack_units = 1
+
+[[pdu]]
+id = "eu_32a"
+name = "Conduit strip 230 V 32 A"
+description = "A side mounted strip."
+price = 240
+lead_hours = 8
+regions = ["base:region/eu"]
+amps = 32
+poles = 1
+c13_outlets = 20
+c19_outlets = 4
+rack_units = 0
+
+[[pdu]]
+id = "eu_16a_3p"
+name = "Conduit strip 400 V 16 A three-phase"
+description = "A side mounted strip that spreads its outlets over three phases."
+price = 380
+lead_hours = 24
+regions = ["base:region/eu"]
+amps = 16
+poles = 3
+c13_outlets = 21
+c19_outlets = 6
+rack_units = 0
+
+[[pdu]]
+id = "eu_32a_3p"
+name = "Conduit strip 400 V 32 A three-phase"
+description = "For dense racks."
+price = 640
+lead_hours = 48
+regions = ["base:region/eu"]
+amps = 32
+poles = 3
+c13_outlets = 24
+c19_outlets = 12
+rack_units = 0

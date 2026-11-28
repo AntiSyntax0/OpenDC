@@ -1,0 +1,46 @@
+# Cabinets. Every server fits every rack. Prices are placeholders until the
+# economy is balanced.
+
+[[rack]]
+id = "open_12"
+name = "Gridiron 12U open frame"
+description = "A short open frame for a first few machines."
+price = 140
+lead_hours = 8
+units = 12
+side_slots = 0
+store_units = 4
+sprite = "base:sprite/rack_open_12"
+
+[[rack]]
+id = "open_42"
+name = "Gridiron 42U open frame"
+description = "Four posts and nothing else. Cheap and easy to reach."
+price = 320
+lead_hours = 12
+units = 42
+side_slots = 2
+store_units = 6
+sprite = "base:sprite/rack_open_42"
+
+[[rack]]
+id = "cabinet_24"
+name = "Holdfast 24U cabinet"
+description = "A half height cabinet with doors and room for side mounted power."
+price = 520
+lead_hours = 24
+units = 24
+side_slots = 2
+store_units = 10
+sprite = "base:sprite/rack_cabinet_24"
+
+[[rack]]
+id = "cabinet_42"
+name = "Holdfast 42U cabinet"
+description = "The usual data center cabinet."
+price = 900
+lead_hours = 24
+units = 42
+side_slots = 2
+store_units = 14
+sprite = "base:sprite/rack"

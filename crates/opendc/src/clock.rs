@@ -42,15 +42,16 @@ pub struct Clock {
 
 impl Clock {
     /// Starts a game and runs it up to the given time of its first day.
-    pub fn new(registry: &Registry, start: &Id, minute_of_day: u32) -> Result<Self> {
+    pub fn new(registry: &Registry, start: &Id, region: &Id, minute_of_day: u32) -> Result<Self> {
         let options = NewGame {
             start: start.clone(),
+            region: region.clone(),
             company_name: "OpenDC".into(),
             seed: 1,
         };
         let mut game = GameState::new(registry, &options).context("could not start a game")?;
         while game.minute_of_day() != minute_of_day % TICKS_PER_DAY {
-            game.step();
+            game.step(registry);
         }
         Ok(Self {
             game,
@@ -72,7 +73,7 @@ impl Clock {
     }
 
     /// Simulates the time since the previous call.
-    pub fn advance(&mut self, now: Instant) {
+    pub fn advance(&mut self, registry: &Registry, now: Instant) {
         // The cap stops the game from racing after the computer sleeps.
         let elapsed = self
             .last
@@ -83,7 +84,7 @@ impl Clock {
         }
         self.pending += elapsed * f64::from(TICKS_PER_SECOND * self.speed.factor());
         while self.pending >= 1.0 {
-            self.game.step();
+            self.game.step(registry);
             self.pending -= 1.0;
         }
     }
@@ -94,9 +95,9 @@ impl Clock {
     }
 
     /// Simulates some game minutes at once.
-    pub fn skip(&mut self, minutes: u32) {
+    pub fn skip(&mut self, registry: &Registry, minutes: u32) {
         for _ in 0..minutes {
-            self.game.step();
+            self.game.step(registry);
         }
     }
 
@@ -105,21 +106,21 @@ impl Clock {
     }
 
     /// Changes speed from `now` on.
-    pub fn set_speed(&mut self, speed: Speed, now: Instant) {
-        self.advance(now);
+    pub fn set_speed(&mut self, registry: &Registry, speed: Speed, now: Instant) {
+        self.advance(registry, now);
         if speed != Speed::Paused {
             self.resume = speed;
         }
         self.speed = speed;
     }
 
-    pub fn toggle_pause(&mut self, now: Instant) {
+    pub fn toggle_pause(&mut self, registry: &Registry, now: Instant) {
         let next = if self.speed == Speed::Paused {
             self.resume
         } else {
             Speed::Paused
         };
-        self.set_speed(next, now);
+        self.set_speed(registry, next, now);
     }
 
     pub fn animation_ms(&self) -> u64 {
@@ -153,43 +154,45 @@ mod tests {
     use super::*;
     use crate::mods;
 
-    fn clock() -> Clock {
+    fn clock() -> (Registry, Clock) {
         let registry = mods::load_bundled().unwrap().0.registry;
         let start = crate::starts(&registry)[0].clone();
-        Clock::new(&registry, &start, 8 * 60).unwrap()
+        let clock = Clock::new(&registry, &start, &crate::usual_region(), 8 * 60).unwrap();
+        (registry, clock)
     }
 
     /// Runs for some tenths of a second and returns the game minutes passed.
-    fn run(clock: &mut Clock, start: Instant, from: u64, to: u64) -> u32 {
+    fn run((registry, clock): &mut (Registry, Clock), start: Instant, from: u64, to: u64) -> u32 {
         let before = clock.minute_of_day();
         for tenth in from..=to {
-            clock.advance(start + Duration::from_millis(100 * tenth));
+            clock.advance(registry, start + Duration::from_millis(100 * tenth));
         }
         clock.minute_of_day() - before
     }
 
     #[test]
     fn each_speed_runs_at_its_rate() {
-        let mut clock = clock();
+        let mut game = clock();
         let start = Instant::now();
         // Ten seconds each, give or take rounding.
-        let normal = run(&mut clock, start, 0, 100);
+        let normal = run(&mut game, start, 0, 100);
         assert!((119..=120).contains(&normal), "{normal}");
-        clock.set_speed(Speed::Fast, start + Duration::from_secs(10));
-        let fast = run(&mut clock, start, 100, 200);
+        game.1
+            .set_speed(&game.0, Speed::Fast, start + Duration::from_secs(10));
+        let fast = run(&mut game, start, 100, 200);
         assert!((359..=361).contains(&fast), "{fast}");
     }
 
     #[test]
     fn pausing_stops_time_and_unpausing_restores_the_speed() {
-        let mut clock = clock();
+        let mut game = clock();
         let start = Instant::now();
-        clock.set_speed(Speed::Fastest, start);
-        clock.toggle_pause(start);
-        let lights = clock.animation_ms();
-        assert_eq!(run(&mut clock, start, 0, 50), 0);
-        assert_eq!(clock.animation_ms(), lights);
-        clock.toggle_pause(start + Duration::from_secs(5));
-        assert_eq!(clock.speed(), Speed::Fastest);
+        game.1.set_speed(&game.0, Speed::Fastest, start);
+        game.1.toggle_pause(&game.0, start);
+        let lights = game.1.animation_ms();
+        assert_eq!(run(&mut game, start, 0, 50), 0);
+        assert_eq!(game.1.animation_ms(), lights);
+        game.1.toggle_pause(&game.0, start + Duration::from_secs(5));
+        assert_eq!(game.1.speed(), Speed::Fastest);
     }
 }

@@ -9,14 +9,16 @@ use opendc_data::defs::{ServerDesign, SlotKind};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
+pub(crate) use figures::from_the_wall;
 pub use figures::{Figures, Report, report};
 pub use rules::{
     Fault, Reason, board_fits, check, cpu_of_dimm, faults, fitting_order, part_listing, slot_count,
     unavailable,
 };
 pub use shop::{
-    ASSEMBLY_MINUTES, CARRY_MINUTES, MAX_DESIGNS, MAX_ORDER_COUNT, MAX_ORDERS, MAX_STORED, Order,
-    SavedDesign, Server, Shop, delivery_minutes, price,
+    ASSEMBLY_MINUTES, CARRY_MINUTES, Goods, HANDLING_MINUTES, Line, MAX_DESIGNS, MAX_ORDER_COUNT,
+    MAX_ORDERS, MAX_PART_COUNT, Order, SavedDesign, Shop, delivery_minutes, goods_minutes,
+    goods_price, price,
 };
 
 /// One place in a server that takes a part.

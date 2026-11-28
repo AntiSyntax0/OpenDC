@@ -180,6 +180,75 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         let text = fill(strings, "ui.spec.psu", &values.map(String::as_str));
         return (text, u64::from(p.watts));
     }
+    if let Some(e) = registry.rack.get(id) {
+        let r = &e.spec.item;
+        let values = [&number(r.units.into()), &number(r.side_slots.into())];
+        let text = fill(strings, "ui.spec.rack", &values.map(String::as_str));
+        return (text, u64::from(r.units));
+    }
+    if let Some(e) = registry.switch.get(id) {
+        let s = &e.spec.item;
+        let ports: Vec<String> = s
+            .ports
+            .iter()
+            .map(|p| {
+                let values = [&number(p.count.into()), &bandwidth(p.speed_mbps.into())];
+                fill(strings, "ui.spec.nic", &values.map(String::as_str))
+            })
+            .collect();
+        let total = s
+            .ports
+            .iter()
+            .map(|p| u64::from(p.count) * u64::from(p.speed_mbps))
+            .sum();
+        return (ports.join(", "), total);
+    }
+    if let Some(e) = registry.pdu.get(id) {
+        let p = &e.spec.item;
+        let outlets = u64::from(p.c13_outlets) + u64::from(p.c19_outlets);
+        let values = [&number(p.amps.into()), &number(outlets)];
+        let text = fill(strings, "ui.spec.pdu", &values.map(String::as_str));
+        return (text, u64::from(p.amps) * u64::from(p.poles));
+    }
+    if let Some(e) = registry.panel.get(id) {
+        let p = &e.spec.item;
+        let values = [&number(p.main_amps.into()), &number(p.slots.into())];
+        let text = fill(strings, "ui.spec.panel", &values.map(String::as_str));
+        return (text, u64::from(p.main_amps));
+    }
+    if let Some(e) = registry.breaker.get(id) {
+        let b = &e.spec.item;
+        let values = [&number(b.amps.into()), &number(b.poles.into())];
+        let text = fill(strings, "ui.spec.breaker", &values.map(String::as_str));
+        return (text, u64::from(b.amps) * u64::from(b.poles));
+    }
+    if let Some(e) = registry.cable.get(id) {
+        let c = &e.spec.item;
+        let medium = toml::Value::try_from(c.medium).ok();
+        let medium = medium.as_ref().and_then(toml::Value::as_str);
+        let longest = c.lengths_m.last().copied().unwrap_or_default();
+        let values = [
+            &strings.value(medium.unwrap_or_default()),
+            &number(longest.into()),
+        ];
+        let text = fill(strings, "ui.spec.cable", &values.map(String::as_str));
+        return (text, u64::from(longest));
+    }
+    if let Some(e) = registry.transceiver.get(id) {
+        let t = &e.spec.item;
+        let medium = toml::Value::try_from(t.fiber).ok();
+        let medium = medium.as_ref().and_then(toml::Value::as_str);
+        let values = [
+            &bandwidth(t.speed_mbps.into()),
+            &strings.value(medium.unwrap_or_default()),
+            &number(t.reach_m.into()),
+        ];
+        let text = fill(strings, "ui.spec.transceiver", &values.map(String::as_str));
+        return (
+            text,
+            u64::from(t.speed_mbps) * 100_000 + u64::from(t.reach_m),
+        );
+    }
     (String::new(), 0)
 }
 

@@ -88,6 +88,27 @@ fn faded(color: Rgba, edge: bool) -> Rgba {
     [color[0], color[1], color[2], if edge { 190 } else { 110 }]
 }
 
+/// One layer of the cables lying in a tray, in white for the game to color.
+/// The game stacks more layers as a tray fills.
+pub fn bundle(cable: Cable, overhead: bool, arm: Option<u8>) -> Drawing {
+    let c = lane(cable);
+    let half = TRAY_HALF * 0.55;
+    let (low, high) = (c - half, c + half);
+    let footprint = match arm {
+        None => (low, high, low, high),
+        Some(0) => (high, 1.0, low, high),
+        Some(1) => (low, high, high, 1.0),
+        Some(2) => (0.0, low, low, high),
+        _ => (low, high, 0.0, low),
+    };
+    let up = if overhead { TRAY_UP + TRAY_THICK } else { 1 };
+    let mut canvas = Canvas::new();
+    canvas.floor(footprint, |_, _, _, _| Some(opendc_render::WHITE));
+    let mut drawing = canvas.finish();
+    drawing.anchor[1] += up;
+    drawing
+}
+
 /// A cabinet that straddles a wall, where a connection comes in.
 pub fn entry(cable: Cable, axis: Axis) -> Drawing {
     let footprint = match axis {

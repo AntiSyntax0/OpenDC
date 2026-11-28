@@ -177,7 +177,7 @@ fn a_ready_made_design_can_be_copied_and_ordered() {
     click(&mut h, (right + 100, line));
     let orders = h.clock.game().shop().orders();
     assert_eq!(orders.len(), 1);
-    assert_eq!(orders[0].count, 2);
+    assert_eq!(orders[0].count(), 2);
     assert_eq!(h.hud.servers.tab, Tab::Orders);
 
     draw(&mut h);
@@ -199,9 +199,9 @@ fn the_storage_list_fills_as_orders_arrive() {
     h.clock.apply(&h.registry, &command).unwrap();
     h.hud.servers.tab = Tab::Orders;
     draw(&mut h);
-    h.clock.skip(30 * 24 * 60);
+    h.clock.skip(&h.registry, 30 * 24 * 60);
     draw(&mut h);
-    assert_eq!(h.clock.game().shop().storage().len(), 3);
+    assert_eq!(h.clock.game().plant().stored().count(), 3);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
@@ -490,5 +490,23 @@ mod pictures {
         let memory = find(Slot::new(SlotKind::Memory, 2));
         click(&mut h, (memory.x + 20, memory.y + 1));
         assert_eq!(builder(&h).slot, Slot::new(SlotKind::Memory, 2));
+    }
+}
+
+#[test]
+fn every_kind_of_part_can_be_ordered_from_the_parts_tab() {
+    let mut h = open();
+    for kind in 0..parts::KINDS.len() {
+        h.hud.servers.tab = Tab::Parts;
+        draw(&mut h);
+        let window = h.ui.window_rect(Screen::Servers.id()).unwrap();
+        let (x, y) = corner(&h);
+        // The kind's button, then the first part's "Order".
+        click(&mut h, (x + 40, y + 19 + 18 * kind as i32 + 8));
+        draw(&mut h);
+        let before = h.clock.game().shop().orders().len();
+        click(&mut h, (window.right() - 144, window.bottom() - 32));
+        let orders = h.clock.game().shop().orders().len();
+        assert_eq!(orders, before + 1, "{}", parts::KINDS[kind]);
     }
 }

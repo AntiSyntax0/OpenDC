@@ -1,0 +1,174 @@
+//! What each piece of equipment can be plugged into.
+
+use opendc_data::defs::{Inlet, Medium, NetPorts, PortType, SlotKind};
+use opendc_data::{Id, Registry};
+
+use super::{Kind, Plant};
+use crate::campus::Campus;
+
+/// A network port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DevicePort {
+    pub speed_mbps: u32,
+    pub port: PortType,
+}
+
+/// A socket that takes a power cord.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InletInfo {
+    pub inlet: Inlet,
+    /// The lowest voltage the supply behind it works on.
+    pub min_volts: u16,
+}
+
+/// An outlet of a PDU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outlet {
+    /// The socket of a cord that can be plugged in here.
+    pub takes: Inlet,
+    pub volts: u16,
+    /// The phase of a three-phase strip that it loads, counted from zero.
+    pub phase: u8,
+}
+
+/// What kind of connection two ends would make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkClass {
+    Data,
+    Cord,
+    Feed,
+}
+
+impl LinkClass {
+    /// The class of cable a medium is.
+    pub fn of(medium: Medium) -> Self {
+        match medium {
+            Medium::Copper | Medium::Dac | Medium::Multimode | Medium::Singlemode => Self::Data,
+            Medium::Cord => Self::Cord,
+            Medium::Feed => Self::Feed,
+        }
+    }
+}
+
+fn expand(groups: &[NetPorts], into: &mut Vec<DevicePort>) {
+    for group in groups {
+        let port = DevicePort {
+            speed_mbps: group.speed_mbps,
+            port: group.port,
+        };
+        into.extend(std::iter::repeat_n(port, usize::from(group.count)));
+    }
+}
+
+/// Whether a plug or module made for one kind of cage goes into another. A
+/// faster cage takes the slower modules of its own shape.
+pub fn cage_fits(module: PortType, cage: PortType) -> bool {
+    use PortType::{Qsfp28, Qsfp56, Qsfp112, Rj45, Sfp28, SfpPlus};
+    match module {
+        Rj45 => cage == Rj45,
+        SfpPlus => matches!(cage, SfpPlus | Sfp28),
+        Sfp28 => cage == Sfp28,
+        Qsfp28 => matches!(cage, Qsfp28 | Qsfp56 | Qsfp112),
+        Qsfp56 => matches!(cage, Qsfp56 | Qsfp112),
+        Qsfp112 => cage == Qsfp112,
+    }
+}
+
+/// The network ports of a server or switch. A server's come in the order of
+/// those on its board, then its cards by slot.
+pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
+    let mut ports = Vec::new();
+    match kind {
+        Kind::Server { design, .. } => {
+            if let Some(board) = registry.motherboard.get(&design.board) {
+                expand(&board.spec.item.onboard_nics, &mut ports);
+            }
+            for fit in design.parts() {
+                if fit.slot.kind == SlotKind::Card
+                    && let Some(nic) = registry.nic.get(&fit.part)
+                {
+                    expand(std::slice::from_ref(&nic.spec.item.ports), &mut ports);
+                }
+            }
+        }
+        Kind::Switch(part) => {
+            if let Some(switch) = registry.switch.get(part) {
+                expand(&switch.spec.item.ports, &mut ports);
+            }
+        }
+        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) => {}
+    }
+    ports
+}
+
+/// The power sockets of a server or switch: one for each fitted supply of a
+/// server, in the order of their bays.
+pub fn device_inlets(registry: &Registry, kind: &Kind) -> Vec<InletInfo> {
+    match kind {
+        Kind::Server { design, .. } => design
+            .parts()
+            .iter()
+            .filter(|fit| fit.slot.kind == SlotKind::Psu)
+            .filter_map(|fit| registry.psu.get(&fit.part))
+            .map(|psu| InletInfo {
+                inlet: psu.spec.item.inlet,
+                min_volts: psu.spec.item.min_volts,
+            })
+            .collect(),
+        Kind::Switch(part) => registry.switch.get(part).map_or_else(Vec::new, |s| {
+            let info = InletInfo {
+                inlet: s.spec.item.inlet,
+                min_volts: 100,
+            };
+            vec![info; usize::from(s.spec.item.inlets)]
+        }),
+        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) => Vec::new(),
+    }
+}
+
+/// The outlets of a PDU, the smaller kind first, as they are in a region.
+pub fn device_outlets(registry: &Registry, region: &Id, part: &Id) -> Vec<Outlet> {
+    let (Some(pdu), Some(region)) = (registry.pdu.get(part), registry.region.get(region)) else {
+        return Vec::new();
+    };
+    let (pdu, mains) = (&pdu.spec.item, &region.spec);
+    // A three-phase strip puts its outlets between phases where the voltage to
+    // neutral is low, and from a phase to neutral where it is not.
+    let volts = match pdu.poles {
+        1 => mains.phase_volts,
+        3 if mains.phase_volts >= 200 => mains.phase_volts,
+        _ => mains.line_volts,
+    };
+    let small = std::iter::repeat_n(Inlet::C14, usize::from(pdu.c13_outlets));
+    let large = std::iter::repeat_n(Inlet::C20, usize::from(pdu.c19_outlets));
+    small
+        .chain(large)
+        .enumerate()
+        .map(|(i, takes)| Outlet {
+            takes,
+            volts,
+            phase: if pdu.poles == 3 { (i % 3) as u8 } else { 0 },
+        })
+        .collect()
+}
+
+impl Plant {
+    /// A network port at an end, whether on equipment or an internet line.
+    pub fn port_at(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        end: super::End,
+    ) -> Option<DevicePort> {
+        match end {
+            super::End::Net { gear, port } => device_ports(registry, &self.item(gear)?.kind)
+                .get(usize::from(port))
+                .copied(),
+            super::End::Uplink { hookup, port } => {
+                let (count, port_of) = campus.handoff(registry, hookup)?;
+                (port < count).then_some(port_of)
+            }
+            _ => None,
+        }
+    }
+}

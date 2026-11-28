@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use opendc_render::iso::{Camera, Rotation};
+use opendc_sim::plant::End;
 
 use crate::hud::{MAX_SCALE, Screen};
 use crate::scene::WallMode;
@@ -20,6 +21,7 @@ Usage: opendc [OPTIONS]
   --rotation <0-3>        starting view rotation in quarter turns
   --center <X,Y>          start with the view centered on this point, in tiles
   --start <ID>            begin this start at once, without the new game window
+  --region <ID>           the mains of the new game [default: base:region/na]
   --commands <FILE>       carry out the building commands in a TOML file
   --advance <MINUTES>     then let this much game time pass
   --hover <X,Y>           highlight a tile in the screenshot
@@ -29,7 +31,13 @@ Usage: opendc [OPTIONS]
   --no-day-night          keep daylight around the clock
   --ui-scale <1-4>        interface size [default: automatic]
   --open <WINDOW>         start with a window open: build, utilities, servers,
-                          catalog, mods, settings or new_game (may be repeated)
+                          rack, power, catalog, mods, settings or new_game
+                          (may be repeated)
+  --rack <NUMBER>         open the rack window on this rack, seen from the rear
+  --front                 with --rack, see the front instead
+  --port <KIND:GEAR:N>    pick a port to cable: net, inlet or outlet (give two
+                          to see the choice of cables)
+  --show-cable <NUMBER>   light up the way a cable runs
   --design <ID>           open the server builder on a ready-made design
   --tool <NAME>           select a tool: land, or the ID of a flooring, wall,
                           tray or utility plan
@@ -74,11 +82,18 @@ pub struct Options {
     pub ui_scale: Option<u32>,
     /// Windows open at the start.
     pub open: Vec<Screen>,
+    /// The rack to show in the rack window.
+    pub rack: Option<u32>,
+    pub front: bool,
+    /// Ports picked for a new cable.
+    pub ports: Vec<End>,
+    pub show_cable: Option<u32>,
     /// A ready-made server design to show in the builder.
     pub design: Option<String>,
     pub pointer: Option<(i32, i32)>,
     pub center: Option<(f32, f32)>,
     pub start: Option<String>,
+    pub region: Option<String>,
     pub commands: Option<PathBuf>,
     /// Game minutes to simulate after the commands.
     pub advance: u32,
@@ -91,6 +106,27 @@ pub struct Options {
 fn pair<T: std::str::FromStr>(text: &str, separator: char) -> Option<(T, T)> {
     let (a, b) = text.split_once(separator)?;
     Some((a.parse().ok()?, b.parse().ok()?))
+}
+
+/// A port written as `net:7:0`, counting ports from zero.
+fn port(text: &str) -> Option<End> {
+    let (kind, rest) = text.split_once(':')?;
+    let (gear, number) = pair::<u32>(rest, ':')?;
+    match kind {
+        "net" => Some(End::Net {
+            gear,
+            port: u16::try_from(number).ok()?,
+        }),
+        "inlet" => Some(End::Inlet {
+            gear,
+            inlet: u8::try_from(number).ok()?,
+        }),
+        "outlet" => Some(End::Outlet {
+            pdu: gear,
+            outlet: u16::try_from(number).ok()?,
+        }),
+        _ => None,
+    }
 }
 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
@@ -108,9 +144,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         ui_scale: None,
         open: Vec::new(),
         design: None,
+        rack: None,
+        front: false,
+        ports: Vec::new(),
+        show_cable: None,
         pointer: None,
         center: None,
         start: None,
+        region: None,
         commands: None,
         advance: 0,
         tool: None,
@@ -193,6 +234,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                     .context("--open expects the name of a window; see --help")?;
                 options.open.push(screen);
             }
+            "--rack" => {
+                options.rack = Some(value()?.parse().context("--rack expects a number")?);
+            }
+            "--front" => options.front = true,
+            "--port" => {
+                let port = port(&value()?).context("--port expects KIND:GEAR:N")?;
+                if options.ports.len() == 2 {
+                    bail!("--port can be given twice at most");
+                }
+                options.ports.push(port);
+            }
+            "--show-cable" => {
+                let number = value()?.parse().context("--show-cable expects a number")?;
+                options.show_cable = Some(number);
+            }
             "--design" => options.design = Some(value()?),
             "--pointer" => {
                 options.pointer = Some(pair(&value()?, ',').context("--pointer expects X,Y")?);
@@ -201,6 +257,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                 options.center = Some(pair(&value()?, ',').context("--center expects X,Y")?);
             }
             "--start" => options.start = Some(value()?),
+            "--region" => options.region = Some(value()?),
             "--commands" => options.commands = Some(PathBuf::from(value()?)),
             "--advance" => {
                 let minutes: u32 = value()?.parse().context("--advance expects a number")?;
@@ -280,6 +337,20 @@ mod tests {
         assert_eq!(o.open, [Screen::Mods, Screen::Servers]);
         assert_eq!(o.design.as_deref(), Some("a:server_design/b"));
         assert_eq!(o.pointer, Some((30, 10)));
+    }
+
+    #[test]
+    fn parses_rack_options() {
+        let o = run("--rack 6 --front --port net:7:1 --port outlet:1:0 --show-cable 3").unwrap();
+        assert_eq!((o.rack, o.front, o.show_cable), (Some(6), true, Some(3)));
+        assert_eq!(
+            o.ports,
+            [
+                End::Net { gear: 7, port: 1 },
+                End::Outlet { pdu: 1, outlet: 0 }
+            ]
+        );
+        assert!(run("--port net:7").is_err());
     }
 
     #[test]

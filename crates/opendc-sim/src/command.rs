@@ -8,6 +8,7 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use crate::campus::Campus;
+use crate::plant::{LinkSpec, MAX_GEAR, Placement, Plant};
 use crate::server::{Design, Shop};
 use crate::{GameState, Money};
 
@@ -87,6 +88,52 @@ pub enum Command {
     CancelOrder {
         number: u32,
     },
+    /// Buys equipment, cables, modules or breakers ready-made.
+    OrderParts {
+        part: Id,
+        /// For cable, the length. Otherwise zero.
+        length_m: u16,
+        count: u16,
+    },
+    /// Has the technician put equipment from the store in place, as one job.
+    Install {
+        items: Vec<Placement>,
+    },
+    /// Takes equipment back to the store, with its cables.
+    Remove {
+        gear: Vec<u32>,
+    },
+    /// Has the technician run cables, as one job. Missing parts are ordered.
+    Connect {
+        links: Vec<LinkSpec>,
+    },
+    Disconnect {
+        links: Vec<u32>,
+    },
+    /// Resets a tripped circuit breaker, which switches it on.
+    ResetBreaker {
+        link: u32,
+    },
+    SwitchBreaker {
+        link: u32,
+        on: bool,
+    },
+    /// Resets a panel's tripped main breaker.
+    ResetMain {
+        panel: u32,
+    },
+    /// Runs a server, a switch or a whole rack flat out, or stops.
+    SetLoadTest {
+        gear: u32,
+        on: bool,
+    },
+    LayShelving {
+        tiles: Vec<Tile>,
+        kind: Id,
+    },
+    RemoveShelving {
+        tiles: Vec<Tile>,
+    },
     /// Removes a connection, or cancels one that is still being installed.
     RemoveHookup {
         hookup: u32,
@@ -128,6 +175,37 @@ pub enum CommandError {
     UnknownOrder,
     NotSold,
     StorageFull,
+    ShelvingInTheWay,
+    NotInStore,
+    NotMounted,
+    NoSuchGear,
+    SpaceTaken,
+    DoesNotFit,
+    RackNotEmpty,
+    NeedsRack,
+    NeedsWall,
+    OnePanel,
+    WrongRegion,
+    PortTaken,
+    NoSuchPort,
+    PortsDoNotMatch,
+    NeedsModules,
+    ModuleDoesNotFit,
+    ModuleMismatch,
+    TooFar,
+    NoCableLength,
+    DifferentRack,
+    WrongInlet,
+    LowVoltage,
+    WrongBreaker,
+    NoSlot,
+    NoTray,
+    TrayGap,
+    TrayFull,
+    EquipmentThere,
+    CablesThere,
+    SupplyOrdersFixed,
+    UnknownLink,
 }
 
 impl CommandError {
@@ -167,6 +245,37 @@ impl CommandError {
             Self::UnknownOrder => "error.unknown_order",
             Self::NotSold => "error.not_sold",
             Self::StorageFull => "error.storage_full",
+            Self::ShelvingInTheWay => "error.shelving_in_the_way",
+            Self::NotInStore => "error.not_in_store",
+            Self::NotMounted => "error.not_mounted",
+            Self::NoSuchGear => "error.no_such_gear",
+            Self::SpaceTaken => "error.space_taken",
+            Self::DoesNotFit => "error.does_not_fit",
+            Self::RackNotEmpty => "error.rack_not_empty",
+            Self::NeedsRack => "error.needs_rack",
+            Self::NeedsWall => "error.needs_wall",
+            Self::OnePanel => "error.one_panel",
+            Self::WrongRegion => "error.wrong_region",
+            Self::PortTaken => "error.port_taken",
+            Self::NoSuchPort => "error.no_such_port",
+            Self::PortsDoNotMatch => "error.ports_do_not_match",
+            Self::NeedsModules => "error.needs_modules",
+            Self::ModuleDoesNotFit => "error.module_does_not_fit",
+            Self::ModuleMismatch => "error.module_mismatch",
+            Self::TooFar => "error.too_far",
+            Self::NoCableLength => "error.no_cable_length",
+            Self::DifferentRack => "error.different_rack",
+            Self::WrongInlet => "error.wrong_inlet",
+            Self::LowVoltage => "error.low_voltage",
+            Self::WrongBreaker => "error.wrong_breaker",
+            Self::NoSlot => "error.no_slot",
+            Self::NoTray => "error.no_tray",
+            Self::TrayGap => "error.tray_gap",
+            Self::TrayFull => "error.tray_full",
+            Self::EquipmentThere => "error.equipment_there",
+            Self::CablesThere => "error.cables_there",
+            Self::SupplyOrdersFixed => "error.supply_orders_fixed",
+            Self::UnknownLink => "error.unknown_link",
         }
     }
 }
@@ -207,6 +316,7 @@ struct Work {
 enum Change {
     Campus(Box<Campus>),
     Shop(Box<Shop>),
+    Plant(Box<(Plant, Shop)>),
 }
 
 impl GameState {
@@ -242,6 +352,7 @@ impl GameState {
                 match work.change {
                     Change::Campus(campus) => self.campus = *campus,
                     Change::Shop(shop) => self.shop = *shop,
+                    Change::Plant(both) => (self.plant, self.shop) = *both,
                 }
                 self.company.cash = self.company.cash.minus(work.cost);
             }
@@ -285,6 +396,9 @@ impl GameState {
         if let Some(work) = self.prepare_shop(registry, command)? {
             return Ok(work);
         }
+        if let Some(work) = self.prepare_plant(registry, command)? {
+            return Ok(work);
+        }
         let mut campus = self.campus.clone();
         let now = self.tick();
         let cost = match command {
@@ -315,11 +429,24 @@ impl GameState {
             } => campus.change_hookup(registry, now, *hookup, plan, *express)?,
             &Command::CancelHookupChange { hookup } => campus.cancel_change(hookup)?,
             &Command::RemoveHookup { hookup } => campus.remove_hookup(hookup)?,
+            Command::LayShelving { tiles, kind } => campus.lay_shelving(registry, tiles, kind)?,
+            Command::RemoveShelving { tiles } => campus.remove_shelving(tiles)?,
             Command::SaveDesign { .. }
             | Command::DeleteDesign { .. }
             | Command::OrderServers { .. }
-            | Command::CancelOrder { .. } => unreachable!("handled by the shop"),
+            | Command::CancelOrder { .. }
+            | Command::OrderParts { .. } => unreachable!("handled by the shop"),
+            Command::Install { .. }
+            | Command::Remove { .. }
+            | Command::Connect { .. }
+            | Command::Disconnect { .. }
+            | Command::ResetBreaker { .. }
+            | Command::SwitchBreaker { .. }
+            | Command::ResetMain { .. }
+            | Command::SetLoadTest { .. } => unreachable!("handled by the plant"),
         };
+        // Nothing may be built over, or taken from under, what is installed.
+        self.plant.check_campus(&campus)?;
         Ok(Work {
             change: Change::Campus(Box::new(campus)),
             cost,
@@ -336,7 +463,8 @@ impl GameState {
             Command::SaveDesign { .. }
             | Command::DeleteDesign { .. }
             | Command::OrderServers { .. }
-            | Command::CancelOrder { .. } => self.shop.clone(),
+            | Command::CancelOrder { .. }
+            | Command::OrderParts { .. } => self.shop.clone(),
             _ => return Ok(None),
         };
         let cost = match command {
@@ -358,13 +486,95 @@ impl GameState {
                 count,
             } => {
                 let when = (self.date(), self.tick());
-                shop.order(registry, when, name, design, *count)?
+                let cost = shop.order(registry, when, name, design, *count)?;
+                self.check_room(registry, &shop)?;
+                cost
+            }
+            Command::OrderParts {
+                part,
+                length_m,
+                count,
+            } => {
+                self.check_region(registry, part)?;
+                let when = (self.date(), self.tick());
+                let cost = shop.order_parts(registry, when, part, *length_m, *count)?;
+                self.check_room(registry, &shop)?;
+                cost
             }
             &Command::CancelOrder { number } => Money::ZERO.minus(shop.cancel(number)?),
             _ => unreachable!("matched above"),
         };
         Ok(Some(Work {
             change: Change::Shop(Box::new(shop)),
+            cost,
+        }))
+    }
+
+    /// Orders count against the store's room as soon as they are placed.
+    fn check_room(&self, registry: &Registry, shop: &Shop) -> Result<(), CommandError> {
+        let used = self.plant.store_used(registry, shop);
+        let room = self.plant.store_capacity(registry, &self.campus);
+        require(used <= room, CommandError::StorageFull)?;
+        let coming: usize = shop.orders().iter().map(|o| o.count() as usize).sum();
+        require(
+            self.plant.gear().count() + coming <= MAX_GEAR,
+            CommandError::TooMuchAtOnce,
+        )
+    }
+
+    /// Electrical gear made for other mains is not sold here.
+    fn check_region(&self, registry: &Registry, part: &Id) -> Result<(), CommandError> {
+        let regions = registry
+            .pdu
+            .get(part)
+            .map(|p| &p.spec.item.regions)
+            .or_else(|| registry.panel.get(part).map(|p| &p.spec.item.regions))
+            .or_else(|| registry.breaker.get(part).map(|p| &p.spec.item.regions));
+        require(
+            regions.is_none_or(|r| r.contains(self.plant.region())),
+            CommandError::WrongRegion,
+        )
+    }
+
+    /// [`GameState::prepare`] for commands about equipment and cables.
+    fn prepare_plant(
+        &self,
+        registry: &Registry,
+        command: &Command,
+    ) -> Result<Option<Work>, CommandError> {
+        let mut plant = match command {
+            Command::Install { .. }
+            | Command::Remove { .. }
+            | Command::Connect { .. }
+            | Command::Disconnect { .. }
+            | Command::ResetBreaker { .. }
+            | Command::SwitchBreaker { .. }
+            | Command::ResetMain { .. }
+            | Command::SetLoadTest { .. } => self.plant.clone(),
+            _ => return Ok(None),
+        };
+        let mut shop = self.shop.clone();
+        let mut cost = Money::ZERO;
+        match command {
+            Command::Install { items } => plant.install(registry, &self.campus, items)?,
+            Command::Remove { gear } => plant.remove(gear)?,
+            Command::Connect { links } => {
+                let when = (self.date(), self.tick());
+                cost = plant.connect(registry, &self.campus, &mut shop, when, links)?;
+            }
+            Command::Disconnect { links } => plant.disconnect(links)?,
+            &Command::ResetBreaker { link } => {
+                let tripped = plant.link(link).is_some_and(|l| l.trip.tripped);
+                require(tripped, CommandError::NothingToDo)?;
+                plant.set_breaker(link, true)?;
+            }
+            &Command::SwitchBreaker { link, on } => plant.set_breaker(link, on)?,
+            &Command::ResetMain { panel } => plant.reset_main(panel)?,
+            &Command::SetLoadTest { gear, on } => plant.set_load_test(gear, on)?,
+            _ => unreachable!("matched above"),
+        }
+        Ok(Some(Work {
+            change: Change::Plant(Box::new((plant, shop))),
             cost,
         }))
     }

@@ -48,6 +48,17 @@ choice! {
     pub enum TrayCarries { Power, Data, }
 }
 choice! { pub enum TrayMount { Overhead, Underfloor, } }
+choice! {
+    /// The power socket on the back of a supply or a switch. `C14` takes a cord
+    /// from a C13 outlet and `C20` one from a C19 outlet.
+    pub enum Inlet { C14, C20, }
+}
+choice! {
+    /// What a cable is made for. `Copper`, `Dac`, `Multimode` and
+    /// `Singlemode` carry data, a `Cord` joins a device to a PDU outlet and a
+    /// `Feed` joins a breaker to a PDU.
+    pub enum Medium { Copper, Dac, Multimode, Singlemode, Cord, Feed, }
+}
 
 spec! {
     /// A CPU socket.
@@ -312,6 +323,158 @@ spec! {
         pub efficiency_20: u16,
         pub efficiency_50: u16,
         pub efficiency_100: u16,
+        #[serde(default = "usual_inlet")]
+        pub inlet: Inlet,
+        /// The lowest mains voltage the supply works on.
+        #[serde(default = "any_voltage")]
+        pub min_volts: u16,
+    }
+}
+
+fn usual_inlet() -> Inlet {
+    Inlet::C14
+}
+
+fn any_voltage() -> u16 {
+    100
+}
+
+spec! {
+    /// A cabinet that equipment is mounted in. It takes one floor tile.
+    pub struct Rack {
+        /// Height in rack units.
+        pub units: u8,
+        /// Places beside the rails for power strips that take no rack units.
+        #[serde(default)]
+        pub side_slots: u8,
+        /// Room taken in the store.
+        pub store_units: u16,
+        /// The start of four sprite names, which end in `_0` to `_3` for the
+        /// way the front faces as seen: down right, down left, up left and up
+        /// right.
+        pub sprite: Id,
+    }
+}
+
+spec! {
+    pub struct Switch {
+        pub rack_units: u8,
+        pub ports: Vec<NetPorts>,
+        pub idle_w: u16,
+        pub max_w: u16,
+        /// Power cords it takes. With two, one can fail.
+        pub inlets: u8,
+        #[serde(default = "usual_inlet")]
+        pub inlet: Inlet,
+    }
+}
+
+spec! {
+    /// A power distribution unit: outlets in a rack, fed by one circuit.
+    pub struct Pdu {
+        pub regions: Vec<Id>,
+        /// What its feed is rated for.
+        pub amps: u16,
+        /// Poles of the breaker that feeds it.
+        pub poles: u8,
+        #[serde(default)]
+        pub c13_outlets: u8,
+        #[serde(default)]
+        pub c19_outlets: u8,
+        /// Rack units taken. Zero hangs in a side slot.
+        pub rack_units: u8,
+    }
+}
+
+spec! {
+    /// An electrical panel on a wall, fed by the utility.
+    pub struct Panel {
+        pub regions: Vec<Id>,
+        /// The main breaker, per phase.
+        pub main_amps: u16,
+        /// Places for breaker poles.
+        pub slots: u8,
+        pub store_units: u16,
+    }
+}
+
+spec! {
+    pub struct Breaker {
+        pub regions: Vec<Id>,
+        pub amps: u16,
+        /// One pole feeds one phase. Two or three use that many.
+        pub poles: u8,
+    }
+}
+
+spec! {
+    /// The longest run of a copper cable at some speed.
+    pub struct Reach {
+        pub speed_mbps: u32,
+        pub metres: u16,
+    }
+}
+
+spec! {
+    /// Cable bought by the length. The listing's price is for the ends.
+    pub struct Cable {
+        pub medium: Medium,
+        /// The lengths it is sold in, in metres, shortest first.
+        pub lengths_m: Vec<u16>,
+        /// Added to the price for each metre.
+        pub price_per_m: i64,
+        /// Copper only: the speeds it carries, and how far.
+        #[serde(default)]
+        pub reach: Vec<Reach>,
+        /// DAC only: the cage both of its fixed ends fit.
+        #[serde(default)]
+        pub port: Option<PortType>,
+        /// DAC only.
+        #[serde(default)]
+        pub speed_mbps: Option<u32>,
+        /// Cords only: the device socket they fit.
+        #[serde(default)]
+        pub inlet: Option<Inlet>,
+    }
+}
+
+spec! {
+    /// A module that turns a cage into a fiber port.
+    pub struct Transceiver {
+        pub port: PortType,
+        pub speed_mbps: u32,
+        /// `multimode` or `singlemode`.
+        pub fiber: Medium,
+        pub reach_m: u32,
+    }
+}
+
+spec! {
+    /// The mains in a part of the world.
+    pub struct Region {
+        /// From one phase to neutral.
+        pub phase_volts: u16,
+        /// From one phase to another.
+        pub line_volts: u16,
+        pub hertz: u8,
+        /// Load above this share of a breaker's rating draws a warning.
+        pub continuous_percent: u16,
+        /// A breaker never trips at or below this share of its rating.
+        pub hold_percent: u16,
+    }
+}
+
+spec! {
+    /// Shelves for the store room. The builders put them up.
+    pub struct Shelving {
+        /// Per tile, in whole currency units.
+        pub price: i64,
+        /// Room it adds to the store.
+        pub store_units: u16,
+        pub build_minutes: u16,
+        /// The start of two sprite names, which end in `_x` and `_y` for the
+        /// way the shelves run as seen.
+        pub sprite: Id,
     }
 }
 
@@ -394,6 +557,10 @@ spec! {
         pub express_days: Option<u16>,
         /// Promised availability in hundredths of a percent.
         pub uptime_bps: u16,
+        /// The port an internet line is handed over on. Without one it is a
+        /// copper gigabit port.
+        #[serde(default)]
+        pub handoff: Option<NetPorts>,
         /// Price of a kilowatt hour in thousandths of a currency unit.
         #[serde(default)]
         pub kwh_price_mills: u32,
@@ -456,7 +623,14 @@ spec! {
         pub loan_limit: i64,
         /// Yearly interest in hundredths of a percent.
         pub loan_rate_bps: u32,
+        /// Things that fit in the building without shelves, in store units.
+        #[serde(default = "usual_floor_store")]
+        pub free_store_units: u16,
     }
+}
+
+fn usual_floor_store() -> u16 {
+    24
 }
 
 choice! {

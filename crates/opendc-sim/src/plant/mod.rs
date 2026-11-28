@@ -1,0 +1,477 @@
+//! The equipment the company owns and the cables that join it: what is in the
+//! store, what stands where, the technician who installs it, and how power and
+//! network traffic flow through it.
+
+mod edit;
+mod net;
+mod plan;
+mod power;
+mod route;
+mod specs;
+mod tech;
+
+use std::collections::{BTreeMap, VecDeque};
+
+use opendc_data::geom::{Axis, Edge, Tile};
+use opendc_data::{Id, Registry};
+use serde::{Deserialize, Serialize};
+
+use crate::campus::Campus;
+use crate::server::{Design, Goods, Order, Shop};
+
+pub use edit::{LinkSpec, Placement, link_goods};
+pub use net::Network;
+pub use power::{
+    CircuitLoad, DeviceLoad, DeviceState, PanelLoad, PowerFlow, TRIP_HEAT, heat_per_minute,
+};
+pub use route::{MAX_VIA, Route, RouteProblem};
+pub use specs::{
+    DevicePort, InletInfo, LinkClass, Outlet, cage_fits, device_inlets, device_outlets,
+    device_ports,
+};
+pub use tech::{INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
+
+/// Pieces of equipment the company can own.
+pub const MAX_GEAR: usize = 2000;
+pub const MAX_LINKS: usize = 6000;
+/// Cables, modules and breakers share a size unit.
+pub const SMALL_PER_UNIT: u32 = 10;
+
+/// The way the front of a rack or panel faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Facing {
+    PosX,
+    PosY,
+    NegX,
+    NegY,
+}
+
+impl Facing {
+    pub const ALL: [Self; 4] = [Self::PosX, Self::PosY, Self::NegX, Self::NegY];
+
+    pub fn step(self) -> Tile {
+        match self {
+            Self::PosX => (1, 0),
+            Self::PosY => (0, 1),
+            Self::NegX => (-1, 0),
+            Self::NegY => (0, -1),
+        }
+    }
+
+    /// The edge on this side of a tile.
+    pub fn edge_of(self, (x, y): Tile) -> Edge {
+        match self {
+            Self::PosX => Edge::new(x + 1, y, Axis::Y),
+            Self::PosY => Edge::new(x, y + 1, Axis::X),
+            Self::NegX => Edge::new(x, y, Axis::Y),
+            Self::NegY => Edge::new(x, y, Axis::X),
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::PosX => Self::PosY,
+            Self::PosY => Self::NegX,
+            Self::NegX => Self::NegY,
+            Self::NegY => Self::PosX,
+        }
+    }
+}
+
+/// Where a piece of equipment is. Anywhere but the store may still be waiting
+/// for the technician.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Place {
+    Store,
+    /// A rack standing on a tile.
+    Floor {
+        tile: Tile,
+        facing: Facing,
+    },
+    /// A panel hung on the wall on one side of a tile.
+    Wall {
+        tile: Tile,
+        side: Facing,
+    },
+    /// Mounted in a rack with its lowest unit at `unit`, counted from 1.
+    Rack {
+        rack: u32,
+        unit: u8,
+    },
+    /// A power strip beside the rails of a rack.
+    Side {
+        rack: u32,
+        slot: u8,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Kind {
+    Server {
+        design: Design,
+        /// What it draws from its supplies when idle and flat out, in watts.
+        idle_w: u32,
+        max_w: u32,
+    },
+    Rack(Id),
+    Switch(Id),
+    Pdu(Id),
+    Panel(Id),
+}
+
+impl Kind {
+    /// The part it was bought as. A server is made of many.
+    pub fn part(&self) -> Option<&Id> {
+        match self {
+            Self::Server { .. } => None,
+            Self::Rack(id) | Self::Switch(id) | Self::Pdu(id) | Self::Panel(id) => Some(id),
+        }
+    }
+}
+
+/// How close a breaker is to tripping.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trip {
+    pub tripped: bool,
+    /// Rises while overloaded and trips at [`TRIP_HEAT`].
+    pub heat: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gear {
+    pub kind: Kind,
+    /// Servers are named when ordered. Other gear gets a number.
+    pub name: String,
+    pub number: u32,
+    pub place: Place,
+    /// Whether the technician has finished putting it where `place` says.
+    pub installed: bool,
+    pub load_test: bool,
+    /// A panel's main breaker.
+    pub main: Trip,
+}
+
+/// One end of a cable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum End {
+    /// A network port of a server or switch, counted from zero.
+    Net { gear: u32, port: u16 },
+    /// A port where an internet line is handed over.
+    Uplink { hookup: u32, port: u16 },
+    /// An outlet of a PDU.
+    Outlet { pdu: u32, outlet: u16 },
+    /// A power socket of a server or switch.
+    Inlet { gear: u32, inlet: u8 },
+    /// A breaker in a panel, by the first pole space it takes.
+    Breaker { panel: u32, slot: u8 },
+    /// Where a PDU's circuit comes in.
+    Input { pdu: u32 },
+}
+
+impl End {
+    /// The equipment this end is on, unless it is an internet line.
+    pub fn gear(self) -> Option<u32> {
+        match self {
+            Self::Net { gear, .. } | Self::Inlet { gear, .. } => Some(gear),
+            Self::Outlet { pdu, .. } | Self::Input { pdu } => Some(pdu),
+            Self::Breaker { panel, .. } => Some(panel),
+            Self::Uplink { .. } => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Link {
+    pub a: End,
+    pub b: End,
+    pub cable: Id,
+    pub length_m: u16,
+    /// Transceivers, for fiber: the one at `a` first.
+    pub modules: Vec<Id>,
+    /// The breaker of a circuit feed.
+    pub breaker: Option<Id>,
+    /// The tiles of tray it runs through. Empty within one rack.
+    pub route: Vec<Tile>,
+    pub mount: Option<opendc_data::defs::TrayMount>,
+    /// Whether its parts are in hand, or still on a truck.
+    pub has_parts: bool,
+    pub installed: bool,
+    /// Whether a circuit's breaker is switched on.
+    pub on: bool,
+    pub trip: Trip,
+}
+
+/// A kind of spare: a part and, for cables, a length.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Stock {
+    pub part: Id,
+    /// Zero for anything but cable.
+    pub length_m: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plant {
+    region: Id,
+    /// Room for things without any shelves.
+    free_store: u16,
+    gear: BTreeMap<u32, Gear>,
+    links: BTreeMap<u32, Link>,
+    /// Cables, modules and breakers on hand and not spoken for.
+    spares: BTreeMap<Stock, u32>,
+    /// The technician's jobs, oldest first.
+    jobs: VecDeque<Work>,
+    tech: Option<Tech>,
+    /// The last number given to gear, a link or a job.
+    numbered: u32,
+}
+
+/// How much room something takes: whole units, and the number of small things.
+#[derive(Clone, Copy, Debug, Default)]
+struct Bulk {
+    units: u32,
+    small: u32,
+}
+
+impl Bulk {
+    fn add(&mut self, other: Self, count: u32) {
+        self.units += other.units * count;
+        self.small += other.small * count;
+    }
+
+    fn total(self) -> u32 {
+        self.units + self.small.div_ceil(SMALL_PER_UNIT)
+    }
+}
+
+/// The room one of some goods takes.
+fn bulk_of(registry: &Registry, goods: &Goods) -> Bulk {
+    let units = |units: u32| Bulk { units, small: 0 };
+    match goods {
+        Goods::Server(design) => units(server_units(registry, design)),
+        Goods::Part { part, .. } => {
+            if let Some(rack) = registry.rack.get(part) {
+                units(rack.spec.item.store_units.into())
+            } else if let Some(switch) = registry.switch.get(part) {
+                units(u32::from(switch.spec.item.rack_units) + 1)
+            } else if registry.pdu.contains_key(part) {
+                units(1)
+            } else if let Some(panel) = registry.panel.get(part) {
+                units(panel.spec.item.store_units.into())
+            } else {
+                Bulk { units: 0, small: 1 }
+            }
+        }
+    }
+}
+
+fn server_units(registry: &Registry, design: &Design) -> u32 {
+    registry
+        .chassis
+        .get(&design.chassis)
+        .map_or(2, |c| u32::from(c.spec.item.rack_units) + 1)
+}
+
+fn goods_of(gear: &Gear) -> Goods {
+    match &gear.kind {
+        Kind::Server { design, .. } => Goods::Server(Box::new(design.clone())),
+        Kind::Rack(part) | Kind::Switch(part) | Kind::Pdu(part) | Kind::Panel(part) => {
+            Goods::Part {
+                part: part.clone(),
+                length_m: 0,
+            }
+        }
+    }
+}
+
+impl Plant {
+    pub(crate) fn new(region: Id, free_store: u16) -> Self {
+        Self {
+            region,
+            free_store,
+            gear: BTreeMap::new(),
+            links: BTreeMap::new(),
+            spares: BTreeMap::new(),
+            jobs: VecDeque::new(),
+            tech: None,
+            numbered: 0,
+        }
+    }
+
+    /// The part of the world whose mains the site is on.
+    pub fn region(&self) -> &Id {
+        &self.region
+    }
+
+    pub fn gear(&self) -> impl Iterator<Item = (u32, &Gear)> {
+        self.gear.iter().map(|(&id, g)| (id, g))
+    }
+
+    pub fn item(&self, id: u32) -> Option<&Gear> {
+        self.gear.get(&id)
+    }
+
+    pub fn links(&self) -> impl Iterator<Item = (u32, &Link)> {
+        self.links.iter().map(|(&id, l)| (id, l))
+    }
+
+    pub fn link(&self, id: u32) -> Option<&Link> {
+        self.links.get(&id)
+    }
+
+    /// The cable plugged into an end, if there is one.
+    pub fn link_at(&self, end: End) -> Option<(u32, &Link)> {
+        self.links().find(|(_, l)| l.a == end || l.b == end)
+    }
+
+    pub fn spares(&self) -> impl Iterator<Item = (&Stock, u32)> {
+        self.spares.iter().map(|(s, &n)| (s, n))
+    }
+
+    /// Equipment waiting in the store.
+    pub fn stored(&self) -> impl Iterator<Item = (u32, &Gear)> {
+        self.gear().filter(|(_, g)| g.place == Place::Store)
+    }
+
+    /// The rack or panel standing on or hung beside a tile.
+    pub fn standing_at(&self, tile: Tile) -> impl Iterator<Item = (u32, &Gear)> {
+        self.gear().filter(move |(_, g)| match g.place {
+            Place::Floor { tile: at, .. } | Place::Wall { tile: at, .. } => at == tile,
+            _ => false,
+        })
+    }
+
+    /// What is mounted in a rack, whether or not the technician has got to it.
+    pub fn mounted(&self, rack: u32) -> impl Iterator<Item = (u32, &Gear)> {
+        self.gear().filter(move |(_, g)| match g.place {
+            Place::Rack { rack: r, .. } | Place::Side { rack: r, .. } => r == rack,
+            _ => false,
+        })
+    }
+
+    /// The rack a piece of gear is in, or is.
+    pub fn rack_of(&self, id: u32) -> Option<u32> {
+        let gear = self.item(id)?;
+        match gear.place {
+            Place::Rack { rack, .. } | Place::Side { rack, .. } => Some(rack),
+            _ => matches!(gear.kind, Kind::Rack(_)).then_some(id),
+        }
+    }
+
+    /// The tile where a piece of gear is.
+    pub fn tile_of(&self, id: u32) -> Option<Tile> {
+        match self.item(id)?.place {
+            Place::Store => None,
+            Place::Floor { tile, .. } | Place::Wall { tile, .. } => Some(tile),
+            Place::Rack { rack, .. } | Place::Side { rack, .. } => match self.item(rack)?.place {
+                Place::Floor { tile, .. } => Some(tile),
+                _ => None,
+            },
+        }
+    }
+
+    /// Rack units a piece of gear takes. Zero for a side strip.
+    pub fn height_of(&self, registry: &Registry, gear: &Gear) -> u8 {
+        match &gear.kind {
+            Kind::Server { design, .. } => registry
+                .chassis
+                .get(&design.chassis)
+                .map_or(1, |c| c.spec.item.rack_units),
+            Kind::Switch(part) => registry
+                .switch
+                .get(part)
+                .map_or(1, |s| s.spec.item.rack_units),
+            Kind::Pdu(part) => registry.pdu.get(part).map_or(1, |p| p.spec.item.rack_units),
+            Kind::Rack(_) | Kind::Panel(_) => 0,
+        }
+    }
+
+    /// Room in the store, with the shelves the builders have finished.
+    pub fn store_capacity(&self, registry: &Registry, campus: &Campus) -> u32 {
+        u32::from(self.free_store) + campus.shelf_room(registry)
+    }
+
+    /// Room taken by what is in the store and by everything on order.
+    pub fn store_used(&self, registry: &Registry, shop: &Shop) -> u32 {
+        let mut bulk = Bulk::default();
+        for (_, gear) in self.stored() {
+            bulk.add(bulk_of(registry, &goods_of(gear)), 1);
+        }
+        for &count in self.spares.values() {
+            bulk.add(Bulk { units: 0, small: 1 }, count);
+        }
+        for line in shop.orders().iter().flat_map(|o| &o.lines) {
+            bulk.add(bulk_of(registry, &line.goods), line.count.into());
+        }
+        bulk.total()
+    }
+
+    fn next_number(&mut self) -> u32 {
+        self.numbered += 1;
+        self.numbered
+    }
+
+    /// The next number for gear of a kind, for its name.
+    fn next_of_kind(&self, kind: &Kind) -> u32 {
+        let same = std::mem::discriminant(kind);
+        let highest = self
+            .gear
+            .values()
+            .filter(|g| std::mem::discriminant(&g.kind) == same)
+            .map(|g| g.number)
+            .max();
+        highest.unwrap_or(0) + 1
+    }
+
+    /// Takes in a delivery: equipment goes to the store, and small things
+    /// become spares.
+    pub(crate) fn receive(&mut self, registry: &Registry, order: &Order) {
+        for line in &order.lines {
+            for _ in 0..line.count {
+                let (kind, name) = match &line.goods {
+                    Goods::Server(design) => {
+                        let figures = crate::server::report(registry, design).figures;
+                        let kind = Kind::Server {
+                            design: (**design).clone(),
+                            idle_w: figures.idle_w,
+                            max_w: figures.max_w,
+                        };
+                        (kind, order.name.clone())
+                    }
+                    Goods::Part { part, length_m } => {
+                        let kind = if registry.rack.contains_key(part) {
+                            Kind::Rack(part.clone())
+                        } else if registry.switch.contains_key(part) {
+                            Kind::Switch(part.clone())
+                        } else if registry.pdu.contains_key(part) {
+                            Kind::Pdu(part.clone())
+                        } else if registry.panel.contains_key(part) {
+                            Kind::Panel(part.clone())
+                        } else {
+                            let stock = Stock {
+                                part: part.clone(),
+                                length_m: *length_m,
+                            };
+                            *self.spares.entry(stock).or_default() += 1;
+                            continue;
+                        };
+                        (kind, String::new())
+                    }
+                };
+                let number = self.next_of_kind(&kind);
+                let id = self.next_number();
+                self.gear.insert(
+                    id,
+                    Gear {
+                        kind,
+                        name,
+                        number,
+                        place: Place::Store,
+                        installed: false,
+                        load_test: false,
+                        main: Trip::default(),
+                    },
+                );
+            }
+        }
+    }
+}

@@ -8,9 +8,10 @@ it powered and cooled, and take on client contracts. The whole game is meant to
 be moddable.
 
 > **Status: early development.** You can build a campus: buy land, lay floors,
-> put up walls and doors, run cable trays, and order power and internet
-> connections, and design servers and have them delivered. There are no racks or
-> contracts yet, nothing earns money and games cannot be saved. All prices are placeholders. See the
+> put up walls and doors, run cable trays, order power and internet connections,
+> design servers, and rack, power and cable your equipment. There are no
+> contracts yet, nothing earns money and games cannot be saved. All prices are
+> placeholders. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -22,7 +23,7 @@ the game *Dead Sector*, which is one of its inspirations.
 When the game opens, pick how to begin: a small room with savings, or empty land
 with a large loan. The game starts paused; you can build while paused.
 
-- **Build** (`G`): choose land, flooring, a wall, a door or a cable tray, then
+- **Build** (`G`): choose land, flooring, a wall, a door, a cable tray or shelving, then
   click or drag on the map. The cost, or the reason it cannot be done, shows
   before you let go. Floors and land fill a rectangle. Walls follow a straight
   drag or outline a rectangle, and a single click takes the nearest tile edge.
@@ -62,10 +63,38 @@ Open **Servers** (`V`).
   **Compare** holds a part so you can see it beside another. **Fill free** puts
   it in every empty slot that takes it. The tabs under the picture list problems
   and warnings, and the server's figures.
+- **Parts:** racks, switches, power gear, panels, breakers, cables and modules.
 - **Orders:** designs cost nothing; ordering one pays for its parts. A truck
-  brings the servers after hours or days, depending on the slowest part, and
-  they wait in storage until racks arrive in a later version. You can cancel
-  until then.
+  brings the goods after hours or days, depending on the slowest part, and they
+  wait in the store. You can cancel until they arrive.
+
+### Racks, power and cables
+
+1. **Make room.** The store is small. Add shelving from the Build window.
+2. **Run trays** for power and data from where the lines come in to where the
+   racks will stand. Cables between racks only go along trays.
+3. **Order** what you need in Servers: a rack, a wall panel, breakers, power
+   strips (PDUs), a switch and servers.
+4. **Place** a rack on the floor and the panel on a wall (**Racks**, `K`).
+   Click a rack in the map to open it, then click a unit to mount equipment.
+5. **Power:** open the panel (`P`, or click it) to give each strip a breaker.
+   Then, on a rack's rear, plug each server and switch into an outlet.
+6. **Network:** on the rear, click a port, then a port that lights up, and pick
+   a cable. Link servers to a switch, and a switch to the internet. Buttons
+   repeat a job across the rack.
+
+A technician drives out and works through your jobs one at a time. Orders can be
+queued while paused. Watch the loads: an overloaded breaker trips after a while
+and stays off until you reset it. A load test shows what a rack draws when busy.
+Click a tray to light up the cables in it, and use **Choose way** when a cable
+should take a particular route. See [the electrical notes](docs/ELECTRICAL.md);
+the values are a game's, not an installation guide.
+
+To see two racks already cabled, run:
+
+```sh
+opendc --start base:start/starter_room --commands docs/examples/racks.toml
+```
 
 Floored tiles count as indoors. Trays only go indoors, and under-floor trays need
 a raised floor.
@@ -83,6 +112,8 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 | `G` | Build window |
 | `U` | Utilities window |
 | `V` | Servers window |
+| `K` | Racks window; finishes choosing a cable's way |
+| `P` | Electrical panel window |
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
 | `M` | Mods report |
@@ -93,7 +124,7 @@ see what it does. Drag a window by its title bar. Settings are not saved yet.
 | `C` | Walls: cutaway, full height, hidden |
 | `N` | Day and night tint on or off |
 | `Home` | Reset the view |
-| `Esc` | Cancel a drag, else put the tool away, else close the front window (quit from Settings or close the game window) |
+| `Esc` | Cancel a drag, else put the tool away, else close the front window, else stop lighting a cable (quit from Settings or close the game window) |
 
 ## Download a test build
 

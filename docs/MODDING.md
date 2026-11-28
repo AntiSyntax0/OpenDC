@@ -111,10 +111,13 @@ socket that boards still use disables the mod that removed it.
 
 ## Command scripts
 
-`--commands file.toml` applies building commands to a new game, which is handy for
-testing a mod's content. `--design <id>` opens the server builder on one of the
+`--commands file.toml` applies commands to a new game, which is handy for testing
+a mod's content. An entry with `wait = 90` lets 90 game minutes pass, and one
+with `order`, `count` and `name` orders a ready-made server design. `--design <id>` opens the server builder on one of the
 ready-made designs, to check a mod's parts. See
-[the example](examples/campus.toml). Add `--advance 90` to let 90 game minutes
+the [building](examples/campus.toml) and [racks and cabling](examples/racks.toml)
+examples. `--rack <number>` (with `--front` or `--port`) and `--show-cable <number>`
+open a rack or light up a cable. Add `--advance 90` to let 90 game minutes
 pass afterwards, for example to see the builders at work. This is a developer tool, not the mod
 scripting API.
 
@@ -154,13 +157,22 @@ basis points (hundredths of a percent).
 | `psu` | `form_factor`, `watts`, `efficiency_20`, `efficiency_50`, `efficiency_100` (tenths of a percent) |
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
 | `server_design` | `chassis`, `board`, `parts` (each a `slot`, a `part` and a `count?`) |
-| `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps` |
+| `region` | `phase_volts`, `line_volts`, `hertz`, `continuous_percent`, `hold_percent` |
+| `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?` |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `pull_overs?` (one-tile-wide rectangles beside a road, where trucks stop), `plot` (a rectangle), `building?` |
 | `flooring` | `price`, `raised`, `build_minutes`, `sprite` |
 | `wall` | `price`, `door`, `build_minutes`, `sprite` (a name prefix) |
 | `tray` | `price`, `carries` (`power`, `data`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
+| `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
+| `rack` | `units`, `side_slots?`, `store_units`, `sprite` (a name prefix) |
+| `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`) |
+| `pdu` | `regions`, `amps`, `poles`, `c13_outlets?`, `c19_outlets?`, `rack_units` (0 hangs in a side slot) |
+| `panel` | `regions`, `main_amps`, `slots` (pole spaces), `store_units` |
+| `breaker` | `regions`, `amps`, `poles` |
+| `cable` | `medium` (`copper`, `dac`, `multimode`, `singlemode`, `cord`, `feed`), `lengths_m` (shortest first), `price_per_m`, `reach?` (copper: `speed_mbps` and `metres`), `port?` and `speed_mbps?` (DAC), `inlet?` (cords) |
+| `transceiver` | `port`, `speed_mbps`, `fiber` (`multimode`, `singlemode`), `reach_m` |
 | `provider` | none |
-| `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit) |
+| `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `handoff?` (a port group; internet only, copper gigabit if left out), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit) |
 
 `build_minutes` is how long the builders take over one tile or tile edge, in game
 minutes up to a week (10080). With 0 it is built at once.
@@ -220,8 +232,12 @@ A site's optional `building` has `area`, `floor`, `wall`, `door`, `doors?` (edge
 on its outline) and `hookups?` (each a `plan` and an edge on a plain outside
 wall). See [`sites.toml`](../mods/base/data/sites.toml).
 
-Racks, switches, cables, power equipment and contracts will be added as their
-game systems arrive.
+Racks, switches, power gear, cables and modules are parts for sale, so they also
+take the fields for parts above. A cable's `price` is paid per cable, plus
+`price_per_m` for each metre. How the electrical and cable figures are used is in
+[ELECTRICAL.md](ELECTRICAL.md). Shelving is a building material, like flooring.
+
+Contracts will be added with the economy.
 
 ## Sprites
 
@@ -272,6 +288,25 @@ Notes:
   sprites ending in `_x_full`, `_y_full`, `_x_low` and `_y_low`. A tray's is a
   prefix for five ending in `_hub` and `_arm_0` to `_arm_3`; arm 0 points toward
   +x as the view is rotated, then +y, -x and -y.
+
+### Racks and what is in them
+
+- A rack's `sprite` is a prefix for four sprites ending in `_0` to `_3`: the
+  front faces down right, down left, up left and up right as seen. `shelving`'s
+  is a prefix for two, ending in `_x` and `_y`.
+- Panels use `panel_x` and `panel_y`.
+- Equipment in a rack is drawn with fixed names, one for the left face and one
+  (`_l` or `_r`) for the right: `unit_front_<kind>_<height>` and
+  `unit_rear_<kind>_<height>`.
+- Cable in a tray uses `bundle_<power or data>_<overhead or underfloor>_` followed
+  by `hub` or `arm_0` to `arm_3`.
+- The technician uses `truck_tech_0` to `truck_tech_3`, `worker_tech_walk_0` and
+  `_1`, and `worker_tech_work_0` and `_1`.
+
+All of these are listed in
+[`sprites.toml`](../mods/base/data/sprites.toml). Modded racks and shelving can
+bring their own sprites; panels, equipment fronts and cable bundles can only be
+repainted.
 
 ### Font and icons
 

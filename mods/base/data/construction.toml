@@ -79,3 +79,12 @@ carries = "data"
 mount = "underfloor"
 capacity = 96
 sprite = "base:sprite/tray_data_underfloor"
+
+[[shelving]]
+id = "steel"
+name = "Steel shelving"
+description = "Boltless racking for the store room. Each unit adds room for 30 store units."
+price = 120
+build_minutes = 15
+store_units = 30
+sprite = "base:sprite/shelving"

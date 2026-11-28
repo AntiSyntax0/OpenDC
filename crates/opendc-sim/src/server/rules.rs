@@ -55,7 +55,7 @@ pub fn part_listing<'a>(registry: &'a Registry, id: &Id) -> Option<&'a Listing> 
 
 /// Why a part cannot be bought on a date, if it cannot.
 pub fn unavailable(registry: &Registry, id: &Id, date: Date) -> Option<Reason> {
-    let Some(listing) = part_listing(registry, id) else {
+    let Some(listing) = registry.listing(id) else {
         return Some(Reason::new("rule.unknown_part", [id.to_string()]));
     };
     if let Some(from) = listing.available_from.filter(|&from| date < from) {

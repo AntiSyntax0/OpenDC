@@ -98,6 +98,10 @@ pub fn quantity(field: &str, value: i64) -> String {
         "mt" => format!("{value} MT/s"),
         "mhz" => format!("{} GHz", scaled(value, 1000)),
         "mm" => format!("{value} mm"),
+        "m" => format!("{value} m"),
+        "volts" => format!("{value} V"),
+        "amps" => format!("{value} A"),
+        _ if field == "lengths_m" || field == "metres" => format!("{value} m"),
         _ if field.starts_with("efficiency_") => format!("{}%", scaled(value, 10)),
         "iops" => grouped(value.unsigned_abs()),
         _ if field == "watts" => format!("{value} W"),
@@ -116,6 +120,11 @@ fn group(table: &toml::Table, strings: &Strings) -> Option<String> {
         }
         return Some(text);
     }
+    if let Some(metres) = number("metres") {
+        let speed = quantity("speed_mbps", number("speed_mbps")?);
+        let values = [speed.as_str(), &metres.to_string()];
+        return Some(crate::hud::words::fill(strings, "ui.reach", &values));
+    }
     let port = table.get("port")?.as_str()?;
     Some(format!(
         "{} \u{d7} {} {}",
@@ -127,6 +136,8 @@ fn group(table: &toml::Table, strings: &Strings) -> Option<String> {
 
 fn readable(field: &str, value: &Value, registry: &Registry, strings: &Strings) -> String {
     match value {
+        // Paid by the metre, unlike other lengths.
+        Value::Integer(n) if field == "price_per_m" => money(Money::from_units(*n)),
         Value::Integer(n) => quantity(field, *n),
         Value::Boolean(b) => strings.get(if *b { "ui.yes" } else { "ui.no" }),
         Value::String(text) => {
@@ -176,8 +187,9 @@ fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
     let price = money(Money::from_units(part.listing.price));
     let mut fields: Vec<(&String, &Value)> = part.fields.iter().collect();
     // Something there is none of is left out.
-    // A board's layout is a drawing, not a figure to read.
-    fields.retain(|(name, _)| name.as_str() != "layout");
+    // A board's layout and a rack's sprite are drawings, not figures to
+    // read.
+    fields.retain(|(name, _)| !matches!(name.as_str(), "layout" | "sprite"));
     fields.retain(|(_, value)| match value {
         Value::Integer(n) => *n != 0,
         Value::Array(list) => !list.is_empty(),

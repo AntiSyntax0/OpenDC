@@ -4,6 +4,8 @@ mod catalog;
 mod cli;
 mod clock;
 mod daylight;
+mod fixtures;
+mod gear;
 mod hud;
 mod mods;
 mod scene;
@@ -49,7 +51,7 @@ pub fn load() -> Result<(LoadOutcome, Vec<String>, art::Art)> {
     Ok((outcome, unreadable, art))
 }
 
-pub use crate::hud::starts;
+pub use crate::hud::{starts, usual_region};
 
 /// The start named on the command line, or else the first on offer.
 pub fn chosen_start(registry: &Registry, options: &Options) -> Result<Id> {
@@ -66,14 +68,27 @@ pub fn chosen_start(registry: &Registry, options: &Options) -> Result<Id> {
     }
 }
 
+/// The region named on the command line, or else the usual one.
+pub fn chosen_region(registry: &Registry, options: &Options) -> Result<Id> {
+    match &options.region {
+        Some(name) => {
+            let id: Id = name.parse().map_err(anyhow::Error::msg)?;
+            anyhow::ensure!(registry.region.contains_key(&id), "there is no region {id}");
+            Ok(id)
+        }
+        None => Ok(usual_region()),
+    }
+}
+
 /// A new game as the command line asks for it.
 pub fn new_clock(registry: &Registry, options: &Options, minute: u32) -> Result<clock::Clock> {
     let start = chosen_start(registry, options)?;
-    let mut clock = clock::Clock::new(registry, &start, minute)?;
+    let region = chosen_region(registry, options)?;
+    let mut clock = clock::Clock::new(registry, &start, &region, minute)?;
     if let Some(path) = &options.commands {
         script::run(registry, &mut clock, path)?;
     }
-    clock.skip(options.advance);
+    clock.skip(registry, options.advance);
     Ok(clock)
 }
 
@@ -124,12 +139,23 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         let command = tools::command(registry, tool, options.remove, drag)?;
         Some(tools::preview(clock.game(), registry, &command))
     });
+    let mut hud = hud::Hud::new(&outcome, &unreadable);
+    let world = hud::World {
+        registry,
+        game: clock.game(),
+    };
+    hud.shown_link = options.show_cable;
+    if let Some(rack) = options.rack {
+        hud.preset_rack(rack, options.front, &options.ports);
+    }
+    let mut marks = preview.as_ref().map_or_else(Vec::new, |p| p.marks.clone());
+    marks.extend(hud.route_marks(&world, false));
     let life = site_life::observe(registry, clock.game(), 0.0);
     let view = scene::View {
         walls: options.walls,
         light,
         hover: options.hover,
-        marks: preview.as_ref().map_or(&[], |p| &p.marks),
+        marks: &marks,
         life: &life,
     };
     let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
@@ -146,7 +172,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     let interface_point =
         |(x, y): (i32, i32)| -> (i32, i32) { (x / scale as i32, y / scale as i32) };
     ui.pointer_moved(options.pointer.map(interface_point));
-    let mut hud = hud::Hud::new(&outcome, &unreadable);
+    if options.rack.is_some() {
+        hud::Screen::Rack.open(&mut ui);
+    }
     if open_design(&mut hud, registry, options)? {
         hud::Screen::Servers.open(&mut ui);
     }
@@ -168,13 +196,10 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         tile: options.hover,
         tool,
         remove: options.remove,
+        shown: hud.shown_text(&world),
         quote: preview.as_ref().and_then(tools::Preview::label),
         refused: None,
         pointer: drag_end,
-    };
-    let world = hud::World {
-        registry,
-        game: clock.game(),
     };
     let mut draw = |now, frame: &mut Frame| {
         ui.pass(Event::Idle, now, &art.interface.skin, frame, |pass| {

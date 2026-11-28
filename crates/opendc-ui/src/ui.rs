@@ -553,6 +553,12 @@ impl Pass<'_> {
         self.ui.scroll.remove(&(self.surface, id));
     }
 
+    /// Scrolls a list so that `row` is at the top, or as near as it can be.
+    pub fn scroll_to(&mut self, id: WidgetId, row: usize) {
+        let row = i32::try_from(row).unwrap_or(i32::MAX);
+        self.ui.scroll.insert((self.surface, id), row);
+    }
+
     fn finish(mut self) {
         // The tooltip waits until the pointer has rested on one widget.
         match (self.hovered, self.ui.resting) {

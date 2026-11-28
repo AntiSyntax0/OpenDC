@@ -1,7 +1,8 @@
 //! Checks that need the whole registry: references and sensible values.
 
 use crate::defs::{
-    BoardLayout, FormFactorUse, Media, Motherboard, NetPorts, Service, Site, board_size,
+    BoardLayout, FormFactorUse, Media, Medium, Motherboard, NetPorts, PortType, Service, Site,
+    board_size,
 };
 use crate::geom::{Edge, Tile};
 use crate::{Id, Registry};
@@ -27,6 +28,14 @@ const MAX_KWH_PRICE_MILLS: u32 = 1_000_000;
 pub const WALL_SPRITES: [&str; 4] = ["_x_full", "_y_full", "_x_low", "_y_low"];
 /// The ends of the sprite names that make up a cable tray.
 pub const TRAY_SPRITES: [&str; 5] = ["_hub", "_arm_0", "_arm_1", "_arm_2", "_arm_3"];
+
+/// The ends of the sprite names of a rack, one for each way it can face.
+pub const RACK_SPRITES: [&str; 4] = ["_0", "_1", "_2", "_3"];
+/// The ends of the sprite names of shelving.
+pub const SHELF_SPRITES: [&str; 2] = ["_x", "_y"];
+
+const MAX_RACK_UNITS: u8 = 48;
+const MAX_CABLE_M: u16 = 1000;
 
 pub(crate) struct Problem {
     /// Entry that is wrong.
@@ -296,6 +305,13 @@ impl Checker<'_> {
         }
     }
 
+    fn regions(&mut self, regions: &[Id]) {
+        self.require(!regions.is_empty(), "is used in no region");
+        for id in regions {
+            self.reference(id, "region", self.registry.region.contains_key(id));
+        }
+    }
+
     fn ports(&mut self, ports: &NetPorts) {
         self.positive(&[
             ("port count", ports.count.into()),
@@ -449,6 +465,93 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.socket(s);
         }
     });
+    each!(rack, |check, r| {
+        check.positive(&[
+            ("units", r.units.into()),
+            ("store_units", r.store_units.into()),
+        ]);
+        check.require(r.units <= MAX_RACK_UNITS, "'units' is above 48");
+        check.require(r.side_slots <= 4, "'side_slots' is above 4");
+        check.sprite_set(&r.sprite, &RACK_SPRITES);
+    });
+    each!(switch, |check, s| {
+        check.positive(&[
+            ("rack_units", s.rack_units.into()),
+            ("inlets", s.inlets.into()),
+        ]);
+        check.require(s.inlets <= 2, "'inlets' is above 2");
+        check.require(s.idle_w <= s.max_w, "idles above its most");
+        check.require(!s.ports.is_empty(), "has no ports");
+        let count: u32 = s.ports.iter().map(|p| u32::from(p.count)).sum();
+        check.require(count <= 128, "has more than 128 ports");
+        for ports in &s.ports {
+            check.ports(ports);
+        }
+    });
+    each!(pdu, |check, p| {
+        check.positive(&[("amps", p.amps.into())]);
+        check.require((1..=3).contains(&p.poles), "'poles' must be 1 to 3");
+        let outlets = u16::from(p.c13_outlets) + u16::from(p.c19_outlets);
+        check.require((1..=64).contains(&outlets), "needs 1 to 64 outlets");
+        check.require(p.rack_units <= 4, "'rack_units' is above 4");
+        check.regions(&p.regions);
+    });
+    each!(panel, |check, p| {
+        check.positive(&[
+            ("main_amps", p.main_amps.into()),
+            ("slots", p.slots.into()),
+            ("store_units", p.store_units.into()),
+        ]);
+        check.require(p.slots <= 84, "'slots' is above 84");
+        check.regions(&p.regions);
+    });
+    each!(breaker, |check, b| {
+        check.positive(&[("amps", b.amps.into())]);
+        check.require((1..=3).contains(&b.poles), "'poles' must be 1 to 3");
+        check.regions(&b.regions);
+    });
+    each!(cable, |check, c| {
+        check.money(&[c.price_per_m]);
+        let ordered = c.lengths_m.windows(2).all(|w| w[0] < w[1]);
+        check.require(
+            ordered
+                && (1..=32).contains(&c.lengths_m.len())
+                && c.lengths_m.iter().all(|l| (1..=MAX_CABLE_M).contains(l)),
+            "'lengths_m' must be 1 to 32 lengths of 1 to 1000 m, shortest first",
+        );
+        check.require(
+            (c.medium == Medium::Copper) != c.reach.is_empty(),
+            "copper, and only copper, lists its 'reach'",
+        );
+        check.require(
+            c.reach.iter().all(|r| r.speed_mbps > 0 && r.metres > 0),
+            "'reach' speeds and distances must be more than zero",
+        );
+        let dac = c.medium == Medium::Dac;
+        check.require(
+            c.port.is_some() == dac && c.speed_mbps.is_some() == dac,
+            "DAC, and only DAC, has a 'port' and a 'speed_mbps'",
+        );
+        check.require(
+            c.port != Some(PortType::Rj45) && c.speed_mbps != Some(0),
+            "a DAC needs a cage and a speed",
+        );
+        check.require(
+            c.inlet.is_some() == (c.medium == Medium::Cord),
+            "cords, and only cords, have an 'inlet'",
+        );
+    });
+    each!(transceiver, |check, t| {
+        check.positive(&[
+            ("speed_mbps", t.speed_mbps.into()),
+            ("reach_m", t.reach_m.into()),
+        ]);
+        check.require(t.port != PortType::Rj45, "needs a cage, not 'rj45'");
+        check.require(
+            matches!(t.fiber, Medium::Multimode | Medium::Singlemode),
+            "'fiber' must be 'multimode' or 'singlemode'",
+        );
+    });
     for (id, s) in &registry.sprite {
         let mut check = Checker {
             registry,
@@ -528,6 +631,13 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             p.express_days.is_none_or(|days| days < p.install_days),
             "an express installation must be faster",
         );
+        if let Some(handoff) = &p.handoff {
+            check.require(
+                p.service == Service::Internet,
+                "only internet plans have a 'handoff'",
+            );
+            check.ports(handoff);
+        }
         check.require(p.uptime_bps <= 10_000, "'uptime_bps' is above 100%");
         check.require(
             p.kwh_price_mills <= MAX_KWH_PRICE_MILLS,
@@ -537,6 +647,24 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             p.service == Service::Power || p.kwh_price_mills == 0,
             "only power plans have an energy price",
         );
+    });
+    plain!(region, |check, r| {
+        check.positive(&[
+            ("phase_volts", r.phase_volts.into()),
+            ("line_volts", r.line_volts.into()),
+            ("hertz", r.hertz.into()),
+        ]);
+        check.require(r.line_volts >= r.phase_volts, "'line_volts' is too low");
+        check.require(
+            (50..=150).contains(&r.continuous_percent) && (100..=150).contains(&r.hold_percent),
+            "percentages are out of range",
+        );
+    });
+    plain!(shelving, |check, s| {
+        check.money(&[s.price]);
+        check.build_time(s.build_minutes);
+        check.positive(&[("store_units", s.store_units.into())]);
+        check.sprite_set(&s.sprite, &SHELF_SPRITES);
     });
     plain!(server_design, |check, d| {
         use crate::defs::SlotKind;

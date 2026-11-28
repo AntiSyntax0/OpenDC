@@ -1,0 +1,686 @@
+//! The rack window: a rack seen from the front or the back, with its
+//! equipment and ports, and what can be done with whatever is picked.
+
+pub mod cabling;
+pub mod context;
+
+use opendc_data::defs::Inlet;
+use opendc_data::geom::Tile;
+use opendc_sim::plant::{
+    DeviceState, End, Gear, Kind, Network, Place, PowerFlow, device_inlets, device_outlets,
+    device_ports,
+};
+use opendc_sim::{Command, GameState};
+use opendc_ui::{Pass, Rect, WidgetId, theme};
+
+use super::words::{fill, name_of};
+use super::{Action, Hud, Screen, World};
+use crate::catalog::{bandwidth, quantity};
+use crate::gear::{cable_color, cage_color, end_label, label, medium_of, model};
+
+/// The part of the window that shows the rack.
+const VIEW_WIDTH: i32 = 404;
+const UNIT_ROW: i32 = 13;
+const BUTTON: i32 = 16;
+/// Where names and ports start on a row, after the unit number.
+const NAME_AT: i32 = 18;
+const NAME_WIDTH: i32 = 72;
+const PORTS_AT: i32 = 94;
+/// The room for ports on a row that has a scrollbar.
+const PORTS_WIDTH: i32 = 296;
+const PORT_PITCH: i32 = 6;
+const UNIT_LIST: WidgetId = WidgetId("rack.units", 0);
+
+const LIT: opendc_render::Rgba = [90, 240, 90, 255];
+const PICKED: opendc_render::Rgba = [250, 220, 70, 255];
+const LED_GOOD: opendc_render::Rgba = [70, 220, 90, 255];
+const LED_BAD: opendc_render::Rgba = [230, 60, 40, 255];
+const LED_OFF: opendc_render::Rgba = [90, 90, 90, 255];
+const EMPTY_UNIT: opendc_render::Rgba = [150, 142, 124, 255];
+
+/// What has been clicked on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Selection {
+    #[default]
+    Rack,
+    /// An empty unit, counted from 1.
+    Unit(u8),
+    /// An empty place beside the rails.
+    Side(u8),
+    Gear(u32),
+    Link(u32),
+}
+
+#[derive(Default)]
+pub struct RackState {
+    pub rack: Option<u32>,
+    pub front: bool,
+    pub selection: Selection,
+    /// The first of two ports being joined. It stays while looking at other
+    /// racks.
+    pub first: Option<End>,
+    pub second: Option<End>,
+    /// Tiles the cable being planned must run through, in order.
+    pub via: Vec<Tile>,
+    /// The chosen way of joining the two ports.
+    option: usize,
+    /// The rack whose list has been scrolled to its equipment.
+    scrolled: Option<u32>,
+    cache: Option<context::Cache>,
+}
+
+impl RackState {
+    /// Forgets the ports being joined.
+    pub fn cancel_cable(&mut self) {
+        self.first = None;
+        self.second = None;
+        self.via.clear();
+        self.option = 0;
+    }
+
+    /// A port was clicked.
+    fn click_port(&mut self, world: &World<'_>, end: End) {
+        if let Some((link, _)) = world.game.plant().link_at(end) {
+            self.cancel_cable();
+            self.selection = Selection::Link(link);
+            return;
+        }
+        match self.first {
+            Some(first) if first == end => self.cancel_cable(),
+            Some(first) if cabling::could_join(world.registry, world.game, first, end) => {
+                self.second = Some(end);
+                self.via.clear();
+                self.option = 0;
+            }
+            _ => {
+                self.cancel_cable();
+                self.first = Some(end);
+            }
+        }
+    }
+}
+
+/// The racks that stand somewhere, in order of their numbers.
+pub fn standing_racks(game: &GameState) -> Vec<u32> {
+    let mut racks: Vec<(u32, u32)> = game
+        .plant()
+        .gear()
+        .filter(|(_, g)| matches!((&g.kind, g.place), (Kind::Rack(_), Place::Floor { .. })))
+        .map(|(id, g)| (g.number, id))
+        .collect();
+    racks.sort_unstable();
+    racks.into_iter().map(|(_, id)| id).collect()
+}
+
+/// What the window knows about the state of things this moment.
+struct Live {
+    power: PowerFlow,
+    network: Network,
+}
+
+/// How a port is to be drawn.
+#[derive(Clone, Copy)]
+struct PortLook {
+    face: opendc_render::Rgba,
+    /// The cable's color, if one is plugged in, and whether it is in yet.
+    cable: Option<(opendc_render::Rgba, bool)>,
+}
+
+impl Hud {
+    /// Shows a rack in the rack window.
+    pub fn show_rack(&mut self, rack: u32) {
+        if self.racks.rack != Some(rack) {
+            self.racks.selection = Selection::Rack;
+        }
+        self.racks.rack = Some(rack);
+    }
+
+    pub(super) fn rack_window(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        actions: &mut Vec<Action>,
+    ) {
+        let title = self.strings.get("ui.window.rack");
+        let area = pass.window(Screen::Rack.id(), &title, theme::TITLE_BLUE);
+        let racks = standing_racks(world.game);
+        let Some(&first) = racks.first() else {
+            let text = self.strings.get("ui.rack.none");
+            for (i, line) in pass.font().wrap(&text, area.w - 8).iter().enumerate() {
+                let y = area.y + 4 + i as i32 * 10;
+                pass.text(area.x + 4, y, line, theme::TEXT);
+            }
+            return;
+        };
+        let chosen = self
+            .racks
+            .rack
+            .filter(|r| racks.contains(r))
+            .unwrap_or(first);
+        self.racks.rack = Some(chosen);
+        self.forget_missing(world);
+        let live = Live {
+            power: world.game.power_flow(world.registry),
+            network: world.game.network(world.registry),
+        };
+        self.rack_bar(pass, world, area, &racks, chosen, actions);
+        // The bar may have turned to another rack.
+        let chosen = self.racks.rack.unwrap_or(chosen);
+        let view = Rect::new(area.x, area.y + BUTTON + 3, VIEW_WIDTH, area.h - BUTTON - 3);
+        self.rack_view(pass, world, view, chosen, &live);
+        let x = view.right() + 4;
+        let side = Rect::new(x, view.y, area.right() - x, view.h);
+        self.rack_context(pass, world, side, chosen, &live, actions);
+    }
+
+    /// Drops picks of things that have gone.
+    fn forget_missing(&mut self, world: &World<'_>) {
+        let plant = world.game.plant();
+        let state = &mut self.racks;
+        let gone = match state.selection {
+            Selection::Gear(id) => plant.item(id).is_none_or(|g| g.place == Place::Store),
+            Selection::Link(id) => plant.link(id).is_none(),
+            _ => false,
+        };
+        if gone {
+            state.selection = Selection::Rack;
+        }
+        let usable = |end: End| {
+            let there = match end {
+                End::Uplink { .. } => plant
+                    .port_at(world.registry, world.game.campus(), end)
+                    .is_some(),
+                _ => end
+                    .gear()
+                    .and_then(|id| plant.item(id))
+                    .is_some_and(|g| g.place != Place::Store),
+            };
+            there && plant.link_at(end).is_none()
+        };
+        if state.first.is_some_and(|e| !usable(e)) {
+            state.cancel_cable();
+        }
+        if state.second.is_some_and(|e| !usable(e)) {
+            state.second = None;
+            state.via.clear();
+        }
+    }
+
+    /// The line along the top: which rack, which side, and jobs for the whole
+    /// rack.
+    fn rack_bar(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        area: Rect,
+        racks: &[u32],
+        chosen: u32,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let at = racks.iter().position(|&r| r == chosen).unwrap_or(0);
+        let step = |by: usize| racks[(at + by) % racks.len()];
+        let back = Rect::new(area.x, area.y, 16, BUTTON);
+        let name = Rect::new(area.x + 17, area.y, 100, BUTTON);
+        let forward = Rect::new(area.x + 118, area.y, 16, BUTTON);
+        let mut turn = None;
+        let tip = strings.get("ui.rack.previous");
+        if pass.button(WidgetId("rack.back", 0), back, "<", false, &tip) {
+            turn = Some(step(racks.len() - 1));
+        }
+        let text = crate::gear::label_of(strings, world.game, chosen);
+        let x = name.x + (name.w - pass.font().width(&text)) / 2;
+        pass.text(x, name.y + 4, &text, theme::HEADING);
+        let tip = strings.get("ui.rack.next");
+        if pass.button(WidgetId("rack.forward", 0), forward, ">", false, &tip) {
+            turn = Some(step(1));
+        }
+        for (i, (front, key)) in [(true, "ui.rack.front"), (false, "ui.rack.rear")]
+            .into_iter()
+            .enumerate()
+        {
+            let rect = Rect::new(area.x + 142 + 62 * i as i32, area.y, 60, BUTTON);
+            let on = self.racks.front == front;
+            if pass.button(
+                WidgetId("rack.side", i as u32),
+                rect,
+                &strings.get(key),
+                on,
+                "",
+            ) {
+                self.racks.front = front;
+            }
+        }
+
+        let plan = world
+            .game
+            .plant()
+            .plan_rack_power(world.registry, world.game.campus(), chosen);
+        let rect = Rect::new(area.x + 272, area.y, VIEW_WIDTH - 272, BUTTON);
+        let count = plan.len().to_string();
+        let text = strings.with("ui.rack.plug_in", &count);
+        let command = Command::Connect { links: plan };
+        let quote = world.game.quote(world.registry, &command);
+        let empty = matches!(&command, Command::Connect { links } if links.is_empty());
+        let (enabled, tip) = if empty {
+            (false, strings.get("ui.rack.plug_in_none"))
+        } else {
+            let price = crate::catalog::money(quote.cost);
+            match quote.error {
+                None => (true, strings.with("ui.rack.plug_in_tip", &price)),
+                Some(error) => (false, strings.get(error.key())),
+            }
+        };
+        let id = WidgetId("rack.plug_in", 0);
+        if super::servers::action_button(pass, id, rect, &text, enabled, &tip) {
+            actions.push(Action::Issue(command));
+        }
+        if let Some(rack) = turn {
+            self.show_rack(rack);
+        }
+    }
+
+    fn rack_view(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        area: Rect,
+        rack: u32,
+        live: &Live,
+    ) {
+        let plant = world.game.plant();
+        let Some(Kind::Rack(part)) = plant.item(rack).map(|g| &g.kind) else {
+            return;
+        };
+        let Some(spec) = world.registry.rack.get(part).map(|r| &r.spec.item) else {
+            return;
+        };
+        let (units, side_slots) = (spec.units, i32::from(spec.side_slots));
+        let side_height = side_slots * UNIT_ROW + if side_slots > 0 { 4 } else { 0 };
+        let list = Rect::new(area.x, area.y, area.w, area.h - side_height);
+
+        // Which gear is in each unit, lowest first.
+        let mut filled: Vec<Option<(u32, &Gear, u8)>> = vec![None; usize::from(units) + 1];
+        let mut highest = 0;
+        for (id, gear) in plant.mounted(rack) {
+            if let Place::Rack { unit, .. } = gear.place {
+                let height = plant.height_of(world.registry, gear).max(1);
+                for u in unit..unit.saturating_add(height).min(units + 1) {
+                    filled[usize::from(u)] = Some((id, gear, height));
+                    highest = highest.max(u);
+                }
+            }
+        }
+        // The list opens on the lowest units, where equipment goes first, and
+        // follows the selection to a rack the first time.
+        if self.racks.scrolled != Some(rack) {
+            self.racks.scrolled = Some(rack);
+            let visible = ((list.h - 2) / UNIT_ROW).max(1) as usize;
+            let top = usize::from(highest).max(visible.min(usize::from(units)));
+            pass.scroll_to(UNIT_LIST, usize::from(units) - top);
+        }
+
+        let selection = self.racks.selection;
+        let selected_row = match selection {
+            Selection::Unit(unit) if unit <= units => Some(usize::from(units - unit)),
+            _ => None,
+        };
+        let mut clicked_port = None;
+        let mut clicked_gear = None;
+        let state = &self.racks;
+        let strings = &self.strings;
+        let clicked = pass.list(
+            UNIT_LIST,
+            list,
+            UNIT_ROW,
+            usize::from(units),
+            Some(selected_row.unwrap_or(usize::MAX)),
+            |pass, i, row, _| {
+                let unit = units - i as u8;
+                let number = unit.to_string();
+                let x = row.x + 14 - pass.font().width(&number);
+                pass.text(x, row.y + 3, &number, theme::TEXT_SOFT);
+                let slab = Rect::new(row.x + NAME_AT - 2, row.y, row.w - NAME_AT + 2, row.h);
+                let Some((id, gear, height)) = filled[usize::from(unit)] else {
+                    pass.fill(Rect::new(slab.x, row.bottom() - 1, slab.w, 1), EMPTY_UNIT);
+                    return;
+                };
+                let Place::Rack { unit: lowest, .. } = gear.place else {
+                    return;
+                };
+                let top = lowest + height - 1;
+                let chosen = selection == Selection::Gear(id);
+                let face = if chosen {
+                    theme::SELECTED
+                } else {
+                    face_color(gear)
+                };
+                // A line between one device and the next.
+                let trim = i32::from(unit == lowest);
+                pass.fill(Rect::new(slab.x, row.y, slab.w, row.h - trim), face);
+                if unit != top {
+                    return;
+                }
+                let name = pass.font().fit(&label(strings, gear), NAME_WIDTH);
+                let ink = if gear.installed {
+                    theme::TEXT_LIGHT
+                } else {
+                    theme::WELL
+                };
+                pass.text(row.x + NAME_AT, row.y + 3, &name, ink);
+                if state.front {
+                    let led = led_color(live, id, gear);
+                    pass.fill(Rect::new(row.right() - 8, row.y + 4, 4, 4), led);
+                    let watts = live.power.devices.get(&id).map_or(0, |d| d.watts);
+                    let watts = if gear.installed && watts > 0 {
+                        quantity("watts", i64::from(watts))
+                    } else if gear.installed {
+                        String::new()
+                    } else {
+                        strings.get("ui.rack.not_yet")
+                    };
+                    let w = pass.font().width(&watts);
+                    pass.text(row.right() - 12 - w, row.y + 3, &watts, ink);
+                    let text = pass
+                        .font()
+                        .fit(model(world.registry, gear), row.w - PORTS_AT - w - 20);
+                    pass.text(row.x + PORTS_AT, row.y + 3, &text, ink);
+                } else {
+                    let ports = Rect::new(row.x + PORTS_AT, row.y + 1, PORTS_WIDTH, row.h - 3);
+                    if let Some(end) = ports_of(pass, world, state, strings, ports, id, gear) {
+                        clicked_port = Some(end);
+                    }
+                }
+                let name_area = Rect::new(row.x, row.y, PORTS_AT - 2, row.h);
+                let tip = format!("{}: {}", label(strings, gear), model(world.registry, gear));
+                let key = WidgetId("rack.name", id);
+                if pass.region(key, name_area, &tip).1 {
+                    clicked_gear = Some(id);
+                }
+            },
+        );
+        let clicked_unit = clicked.map(|i| {
+            let unit = units - i as u8;
+            filled[usize::from(unit)].map_or(Selection::Unit(unit), |(id, ..)| Selection::Gear(id))
+        });
+
+        // Power strips beside the rails.
+        let mut clicked_side = None;
+        for slot in 0..side_slots {
+            let y = list.bottom() + 4 + slot * UNIT_ROW;
+            let row = Rect::new(area.x, y, area.w, UNIT_ROW - 1);
+            let held = plant.mounted(rack).find(
+                |(_, g)| matches!(g.place, Place::Side { slot: s, .. } if i32::from(s) == slot),
+            );
+            let chosen = match held {
+                Some((id, _)) => selection == Selection::Gear(id),
+                None => selection == Selection::Side(slot as u8),
+            };
+            pass.fill(row, if chosen { theme::SELECTED } else { theme::WELL });
+            let name_area = Rect::new(row.x, row.y, PORTS_AT - 2, row.h);
+            match held {
+                Some((id, gear)) => {
+                    pass.fill(
+                        name_area,
+                        if chosen {
+                            theme::SELECTED
+                        } else {
+                            face_color(gear)
+                        },
+                    );
+                    let name = pass.font().fit(&label(strings, gear), name_area.w - 6);
+                    pass.text(row.x + 3, row.y + 2, &name, theme::TEXT_LIGHT);
+                    if pass.region(WidgetId("rack.name", id), name_area, "").1 {
+                        clicked_gear = Some(id);
+                    }
+                    if !self.racks.front {
+                        let ports = Rect::new(row.x + PORTS_AT, row.y + 1, PORTS_WIDTH, row.h - 2);
+                        let state = &self.racks;
+                        if let Some(end) = ports_of(pass, world, state, strings, ports, id, gear) {
+                            clicked_port = Some(end);
+                        }
+                    }
+                }
+                None => {
+                    let number = (slot + 1).to_string();
+                    let text = strings.with("ui.rack.side_empty", &number);
+                    let ink = if chosen {
+                        theme::TEXT_LIGHT
+                    } else {
+                        theme::TEXT_SOFT
+                    };
+                    pass.text(row.x + 3, row.y + 2, &text, ink);
+                    if pass
+                        .region(WidgetId("rack.side_slot", slot as u32), row, "")
+                        .1
+                    {
+                        clicked_side = Some(Selection::Side(slot as u8));
+                    }
+                }
+            }
+        }
+
+        if let Some(end) = clicked_port {
+            self.racks.click_port(world, end);
+        } else if let Some(selection) = clicked_gear
+            .map(Selection::Gear)
+            .or(clicked_unit)
+            .or(clicked_side)
+        {
+            self.racks.cancel_cable();
+            self.racks.selection = selection;
+        }
+    }
+}
+
+fn face_color(gear: &Gear) -> opendc_render::Rgba {
+    match gear.kind {
+        Kind::Switch(_) => [44, 76, 92, 255],
+        Kind::Pdu(_) => [44, 44, 48, 255],
+        _ => [70, 72, 80, 255],
+    }
+}
+
+fn led_color(live: &Live, id: u32, gear: &Gear) -> opendc_render::Rgba {
+    if !gear.installed {
+        return LED_OFF;
+    }
+    if let Some(device) = live.power.devices.get(&id) {
+        return match device.state {
+            DeviceState::Running => LED_GOOD,
+            DeviceState::SupplyOverload => LED_BAD,
+            DeviceState::NoPower => LED_OFF,
+        };
+    }
+    match live.power.circuits.get(&id) {
+        Some(circuit) if circuit.live => LED_GOOD,
+        _ => LED_OFF,
+    }
+}
+
+fn inlet_name(inlet: Inlet) -> &'static str {
+    match inlet {
+        Inlet::C14 => "C14",
+        Inlet::C20 => "C20",
+    }
+}
+
+/// The outlet a cord with this plug goes into.
+fn outlet_name(takes: Inlet) -> &'static str {
+    match takes {
+        Inlet::C14 => "C13",
+        Inlet::C20 => "C19",
+    }
+}
+
+/// What a port is, for its tooltip.
+fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> String {
+    let plant = world.game.plant();
+    let mut text = end_label(strings, world.game, end);
+    let what = match end {
+        End::Net { .. } | End::Uplink { .. } => plant
+            .port_at(world.registry, world.game.campus(), end)
+            .map(|p| {
+                let shape = strings.value(shape_name(p.port));
+                format!("{shape} {}", bandwidth(p.speed_mbps.into()))
+            }),
+        End::Inlet { gear, inlet } => plant.item(gear).and_then(|g| {
+            device_inlets(world.registry, &g.kind)
+                .get(usize::from(inlet))
+                .map(|i| inlet_name(i.inlet).to_owned())
+        }),
+        End::Outlet { pdu, outlet } => match plant.item(pdu).map(|g| &g.kind) {
+            Some(Kind::Pdu(part)) => device_outlets(world.registry, plant.region(), part)
+                .get(usize::from(outlet))
+                .map(|o| format!("{} {} V", outlet_name(o.takes), o.volts)),
+            _ => None,
+        },
+        End::Input { .. } | End::Breaker { .. } => None,
+    };
+    if let Some(what) = what {
+        text = format!("{text}: {what}");
+    }
+    if let Some((_, link)) = plant.link_at(end) {
+        let other = if link.a == end { link.b } else { link.a };
+        let cable = format!(
+            "{} {} m",
+            name_of(world.registry, &link.cable),
+            link.length_m
+        );
+        let other = end_label(strings, world.game, other);
+        text = format!("{text}. {}", fill(strings, "ui.port.to", &[&cable, &other]));
+        if !link.installed {
+            text = format!("{text} {}", strings.get("ui.port.pending"));
+        }
+    }
+    text
+}
+
+fn shape_name(port: opendc_data::defs::PortType) -> &'static str {
+    use opendc_data::defs::PortType;
+    match port {
+        PortType::Rj45 => "rj45",
+        PortType::SfpPlus => "sfp_plus",
+        PortType::Sfp28 => "sfp28",
+        PortType::Qsfp28 => "qsfp28",
+        PortType::Qsfp56 => "qsfp56",
+        PortType::Qsfp112 => "qsfp112",
+    }
+}
+
+/// The ports on the back of a piece of gear, in a strip. Returns the one that
+/// was clicked.
+fn ports_of(
+    pass: &mut Pass<'_>,
+    world: &World<'_>,
+    state: &RackState,
+    strings: &crate::strings::Strings,
+    area: Rect,
+    id: u32,
+    gear: &Gear,
+) -> Option<End> {
+    let (registry, plant) = (world.registry, world.game.plant());
+    let look = |end: End, face| PortLook {
+        face,
+        cable: plant
+            .link_at(end)
+            .map(|(_, l)| (cable_color(medium_of(registry, &l.cable)), l.installed)),
+    };
+    let mut ports: Vec<(&'static str, End, PortLook)> = Vec::new();
+    // Where the network ports start, after a gap.
+    let mut gap_after = 0;
+    match &gear.kind {
+        Kind::Server { .. } | Kind::Switch(_) => {
+            for (i, _) in device_inlets(registry, &gear.kind).iter().enumerate() {
+                let end = End::Inlet {
+                    gear: id,
+                    inlet: i as u8,
+                };
+                ports.push(("rack.inlet", end, look(end, [40, 34, 30, 255])));
+            }
+            gap_after = ports.len();
+            for (i, port) in device_ports(registry, &gear.kind).iter().enumerate() {
+                let end = End::Net {
+                    gear: id,
+                    port: i as u16,
+                };
+                ports.push(("rack.net", end, look(end, cage_color(port.port))));
+            }
+        }
+        Kind::Pdu(part) => {
+            for (i, outlet) in device_outlets(registry, plant.region(), part)
+                .iter()
+                .enumerate()
+            {
+                let end = End::Outlet {
+                    pdu: id,
+                    outlet: i as u16,
+                };
+                let face = if outlet.takes == Inlet::C20 {
+                    [64, 44, 30, 255]
+                } else {
+                    [40, 34, 30, 255]
+                };
+                ports.push(("rack.outlet", end, look(end, face)));
+            }
+        }
+        Kind::Rack(_) | Kind::Panel(_) => {}
+    }
+    let gap = if gap_after > 0 { 6 } else { 0 };
+    let count = (ports.len() as i32).max(1);
+    let pitch = ((area.w - gap) / count).clamp(3, PORT_PITCH);
+    let mut clicked = None;
+    for (i, (kind, end, look)) in ports.into_iter().enumerate() {
+        let shift = if i >= gap_after { gap } else { 0 };
+        let rect = Rect::new(area.x + i as i32 * pitch + shift, area.y, pitch - 1, area.h);
+        if rect.right() > area.right() {
+            break;
+        }
+        let lit = state
+            .first
+            .is_some_and(|first| cabling::could_join(registry, world.game, first, end));
+        let edge = if state.first == Some(end) || state.second == Some(end) {
+            PICKED
+        } else if lit && state.second.is_none() {
+            LIT
+        } else if matches!(state.selection, Selection::Link(l)
+            if plant.link_at(end).is_some_and(|(on, _)| on == l))
+        {
+            theme::TEXT_LIGHT
+        } else {
+            theme::OUTLINE
+        };
+        pass.fill(rect, edge);
+        let inside = rect.inset(1);
+        match look.cable {
+            Some((color, true)) => pass.fill(inside, color),
+            // Waiting for the technician: only the top of the plug.
+            Some((color, false)) => {
+                pass.fill(inside, look.face);
+                pass.fill(Rect::new(inside.x, inside.y, inside.w, 3), color);
+            }
+            None => pass.fill(inside, look.face),
+        }
+        // One ID per port: no device has this many.
+        let key = WidgetId(kind, id * 128 + u32::from(index_of(end)));
+        let (hovered, pressed) = pass.region(key, rect, "");
+        if hovered {
+            pass.hint(&port_text(world, strings, end));
+        }
+        if pressed {
+            clicked = Some(end);
+        }
+    }
+    clicked
+}
+
+/// Which of its kind on a device a port is.
+fn index_of(end: End) -> u16 {
+    match end {
+        End::Net { port, .. } | End::Uplink { port, .. } => port,
+        End::Outlet { outlet, .. } => outlet,
+        End::Inlet { inlet, .. } => inlet.into(),
+        End::Breaker { slot, .. } => slot.into(),
+        End::Input { .. } => 0,
+    }
+}

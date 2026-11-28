@@ -250,6 +250,7 @@ mod tests {
             start: "base:start/starter_room".parse().unwrap(),
             company_name: "Test".into(),
             seed: 1,
+            region: crate::usual_region(),
         };
         let game = GameState::new(&registry, &options).unwrap();
         (registry, game)
@@ -311,7 +312,7 @@ mod tests {
         let before = obstacles(&registry, &game);
         assert!(before.find((23.5, 40.5), (23.5, 33.5)).is_some());
         while game.campus().queue().len() > 0 {
-            game.step();
+            game.step(&registry);
         }
         let walls = obstacles(&registry, &game);
         assert!(walls.find((23.5, 40.5), (23.5, 33.5)).is_none());

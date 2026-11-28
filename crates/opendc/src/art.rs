@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use opendc_data::defs::Service;
 use opendc_data::geom::Axis;
-use opendc_data::{Id, Registry, TRAY_SPRITES, WALL_SPRITES};
+use opendc_data::{Id, RACK_SPRITES, Registry, SHELF_SPRITES, TRAY_SPRITES, WALL_SPRITES};
 use opendc_render::{Atlas, AtlasBuilder, Frame, Image, Rgba, SpriteId};
 use opendc_ui::{Font, Glyph, Skin};
 
@@ -51,9 +51,10 @@ pub struct Icons {
     pub utilities: SpriteId,
     pub servers: SpriteId,
     pub new_game: SpriteId,
+    pub racks: SpriteId,
 }
 
-const ICON_NAMES: [&str; 17] = [
+const ICON_NAMES: [&str; 18] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -71,6 +72,31 @@ const ICON_NAMES: [&str; 17] = [
     "utilities",
     "servers",
     "new_game",
+    "racks",
+];
+
+/// The names of the pictures of equipment in a rack, without the side.
+const UNIT_SPRITES: [&str; 20] = [
+    "front_lff_1u",
+    "front_lff_2u",
+    "front_lff_4u",
+    "front_sff_1u",
+    "front_sff_2u",
+    "front_sff_4u",
+    "front_nvme_1u",
+    "front_nvme_2u",
+    "front_nvme_4u",
+    "front_gpu_1u",
+    "front_gpu_2u",
+    "front_gpu_4u",
+    "front_switch_1u",
+    "front_patch_1u",
+    "front_blank_1u",
+    "rear_server_1u",
+    "rear_server_2u",
+    "rear_server_4u",
+    "rear_switch_1u",
+    "rear_patch_1u",
 ];
 
 /// The sprites the interface draws with.
@@ -105,10 +131,10 @@ fn glyph_sprites(registry: &Registry) -> BTreeMap<char, Id> {
 /// The crews' sprites. Those that face a way are listed as the arms of a tray
 /// are: toward +x on screen, then +y, -x and -y.
 pub struct CrewSprites {
-    /// By trade: builders, power, data, delivery.
-    pub trucks: [[Placed; 4]; 4],
+    /// By trade: builders, power, data, delivery, technician.
+    pub trucks: [[Placed; 4]; 5],
     /// By trade, then two poses walking and two working.
-    pub workers: [[Placed; 4]; 4],
+    pub workers: [[Placed; 4]; 5],
     /// With the arm raised, then digging.
     pub excavators: [[Placed; 2]; 4],
     pub cone: Placed,
@@ -137,6 +163,16 @@ pub struct Sprites {
     floors: BTreeMap<Id, Placed>,
     walls: BTreeMap<Id, [Placed; 4]>,
     trays: BTreeMap<Id, TrayLook>,
+    /// By the ID of the rack or shelving.
+    racks: BTreeMap<Id, [Placed; 4]>,
+    shelves: BTreeMap<Id, [Placed; 2]>,
+    panels: [Placed; 2],
+    /// By name, as seen on the left and right faces.
+    units: BTreeMap<&'static str, [Placed; 2]>,
+    /// A single white pixel, for status lights.
+    pub led: Placed,
+    /// White, to be tinted: data then power, each overhead then underfloor.
+    bundles: [[TrayLook; 2]; 2],
     /// Stands in for content that is not in the registry.
     unknown: Placed,
     pub trees: [Placed; 2],
@@ -169,6 +205,33 @@ impl Sprites {
             hub: self.unknown,
             arms: [self.unknown; 4],
         })
+    }
+
+    /// A rack whose front points in a direction of the view: down right,
+    /// down left, up left or up right.
+    pub fn rack(&self, kind: &Id, facing: usize) -> Placed {
+        self.racks.get(kind).map_or(self.unknown, |r| r[facing % 4])
+    }
+
+    pub fn shelving(&self, kind: &Id, along_y: bool) -> Placed {
+        self.shelves
+            .get(kind)
+            .map_or(self.unknown, |s| s[usize::from(along_y)])
+    }
+
+    pub fn panel(&self, axis: Axis) -> Placed {
+        self.panels[along(axis)]
+    }
+
+    /// Equipment on the left or right face of a rack.
+    pub fn unit(&self, name: &str, right: bool) -> Placed {
+        self.units
+            .get(name)
+            .map_or(self.unknown, |u| u[usize::from(right)])
+    }
+
+    pub fn bundle(&self, power: bool, overhead: bool) -> TrayLook {
+        self.bundles[usize::from(power)][usize::from(!overhead)]
     }
 
     pub fn entry(&self, service: Service, axis: Axis) -> Placed {
@@ -268,7 +331,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
     let entries = ["power", "internet"]
         .map(|service| ["x", "y"].map(|axis| get(&format!("entry_{service}_{axis}"))));
-    let trades = ["builders", "power", "data", "delivery"];
+    let trades = ["builders", "power", "data", "delivery", "tech"];
     let trucks = trades.map(|t| [0, 1, 2, 3].map(|d| get(&format!("truck_{t}_{d}"))));
     let workers = trades
         .map(|t| ["walk_0", "walk_1", "work_0", "work_1"].map(|p| get(&format!("worker_{t}_{p}"))));
@@ -280,6 +343,15 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let dug_arms = [0, 1, 2, 3].map(|a| get(&format!("dug_arm_{a}")));
     let trees = [get("tree_broadleaf"), get("tree_conifer")];
     let [lamp_post, lamp_light, lamp_glow] = ["lamp_post", "lamp_light", "lamp_glow"].map(&mut get);
+    let panels = ["panel_x", "panel_y"].map(&mut get);
+    let units = UNIT_SPRITES.map(|name| ["l", "r"].map(|side| get(&format!("unit_{name}_{side}"))));
+    let led = get("led");
+    let bundles = ["data", "power"].map(|carries| {
+        ["overhead", "underfloor"].map(|mount| {
+            let start = format!("bundle_{carries}_{mount}");
+            ["hub", "arm_0", "arm_1", "arm_2", "arm_3"].map(|part| get(&format!("{start}_{part}")))
+        })
+    });
     // A name that no sprite has, which yields the marker without a warning.
     let unknown = loader.marker();
 
@@ -306,7 +378,26 @@ pub fn build(registry: &Registry) -> Result<Art> {
         })
         .collect();
 
-    let icons: [usize; 17] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    let racks: Vec<(Id, [usize; 4])> = registry
+        .rack
+        .iter()
+        .map(|(id, r)| {
+            let sprite = &r.spec.item.sprite;
+            let ids = RACK_SPRITES.map(|end| loader.get_id(&format!("{sprite}{end}")));
+            (id.clone(), ids)
+        })
+        .collect();
+    let shelves: Vec<(Id, [usize; 2])> = registry
+        .shelving
+        .iter()
+        .map(|(id, s)| {
+            let sprite = &s.spec.sprite;
+            let ids = SHELF_SPRITES.map(|end| loader.get_id(&format!("{sprite}{end}")));
+            (id.clone(), ids)
+        })
+        .collect();
+
+    let icons: [usize; 18] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -385,6 +476,27 @@ pub fn build(registry: &Registry) -> Result<Art> {
                 (id, look)
             })
             .collect(),
+        racks: racks
+            .into_iter()
+            .map(|(id, i)| (id, i.map(placed)))
+            .collect(),
+        shelves: shelves
+            .into_iter()
+            .map(|(id, i)| (id, i.map(placed)))
+            .collect(),
+        panels: panels.map(placed),
+        units: UNIT_SPRITES
+            .into_iter()
+            .zip(units)
+            .map(|(name, pair)| (name, pair.map(placed)))
+            .collect(),
+        led: placed(led),
+        bundles: bundles.map(|mounts| {
+            mounts.map(|[hub, a, b, c, d]| TrayLook {
+                hub: placed(hub),
+                arms: [a, b, c, d].map(placed),
+            })
+        }),
         unknown: placed(unknown),
         trees: trees.map(placed),
         lamp_post: placed(lamp_post),
@@ -412,6 +524,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         utilities,
         servers,
         new_game,
+        racks,
     ] = rest;
     let glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
@@ -445,6 +558,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             utilities,
             servers,
             new_game,
+            racks,
         },
     };
     Ok(Art {

@@ -105,6 +105,7 @@ trench_fee = 15
 monthly_fee = 90
 install_days = 2
 uptime_bps = 9900
+handoff = { count = 1, speed_mbps = 1000, port = "rj45" }
 
 [[utility_plan]]
 id = "hedgerow_2g"
@@ -117,6 +118,7 @@ trench_fee = 15
 monthly_fee = 170
 install_days = 3
 uptime_bps = 9900
+handoff = { count = 1, speed_mbps = 10000, port = "rj45" }
 
 [[utility_plan]]
 id = "palisade_1g"
@@ -131,6 +133,7 @@ install_days = 7
 express_fee = 1200
 express_days = 3
 uptime_bps = 9995
+handoff = { count = 2, speed_mbps = 1000, port = "rj45" }
 
 [[utility_plan]]
 id = "palisade_10g"
@@ -145,6 +148,7 @@ install_days = 10
 express_fee = 3000
 express_days = 6
 uptime_bps = 9995
+handoff = { count = 2, speed_mbps = 10000, port = "sfp_plus" }
 
 [[utility_plan]]
 id = "palisade_100g"
@@ -159,3 +163,4 @@ install_days = 14
 express_fee = 9000
 express_days = 10
 uptime_bps = 9999
+handoff = { count = 2, speed_mbps = 100000, port = "qsfp28" }

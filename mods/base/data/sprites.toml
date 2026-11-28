@@ -243,10 +243,154 @@ height = 70
 anchor = [21, 43]
 
 [[sprite]]
-id = "unit_front_lff_1u_l"
+id = "rack_cabinet_24_0"
 image = "base:image/equipment"
 x = 172
 y = 0
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "rack_cabinet_24_1"
+image = "base:image/equipment"
+x = 215
+y = 0
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "rack_cabinet_24_2"
+image = "base:image/equipment"
+x = 258
+y = 0
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "rack_cabinet_24_3"
+image = "base:image/equipment"
+x = 301
+y = 0
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "rack_open_42_0"
+image = "base:image/equipment"
+x = 344
+y = 0
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "rack_open_42_1"
+image = "base:image/equipment"
+x = 387
+y = 0
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "rack_open_42_2"
+image = "base:image/equipment"
+x = 430
+y = 0
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "rack_open_42_3"
+image = "base:image/equipment"
+x = 0
+y = 71
+width = 42
+height = 70
+anchor = [21, 43]
+
+[[sprite]]
+id = "rack_open_12_0"
+image = "base:image/equipment"
+x = 43
+y = 71
+width = 42
+height = 40
+anchor = [21, 13]
+
+[[sprite]]
+id = "rack_open_12_1"
+image = "base:image/equipment"
+x = 86
+y = 71
+width = 42
+height = 40
+anchor = [21, 13]
+
+[[sprite]]
+id = "rack_open_12_2"
+image = "base:image/equipment"
+x = 129
+y = 71
+width = 42
+height = 40
+anchor = [21, 13]
+
+[[sprite]]
+id = "rack_open_12_3"
+image = "base:image/equipment"
+x = 172
+y = 71
+width = 42
+height = 40
+anchor = [21, 13]
+
+[[sprite]]
+id = "panel_x"
+image = "base:image/equipment"
+x = 215
+y = 71
+width = 22
+height = 40
+anchor = [-5, 34]
+
+[[sprite]]
+id = "shelving_x"
+image = "base:image/equipment"
+x = 238
+y = 71
+width = 40
+height = 56
+anchor = [20, 30]
+
+[[sprite]]
+id = "panel_y"
+image = "base:image/equipment"
+x = 279
+y = 71
+width = 22
+height = 40
+anchor = [27, 34]
+
+[[sprite]]
+id = "shelving_y"
+image = "base:image/equipment"
+x = 302
+y = 71
+width = 40
+height = 56
+anchor = [20, 30]
+
+[[sprite]]
+id = "unit_front_lff_1u_l"
+image = "base:image/equipment"
+x = 343
+y = 71
 width = 17
 height = 9
 anchor = [19, -14]
@@ -254,8 +398,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_front_lff_1u_r"
 image = "base:image/equipment"
-x = 190
-y = 0
+x = 361
+y = 71
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -263,8 +407,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_front_lff_2u_l"
 image = "base:image/equipment"
-x = 208
-y = 0
+x = 379
+y = 71
 width = 17
 height = 10
 anchor = [19, -13]
@@ -272,8 +416,8 @@ anchor = [19, -13]
 [[sprite]]
 id = "unit_front_lff_2u_r"
 image = "base:image/equipment"
-x = 226
-y = 0
+x = 397
+y = 71
 width = 17
 height = 10
 anchor = [-2, -13]
@@ -281,8 +425,8 @@ anchor = [-2, -13]
 [[sprite]]
 id = "unit_front_lff_4u_l"
 image = "base:image/equipment"
-x = 244
-y = 0
+x = 415
+y = 71
 width = 17
 height = 12
 anchor = [19, -11]
@@ -290,8 +434,8 @@ anchor = [19, -11]
 [[sprite]]
 id = "unit_front_lff_4u_r"
 image = "base:image/equipment"
-x = 262
-y = 0
+x = 433
+y = 71
 width = 17
 height = 12
 anchor = [-2, -11]
@@ -299,8 +443,8 @@ anchor = [-2, -11]
 [[sprite]]
 id = "unit_front_sff_1u_l"
 image = "base:image/equipment"
-x = 280
-y = 0
+x = 451
+y = 71
 width = 17
 height = 9
 anchor = [19, -14]
@@ -308,8 +452,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_front_sff_1u_r"
 image = "base:image/equipment"
-x = 298
-y = 0
+x = 469
+y = 71
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -317,8 +461,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_front_sff_2u_l"
 image = "base:image/equipment"
-x = 316
-y = 0
+x = 487
+y = 71
 width = 17
 height = 10
 anchor = [19, -13]
@@ -326,8 +470,8 @@ anchor = [19, -13]
 [[sprite]]
 id = "unit_front_sff_2u_r"
 image = "base:image/equipment"
-x = 334
-y = 0
+x = 0
+y = 142
 width = 17
 height = 10
 anchor = [-2, -13]
@@ -335,8 +479,8 @@ anchor = [-2, -13]
 [[sprite]]
 id = "unit_front_sff_4u_l"
 image = "base:image/equipment"
-x = 352
-y = 0
+x = 18
+y = 142
 width = 17
 height = 12
 anchor = [19, -11]
@@ -344,8 +488,8 @@ anchor = [19, -11]
 [[sprite]]
 id = "unit_front_sff_4u_r"
 image = "base:image/equipment"
-x = 370
-y = 0
+x = 36
+y = 142
 width = 17
 height = 12
 anchor = [-2, -11]
@@ -353,8 +497,8 @@ anchor = [-2, -11]
 [[sprite]]
 id = "unit_front_nvme_1u_l"
 image = "base:image/equipment"
-x = 388
-y = 0
+x = 54
+y = 142
 width = 17
 height = 9
 anchor = [19, -14]
@@ -362,8 +506,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_front_nvme_1u_r"
 image = "base:image/equipment"
-x = 406
-y = 0
+x = 72
+y = 142
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -371,8 +515,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_front_nvme_2u_l"
 image = "base:image/equipment"
-x = 424
-y = 0
+x = 90
+y = 142
 width = 17
 height = 10
 anchor = [19, -13]
@@ -380,8 +524,8 @@ anchor = [19, -13]
 [[sprite]]
 id = "unit_front_nvme_2u_r"
 image = "base:image/equipment"
-x = 442
-y = 0
+x = 108
+y = 142
 width = 17
 height = 10
 anchor = [-2, -13]
@@ -389,8 +533,8 @@ anchor = [-2, -13]
 [[sprite]]
 id = "unit_front_nvme_4u_l"
 image = "base:image/equipment"
-x = 460
-y = 0
+x = 126
+y = 142
 width = 17
 height = 12
 anchor = [19, -11]
@@ -398,8 +542,8 @@ anchor = [19, -11]
 [[sprite]]
 id = "unit_front_nvme_4u_r"
 image = "base:image/equipment"
-x = 478
-y = 0
+x = 144
+y = 142
 width = 17
 height = 12
 anchor = [-2, -11]
@@ -407,8 +551,8 @@ anchor = [-2, -11]
 [[sprite]]
 id = "unit_front_gpu_1u_l"
 image = "base:image/equipment"
-x = 0
-y = 71
+x = 162
+y = 142
 width = 17
 height = 9
 anchor = [19, -14]
@@ -416,8 +560,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_front_gpu_1u_r"
 image = "base:image/equipment"
-x = 18
-y = 71
+x = 180
+y = 142
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -425,8 +569,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_front_gpu_2u_l"
 image = "base:image/equipment"
-x = 36
-y = 71
+x = 198
+y = 142
 width = 17
 height = 10
 anchor = [19, -13]
@@ -434,8 +578,8 @@ anchor = [19, -13]
 [[sprite]]
 id = "unit_front_gpu_2u_r"
 image = "base:image/equipment"
-x = 54
-y = 71
+x = 216
+y = 142
 width = 17
 height = 10
 anchor = [-2, -13]
@@ -443,8 +587,8 @@ anchor = [-2, -13]
 [[sprite]]
 id = "unit_front_gpu_4u_l"
 image = "base:image/equipment"
-x = 72
-y = 71
+x = 234
+y = 142
 width = 17
 height = 12
 anchor = [19, -11]
@@ -452,8 +596,8 @@ anchor = [19, -11]
 [[sprite]]
 id = "unit_front_gpu_4u_r"
 image = "base:image/equipment"
-x = 90
-y = 71
+x = 252
+y = 142
 width = 17
 height = 12
 anchor = [-2, -11]
@@ -461,8 +605,8 @@ anchor = [-2, -11]
 [[sprite]]
 id = "unit_front_switch_1u_l"
 image = "base:image/equipment"
-x = 108
-y = 71
+x = 270
+y = 142
 width = 17
 height = 9
 anchor = [19, -14]
@@ -470,8 +614,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_front_switch_1u_r"
 image = "base:image/equipment"
-x = 126
-y = 71
+x = 288
+y = 142
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -479,8 +623,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_front_patch_1u_l"
 image = "base:image/equipment"
-x = 144
-y = 71
+x = 306
+y = 142
 width = 17
 height = 9
 anchor = [19, -14]
@@ -488,8 +632,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_front_patch_1u_r"
 image = "base:image/equipment"
-x = 162
-y = 71
+x = 324
+y = 142
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -497,8 +641,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_front_blank_1u_l"
 image = "base:image/equipment"
-x = 180
-y = 71
+x = 342
+y = 142
 width = 17
 height = 9
 anchor = [19, -14]
@@ -506,8 +650,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_front_blank_1u_r"
 image = "base:image/equipment"
-x = 198
-y = 71
+x = 360
+y = 142
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -515,8 +659,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_rear_server_1u_l"
 image = "base:image/equipment"
-x = 216
-y = 71
+x = 378
+y = 142
 width = 17
 height = 9
 anchor = [19, -14]
@@ -524,8 +668,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_rear_server_1u_r"
 image = "base:image/equipment"
-x = 234
-y = 71
+x = 396
+y = 142
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -533,8 +677,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_rear_server_2u_l"
 image = "base:image/equipment"
-x = 252
-y = 71
+x = 414
+y = 142
 width = 17
 height = 10
 anchor = [19, -13]
@@ -542,8 +686,8 @@ anchor = [19, -13]
 [[sprite]]
 id = "unit_rear_server_2u_r"
 image = "base:image/equipment"
-x = 270
-y = 71
+x = 432
+y = 142
 width = 17
 height = 10
 anchor = [-2, -13]
@@ -551,8 +695,8 @@ anchor = [-2, -13]
 [[sprite]]
 id = "unit_rear_server_4u_l"
 image = "base:image/equipment"
-x = 288
-y = 71
+x = 450
+y = 142
 width = 17
 height = 12
 anchor = [19, -11]
@@ -560,8 +704,8 @@ anchor = [19, -11]
 [[sprite]]
 id = "unit_rear_server_4u_r"
 image = "base:image/equipment"
-x = 306
-y = 71
+x = 468
+y = 142
 width = 17
 height = 12
 anchor = [-2, -11]
@@ -569,8 +713,8 @@ anchor = [-2, -11]
 [[sprite]]
 id = "unit_rear_switch_1u_l"
 image = "base:image/equipment"
-x = 324
-y = 71
+x = 486
+y = 142
 width = 17
 height = 9
 anchor = [19, -14]
@@ -578,8 +722,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_rear_switch_1u_r"
 image = "base:image/equipment"
-x = 342
-y = 71
+x = 0
+y = 155
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -587,8 +731,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "unit_rear_patch_1u_l"
 image = "base:image/equipment"
-x = 360
-y = 71
+x = 18
+y = 155
 width = 17
 height = 9
 anchor = [19, -14]
@@ -596,8 +740,8 @@ anchor = [19, -14]
 [[sprite]]
 id = "unit_rear_patch_1u_r"
 image = "base:image/equipment"
-x = 378
-y = 71
+x = 36
+y = 155
 width = 17
 height = 9
 anchor = [-2, -14]
@@ -605,8 +749,8 @@ anchor = [-2, -14]
 [[sprite]]
 id = "led"
 image = "base:image/equipment"
-x = 396
-y = 71
+x = 54
+y = 155
 width = 1
 height = 1
 anchor = [0, 0]
@@ -661,9 +805,54 @@ height = 10
 anchor = [0, 45]
 
 [[sprite]]
-id = "tray_power_underfloor_hub"
+id = "bundle_power_overhead_hub"
 image = "base:image/site"
 x = 91
+y = 0
+width = 6
+height = 3
+anchor = [3, 39]
+
+[[sprite]]
+id = "bundle_power_overhead_arm_0"
+image = "base:image/site"
+x = 98
+y = 0
+width = 20
+height = 10
+anchor = [-1, 37]
+
+[[sprite]]
+id = "bundle_power_overhead_arm_1"
+image = "base:image/site"
+x = 119
+y = 0
+width = 20
+height = 10
+anchor = [21, 37]
+
+[[sprite]]
+id = "bundle_power_overhead_arm_2"
+image = "base:image/site"
+x = 140
+y = 0
+width = 12
+height = 6
+anchor = [13, 44]
+
+[[sprite]]
+id = "bundle_power_overhead_arm_3"
+image = "base:image/site"
+x = 153
+y = 0
+width = 12
+height = 6
+anchor = [-1, 44]
+
+[[sprite]]
+id = "tray_power_underfloor_hub"
+image = "base:image/site"
+x = 166
 y = 0
 width = 12
 height = 5
@@ -672,7 +861,7 @@ anchor = [6, -8]
 [[sprite]]
 id = "tray_power_underfloor_arm_0"
 image = "base:image/site"
-x = 104
+x = 179
 y = 0
 width = 23
 height = 11
@@ -681,7 +870,7 @@ anchor = [0, -11]
 [[sprite]]
 id = "tray_power_underfloor_arm_1"
 image = "base:image/site"
-x = 128
+x = 203
 y = 0
 width = 23
 height = 11
@@ -690,7 +879,7 @@ anchor = [23, -11]
 [[sprite]]
 id = "tray_power_underfloor_arm_2"
 image = "base:image/site"
-x = 152
+x = 227
 y = 0
 width = 14
 height = 7
@@ -699,16 +888,61 @@ anchor = [14, -3]
 [[sprite]]
 id = "tray_power_underfloor_arm_3"
 image = "base:image/site"
-x = 167
+x = 242
 y = 0
 width = 14
 height = 7
 anchor = [0, -3]
 
 [[sprite]]
+id = "bundle_power_underfloor_hub"
+image = "base:image/site"
+x = 257
+y = 0
+width = 6
+height = 3
+anchor = [3, -9]
+
+[[sprite]]
+id = "bundle_power_underfloor_arm_0"
+image = "base:image/site"
+x = 264
+y = 0
+width = 20
+height = 10
+anchor = [-1, -11]
+
+[[sprite]]
+id = "bundle_power_underfloor_arm_1"
+image = "base:image/site"
+x = 285
+y = 0
+width = 20
+height = 10
+anchor = [21, -11]
+
+[[sprite]]
+id = "bundle_power_underfloor_arm_2"
+image = "base:image/site"
+x = 306
+y = 0
+width = 12
+height = 6
+anchor = [13, -4]
+
+[[sprite]]
+id = "bundle_power_underfloor_arm_3"
+image = "base:image/site"
+x = 319
+y = 0
+width = 12
+height = 6
+anchor = [-1, -4]
+
+[[sprite]]
 id = "tray_data_overhead_hub"
 image = "base:image/site"
-x = 182
+x = 332
 y = 0
 width = 12
 height = 8
@@ -717,7 +951,7 @@ anchor = [6, 31]
 [[sprite]]
 id = "tray_data_overhead_arm_0"
 image = "base:image/site"
-x = 195
+x = 345
 y = 0
 width = 14
 height = 10
@@ -726,7 +960,7 @@ anchor = [0, 28]
 [[sprite]]
 id = "tray_data_overhead_arm_1"
 image = "base:image/site"
-x = 210
+x = 360
 y = 0
 width = 14
 height = 10
@@ -735,7 +969,7 @@ anchor = [14, 28]
 [[sprite]]
 id = "tray_data_overhead_arm_2"
 image = "base:image/site"
-x = 225
+x = 375
 y = 0
 width = 23
 height = 14
@@ -744,16 +978,61 @@ anchor = [23, 40]
 [[sprite]]
 id = "tray_data_overhead_arm_3"
 image = "base:image/site"
-x = 249
+x = 399
 y = 0
 width = 23
 height = 14
 anchor = [0, 40]
 
 [[sprite]]
+id = "bundle_data_overhead_hub"
+image = "base:image/site"
+x = 423
+y = 0
+width = 6
+height = 3
+anchor = [3, 30]
+
+[[sprite]]
+id = "bundle_data_overhead_arm_0"
+image = "base:image/site"
+x = 430
+y = 0
+width = 12
+height = 6
+anchor = [-1, 28]
+
+[[sprite]]
+id = "bundle_data_overhead_arm_1"
+image = "base:image/site"
+x = 443
+y = 0
+width = 12
+height = 6
+anchor = [13, 28]
+
+[[sprite]]
+id = "bundle_data_overhead_arm_2"
+image = "base:image/site"
+x = 456
+y = 0
+width = 20
+height = 10
+anchor = [21, 39]
+
+[[sprite]]
+id = "bundle_data_overhead_arm_3"
+image = "base:image/site"
+x = 477
+y = 0
+width = 20
+height = 10
+anchor = [-1, 39]
+
+[[sprite]]
 id = "tray_data_underfloor_hub"
 image = "base:image/site"
-x = 273
+x = 498
 y = 0
 width = 12
 height = 5
@@ -762,8 +1041,8 @@ anchor = [6, -17]
 [[sprite]]
 id = "tray_data_underfloor_arm_0"
 image = "base:image/site"
-x = 286
-y = 0
+x = 0
+y = 15
 width = 14
 height = 7
 anchor = [0, -20]
@@ -771,8 +1050,8 @@ anchor = [0, -20]
 [[sprite]]
 id = "tray_data_underfloor_arm_1"
 image = "base:image/site"
-x = 301
-y = 0
+x = 15
+y = 15
 width = 14
 height = 7
 anchor = [14, -20]
@@ -780,8 +1059,8 @@ anchor = [14, -20]
 [[sprite]]
 id = "tray_data_underfloor_arm_2"
 image = "base:image/site"
-x = 316
-y = 0
+x = 30
+y = 15
 width = 23
 height = 11
 anchor = [23, -8]
@@ -789,17 +1068,62 @@ anchor = [23, -8]
 [[sprite]]
 id = "tray_data_underfloor_arm_3"
 image = "base:image/site"
-x = 340
-y = 0
+x = 54
+y = 15
 width = 23
 height = 11
 anchor = [0, -8]
 
 [[sprite]]
+id = "bundle_data_underfloor_hub"
+image = "base:image/site"
+x = 78
+y = 15
+width = 6
+height = 3
+anchor = [3, -18]
+
+[[sprite]]
+id = "bundle_data_underfloor_arm_0"
+image = "base:image/site"
+x = 85
+y = 15
+width = 12
+height = 6
+anchor = [-1, -20]
+
+[[sprite]]
+id = "bundle_data_underfloor_arm_1"
+image = "base:image/site"
+x = 98
+y = 15
+width = 12
+height = 6
+anchor = [13, -20]
+
+[[sprite]]
+id = "bundle_data_underfloor_arm_2"
+image = "base:image/site"
+x = 111
+y = 15
+width = 20
+height = 10
+anchor = [21, -9]
+
+[[sprite]]
+id = "bundle_data_underfloor_arm_3"
+image = "base:image/site"
+x = 132
+y = 15
+width = 20
+height = 10
+anchor = [-1, -9]
+
+[[sprite]]
 id = "entry_power_x"
 image = "base:image/site"
-x = 364
-y = 0
+x = 153
+y = 15
 width = 22
 height = 38
 anchor = [-5, 24]
@@ -807,8 +1131,8 @@ anchor = [-5, 24]
 [[sprite]]
 id = "entry_internet_x"
 image = "base:image/site"
-x = 387
-y = 0
+x = 176
+y = 15
 width = 22
 height = 38
 anchor = [-5, 24]
@@ -816,8 +1140,8 @@ anchor = [-5, 24]
 [[sprite]]
 id = "boundary_x"
 image = "base:image/site"
-x = 410
-y = 0
+x = 199
+y = 15
 width = 30
 height = 14
 anchor = [1, 0]
@@ -825,8 +1149,8 @@ anchor = [1, 0]
 [[sprite]]
 id = "lane_line_x"
 image = "base:image/site"
-x = 441
-y = 0
+x = 230
+y = 15
 width = 34
 height = 18
 anchor = [1, 1]
@@ -834,8 +1158,8 @@ anchor = [1, 1]
 [[sprite]]
 id = "entry_power_y"
 image = "base:image/site"
-x = 476
-y = 0
+x = 265
+y = 15
 width = 22
 height = 38
 anchor = [27, 24]
@@ -843,8 +1167,8 @@ anchor = [27, 24]
 [[sprite]]
 id = "entry_internet_y"
 image = "base:image/site"
-x = 0
-y = 39
+x = 288
+y = 15
 width = 22
 height = 38
 anchor = [27, 24]
@@ -852,8 +1176,8 @@ anchor = [27, 24]
 [[sprite]]
 id = "boundary_y"
 image = "base:image/site"
-x = 23
-y = 39
+x = 311
+y = 15
 width = 30
 height = 14
 anchor = [29, 0]
@@ -861,8 +1185,8 @@ anchor = [29, 0]
 [[sprite]]
 id = "lane_line_y"
 image = "base:image/site"
-x = 54
-y = 39
+x = 342
+y = 15
 width = 34
 height = 18
 anchor = [33, 1]
@@ -870,8 +1194,8 @@ anchor = [33, 1]
 [[sprite]]
 id = "trench"
 image = "base:image/site"
-x = 89
-y = 39
+x = 377
+y = 15
 width = 22
 height = 12
 anchor = [11, -10]
@@ -1169,9 +1493,81 @@ height = 12
 anchor = [5, -6]
 
 [[sprite]]
-id = "excavator_0_0"
+id = "truck_tech_0"
 image = "base:image/crew"
 x = 166
+y = 112
+width = 58
+height = 55
+anchor = [29, 25]
+
+[[sprite]]
+id = "truck_tech_1"
+image = "base:image/crew"
+x = 225
+y = 112
+width = 58
+height = 55
+anchor = [29, 25]
+
+[[sprite]]
+id = "truck_tech_2"
+image = "base:image/crew"
+x = 284
+y = 112
+width = 58
+height = 53
+anchor = [29, 23]
+
+[[sprite]]
+id = "truck_tech_3"
+image = "base:image/crew"
+x = 343
+y = 112
+width = 58
+height = 53
+anchor = [29, 23]
+
+[[sprite]]
+id = "worker_tech_walk_0"
+image = "base:image/crew"
+x = 402
+y = 112
+width = 11
+height = 14
+anchor = [5, -4]
+
+[[sprite]]
+id = "worker_tech_walk_1"
+image = "base:image/crew"
+x = 414
+y = 112
+width = 11
+height = 14
+anchor = [5, -4]
+
+[[sprite]]
+id = "worker_tech_work_0"
+image = "base:image/crew"
+x = 426
+y = 112
+width = 11
+height = 14
+anchor = [5, -4]
+
+[[sprite]]
+id = "worker_tech_work_1"
+image = "base:image/crew"
+x = 438
+y = 112
+width = 11
+height = 12
+anchor = [5, -6]
+
+[[sprite]]
+id = "excavator_0_0"
+image = "base:image/crew"
+x = 450
 y = 112
 width = 40
 height = 42
@@ -1180,8 +1576,8 @@ anchor = [19, 17]
 [[sprite]]
 id = "excavator_0_1"
 image = "base:image/crew"
-x = 207
-y = 112
+x = 0
+y = 168
 width = 40
 height = 46
 anchor = [19, 17]
@@ -1189,8 +1585,8 @@ anchor = [19, 17]
 [[sprite]]
 id = "excavator_1_0"
 image = "base:image/crew"
-x = 248
-y = 112
+x = 41
+y = 168
 width = 40
 height = 42
 anchor = [21, 17]
@@ -1198,8 +1594,8 @@ anchor = [21, 17]
 [[sprite]]
 id = "excavator_1_1"
 image = "base:image/crew"
-x = 289
-y = 112
+x = 82
+y = 168
 width = 40
 height = 46
 anchor = [21, 17]
@@ -1207,8 +1603,8 @@ anchor = [21, 17]
 [[sprite]]
 id = "excavator_2_0"
 image = "base:image/crew"
-x = 330
-y = 112
+x = 123
+y = 168
 width = 44
 height = 44
 anchor = [25, 18]
@@ -1216,8 +1612,8 @@ anchor = [25, 18]
 [[sprite]]
 id = "excavator_2_1"
 image = "base:image/crew"
-x = 375
-y = 112
+x = 168
+y = 168
 width = 44
 height = 43
 anchor = [25, 17]
@@ -1225,8 +1621,8 @@ anchor = [25, 17]
 [[sprite]]
 id = "excavator_3_0"
 image = "base:image/crew"
-x = 420
-y = 112
+x = 213
+y = 168
 width = 44
 height = 44
 anchor = [19, 18]
@@ -1234,8 +1630,8 @@ anchor = [19, 18]
 [[sprite]]
 id = "excavator_3_1"
 image = "base:image/crew"
-x = 465
-y = 112
+x = 258
+y = 168
 width = 44
 height = 43
 anchor = [19, 17]
@@ -1243,8 +1639,8 @@ anchor = [19, 17]
 [[sprite]]
 id = "cone"
 image = "base:image/crew"
-x = 0
-y = 166
+x = 303
+y = 168
 width = 11
 height = 8
 anchor = [5, -10]
@@ -1252,8 +1648,8 @@ anchor = [5, -10]
 [[sprite]]
 id = "stake"
 image = "base:image/crew"
-x = 12
-y = 166
+x = 315
+y = 168
 width = 7
 height = 8
 anchor = [3, -10]
@@ -1261,8 +1657,8 @@ anchor = [3, -10]
 [[sprite]]
 id = "spoil"
 image = "base:image/crew"
-x = 20
-y = 166
+x = 323
+y = 168
 width = 23
 height = 12
 anchor = [11, -9]
@@ -1270,8 +1666,8 @@ anchor = [11, -9]
 [[sprite]]
 id = "pallet"
 image = "base:image/crew"
-x = 44
-y = 166
+x = 347
+y = 168
 width = 18
 height = 21
 anchor = [9, 0]
@@ -1279,8 +1675,8 @@ anchor = [9, 0]
 [[sprite]]
 id = "parcels"
 image = "base:image/crew"
-x = 63
-y = 166
+x = 366
+y = 168
 width = 21
 height = 27
 anchor = [11, 4]
@@ -1288,8 +1684,8 @@ anchor = [11, 4]
 [[sprite]]
 id = "dust_0"
 image = "base:image/crew"
-x = 85
-y = 166
+x = 388
+y = 168
 width = 8
 height = 5
 anchor = [4, -10]
@@ -1297,8 +1693,8 @@ anchor = [4, -10]
 [[sprite]]
 id = "dust_1"
 image = "base:image/crew"
-x = 94
-y = 166
+x = 397
+y = 168
 width = 12
 height = 9
 anchor = [6, -5]
@@ -1306,8 +1702,8 @@ anchor = [6, -5]
 [[sprite]]
 id = "dust_2"
 image = "base:image/crew"
-x = 107
-y = 166
+x = 410
+y = 168
 width = 16
 height = 11
 anchor = [7, -1]
@@ -1315,8 +1711,8 @@ anchor = [7, -1]
 [[sprite]]
 id = "dug_hub"
 image = "base:image/crew"
-x = 124
-y = 166
+x = 427
+y = 168
 width = 20
 height = 10
 anchor = [10, -11]
@@ -1324,8 +1720,8 @@ anchor = [10, -11]
 [[sprite]]
 id = "dug_arm_0"
 image = "base:image/crew"
-x = 145
-y = 166
+x = 448
+y = 168
 width = 21
 height = 11
 anchor = [0, -16]
@@ -1333,8 +1729,8 @@ anchor = [0, -16]
 [[sprite]]
 id = "dug_arm_1"
 image = "base:image/crew"
-x = 167
-y = 166
+x = 470
+y = 168
 width = 21
 height = 11
 anchor = [21, -16]
@@ -1342,8 +1738,8 @@ anchor = [21, -16]
 [[sprite]]
 id = "dug_arm_2"
 image = "base:image/crew"
-x = 189
-y = 166
+x = 0
+y = 215
 width = 21
 height = 11
 anchor = [21, -5]
@@ -1351,8 +1747,8 @@ anchor = [21, -5]
 [[sprite]]
 id = "dug_arm_3"
 image = "base:image/crew"
-x = 211
-y = 166
+x = 22
+y = 215
 width = 21
 height = 11
 anchor = [0, -5]
@@ -2401,9 +2797,18 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_new_game"
+id = "icon_racks"
 image = "base:image/icons"
 x = 208
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_new_game"
+image = "base:image/icons"
+x = 221
 y = 0
 width = 12
 height = 12

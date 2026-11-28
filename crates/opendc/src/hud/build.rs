@@ -23,7 +23,7 @@ pub struct BuildItem {
     price: Option<Money>,
 }
 
-/// Land, then floorings, walls, doors and trays, each cheapest first.
+/// Land, then floorings, walls, doors, trays and shelving, each cheapest first.
 pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
     let mut items = vec![BuildItem {
         tool: Tool::Land,
@@ -49,6 +49,17 @@ pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
     add!(flooring, Floor, |_: &_| false);
     add!(wall, Wall, |w: &opendc_data::defs::Wall| w.door);
     add!(tray, Tray, |_: &_| false);
+    // Shelving, which holds what is delivered until it is used.
+    let mut shelving: Vec<_> = registry.shelving.iter().collect();
+    shelving.sort_by_key(|(id, e)| (e.spec.price, (*id).clone()));
+    for (id, entry) in shelving {
+        items.push(BuildItem {
+            tool: Tool::Shelving(id.clone()),
+            name: entry.name.clone(),
+            description: entry.description.clone(),
+            price: Some(Money::from_units(entry.spec.price)),
+        });
+    }
     items
 }
 
@@ -157,7 +168,8 @@ impl Hud {
                         "ui.build.hint_door"
                     }
                     Tool::Wall(_) => "ui.build.hint_wall",
-                    Tool::Tray(_) | Tool::Hookup { .. } => "ui.build.hint_tray",
+                    Tool::Shelving(_) => "ui.build.hint_shelving",
+                    _ => "ui.build.hint_tray",
                 };
                 wrapped(pass, about, &strings.get(hint), theme::HEADING, &mut rows);
             }

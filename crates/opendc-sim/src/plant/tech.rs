@@ -1,0 +1,315 @@
+//! The technician who mounts equipment and runs cables, one task at a time, in
+//! the order the jobs were given. Anything still waiting for parts, for the
+//! builders or for a provider is passed over.
+
+use opendc_data::Registry;
+use opendc_data::defs::TrayCarries;
+use opendc_data::geom::Tile;
+use serde::{Deserialize, Serialize};
+
+use super::{End, Kind, Place, Plant};
+use crate::campus::{
+    CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Caller, Campus, CrewPhase,
+    Piece, Street, TraySlot,
+};
+
+pub const INSTALL_MINUTES_RACK: u16 = 45;
+pub const INSTALL_MINUTES_PANEL: u16 = 3 * 60;
+const INSTALL_MINUTES_DEVICE: u16 = 10;
+const CABLE_MINUTES: u16 = 4;
+const CORD_MINUTES: u16 = 2;
+const FEED_MINUTES: u16 = 60;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Task {
+    /// Putting a piece of gear where it is to go.
+    Install(u32),
+    /// Running a cable.
+    Cable(u32),
+}
+
+/// One job: what the player asked for at once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Work {
+    pub number: u32,
+    /// What is left to do, with the minutes each part of it still takes.
+    pub tasks: Vec<(Task, u16)>,
+}
+
+/// The technician, while on or near the site.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tech {
+    /// Where they are going, working, or last worked.
+    pub at: Tile,
+    /// Where they walked there from. On the way in, the same as `at`.
+    pub from: Tile,
+    pub moved_tick: u64,
+    pub phase: CrewPhase,
+    /// Minutes spent arriving or leaving. Zero while working.
+    pub minutes: u16,
+}
+
+impl Plant {
+    /// The technician's jobs, oldest first.
+    pub fn jobs(&self) -> impl Iterator<Item = &Work> {
+        self.jobs.iter()
+    }
+
+    pub fn tech(&self) -> Option<&Tech> {
+        self.tech.as_ref()
+    }
+
+    pub(super) fn add_work(&mut self, registry: &Registry, tasks: Vec<super::Task>) {
+        let tasks = tasks
+            .into_iter()
+            .map(|task| (task, self.minutes_for(registry, task)))
+            .collect();
+        let number = self.next_number();
+        self.jobs.push_back(Work { number, tasks });
+    }
+
+    fn minutes_for(&self, registry: &Registry, task: Task) -> u16 {
+        match task {
+            Task::Install(id) => match self.item(id).map(|g| &g.kind) {
+                Some(Kind::Rack(_)) => INSTALL_MINUTES_RACK,
+                Some(Kind::Panel(_)) => INSTALL_MINUTES_PANEL,
+                _ => INSTALL_MINUTES_DEVICE,
+            },
+            Task::Cable(id) => {
+                let medium = self
+                    .link(id)
+                    .and_then(|l| registry.cable.get(&l.cable))
+                    .map(|c| super::LinkClass::of(c.spec.item.medium));
+                match medium {
+                    Some(super::LinkClass::Feed) => FEED_MINUTES,
+                    Some(super::LinkClass::Cord) => CORD_MINUTES,
+                    _ => CABLE_MINUTES,
+                }
+            }
+        }
+    }
+
+    pub(super) fn drop_task(&mut self, task: Task) {
+        for work in &mut self.jobs {
+            work.tasks.retain(|&(t, _)| t != task);
+        }
+        self.jobs.retain(|w| !w.tasks.is_empty());
+    }
+
+    /// Why a task cannot be done yet, if something stands in its way.
+    pub fn waits_for(&self, campus: &Campus, task: Task) -> Option<Wait> {
+        let installed = |id: u32| self.item(id).is_some_and(|g| g.installed);
+        match task {
+            Task::Install(id) => match self.item(id)?.place {
+                Place::Floor { tile, .. } => {
+                    let built = campus.floor(tile).is_some_and(|f| f.todo == 0);
+                    (!built).then_some(Wait::Builders)
+                }
+                Place::Wall { tile, side } => {
+                    let edge = side.edge_of(tile);
+                    let built = campus.wall(edge).is_some_and(|w| w.todo == 0)
+                        && campus.todo(Piece::Floor(tile)) == 0;
+                    (!built).then_some(Wait::Builders)
+                }
+                Place::Rack { rack, .. } | Place::Side { rack, .. } => {
+                    (!installed(rack)).then_some(Wait::Equipment)
+                }
+                Place::Store => None,
+            },
+            Task::Cable(id) => {
+                let link = self.link(id)?;
+                if !link.has_parts {
+                    return Some(Wait::Parts);
+                }
+                for end in [link.a, link.b] {
+                    match end {
+                        End::Uplink { hookup, .. } => {
+                            if campus.hookup(hookup).is_none_or(|h| h.active.is_none()) {
+                                return Some(Wait::Provider);
+                            }
+                        }
+                        _ => {
+                            if !end.gear().is_some_and(installed) {
+                                return Some(Wait::Equipment);
+                            }
+                        }
+                    }
+                }
+                let carries = if link.breaker.is_some() {
+                    TrayCarries::Power
+                } else {
+                    TrayCarries::Data
+                };
+                let mount = link.mount?;
+                let unbuilt = link.route.iter().any(|&tile| {
+                    let slot = TraySlot {
+                        tile,
+                        mount,
+                        carries,
+                    };
+                    campus.tray(slot).is_none_or(|t| t.todo > 0)
+                });
+                unbuilt.then_some(Wait::Builders)
+            }
+        }
+    }
+
+    /// The first task that can be done now.
+    fn next_task(&self, campus: &Campus) -> Option<Task> {
+        self.jobs
+            .iter()
+            .flat_map(|w| &w.tasks)
+            .map(|&(task, _)| task)
+            .find(|&task| self.waits_for(campus, task).is_none())
+    }
+
+    /// Where the work of a task is done.
+    pub fn task_tile(&self, campus: &Campus, task: Task) -> Option<Tile> {
+        match task {
+            Task::Install(id) => self.tile_of(id),
+            Task::Cable(id) => {
+                let link = self.link(id)?;
+                [link.a, link.b].into_iter().find_map(|end| match end {
+                    End::Uplink { hookup, .. } => campus.indoor_end(hookup),
+                    // A feed is wired in at the panel.
+                    _ => end.gear().and_then(|g| self.tile_of(g)),
+                })
+            }
+        }
+    }
+
+    /// The task in hand, while the technician is working.
+    pub fn current_task(&self, campus: &Campus) -> Option<Task> {
+        self.tech
+            .filter(|t| t.phase == CrewPhase::Working)
+            .and_then(|_| self.next_task(campus))
+    }
+
+    pub(crate) fn call_truck(&mut self, campus: &Campus, now: u64, street: &mut Street) {
+        street.retain(now, |truck| {
+            truck.caller != Caller::Technician || self.tech.is_some()
+        });
+        let Some(tile) = self
+            .next_task(campus)
+            .and_then(|task| self.task_tile(campus, task))
+        else {
+            return;
+        };
+        match &mut self.tech {
+            None => {
+                self.tech = Some(Tech {
+                    at: tile,
+                    from: tile,
+                    moved_tick: now,
+                    phase: CrewPhase::Arriving,
+                    minutes: 0,
+                });
+                street.call(Caller::Technician);
+            }
+            Some(tech) if tech.phase == CrewPhase::Leaving => {
+                if street.recall(Caller::Technician, now) {
+                    tech.phase = CrewPhase::Arriving;
+                    tech.minutes = CREW_ARRIVAL_MINUTES.saturating_sub(tech.minutes);
+                    (tech.at, tech.from) = (tile, tile);
+                }
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// One minute of the technician's time, after the trucks have moved.
+    pub(crate) fn step_tech(&mut self, campus: &Campus, now: u64, street: &mut Street) {
+        let task = self.next_task(campus);
+        let tile = task.and_then(|t| self.task_tile(campus, t));
+        let Some(tech) = &mut self.tech else {
+            return;
+        };
+        if tech.phase == CrewPhase::Leaving {
+            tech.minutes += 1;
+            if tech.minutes >= CREW_LEAVING_MINUTES {
+                self.tech = None;
+            }
+            return;
+        }
+        let (Some(task), Some(tile)) = (task, tile) else {
+            let not_there = street
+                .truck(Caller::Technician)
+                .is_none_or(|t| t.driven < CREW_DRIVE_MINUTES)
+                || street.is_waiting(Caller::Technician);
+            if tech.phase == CrewPhase::Arriving && not_there {
+                street.remove(Caller::Technician, now);
+                self.tech = None;
+                return;
+            }
+            let been = match tech.phase {
+                CrewPhase::Arriving => CREW_ARRIVAL_MINUTES - tech.minutes,
+                _ => 0,
+            };
+            (tech.phase, tech.minutes) = (CrewPhase::Leaving, been + 1);
+            street.leave(Caller::Technician, now.saturating_sub(u64::from(been) + 1));
+            return;
+        };
+        if tech.phase == CrewPhase::Arriving {
+            (tech.at, tech.from) = (tile, tile);
+            let parked = street
+                .truck(Caller::Technician)
+                .is_some_and(|t| t.space.is_some());
+            tech.minutes = if parked && tech.minutes >= CREW_DRIVE_MINUTES {
+                tech.minutes + 1
+            } else {
+                street.progress(Caller::Technician)
+            };
+            if tech.minutes >= CREW_ARRIVAL_MINUTES {
+                (tech.phase, tech.minutes) = (CrewPhase::Working, 0);
+                tech.moved_tick = now;
+            }
+            return;
+        }
+        if tech.at != tile {
+            (tech.from, tech.at) = (tech.at, tile);
+            tech.moved_tick = now;
+        }
+        self.work_on(task);
+    }
+
+    fn work_on(&mut self, task: Task) {
+        let left = self
+            .jobs
+            .iter_mut()
+            .flat_map(|w| &mut w.tasks)
+            .find(|(t, _)| *t == task);
+        let Some((_, left)) = left else {
+            return;
+        };
+        *left = left.saturating_sub(1);
+        if *left > 0 {
+            return;
+        }
+        self.drop_task(task);
+        match task {
+            Task::Install(id) => {
+                if let Some(gear) = self.gear.get_mut(&id) {
+                    gear.installed = true;
+                }
+            }
+            Task::Cable(id) => {
+                if let Some(link) = self.links.get_mut(&id) {
+                    link.installed = true;
+                }
+            }
+        }
+    }
+}
+
+/// What a task is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wait {
+    /// Parts that are on a truck.
+    Parts,
+    /// Other equipment that is not in yet.
+    Equipment,
+    /// Floors, walls or trays that are not built yet.
+    Builders,
+    /// An internet line that is not in service yet.
+    Provider,
+}

@@ -25,6 +25,15 @@ fn registry() -> Registry {
                 loan_limit = 20000
                 loan_rate_bps = 750
 
+                [[region]]
+                id = "na"
+                name = "Here"
+                phase_volts = 120
+                line_volts = 208
+                hertz = 60
+                continuous_percent = 80
+                hold_percent = 100
+
                 [[site]]
                 id = "field"
                 name = "Field"
@@ -44,6 +53,7 @@ fn registry() -> Registry {
 fn options() -> NewGame {
     NewGame {
         start: "base:start/test".parse::<Id>().unwrap(),
+        region: "base:region/na".parse().unwrap(),
         company_name: "Test Co".into(),
         seed: 7,
     }
@@ -54,8 +64,9 @@ fn units(n: i64) -> Money {
 }
 
 fn run_days(state: &mut GameState, days: u32) {
+    let registry = registry();
     for _ in 0..days * TICKS_PER_DAY {
-        state.step();
+        state.step(&registry);
     }
 }
 
@@ -85,12 +96,13 @@ fn a_new_game_rejects_bad_choices() {
 
 #[test]
 fn days_roll_over_and_charge_exact_interest() {
-    let mut state = GameState::new(&registry(), &options()).unwrap();
+    let registry = registry();
+    let mut state = GameState::new(&registry, &options()).unwrap();
     for _ in 0..TICKS_PER_DAY - 1 {
-        state.step();
+        state.step(&registry);
     }
     assert_eq!(state.date().to_string(), "2027-01-30");
-    state.step();
+    state.step(&registry);
     assert_eq!(
         (state.date().to_string().as_str(), state.minute_of_day()),
         ("2027-01-31", 0)
@@ -236,12 +248,12 @@ fn scripted_session(registry: &Registry) -> Session {
     ];
     for (tick, command) in script {
         while session.state().tick() < tick {
-            session.step();
+            session.step(registry);
         }
         session.issue(registry, command).unwrap();
     }
     for _ in 0..50_000 {
-        session.step();
+        session.step(registry);
     }
     session
 }
@@ -273,7 +285,7 @@ fn the_scripted_game_has_the_same_hash_everywhere() {
     );
 }
 
-const GOLDEN_HASH: u64 = 0x6392_c109_bfa9_7766;
+const GOLDEN_HASH: u64 = 0xa3d3_3351_31c0_919f;
 
 #[test]
 fn tampered_replays_are_detected() {

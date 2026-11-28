@@ -178,6 +178,12 @@ macro_rules! registry {
                 }
             }
 
+            /// How a part is sold, whatever kind it is.
+            pub fn listing(&self, id: &Id) -> Option<&Listing> {
+                None
+                    $(.or_else(|| self.$part.get(id).map(|e| &e.spec.listing)))*
+            }
+
             /// The display name of an entry.
             pub fn name_of(&self, id: &Id) -> Option<&str> {
                 None
@@ -216,6 +222,8 @@ registry! {
         utility_plan: UtilityPlan,
         site: Site,
         server_design: ServerDesign,
+        region: Region,
+        shelving: Shelving,
     }
     parts {
         chassis: Chassis,
@@ -228,6 +236,13 @@ registry! {
         accelerator: Accelerator,
         psu: Psu,
         cooler: Cooler,
+        rack: Rack,
+        switch: Switch,
+        pdu: Pdu,
+        panel: Panel,
+        breaker: Breaker,
+        cable: Cable,
+        transceiver: Transceiver,
     }
 }
 

@@ -71,9 +71,24 @@ fn prop_drawings() -> Vec<(String, Drawing)> {
 }
 
 fn equipment_drawings() -> Vec<(String, Drawing)> {
-    let mut list: Vec<(String, Drawing)> = (0..4)
-        .map(|f| (format!("rack_{f}"), equipment::cabinet(f)))
-        .collect();
+    let mut list = Vec::new();
+    for (name, units, open) in [
+        ("rack", 42, false),
+        ("rack_cabinet_24", 24, false),
+        ("rack_open_42", 42, true),
+        ("rack_open_12", 12, true),
+    ] {
+        for facing in 0..4 {
+            list.push((
+                format!("{name}_{facing}"),
+                equipment::cabinet(facing, units, open),
+            ));
+        }
+    }
+    for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
+        list.push((format!("panel_{axis_name}"), equipment::panel(axis)));
+        list.push((format!("shelving_{axis_name}"), equipment::shelving(axis)));
+    }
     for unit in equipment::UNITS {
         for &height in unit.heights() {
             for (side, side_name) in [(Side::Left, "l"), (Side::Right, "r")] {
@@ -99,6 +114,14 @@ fn site_drawings() -> Vec<(String, Drawing)> {
                 list.push((
                     format!("{prefix}_arm_{arm}"),
                     site::tray(cable, overhead, Some(arm)),
+                ));
+            }
+            let prefix = format!("bundle_{cable_name}_{mount}");
+            list.push((format!("{prefix}_hub"), site::bundle(cable, overhead, None)));
+            for arm in 0..4 {
+                list.push((
+                    format!("{prefix}_arm_{arm}"),
+                    site::bundle(cable, overhead, Some(arm)),
                 ));
             }
         }

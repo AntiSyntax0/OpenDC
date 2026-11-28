@@ -1,0 +1,105 @@
+# Two racks in "The back room", cabled up: a panel on the wall, power strips,
+# switches, servers, and an uplink to the internet. Draw it with:
+#
+#   opendc --start base:start/starter_room --commands docs/examples/racks.toml
+#
+# Besides commands, a script can wait a number of game minutes and order a
+# ready-made server design.
+
+[[command]]
+TakeLoan = { amount = 3000000 }
+
+# A store room, and trays from the panel and the internet line to the racks.
+[[command]]
+LayShelving = { tiles = [[27, 30], [27, 31], [27, 32]], kind = "base:shelving/steel" }
+
+[[command]]
+LayTrays = { kind = "base:tray/power_overhead", tiles = [
+    [21, 29], [21, 30], [21, 31], [22, 31], [23, 31],
+] }
+
+[[command]]
+LayTrays = { kind = "base:tray/data_overhead", tiles = [
+    [26, 36], [25, 36], [24, 36], [23, 36], [22, 36], [21, 36], [21, 35], [21, 34],
+    [21, 33], [21, 32], [21, 31], [22, 31], [23, 31],
+] }
+
+[[command]]
+wait = 1440
+
+[[command]]
+OrderParts = { part = "base:rack/cabinet_42", length_m = 0, count = 1 }
+
+[[command]]
+OrderParts = { part = "base:rack/open_42", length_m = 0, count = 1 }
+
+[[command]]
+OrderParts = { part = "base:panel/na_100", length_m = 0, count = 1 }
+
+[[command]]
+OrderParts = { part = "base:pdu/na_120v_20a", length_m = 0, count = 2 }
+
+[[command]]
+OrderParts = { part = "base:switch/gig_24", length_m = 0, count = 2 }
+
+[[command]]
+order = "base:server_design/web"
+count = 4
+name = "Web"
+
+[[command]]
+wait = 10080
+
+# Equipment is numbered in the order it arrived: 1 and 2 are the power strips,
+# 3 the panel, 4 and 5 the switches, 6 the open rack, 7 to 10 the servers and
+# 11 the cabinet.
+[[command]]
+Install = { items = [
+    { gear = 11, place = { Floor = { tile = [21, 31], facing = "PosY" } } },
+    { gear = 6, place = { Floor = { tile = [23, 31], facing = "PosY" } } },
+    { gear = 3, place = { Wall = { tile = [21, 29], side = "NegY" } } },
+    { gear = 7, place = { Rack = { rack = 11, unit = 1 } } },
+    { gear = 8, place = { Rack = { rack = 11, unit = 2 } } },
+    { gear = 9, place = { Rack = { rack = 11, unit = 3 } } },
+    { gear = 4, place = { Rack = { rack = 11, unit = 6 } } },
+    { gear = 1, place = { Rack = { rack = 11, unit = 8 } } },
+    { gear = 10, place = { Rack = { rack = 6, unit = 1 } } },
+    { gear = 5, place = { Rack = { rack = 6, unit = 6 } } },
+    { gear = 2, place = { Rack = { rack = 6, unit = 3 } } },
+] }
+
+# Each power strip gets a circuit of its own.
+[[command]]
+Connect = { links = [
+    { a = { Breaker = { panel = 3, slot = 0 } }, b = { Input = { pdu = 1 } }, cable = "base:cable/feed", modules = [], via = [], breaker = "base:breaker/na_20a_1p" },
+    { a = { Breaker = { panel = 3, slot = 1 } }, b = { Input = { pdu = 2 } }, cable = "base:cable/feed", modules = [], via = [], breaker = "base:breaker/na_20a_1p" },
+] }
+
+# Power cords.
+[[command]]
+Connect = { links = [
+    { a = { Outlet = { pdu = 1, outlet = 0 } }, b = { Inlet = { gear = 7, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 1, outlet = 1 } }, b = { Inlet = { gear = 7, inlet = 1 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 1, outlet = 2 } }, b = { Inlet = { gear = 8, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 1, outlet = 3 } }, b = { Inlet = { gear = 8, inlet = 1 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 1, outlet = 4 } }, b = { Inlet = { gear = 9, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 1, outlet = 5 } }, b = { Inlet = { gear = 9, inlet = 1 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 1, outlet = 6 } }, b = { Inlet = { gear = 4, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 2, outlet = 0 } }, b = { Inlet = { gear = 10, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 2, outlet = 1 } }, b = { Inlet = { gear = 10, inlet = 1 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 2, outlet = 2 } }, b = { Inlet = { gear = 5, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+] }
+
+# Servers to their switch, one switch to the other, and out to the internet.
+[[command]]
+Connect = { links = [
+    { a = { Net = { gear = 7, port = 0 } }, b = { Net = { gear = 4, port = 0 } }, cable = "base:cable/cat6", modules = [], via = [] },
+    { a = { Net = { gear = 8, port = 0 } }, b = { Net = { gear = 4, port = 1 } }, cable = "base:cable/cat6", modules = [], via = [] },
+    { a = { Net = { gear = 9, port = 0 } }, b = { Net = { gear = 4, port = 2 } }, cable = "base:cable/cat6", modules = [], via = [] },
+    { a = { Net = { gear = 10, port = 0 } }, b = { Net = { gear = 5, port = 0 } }, cable = "base:cable/cat6", modules = [], via = [] },
+    { a = { Net = { gear = 4, port = 24 } }, b = { Net = { gear = 5, port = 24 } }, cable = "base:cable/dac_10g", modules = [], via = [] },
+    { a = { Net = { gear = 4, port = 23 } }, b = { Uplink = { hookup = 2, port = 0 } }, cable = "base:cable/cat6", modules = [], via = [] },
+] }
+
+[[command]]
+wait = 10080

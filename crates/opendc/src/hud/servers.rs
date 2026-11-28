@@ -2,6 +2,8 @@
 
 mod board;
 mod builder;
+mod parts;
+mod store;
 pub mod words;
 
 #[cfg(test)]
@@ -26,13 +28,13 @@ const LIST_WIDTH: i32 = 220;
 const DESIGNS: WidgetId = WidgetId("servers.designs", 0);
 const DETAILS: WidgetId = WidgetId("servers.details", 0);
 const ORDERS: WidgetId = WidgetId("servers.orders", 0);
-const STORAGE: WidgetId = WidgetId("servers.storage", 0);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
     Designs,
     Builder,
+    Parts,
     Orders,
 }
 
@@ -57,6 +59,9 @@ pub struct ServersState {
     chosen: Option<Entry>,
     /// How many to order, less one.
     extra: u8,
+    parts: parts::PartsState,
+    /// The chosen piece of gear in the store.
+    stored: Option<u32>,
     builder: Option<Builder>,
     /// The chosen order, by its number.
     order: Option<u32>,
@@ -93,7 +98,7 @@ fn presets(registry: &Registry) -> Vec<(Id, Design)> {
 
 /// A button that may be out of use for now. Returns whether it was clicked
 /// while in use.
-fn action_button(
+pub fn action_button(
     pass: &mut Pass<'_>,
     id: WidgetId,
     rect: Rect,
@@ -113,7 +118,7 @@ fn action_button(
 }
 
 /// One row of a list, with a name and a line under it.
-fn tall_row(pass: &mut Pass<'_>, row: Rect, colors: [Rgba; 2], top: [&str; 2], under: &str) {
+pub fn tall_row(pass: &mut Pass<'_>, row: Rect, colors: [Rgba; 2], top: [&str; 2], under: &str) {
     let [name, right] = top;
     let right_width = pass.font().width(right);
     let name = pass.font().fit(name, row.w - right_width - 12);
@@ -123,7 +128,7 @@ fn tall_row(pass: &mut Pass<'_>, row: Rect, colors: [Rgba; 2], top: [&str; 2], u
     pass.text(row.x + 3, row.y + 13, &under, colors[1]);
 }
 
-fn row_colors(selected: bool) -> [Rgba; 2] {
+pub fn row_colors(selected: bool) -> [Rgba; 2] {
     if selected {
         [theme::TEXT_LIGHT; 2]
     } else {
@@ -184,6 +189,9 @@ impl Hud {
     /// Drops what refers to the game that has ended.
     pub fn forget_game(&mut self) {
         self.servers = ServersState::default();
+        self.racks = super::rack::RackState::default();
+        self.power = super::power::PowerState::default();
+        self.shown_link = None;
     }
 
     /// Opens the builder on one of the ready-made designs.
@@ -211,16 +219,11 @@ impl Hud {
         if let Some(builder) = &mut self.servers.builder {
             builder.follow(world.game.shop());
         }
-        let waiting: u32 = world
-            .game
-            .shop()
-            .orders()
-            .iter()
-            .map(|o| u32::from(o.count))
-            .sum();
+        let waiting: u32 = world.game.shop().orders().iter().map(|o| o.count()).sum();
         let tabs = [
             (Tab::Designs, self.strings.get("ui.servers.designs")),
             (Tab::Builder, self.strings.get("ui.servers.builder")),
+            (Tab::Parts, self.strings.get("ui.servers.parts")),
             (
                 Tab::Orders,
                 self.strings.with("ui.servers.orders", &waiting.to_string()),
@@ -237,10 +240,11 @@ impl Hud {
 
         let below = Rect::new(area.x, area.y + 19, area.w, area.h - 19);
         // What follows the tabs on their line.
-        let beside = Rect::new(area.x + 250, area.y, area.w - 250, BUTTON);
+        let beside = Rect::new(area.x + 332, area.y, area.w - 332, BUTTON);
         match self.servers.tab {
             Tab::Designs => self.designs_tab(pass, world, below, actions),
             Tab::Builder => self.builder_tab(pass, world, below, beside, actions),
+            Tab::Parts => self.parts_tab(pass, world, below, actions),
             Tab::Orders => self.orders_tab(pass, world, below, actions),
         }
     }
@@ -499,7 +503,7 @@ impl Hud {
             Some(chosen),
             |pass, i, row, _| {
                 let order = &orders[i];
-                let name = format!("{} \u{d7} {}", order.count, order.name);
+                let name = store::order_name(strings, world.registry, order);
                 let wait = duration(strings, order.arrives_tick.saturating_sub(now));
                 // Behind other trucks, the time can only be a lower bound.
                 let waiting = world
@@ -512,7 +516,7 @@ impl Hud {
                     "ui.servers.arrives"
                 };
                 let under = strings.with(key, &wait);
-                let paid = money(order.paid);
+                let paid = money(order.paid());
                 tall_row(pass, row, row_colors(i == chosen), [&name, &paid], &under);
             },
         );
@@ -521,8 +525,14 @@ impl Hud {
         }
         let bottom = Rect::new(list.x, list.bottom() + 3, half, BUTTON);
         match orders.get(clicked.unwrap_or(chosen)) {
+            // Parts that a job sent for come whatever happens.
+            Some(order) if order.supplies => {
+                let note = strings.get("ui.servers.supplies_stay");
+                let note = pass.font().fit(&note, half - 6);
+                pass.text(bottom.x + 3, bottom.y + 4, &note, theme::TEXT_SOFT);
+            }
             Some(order) => {
-                let label = strings.with("ui.servers.cancel", &money(order.paid));
+                let label = strings.with("ui.servers.cancel", &money(order.paid()));
                 if pass.button(WidgetId("servers.cancel", 0), bottom, &label, false, "") {
                     actions.push(Action::Issue(Command::CancelOrder {
                         number: order.number,
@@ -536,25 +546,7 @@ impl Hud {
         }
 
         let x = area.right() - half;
-        let storage = shop.storage();
-        let heading = strings.with("ui.servers.storage", &storage.len().to_string());
-        pass.text(x + 3, area.y + 2, &heading, theme::HEADING);
-        let rect = Rect::new(x, area.y + 12, half, area.h - 12 - BUTTON - 3);
-        // The newest arrivals first.
-        pass.list(
-            STORAGE,
-            rect,
-            TALL_ROW,
-            storage.len(),
-            None,
-            |pass, i, row, _| {
-                let server = &storage[storage.len() - 1 - i];
-                let under = name_of(world.registry, &server.design.chassis);
-                tall_row(pass, row, row_colors(false), [&server.name, ""], under);
-            },
-        );
-        let note = strings.get("ui.servers.racking_later");
-        let note = pass.font().fit(&note, half - 6);
-        pass.text(x + 3, rect.bottom() + 7, &note, theme::TEXT_SOFT);
+        let rect = Rect::new(x, area.y, half, area.h);
+        self.store_side(pass, world, rect, actions);
     }
 }

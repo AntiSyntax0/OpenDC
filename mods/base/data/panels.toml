@@ -1,0 +1,144 @@
+# Electrical gear. What fits where depends on the region: see docs/ELECTRICAL.md.
+
+[[panel]]
+id = "na_225"
+name = "Ironclad 225 A panelboard"
+description = "A 120/208 V three-phase panel with 42 pole spaces."
+price = 1400
+lead_hours = 24
+regions = ["base:region/na"]
+main_amps = 225
+slots = 42
+store_units = 4
+
+[[panel]]
+id = "na_100"
+name = "Ironclad 100 A panelboard"
+description = "A small 120/208 V three-phase panel with 24 pole spaces."
+price = 650
+lead_hours = 8
+regions = ["base:region/na"]
+main_amps = 100
+slots = 24
+store_units = 3
+
+[[panel]]
+id = "eu_125"
+name = "Ironclad 125 A distribution board"
+description = "A 230/400 V three-phase board with 36 pole spaces."
+price = 1300
+lead_hours = 24
+regions = ["base:region/eu"]
+main_amps = 125
+slots = 36
+store_units = 4
+
+[[panel]]
+id = "eu_63"
+name = "Ironclad 63 A distribution board"
+description = "A small 230/400 V board with 24 pole spaces."
+price = 600
+lead_hours = 8
+regions = ["base:region/eu"]
+main_amps = 63
+slots = 24
+store_units = 3
+
+[[breaker]]
+id = "na_15a_1p"
+name = "Ironclad 15 A 1-pole"
+price = 12
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 15
+poles = 1
+
+[[breaker]]
+id = "na_20a_1p"
+name = "Ironclad 20 A 1-pole"
+price = 14
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 20
+poles = 1
+
+[[breaker]]
+id = "na_20a_2p"
+name = "Ironclad 20 A 2-pole"
+price = 28
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 20
+poles = 2
+
+[[breaker]]
+id = "na_30a_2p"
+name = "Ironclad 30 A 2-pole"
+price = 34
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 30
+poles = 2
+
+[[breaker]]
+id = "na_20a_3p"
+name = "Ironclad 20 A 3-pole"
+price = 70
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 20
+poles = 3
+
+[[breaker]]
+id = "na_30a_3p"
+name = "Ironclad 30 A 3-pole"
+price = 82
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 30
+poles = 3
+
+[[breaker]]
+id = "na_50a_3p"
+name = "Ironclad 50 A 3-pole"
+price = 140
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 50
+poles = 3
+
+[[breaker]]
+id = "eu_16a_1p"
+name = "Ironclad 16 A 1-pole"
+price = 14
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+
+[[breaker]]
+id = "eu_32a_1p"
+name = "Ironclad 32 A 1-pole"
+price = 22
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 32
+poles = 1
+
+[[breaker]]
+id = "eu_16a_3p"
+name = "Ironclad 16 A 3-pole"
+price = 44
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 16
+poles = 3
+
+[[breaker]]
+id = "eu_32a_3p"
+name = "Ironclad 32 A 3-pole"
+price = 62
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 32
+poles = 3

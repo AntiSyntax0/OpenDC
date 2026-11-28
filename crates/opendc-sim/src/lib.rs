@@ -10,6 +10,7 @@
 pub mod campus;
 mod command;
 mod money;
+pub mod plant;
 mod replay;
 mod rng;
 pub mod server;

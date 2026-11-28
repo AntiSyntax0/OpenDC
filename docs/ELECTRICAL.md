@@ -1,0 +1,114 @@
+# Electrical and cabling values
+
+What the game does with power and cables, where the numbers come from, and where
+it simplifies. **This is a game. Do not design a real installation from it.**
+References were looked up in November 2026.
+
+## Mains
+
+| | North America | Europe |
+|---|---|---|
+| Phase to neutral | 120 V | 230 V |
+| Phase to phase | 208 V | 400 V |
+| Frequency | 60 Hz | 50 Hz |
+| Continuous load that draws no warning | up to 80% of a rating | up to 100% |
+| A breaker never trips at or below | 100% | 113% |
+
+These are fields of `region` entries in
+[`standards.toml`](../mods/base/data/standards.toml).
+
+- The 80% figure is the usual North American derating for continuous loads
+  ([Raritan](https://www.raritan.com/blog/detail/rack-pdu-power-rating-vs.-load-capacity),
+  [Austin Hughes PDU data sheet](https://www.austin-hughes.com/wp-content/uploads/2025/06/PD-IP-H16_20C13-4C19-Basic_MD-208V-D.pdf)).
+
+## Breakers
+
+Real breakers have a trip curve with a tolerance band. Two reference points:
+
+- IEC 60898-1: must hold at 1.13 times the rating and trip within an hour at 1.45
+  times ([Schneider Electric](https://www.se.com/za/en/faqs/FA369327)).
+- UL 489, up to 50 A: holds 100% and trips within an hour at 135%; up to 30 A it
+  trips within two to three minutes at 200%
+  ([OptiFuse](https://www.optifuse.com/blog/ul-circuit-breakers/),
+  [Schneider Electric](https://www.se.com/us/en/faqs/FA98008/)).
+
+The game uses one fixed curve for each region, **faster than the limits above**,
+so that overloads matter while you are watching:
+
+- Each game minute above the hold level adds heat of
+  `(load% squared - hold% squared) / 100`, at least 1. The breaker trips at 1200.
+- At 500% or more it trips at once.
+- Each minute at or below the hold level takes 30 away.
+
+| Load | North America trips after | Europe |
+|---|---|---|
+| 101% | 10 hours | holds |
+| 125% | 22 minutes | 43 minutes |
+| 150% | 10 minutes | 13 minutes |
+| 200% | 4 minutes | 5 minutes |
+
+A tripped breaker stays off until reset. There is no magnetic curve type,
+coordination between breakers, fault current, ground fault protection or ambient
+temperature.
+
+## Panels
+
+- A panel's phases take its pole spaces in turn. A two-pole circuit uses two
+  neighboring phases and a three-pole circuit all three.
+- Each phase may carry the main breaker's rating, or the share of the utility
+  supply if that is less: supply watts / (3 x phase volts).
+- One panel per game for now. Transformers, sub-panels, transfer switches, UPS
+  and generators come in M2.
+
+## Loads
+
+- Power factor is taken as 1, so watts and volt-amperes are the same.
+- A two-pole circuit's current is its watts over the voltage between phases. Its
+  load is split evenly between its two phases on the panel.
+- Neutral current is not worked out. On a three-pole strip, outlets take the
+  three phases in turn and each phase is counted as phase-to-neutral.
+- A server's supplies that have power share the load evenly. What it draws from
+  the wall includes the supply's losses. If the powered supplies cannot deliver
+  what it needs, it stops.
+- Servers and switches draw their idle power unless a load test is running.
+
+## Power connectors
+
+The game has C13 outlets with C14 sockets, and C19 with C20. Common ratings are
+10 A (IEC) or 15 A (UL) for C13, and 16 A or 20 A for C19
+([McMaster-Carr](https://www.mcmaster.com/iec-320-connectors),
+[Wikipedia: IEC 60320](https://en.wikipedia.org/wiki/IEC_320)). The game checks
+that the plug fits, but not the current through one outlet. The feed from a
+breaker to a strip stands for any suitable cable and connector; industrial plug
+types are not modeled.
+
+## Network cables
+
+| Cable | Speed | Longest in the game |
+|---|---|---|
+| Cat6 | 1 Gb/s | 100 m |
+| Cat6 | 10 Gb/s | 55 m |
+| DAC | 10 Gb/s | 7 m |
+| DAC | 25 or 100 Gb/s | 5 m |
+| OM4 with SR modules | 10 Gb/s | 400 m (cables are sold up to 100 m) |
+| OM4 with SR or SR4 modules | 25 or 100 Gb/s | 100 m |
+| OS2 with LR or LR4 modules | 10 to 100 Gb/s | 10 km (cables are sold up to 100 m) |
+
+- Cat6 at 10 Gb/s reaches 55 m in good conditions and about 37 m where cables
+  crowd each other; the game always uses 55 m. 10G SR reaches 300 m on OM3 and
+  400 m on OM4, and 25G SR 70 m and 100 m
+  ([Intel](https://cdrdv2-public.intel.com/639302/ethernet%20cables%20and%20transceivers%20tech%20guide.pdf),
+  [Cisco](https://www.cisco.com/c/en/us/products/collateral/interfaces-modules/transceiver-modules/datasheet-c78-736950.html)).
+- Passive 25G DAC limits of 3 to 5 m are quoted, depending on the source. The
+  100 Gb/s DAC length and the 100G LR4 distance have not been checked against a
+  reference.
+- Real 100G SR4 uses a multi-fiber connector and cable. The game uses the same
+  multimode cable as for the other speeds.
+
+## Cable lengths
+
+Cables come in stock lengths, and the shortest that fits is used.
+
+- Within a rack: 45 mm for each unit between the two ends, plus 0.6 m.
+- Between racks: 0.6 m for each tile of tray, plus 1.5 m at each end for an
+  overhead tray or 1.0 m for an under-floor one, plus 0.5 m of slack.

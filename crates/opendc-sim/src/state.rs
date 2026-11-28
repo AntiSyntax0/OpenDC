@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
+use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Money, Rng};
 
@@ -47,6 +48,8 @@ pub struct DaySummary {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewGame {
     pub start: Id,
+    /// The part of the world whose mains the site is on.
+    pub region: Id,
     pub company_name: String,
     pub seed: u64,
 }
@@ -55,6 +58,7 @@ pub struct NewGame {
 pub enum NewGameError {
     UnknownStart(Id),
     UnknownSite(Id),
+    UnknownRegion(Id),
     InvalidName,
 }
 
@@ -63,6 +67,7 @@ impl fmt::Display for NewGameError {
         match self {
             Self::UnknownStart(id) => write!(f, "there is no start called {id}"),
             Self::UnknownSite(id) => write!(f, "there is no site called {id}"),
+            Self::UnknownRegion(id) => write!(f, "there is no region called {id}"),
             Self::InvalidName => f.write_str("that company name cannot be used"),
         }
     }
@@ -77,6 +82,7 @@ pub struct GameState {
     pub(crate) company: Company,
     pub(crate) campus: Campus,
     pub(crate) shop: Shop,
+    pub(crate) plant: Plant,
     street: Street,
     rng: Rng,
     history: VecDeque<DaySummary>,
@@ -97,6 +103,9 @@ impl GameState {
             .get(&start.site)
             .ok_or_else(|| NewGameError::UnknownSite(start.site.clone()))?
             .spec;
+        if !registry.region.contains_key(&options.region) {
+            return Err(NewGameError::UnknownRegion(options.region.clone()));
+        }
         // The countryside has its own stream, so planting it cannot shift
         // anything that happens during play.
         let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
@@ -115,6 +124,7 @@ impl GameState {
             },
             campus,
             shop: Shop::default(),
+            plant: Plant::new(options.region.clone(), start.free_store_units),
             street: Street::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
@@ -142,9 +152,25 @@ impl GameState {
         &self.campus
     }
 
-    /// Server designs, orders and storage.
+    /// Server designs and orders.
     pub fn shop(&self) -> &Shop {
         &self.shop
+    }
+
+    /// The company's equipment and cables.
+    pub fn plant(&self) -> &Plant {
+        &self.plant
+    }
+
+    /// Where the electricity is going at the moment.
+    pub fn power_flow(&self, registry: &Registry) -> PowerFlow {
+        self.plant.power_flow(registry, &self.campus)
+    }
+
+    /// What can reach the internet at the moment.
+    pub fn network(&self, registry: &Registry) -> Network {
+        let power = self.power_flow(registry);
+        self.plant.network(registry, &self.campus, &power)
     }
 
     /// The trucks calling at the site.
@@ -157,8 +183,9 @@ impl GameState {
         self.history.iter()
     }
 
-    /// Advances one game minute.
-    pub fn step(&mut self) {
+    /// Advances one game minute. `registry` must be the content the game was
+    /// started with.
+    pub fn step(&mut self, registry: &Registry) {
         self.tick += 1;
         if self.minute_of_day() == 0 {
             self.end_day();
@@ -166,9 +193,18 @@ impl GameState {
         let now = self.tick;
         self.campus.call_trucks(now, &mut self.street);
         self.shop.call_trucks(now, &mut self.street);
+        self.plant.call_truck(&self.campus, now, &mut self.street);
         self.street.step(now);
         self.campus.step(now, &mut self.street);
-        self.shop.step(now, &mut self.street);
+        let delivered = self.shop.step(now, &mut self.street);
+        for order in &delivered {
+            self.plant.receive(registry, order);
+        }
+        if !delivered.is_empty() {
+            self.plant.claim();
+        }
+        self.plant.step_tech(&self.campus, now, &mut self.street);
+        self.plant.step_power(registry, &self.campus);
     }
 
     fn end_day(&mut self) {

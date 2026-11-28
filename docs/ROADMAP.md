@@ -23,12 +23,12 @@ and a downloadable build to play-test.
        Building takes game time, with animated construction crews.
 5. [x] Server builder with compatibility rules that explain each rejection, and
        saved designs. Servers are ordered, delivered by truck and held in storage.
-6. [ ] Racks and cabling: front and rear views, panel, breakers, PDUs, overload
+6. [x] Racks and cabling: front and rear views, panel, breakers, PDUs, overload
        trips (both power regions), switches, Cat6, DAC and fiber, tray routing
 7. [ ] Contracts and economy: OS roles, simple RAID, batch, burst and daily
        contracts, SLAs, power bill, basic reputation unlocks
-8. [ ] Saves, settings, sandbox, mod manager, first script hooks, example mod,
-       `MODDING.md`
+8. [ ] Saves, settings (including a complexity setting), sandbox, mod manager,
+       first script hooks, example mod, `MODDING.md`
 9. [ ] "Why" panels for unpowered, unlinked, throttled or loss-making equipment,
        and a short tutorial
 
@@ -48,3 +48,6 @@ and a downloadable build to play-test.
   shipping lead times, maintenance.
 - **Toward 1.0 and after:** polish, translations, more music, packaging and
   signing; then historical and future eras, multiplayer and a mod browser.
+- **Ideas for after 1.0, most likely:** several regions with different
+  countries, each able to have its own power standard, for redundancy between
+  sites and for different clients.

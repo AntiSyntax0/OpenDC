@@ -91,7 +91,7 @@ fn number(value: u64) -> String {
 
 /// Power taken from the wall to deliver `load` watts from `count` supplies
 /// sharing it evenly.
-fn from_the_wall(psu: &Psu, count: u64, load: u64) -> u64 {
+pub(crate) fn from_the_wall(psu: &Psu, count: u64, load: u64) -> u64 {
     // Each supply's load, in parts of a thousand of its rating.
     let busy = load * FULL / (count * u64::from(psu.watts)).max(1);
     let between = |low: u16, high: u16, from: u64, to: u64| {
