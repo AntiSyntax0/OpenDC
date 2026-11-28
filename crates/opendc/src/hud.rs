@@ -220,6 +220,10 @@ pub enum Action {
     SetUnits(Option<Units>),
     /// Which mods are wanted from the next start.
     SetMods(Choice),
+    /// Shows the folders inside one, to choose where saves go.
+    Browse(std::path::PathBuf),
+    /// A folder for saves, or none for the usual one.
+    SetSavesFolder(Option<std::path::PathBuf>),
     /// Closes the game and starts it again.
     RestartGame,
     /// Turns the view to a tile.

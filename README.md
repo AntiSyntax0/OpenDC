@@ -192,6 +192,12 @@ Open **Business** (`T`) once a server is running and online.
 7. **Overview** shows your reputation, the accounts and why shoppers went
    elsewhere.
 
+To play on more than one computer, open the saves window, press **Saves
+folder...** and pick a folder in Google Drive, Dropbox or the like, on each
+computer. Saves are not moved for you. Keep the game up to date on both, with the
+same mods, play on one at a time, and let the folder finish updating before you
+switch. If the folder cannot be found, the game uses the usual one and says so.
+
 The **Monitor** (`I`) charts cash, daily profit and clients, and the busiest
 moment of each day on the electricity supply and the internet lines, as shares of
 what they can carry. It shows **client uptime** over the last 30 days: how much of

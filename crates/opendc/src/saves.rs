@@ -63,17 +63,43 @@ fn root_for(
         .unwrap_or_default()
 }
 
-/// Where saves go, given where the program is and what the system says.
-fn folder_for(
+/// Where saves go, and what decided it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub folder: PathBuf,
+    /// `OPENDC_SAVES` names the folder, so a choice in the game cannot.
+    pub fixed: bool,
+    /// The player's own folder, if it cannot be found. The usual one is used
+    /// until it is back, so that nothing is saved to a folder that only looks
+    /// like the one that is kept in step.
+    pub missing: Option<PathBuf>,
+}
+
+/// Where saves go, given where the program is, what the system says and the
+/// folder the player has chosen.
+fn place_for(
     beside: Option<&Path>,
     system: &str,
     var: impl Fn(&str) -> Option<OsString>,
-) -> PathBuf {
+    chosen: Option<&Path>,
+) -> Place {
     let set = |name: &str| var(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(chosen) = set("OPENDC_SAVES") {
-        return chosen;
+    if let Some(folder) = set("OPENDC_SAVES") {
+        return Place {
+            folder,
+            fixed: true,
+            missing: None,
+        };
     }
-    root_for(beside, system, var).join("saves")
+    let (there, missing) = match chosen {
+        Some(folder) if folder.is_dir() => (Some(folder.to_owned()), None),
+        other => (None, other.map(Path::to_owned)),
+    };
+    Place {
+        folder: there.unwrap_or_else(|| root_for(beside, system, var).join("saves")),
+        fixed: false,
+        missing,
+    }
 }
 
 /// The AppImage file that a program is running from, if it is from one. The
@@ -94,8 +120,59 @@ fn here<T>(work: impl FnOnce(Option<&Path>) -> T) -> T {
     work(program.as_deref().and_then(Path::parent))
 }
 
+pub fn place() -> Place {
+    let chosen = crate::settings::Settings::load(&settings_file()).saves_folder;
+    here(|beside| {
+        let var = |name: &str| std::env::var_os(name);
+        let chosen = chosen.as_deref().map(Path::new);
+        place_for(beside, std::env::consts::OS, var, chosen)
+    })
+}
+
 pub fn folder() -> PathBuf {
-    here(|beside| folder_for(beside, std::env::consts::OS, |name| std::env::var_os(name)))
+    place().folder
+}
+
+/// Where a search for a folder begins: the player's own.
+pub fn home() -> PathBuf {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    var("HOME")
+        .or_else(|| var("USERPROFILE"))
+        .map_or_else(folder, PathBuf::from)
+}
+
+/// The folders inside one, by name, leaving out hidden ones. An empty path
+/// stands for the list of drives that Windows has.
+pub fn folders_in(at: &Path) -> Vec<PathBuf> {
+    if at.as_os_str().is_empty() {
+        return ('A'..='Z')
+            .map(|letter| PathBuf::from(format!("{letter}:\\")))
+            .filter(|drive| drive.is_dir())
+            .collect();
+    }
+    let Ok(entries) = fs::read_dir(at) else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            let name = p.file_name().map(|n| n.to_string_lossy());
+            !name.is_some_and(|n| n.starts_with('.') || n.starts_with('$')) && p.is_dir()
+        })
+        .take(2000)
+        .collect();
+    found.sort_by_key(|p| p.to_string_lossy().to_lowercase());
+    found
+}
+
+/// The folder above one. Above a Windows drive is the list of drives.
+pub fn above(at: &Path) -> Option<PathBuf> {
+    match at.parent() {
+        Some(parent) => Some(parent.to_owned()),
+        None if cfg!(windows) && !at.as_os_str().is_empty() => Some(PathBuf::new()),
+        None => None,
+    }
 }
 
 /// The file that settings are kept in.
@@ -231,6 +308,43 @@ pub fn now() -> u64 {
 mod tests {
     use super::*;
 
+    fn place_for_test(
+        beside: Option<&Path>,
+        system: &str,
+        var: impl Fn(&str) -> Option<OsString>,
+    ) -> PathBuf {
+        place_for(beside, system, var, None).folder
+    }
+
+    #[test]
+    fn looking_for_a_folder_shows_folders_that_are_not_hidden() {
+        let root = std::env::temp_dir().join(format!("opendc-browse-{}", std::process::id()));
+        for name in ["b", "A", ".hidden", "$bin"] {
+            fs::create_dir_all(root.join(name)).unwrap();
+        }
+        fs::write(root.join("file"), "").unwrap();
+        assert_eq!(folders_in(&root), [root.join("A"), root.join("b")]);
+        assert_eq!(above(&root.join("A")), Some(root.clone()));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_chosen_folder_is_used_only_while_it_is_there() {
+        let there = std::env::temp_dir();
+        let gone = there.join("opendc-no-such-folder");
+        let none = |_: &str| None;
+        let place = place_for(None, "linux", none, Some(&there));
+        assert_eq!((place.folder, place.missing), (there.clone(), None));
+        let place = place_for(None, "linux", none, Some(&gone));
+        assert_eq!(place.folder, Path::new("saves"));
+        assert_eq!(place.missing, Some(gone));
+        // What the system is told comes first.
+        let told = |name: &str| (name == "OPENDC_SAVES").then(|| "/mine".into());
+        let place = place_for(None, "linux", told, Some(&there));
+        assert_eq!(place.folder, Path::new("/mine"));
+        assert!(place.fixed);
+    }
+
     fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<OsString> {
         move |name| {
             pairs
@@ -242,7 +356,7 @@ mod tests {
 
     #[test]
     fn each_system_has_its_usual_folder() {
-        let at = |system, pairs| folder_for(None, system, env(pairs));
+        let at = |system, pairs| place_for_test(None, system, env(pairs));
         assert_eq!(
             at("windows", &[("APPDATA", "/roaming")]),
             Path::new("/roaming/OpenDC/saves")
@@ -267,7 +381,7 @@ mod tests {
             "XDG_DATA_HOME" => Some(OsString::from(data)),
             _ => None,
         };
-        assert_eq!(folder_for(None, "linux", moved), Path::new(under));
+        assert_eq!(place_for_test(None, "linux", moved), Path::new(under));
         assert_eq!(
             at("linux", &[("HOME", "/h"), ("OPENDC_SAVES", "/mine")]),
             Path::new("/mine")

@@ -1,20 +1,33 @@
 //! The save slots: saving, loading and throwing away.
 
+use std::path::{Path, PathBuf};
+
 use opendc_data::Report;
 use opendc_sim::{MAX_NAME_CHARS, SaveError, SaveHeader, SavedMod};
-use opendc_ui::{Pass, Rect, WidgetId, theme};
+use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
 use super::column::Column;
 use super::servers::words::fill;
-use super::servers::{row_colors, tall_row};
+use super::servers::{action_button, row_colors, tall_row};
 use super::{Action, Hud, Screen};
 use crate::catalog::money;
-use crate::saves::{QUICKSAVE, Slot, file_name};
+use crate::saves::{Place, QUICKSAVE, Slot, file_name};
 use crate::strings::Strings;
 
 const SLOTS: WidgetId = WidgetId("saves.slots", 0);
 const ROW: i32 = 24;
 const LIST_WIDTH: i32 = 250;
+/// Room for a row of buttons along the bottom.
+const FOOT: i32 = 18;
+const FOLDER_ROW: i32 = 13;
+
+/// A look through the computer's folders.
+#[derive(Debug)]
+pub struct Browse {
+    /// The folder being looked in. Empty for the list of drives.
+    pub at: PathBuf,
+    pub folders: Vec<PathBuf>,
+}
 
 #[derive(Debug, Default)]
 pub struct SavesState {
@@ -22,6 +35,12 @@ pub struct SavesState {
     pub slots: Vec<Slot>,
     /// The folder they are in, for the player to see.
     pub folder: String,
+    /// The system has named the folder, so it cannot be changed here.
+    pub fixed: bool,
+    /// The player's own folder, while it cannot be found.
+    pub missing: Option<String>,
+    /// Set while a folder for saves is being chosen.
+    pub browse: Option<Browse>,
     /// The name to save under.
     pub name: String,
     chosen: Option<String>,
@@ -59,8 +78,25 @@ impl Hud {
         let title = strings.get("ui.window.saves");
         let area = pass.window(Screen::Saves.id(), &title, theme::TITLE_GREEN);
         let state = &mut self.saves;
+        if state.browse.is_some() {
+            folder_chooser(pass, strings, area, state, actions);
+            return;
+        }
 
-        let list = Rect::new(area.x, area.y, LIST_WIDTH, area.h);
+        let list = Rect::new(area.x, area.y, LIST_WIDTH, area.h - FOOT);
+        if cfg!(not(target_arch = "wasm32")) {
+            let button = Rect::new(area.x, list.bottom() + 3, LIST_WIDTH, FOOT - 3);
+            let label = strings.get("ui.saves.change_folder");
+            let tip = strings.get(if state.fixed {
+                "ui.saves.folder_fixed"
+            } else {
+                "ui.saves.change_folder.help"
+            });
+            let id = WidgetId("saves.change_folder", 0);
+            if action_button(pass, id, button, &label, !state.fixed, &tip) {
+                actions.push(Action::Browse(PathBuf::new()));
+            }
+        }
         let slots = &state.slots;
         let selected = state
             .chosen
@@ -189,30 +225,158 @@ impl Hud {
             column.text(pass, text, color);
             column.gap();
         }
-        let keys = strings.with("ui.saves.keys", QUICKSAVE);
-        column.text(pass, &keys, theme::TEXT_SOFT);
+        if let Some(missing) = &state.missing {
+            let text = strings.with("ui.saves.folder_missing", missing);
+            for line in broken(pass, &text, column.area.w - 10) {
+                column.text(pass, &line, theme::WARNING);
+            }
+        } else {
+            let keys = strings.with("ui.saves.keys", QUICKSAVE);
+            column.text(pass, &keys, theme::TEXT_SOFT);
+        }
         column.gap();
         column.text(pass, &strings.get("ui.saves.folder"), theme::TEXT_SOFT);
-        // Paths have no spaces to break at, so break anywhere.
-        let mut line = String::new();
-        for c in state.folder.chars() {
-            line.push(c);
-            if pass.font().width(&line) > column.area.w - 10 {
-                column.text(pass, &line, theme::TEXT_SOFT);
-                line.clear();
-            }
-        }
-        if !line.is_empty() {
+        for line in broken(pass, &state.folder, column.area.w - 10) {
             column.text(pass, &line, theme::TEXT_SOFT);
         }
     }
 }
 
+/// Text in lines no wider than `width`, broken between words where it can be.
+/// A word on its own that is too wide, as a path is, breaks anywhere.
+fn broken(pass: &Pass<'_>, text: &str, width: i32) -> Vec<String> {
+    let mut lines = Vec::new();
+    for wrapped in pass.font().wrap(text, width) {
+        let mut line = String::new();
+        for c in wrapped.chars() {
+            line.push(c);
+            if pass.font().width(&line) > width {
+                line.pop();
+                lines.push(std::mem::take(&mut line));
+                line.push(c);
+            }
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+/// The window while a folder for saves is chosen.
+fn folder_chooser(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    area: Rect,
+    state: &mut SavesState,
+    actions: &mut Vec<Action>,
+) {
+    let Some(browse) = &state.browse else {
+        return;
+    };
+    let mut y = area.y;
+    let title = strings.get("ui.saves.choose_folder");
+    pass.text(area.x, y, &title, theme::HEADING);
+    y += Font::LINE;
+    for line in broken(pass, &strings.get("ui.saves.choose_folder.help"), area.w) {
+        pass.text(area.x, y, &line, theme::TEXT_SOFT);
+        y += Font::LINE;
+    }
+    y += 3;
+    let here = if browse.at.as_os_str().is_empty() {
+        strings.get("ui.saves.drives")
+    } else {
+        browse.at.display().to_string()
+    };
+    // The end of a long path says the most.
+    let mut here: String = here;
+    if pass.font().width(&here) > area.w {
+        while !here.is_empty() && pass.font().width(&format!("...{here}")) > area.w {
+            here.remove(0);
+        }
+        here = format!("...{here}");
+    }
+    pass.text(area.x, y, &here, theme::TEXT);
+    y += Font::LINE + 2;
+
+    let list = Rect::new(area.x, y, area.w, area.bottom() - FOOT - y);
+    let folders = &browse.folders;
+    // Each folder looked in has a list, and a place in it, of its own.
+    let id = WidgetId("saves.folders", path_number(&browse.at));
+    let clicked = pass.list(
+        id,
+        list,
+        FOLDER_ROW,
+        folders.len(),
+        Some(usize::MAX),
+        |pass, i, row, _| {
+            let folder = &folders[i];
+            let name = folder.file_name().unwrap_or(folder.as_os_str());
+            let name = pass.font().fit(&name.to_string_lossy(), row.w - 8);
+            pass.text(row.x + 3, row.y + 2, &name, theme::TEXT);
+        },
+    );
+    if folders.is_empty() {
+        let none = strings.get("ui.saves.no_folders");
+        pass.text(list.x + 4, list.y + 4, &none, theme::TEXT_SOFT);
+    }
+    if let Some(folder) = clicked.and_then(|i| folders.get(i)) {
+        actions.push(Action::Browse(folder.clone()));
+    }
+
+    let at = browse.at.clone();
+    let above = crate::saves::above(&at);
+    let w = area.w / 4;
+    let rect = |i: i32| Rect::new(area.x + w * i, list.bottom() + 3, w - 3, FOOT - 3);
+    let up = strings.get("ui.saves.up");
+    if pass.button(WidgetId("saves.up", 0), rect(0), &up, false, "")
+        && let Some(above) = above
+    {
+        actions.push(Action::Browse(above));
+    }
+    let label = strings.get("ui.saves.use_folder");
+    if pass.button(WidgetId("saves.use", 0), rect(1), &label, false, "")
+        && !at.as_os_str().is_empty()
+    {
+        state.browse = None;
+        actions.push(Action::SetSavesFolder(Some(at)));
+        return;
+    }
+    let label = strings.get("ui.saves.usual_folder");
+    if pass.button(WidgetId("saves.usual", 0), rect(2), &label, false, "") {
+        state.browse = None;
+        actions.push(Action::SetSavesFolder(None));
+        return;
+    }
+    let label = strings.get("ui.saves.cancel");
+    if pass.button(WidgetId("saves.cancel", 0), rect(3), &label, false, "") {
+        state.browse = None;
+    }
+}
+
+fn path_number(path: &Path) -> u32 {
+    opendc_data::fnv1a64(path.to_string_lossy().as_bytes()) as u32
+}
+
 impl Hud {
     /// What is in the save folder.
-    pub fn show_saves(&mut self, slots: Vec<Slot>, folder: &std::path::Path) {
+    pub fn show_saves(&mut self, slots: Vec<Slot>, place: &Place) {
         self.saves.slots = slots;
-        self.saves.folder = folder.display().to_string();
+        self.saves.folder = place.folder.display().to_string();
+        self.saves.fixed = place.fixed;
+        self.saves.missing = place.missing.as_ref().map(|p| p.display().to_string());
+    }
+
+    /// Shows a folder and those inside it, to choose among.
+    pub fn browse(&mut self, at: PathBuf, folders: Vec<PathBuf>) {
+        self.saves.browse = Some(Browse { at, folders });
+    }
+
+    pub fn browsing(&self) -> bool {
+        self.saves.browse.is_some()
+    }
+
+    /// Leaves off choosing a folder.
+    pub fn stop_browsing(&mut self) {
+        self.saves.browse = None;
     }
 
     /// Notes how saving to a slot went, and returns what to say about it.
@@ -220,6 +384,11 @@ impl Hud {
         let (text, failed) = match failure {
             None => (self.strings.with("ui.saves.saved", name), false),
             Some(why) => (self.strings.with("ui.saves.not_saved", &why), true),
+        };
+        // Somewhere other than the player expects is worth saying.
+        let (text, failed) = match &self.saves.missing {
+            Some(_) if !failed => (self.strings.with("ui.saves.saved_elsewhere", name), true),
+            _ => (text, failed),
         };
         self.announce(text, failed)
     }

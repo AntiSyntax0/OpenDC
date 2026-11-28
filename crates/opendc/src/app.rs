@@ -481,11 +481,11 @@ impl App {
         let mods = self.hud.mods_in_play();
         let header = SaveHeader::of(&self.registry, mods, self.clock.game(), name, saves::now());
         let bytes = encode(&header, self.clock.game());
-        let folder = saves::folder();
-        let done = saves::write(&folder, &saves::file_name(name), &bytes);
+        let place = saves::place();
+        let done = saves::write(&place.folder, &saves::file_name(name), &bytes);
+        self.hud.show_saves(saves::list(&place.folder), &place);
         let said = self.hud.saved(name, done.err().map(|e| e.to_string()));
         self.notify(said);
-        self.hud.show_saves(saves::list(&folder), &folder);
     }
 
     /// Says something on the status bar for a few seconds.
@@ -537,8 +537,8 @@ impl App {
 
     /// Looks at the save folder again.
     fn look_for_saves(&mut self) {
-        let folder = saves::folder();
-        self.hud.show_saves(saves::list(&folder), &folder);
+        let place = saves::place();
+        self.hud.show_saves(saves::list(&place.folder), &place);
     }
 
     /// The tile under the pointer, unless the interface is in the way.
@@ -685,6 +685,7 @@ impl App {
             }
             Action::Toggle(screen) => {
                 if screen == Screen::Saves {
+                    self.hud.stop_browsing();
                     self.look_for_saves();
                 }
                 if screen == Screen::Tutorial {
@@ -697,6 +698,7 @@ impl App {
             Action::Close(screen) => self.ui.close(screen.id()),
             Action::Open(screen) => {
                 if screen == Screen::Saves {
+                    self.hud.stop_browsing();
                     self.look_for_saves();
                 }
                 screen.open(&mut self.ui);
@@ -708,6 +710,22 @@ impl App {
                     self.hud.begin_tutorial();
                     Screen::Tutorial.open(&mut self.ui);
                 }
+            }
+            Action::Browse(at) => {
+                // The button asks with an empty path, and means somewhere
+                // good to start. While looking, it is the list of drives.
+                let at = if at.as_os_str().is_empty() && !self.hud.browsing() {
+                    saves::home()
+                } else {
+                    at
+                };
+                let folders = saves::folders_in(&at);
+                self.hud.browse(at, folders);
+            }
+            Action::SetSavesFolder(folder) => {
+                self.prefs.kept.saves_folder = folder.map(|f| f.display().to_string());
+                self.keep_settings();
+                self.look_for_saves();
             }
             Action::Save(name) => {
                 self.save(&name);

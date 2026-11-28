@@ -53,6 +53,9 @@ pub struct Settings {
     pub currency: Option<String>,
     /// How lengths are shown, or none to follow the computer.
     pub units: Option<Units>,
+    /// A folder of the player's choosing for saves, such as one that is kept
+    /// in step between computers.
+    pub saves_folder: Option<String>,
     /// Which mods are wanted.
     pub mods: Choice,
     pub updates: UpdateSettings,
@@ -67,6 +70,7 @@ impl Default for Settings {
             turn_with: TurnWith::default(),
             currency: None,
             units: None,
+            saves_folder: None,
             mods: Choice::default(),
             updates: UpdateSettings::default(),
         }
@@ -113,6 +117,11 @@ impl Settings {
         if let Some(name) = table.get("units").and_then(toml::Value::as_str) {
             settings.units = Units::ALL.into_iter().find(|u| u.name() == name);
         }
+        if let Some(path) = table.get("saves_folder").and_then(toml::Value::as_str)
+            && !path.is_empty()
+        {
+            settings.saves_folder = Some(path.to_owned());
+        }
         if let Some(mods) = table.get("mods").and_then(toml::Value::as_table) {
             let list = |key: &str| {
                 let found = mods.get(key).and_then(toml::Value::as_array);
@@ -152,6 +161,9 @@ impl Settings {
         }
         if let Some(units) = self.units {
             table.insert("units".into(), units.name().into());
+        }
+        if let Some(path) = &self.saves_folder {
+            table.insert("saves_folder".into(), path.as_str().into());
         }
         if self.mods != Choice::default() {
             let list = |ids: &mut dyn Iterator<Item = &String>| {
@@ -205,6 +217,7 @@ mod tests {
             turn_with: TurnWith::QAndE,
             currency: Some("base:currency/eur".into()),
             units: Some(Units::Imperial),
+            saves_folder: Some(r"G:\My Drive\OpenDC saves".into()),
             mods: Choice {
                 on: ["painted-walls".to_owned()].into(),
                 off: ["mine".to_owned()].into(),

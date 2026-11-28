@@ -230,8 +230,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         hud.take_up_tutorial();
     }
     if options.open.contains(&hud::Screen::Saves) {
-        let folder = saves::folder();
-        hud.show_saves(saves::list(&folder), &folder);
+        let place = saves::place();
+        hud.show_saves(saves::list(&place.folder), &place);
     }
     let interface_point = |(x, y): (i32, i32)| -> (i32, i32) {
         ((x as f32 / scale) as i32, (y as f32 / scale) as i32)
