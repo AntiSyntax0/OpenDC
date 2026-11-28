@@ -1,8 +1,8 @@
 //! Checks that need the whole registry: references and sensible values.
 
 use crate::defs::{
-    BoardLayout, FormFactorUse, Media, Medium, Motherboard, NetPorts, PortType, ProductKind, Role,
-    Service, Site, Sizing, board_size,
+    BoardLayout, ContractKind, FormFactorUse, Media, Medium, Motherboard, NetPorts, PortType,
+    ProductKind, Role, Service, Site, Sizing, board_size,
 };
 use crate::geom::{Edge, Tile};
 use crate::{Id, Registry};
@@ -890,6 +890,64 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             t.automate_fee.is_none() || !t.hands_on,
             "hands-on work cannot be automated",
         );
+    });
+    plain!(sla, |check, s| {
+        check.require(
+            (9000..10_000).contains(&s.uptime_bp),
+            "'uptime_bp' must be from 9000 to 9999",
+        );
+        check.require(
+            (1..=1000).contains(&s.pay_percent),
+            "'pay_percent' is out of range",
+        );
+        let ordered = s.credits.windows(2).all(|w| w[0].over < w[1].over);
+        let sound = s.credits.iter().all(|c| c.over >= 1 && c.percent <= 100);
+        check.require(
+            ordered && sound,
+            "'credits' must rise by 'over' from 1, giving at most 100 percent",
+        );
+    });
+    plain!(contract, |check, c| {
+        check.require(!c.clients.is_empty(), "has no client names");
+        check.positive(&[("weight", c.weight.into())]);
+        check.money(&[c.base_cents]);
+        check.rate(&[c.work_cents]);
+        let range =
+            |r: [u32; 2], most: u32| (1..=most).contains(&r[0]) && (r[0]..=most).contains(&r[1]);
+        if c.kind == ContractKind::Batch {
+            check.require(range(c.work, 100_000_000), "'work' is not a range");
+            check.require(
+                range(c.hours.map(u32::from), 24 * 365),
+                "'hours' is not a range",
+            );
+        } else {
+            check.require(range(c.units.map(u32::from), 500), "'units' is not a range");
+            check.require(
+                !c.months.is_empty() && c.months.iter().all(|m| (1..=36).contains(m)),
+                "'months' needs lengths from 1 to 36",
+            );
+            check.require(!c.slas.is_empty(), "offers no agreement");
+            check.require(c.start_days > 0, "'start_days' must be more than zero");
+            check.require(
+                (1..=1000).contains(&c.rate_percent) && c.peak_hour < 24,
+                "'rate_percent' or 'peak_hour' is out of range",
+            );
+            let product = match (c.role, c.service.is_some()) {
+                (_, true) => ProductKind::Service,
+                (Role::BareMetal, false) => ProductKind::Dedicated,
+                (Role::Hypervisor, false) => ProductKind::Vps,
+                (Role::Web | Role::Storage, false) => {
+                    check.fail("needs a 'service' for its role".to_owned());
+                    ProductKind::Service
+                }
+            };
+            check.service(product, c.service.as_ref());
+            check.sizing(product, &c.size);
+        }
+        for id in &c.slas {
+            let exists = registry.sla.contains_key(id);
+            check.reference(id, "sla", exists);
+        }
     });
     plain!(plan_template, |check, p| {
         check.service(p.product, p.service.as_ref());

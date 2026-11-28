@@ -19,10 +19,11 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 10] = [
+const LINES: [Line; 12] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
+    ("contracts", |l| l.contracts, true),
     ("power", |l| l.power, false),
     ("utilities", |l| l.utilities, false),
     ("licences", |l| l.licences, false),
@@ -30,6 +31,7 @@ const LINES: [Line; 10] = [
     ("automation", |l| l.automation, false),
     ("wages", |l| l.wages, false),
     ("interest", |l| l.interest, false),
+    ("credits", |l| l.credits, false),
 ];
 
 fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
@@ -49,6 +51,20 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::Rebuilt => ("rebuilt", theme::MONEY),
         Event::Restored => ("restored", theme::WARNING),
         Event::DataLost => ("data_lost", theme::WARNING),
+        Event::BidWon => ("bid_won", theme::MONEY),
+        Event::BidLost => ("bid_lost", theme::TEXT_SOFT),
+        Event::JobStarted => ("job_started", theme::MONEY),
+        Event::JobDone => ("job_done", theme::MONEY),
+        Event::JobLate => ("job_late", theme::WARNING),
+        Event::JobEnded => ("job_ended", theme::TEXT),
+        Event::JobRenewed => ("job_renewed", theme::MONEY),
+        Event::JobFailed => ("job_failed", theme::WARNING),
+        Event::JobWithdrawn => ("job_withdrawn", theme::WARNING),
+        Event::JobLost => ("job_lost", theme::WARNING),
+        Event::JobCancelled => ("job_cancelled", theme::TEXT_SOFT),
+        Event::SlaMissed => ("sla_missed", theme::WARNING),
+        Event::RenewalOffered => ("renewal_offered", theme::HEADING),
+        Event::DirectOffer => ("direct_offer", theme::HEADING),
     };
     let key = format!("ui.business.news.{key}");
     let text = fill(strings, &key, &[&news.client, &news.plan]);

@@ -2,6 +2,7 @@
 //! the clients and their support tickets.
 
 mod clients;
+pub(super) mod contracts;
 mod overview;
 mod plans;
 mod pools;
@@ -29,16 +30,18 @@ pub enum Tab {
     Pools,
     Plans,
     Clients,
+    Contracts,
     Tickets,
     Staff,
 }
 
 impl Tab {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Overview,
         Self::Pools,
         Self::Plans,
         Self::Clients,
+        Self::Contracts,
         Self::Tickets,
         Self::Staff,
     ];
@@ -49,6 +52,7 @@ impl Tab {
             Self::Pools => "pools",
             Self::Plans => "plans",
             Self::Clients => "clients",
+            Self::Contracts => "contracts",
             Self::Tickets => "tickets",
             Self::Staff => "staff",
         }
@@ -61,6 +65,7 @@ pub struct BusinessState {
     pools: pools::PoolsState,
     plans: plans::PlansState,
     staff: staff::StaffState,
+    pub contracts: contracts::ContractsState,
     /// The ticket being answered, by number.
     ticket: Option<u32>,
     /// The chosen client, by number.
@@ -129,25 +134,35 @@ impl Hud {
             .filter(|c| c.state == opendc_sim::business::ClientState::Requested)
             .count();
         let open = world.game.business().tickets().len();
+        // Work that was brought to the company and waits for an answer.
+        let brought = world
+            .game
+            .business()
+            .offers()
+            .iter()
+            .filter(|o| o.source != opendc_sim::business::Source::Board)
+            .count();
         let mut x = area.x;
+        let width = area.w / Tab::ALL.len() as i32 - 2;
         for (i, tab) in Tab::ALL.into_iter().enumerate() {
             let mut label = self.strings.get(&format!("ui.business.tab.{}", tab.name()));
             // What wants attention is counted on the tab.
             let count = match tab {
                 Tab::Clients => waiting,
+                Tab::Contracts => brought,
                 Tab::Tickets => open,
                 _ => 0,
             };
             if count > 0 {
                 label = format!("{label} ({count})");
             }
-            let rect = Rect::new(x, area.y, 92, BUTTON);
+            let rect = Rect::new(x, area.y, width, BUTTON);
             let on = self.business.tab == tab;
             if pass.button(WidgetId("business.tab", i as u32), rect, &label, on, "") {
                 self.business.tab = tab;
                 self.business.ending = None;
             }
-            x += 94;
+            x += width + 2;
         }
         let top = area.y + BUTTON + 4;
         let body = Rect::new(area.x, top, area.w, area.bottom() - top);
@@ -156,6 +171,7 @@ impl Hud {
             Tab::Pools => self.pools_tab(pass, world, body, actions),
             Tab::Plans => self.plans_tab(pass, world, body, actions),
             Tab::Clients => self.clients_tab(pass, world, body, actions),
+            Tab::Contracts => self.contracts_tab(pass, world, body, actions),
             Tab::Tickets => self.tickets_tab(pass, world, body, actions),
             Tab::Staff => self.staff_tab(pass, world, body, actions),
         }

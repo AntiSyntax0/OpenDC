@@ -5,6 +5,7 @@ use opendc_sim::plant::Kind;
 use opendc_sim::{DaySummary, Money};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
+use super::business::contracts::standing;
 use super::business::offline_reason;
 use super::words::fill;
 use super::{Hud, Screen, World, text_area, wrapped};
@@ -85,7 +86,11 @@ impl Hud {
         let tiles = [
             ("cash", money(game.company().cash), game.company().cash),
             ("net", money(net), net),
-            ("sales", money(business.monthly_sales()), Money::ZERO),
+            (
+                "sales",
+                money(business.monthly_sales().plus(business.contract_sales())),
+                Money::ZERO,
+            ),
             ("clients", active.len().to_string(), Money::ZERO),
             (
                 "satisfaction",
@@ -216,6 +221,12 @@ impl Hud {
             .count();
         if asking > 0 {
             alerts.push(strings.with("ui.monitor.asking", &asking.to_string()));
+        }
+        for contract in business.contracts() {
+            let (text, warn) = standing(world, strings, contract);
+            if warn {
+                alerts.push(format!("{}: {text}", contract.job.client));
+            }
         }
         let late = business.tickets().iter().filter(|t| t.late).count();
         if late > 0 {

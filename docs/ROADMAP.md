@@ -31,7 +31,7 @@ and a downloadable build to play-test.
      colocation and cages, services), plans and price books, clients and support
      tickets, metered network traffic, daily money with a measured power bill,
      reputation unlocks
-   - 7b. [ ] Job board and repeat clients, batch, burst, hosting and storage
+   - 7b. [x] Job board and repeat clients, batch, burst, hosting and storage
      contracts, SLAs
    - Done early, after play-testing 7a: [x] RAID, hot spares and drive failures,
      burstable traffic, hiring staff, answering tickets by hand, dense chassis,

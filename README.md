@@ -10,8 +10,8 @@ is meant to be moddable.
 > **Status: early development.** You can build a campus, design servers, rack,
 > power and cable your equipment, sell dedicated servers, virtual servers,
 > services and colocation to clients, deal with drive failures and support
-> tickets, hire staff and save your game. There are no contracts yet and cooling
-> is not simulated. All prices are placeholders and the economy is not balanced.
+> tickets, take and bid for contracts, hire staff and save your game. Cooling is
+> not simulated yet. All prices are placeholders and the economy is not balanced.
 > See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
@@ -137,9 +137,15 @@ Open **Business** (`T`) once a server is running and online.
    technician hands-on work. Set which come first, and pay to automate some. To
    answer tickets yourself, click one and pick an answer; you can also stand the
    company desk down so that they wait for you.
-5. **Staff:** hire support for day or night, technicians, logistics and sales.
+5. **Contracts:** take work from the job board, or bid for the bigger jobs: name
+   your price and see the chance of winning. *Hosting* and *storage* set room
+   aside in a pool, pay by the day and promise an uptime; missing it costs
+   credits. *Batch* work runs on whatever a pool is not using and pays when it is
+   done, with a bonus for haste. Clients you serve well come back with renewals
+   and more work.
+6. **Staff:** hire support for day or night, technicians, logistics and sales.
    Wages are paid each day.
-6. **Overview** shows your reputation, the accounts and why shoppers went
+7. **Overview** shows your reputation, the accounts and why shoppers went
    elsewhere.
 
 The **Monitor** (`I`) charts cash, daily profit and clients, lists what needs

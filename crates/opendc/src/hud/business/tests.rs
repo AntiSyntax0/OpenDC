@@ -48,6 +48,55 @@ fn every_tab_has_all_of_its_text() {
         h.hud.business.show_client(number);
         h.pass(Event::Idle, 0);
     }
+    // The job board, an offer of each kind that is posted, and contracts.
+    h.hud.business.tab = Tab::Contracts;
+    let offers: Vec<u32> = h
+        .clock
+        .game()
+        .business()
+        .offers()
+        .iter()
+        .map(|o| o.number)
+        .collect();
+    assert!(!offers.is_empty());
+    for number in offers {
+        h.hud.business.contracts.offer = Some(number);
+        h.pass(Event::Idle, 0);
+        // Taken by whichever pool will have it.
+        let pools: Vec<u32> = h
+            .clock
+            .game()
+            .business()
+            .pools()
+            .iter()
+            .map(|p| p.number)
+            .collect();
+        for pool in pools {
+            let command = opendc_sim::Command::AcceptOffer {
+                offer: number,
+                pool,
+                backup: false,
+            };
+            if h.clock.apply(&h.registry, &command).is_ok() {
+                break;
+            }
+        }
+    }
+    assert!(h.clock.game().business().contracts().next().is_some());
+    h.hud.business.contracts.mine = true;
+    h.pass(Event::Idle, 0);
+    h.clock.skip(&h.registry, 24 * 60);
+    let held: Vec<u32> = h
+        .clock
+        .game()
+        .business()
+        .contracts()
+        .map(|c| c.number)
+        .collect();
+    for number in held {
+        h.hud.business.contracts.contract = Some(number);
+        h.pass(Event::Idle, 0);
+    }
     h.hud.business.pools.adding = true;
     h.hud.business.tab = Tab::Pools;
     h.pass(Event::Idle, 0);

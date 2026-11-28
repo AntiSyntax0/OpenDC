@@ -227,6 +227,7 @@ impl Plant {
             gear.place = Place::Store;
             gear.installed = false;
             gear.load_test = false;
+            gear.work = 0;
             gear.main = Trip::default();
         }
     }

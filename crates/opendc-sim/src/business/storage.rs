@@ -498,6 +498,7 @@ impl Business {
         for number in leaving {
             self.leave(ground, number, Leaving::Unhappy);
         }
+        self.lose_contract_data(ground, gear, media);
         // Whatever is left on the machine has to be set up afresh.
         self.wipe(ground.registry, gear);
     }

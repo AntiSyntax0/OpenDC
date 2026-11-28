@@ -1,0 +1,282 @@
+# Jobs that clients post, and the agreements that come with them. Hosting and
+# storage ask for units of one size and pay by the day, at `rate_percent` of the
+# going rate, plus what the agreement adds. Batch work is `work` compute score
+# hours: a server gets through its compute score each hour that it is wholly
+# idle. Its pay is `base_cents` plus `work_cents` for each 100 of work. Money is
+# in hundredths. These numbers are placeholders until the balance pass.
+#
+# A stricter tier than these needs the second feeds and backup power that come
+# later, so there is none yet.
+
+[[sla]]
+id = "standard"
+name = "Standard, 99%"
+description = "About seven hours of downtime a month are forgiven."
+uptime_bp = 9900
+pay_percent = 100
+credits = [{ over = 1, percent = 10 }, { over = 4, percent = 25 }, { over = 10, percent = 50 }]
+
+[[sla]]
+id = "business"
+name = "Business, 99.5%"
+description = "About three and a half hours of downtime a month are forgiven."
+uptime_bp = 9950
+pay_percent = 112
+credits = [{ over = 1, percent = 15 }, { over = 4, percent = 35 }, { over = 10, percent = 75 }]
+
+[[sla]]
+id = "high"
+name = "High, 99.9%"
+description = "About three quarters of an hour of downtime a month is forgiven."
+uptime_bp = 9990
+pay_percent = 130
+credits = [{ over = 1, percent = 20 }, { over = 4, percent = 50 }, { over = 10, percent = 100 }]
+
+# Hosting.
+
+[[contract]]
+id = "few_machines"
+name = "A few virtual machines"
+description = "A small firm wants its servers looked after somewhere else."
+kind = "hosting"
+role = "hypervisor"
+weight = 30
+standing = 3
+units = [2, 4]
+size = { cores = 2, memory_gb = 4, ssd_gb = 60, port_mbps = 1000 }
+rate_percent = 90
+months = [3, 6]
+slas = ["base:sla/standard"]
+start_days = 5
+cpu_percent = 35
+memory_percent = 65
+disk_percent = 50
+peak_hour = 11
+unit_kbps = 3000
+clients = ["Greenway Architects", "Hollis and Webb", "Castlegate Optics", "Windrow Farms", "Tamsin Clinics", "Ferry Street Press"]
+
+[[contract]]
+id = "agency_sites"
+name = "An agency's websites"
+description = "An agency moves the sites it looks after, all at once."
+kind = "hosting"
+role = "web"
+service = "base:service_type/web"
+min_reputation = 120
+weight = 18
+standing = 4
+units = [20, 45]
+size = { ssd_gb = 10, port_mbps = 100 }
+rate_percent = 80
+months = [6, 12]
+slas = ["base:sla/standard", "base:sla/business"]
+start_days = 7
+cpu_percent = 20
+memory_percent = 50
+disk_percent = 50
+peak_hour = 13
+unit_kbps = 200
+clients = ["Beacon Digital", "Foxglove Creative", "Lantern Works", "Rookery Design", "Cartwheel Media"]
+
+[[contract]]
+id = "machine_cluster"
+name = "Virtual machine cluster"
+description = "A growing company wants room for its whole back office."
+kind = "hosting"
+role = "hypervisor"
+min_reputation = 150
+weight = 20
+standing = 8
+bid = true
+units = [6, 12]
+size = { cores = 4, memory_gb = 16, ssd_gb = 160, port_mbps = 1000 }
+rate_percent = 90
+months = [6, 12]
+slas = ["base:sla/standard", "base:sla/business"]
+start_days = 10
+cpu_percent = 35
+memory_percent = 65
+disk_percent = 50
+peak_hour = 11
+unit_kbps = 8000
+clients = ["Dunmore Legal", "Finch Logistics", "Ivy Health", "Calder Pharma", "Brightline Dental", "Castlegate Optics"]
+
+[[contract]]
+id = "own_machines"
+name = "Dedicated application servers"
+description = "Whole machines for software that does not like to share, on a supported system."
+kind = "hosting"
+role = "bare_metal"
+min_reputation = 200
+weight = 14
+standing = 8
+bid = true
+supported_os = true
+units = [2, 3]
+size = { cores = 8, memory_gb = 32, ssd_gb = 960, port_mbps = 1000 }
+rate_percent = 92
+months = [6, 12]
+slas = ["base:sla/standard", "base:sla/business"]
+start_days = 10
+cpu_percent = 40
+memory_percent = 60
+disk_percent = 50
+peak_hour = 11
+unit_kbps = 20000
+clients = ["Vantage Retail Group", "Sterling Mutual", "Northstar Rail", "Westmere Council", "Tamsin Clinics"]
+
+[[contract]]
+id = "estate"
+name = "Enterprise server estate"
+description = "A large organisation moves out of its own server room. It wants backups, and means its agreement."
+kind = "hosting"
+role = "hypervisor"
+min_reputation = 400
+weight = 10
+standing = 14
+bid = true
+supported_os = true
+backup_required = true
+units = [10, 20]
+size = { cores = 4, memory_gb = 16, ssd_gb = 200, port_mbps = 1000 }
+rate_percent = 95
+months = [12, 24]
+slas = ["base:sla/business", "base:sla/high"]
+start_days = 14
+cpu_percent = 40
+memory_percent = 60
+disk_percent = 50
+peak_hour = 11
+unit_kbps = 12000
+clients = ["Meridia Bank", "Aldergrove Insurance", "Paragon Energy", "Westmere Council", "Ardent Health Trust"]
+
+# Storage and backup.
+
+[[contract]]
+id = "offsite_copies"
+name = "Off-site backup"
+description = "Somewhere else to keep the copies."
+kind = "storage"
+role = "storage"
+service = "base:service_type/backup"
+weight = 20
+standing = 3
+units = [2, 5]
+size = { hdd_gb = 500, port_mbps = 100 }
+rate_percent = 85
+months = [3, 6, 12]
+slas = ["base:sla/standard"]
+start_days = 7
+cpu_percent = 30
+memory_percent = 50
+disk_percent = 65
+peak_hour = 2
+unit_kbps = 1500
+clients = ["Holt Surveying", "Cobb Freight", "Windrow Farms", "Harbor Choir", "Greenway Architects"]
+
+[[contract]]
+id = "archive"
+name = "Long-term archive"
+description = "Years of records that must still be there when someone asks."
+kind = "storage"
+role = "storage"
+service = "base:service_type/backup"
+min_reputation = 150
+weight = 14
+standing = 8
+bid = true
+units = [5, 12]
+size = { hdd_gb = 2000, port_mbps = 1000 }
+rate_percent = 80
+months = [12, 24]
+slas = ["base:sla/standard", "base:sla/business"]
+start_days = 10
+cpu_percent = 20
+memory_percent = 50
+disk_percent = 75
+peak_hour = 2
+unit_kbps = 3000
+clients = ["Eastgate Motors", "Galena Mutual", "Fathom Research", "Dunmore Legal", "Westmere Council"]
+
+# Batch and burst computing.
+
+[[contract]]
+id = "render"
+name = "Rendering a short film"
+description = "A studio has frames to render and some days to spare."
+kind = "batch"
+role = "hypervisor"
+weight = 24
+standing = 2
+work = [1500, 4000]
+hours = [72, 120]
+memory_gb = 4
+base_cents = 4000
+work_cents = 60
+clients = ["Larch Studio", "Moth and Lamp Films", "Paper Kite Animation", "Owlet Pictures"]
+
+[[contract]]
+id = "rush"
+name = "Rush analysis"
+description = "Numbers somebody needs by tomorrow. It pays for the hurry."
+kind = "batch"
+role = "bare_metal"
+min_reputation = 100
+weight = 14
+standing = 3
+work = [800, 2200]
+hours = [20, 30]
+memory_gb = 8
+base_cents = 9000
+work_cents = 90
+clients = ["Brightline Dental", "Tide Table Analytics", "Cobb Freight", "Mill Lane Vets"]
+
+[[contract]]
+id = "builds"
+name = "Release builds and tests"
+description = "A software firm has a release to build and test over the week."
+kind = "batch"
+role = "hypervisor"
+min_reputation = 100
+weight = 18
+standing = 3
+work = [3000, 9000]
+hours = [96, 168]
+memory_gb = 8
+base_cents = 4000
+work_cents = 60
+clients = ["Quillstack", "Parsewell", "Otterbyte", "Tandem Forge", "Zephyr Apps"]
+
+[[contract]]
+id = "simulation"
+name = "Engineering simulation"
+description = "A long run of simulations, split into as many pieces as you have room for."
+kind = "batch"
+role = "bare_metal"
+min_reputation = 150
+weight = 14
+standing = 7
+bid = true
+work = [10000, 30000]
+hours = [120, 216]
+memory_gb = 16
+base_cents = 6000
+work_cents = 55
+clients = ["Orrery Aerospace", "Fathom Research", "Kiteline", "Hexmoor Labs"]
+
+[[contract]]
+id = "big_batch"
+name = "Research computing grant"
+description = "A research group has money for a great deal of computing, and a date it must be done by."
+kind = "batch"
+role = "hypervisor"
+min_reputation = 300
+weight = 8
+standing = 12
+bid = true
+work = [60000, 180000]
+hours = [168, 336]
+memory_gb = 16
+base_cents = 10000
+work_cents = 50
+clients = ["Fathom Research", "Hexmoor Labs", "Northfield University", "Calder Pharma"]

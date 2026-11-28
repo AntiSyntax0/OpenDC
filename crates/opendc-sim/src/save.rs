@@ -13,7 +13,7 @@ use crate::{GameState, Money};
 
 const MARK: &[u8; 8] = b"OPENDCSV";
 /// Raised whenever the layout of a save changes.
-pub const SAVE_VERSION: u16 = 1;
+pub const SAVE_VERSION: u16 = 2;
 
 /// What a list of saves shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,6 +3,7 @@
 
 mod clients;
 mod colo;
+mod contracts;
 mod market;
 mod money;
 mod plans;
@@ -24,6 +25,10 @@ use crate::{Company, Rng, TICKS_PER_DAY};
 
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};
 pub use colo::units_of;
+pub use contracts::{
+    Account, BID_RANGE, BID_STEP, Bid, Contract, ContractState, EARLY_BONUS, EXIT_FEE_DAYS, Job,
+    LATE_HOURS, LATE_PERCENT_AN_HOUR, MAX_REGARD, Offer, Source, Unit, product_of,
+};
 pub use market::{Lost, Unmet, buy_chance};
 pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
 pub use plans::{
@@ -79,6 +84,30 @@ pub enum Event {
     Restored,
     /// A client's data was lost for good.
     DataLost,
+    // What follows is about contracts, and names the job as the plan.
+    BidWon,
+    BidLost,
+    /// Everything a contract needs is in service.
+    JobStarted,
+    /// Batch work was finished and paid for.
+    JobDone,
+    /// Batch work has passed its deadline.
+    JobLate,
+    /// A term ran its course.
+    JobEnded,
+    JobRenewed,
+    /// Batch work was called off for being too late.
+    JobFailed,
+    /// Gave up waiting for service to begin.
+    JobWithdrawn,
+    /// Left after a long outage or lost data.
+    JobLost,
+    /// The player walked away from it.
+    JobCancelled,
+    /// A period's downtime was more than the agreement allows.
+    SlaMissed,
+    RenewalOffered,
+    DirectOffer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +141,8 @@ pub struct Business {
     staff: Vec<Employee>,
     /// Whether the company desk leaves tickets to be answered by hand.
     desk_by_hand: bool,
+    /// The job board and the contracts.
+    jobs: contracts::Jobs,
 }
 
 /// The rest of the game, as the business sees and changes it.
@@ -126,8 +157,9 @@ pub(crate) struct Ground<'a> {
     pub now: u64,
 }
 
-impl Default for Business {
-    fn default() -> Self {
+impl Business {
+    /// A company that has sold nothing yet. The seed is for the job board.
+    pub(crate) fn new(seed: u64) -> Self {
         Self {
             day: 0,
             standing: i64::from(START_REPUTATION) * STANDING,
@@ -151,6 +183,7 @@ impl Default for Business {
             failure_percent: 100,
             staff: Vec::new(),
             desk_by_hand: false,
+            jobs: contracts::Jobs::new(seed),
         }
     }
 }
@@ -219,6 +252,7 @@ impl Business {
         self.install_systems(ground.registry, ground.plant, network);
         self.rebuild(ground, network);
         self.watch_clients(ground, power, network);
+        self.watch_contracts(ground, network);
     }
 
     fn hour(&mut self, ground: &mut Ground<'_>, network: &Network, hour: u32) {
@@ -228,6 +262,9 @@ impl Business {
         self.restock(ground);
         self.arrange_colo(ground);
         self.measure_traffic(ground, network, hour);
+        self.run_batch(ground, network);
+        self.run_board(ground, hour);
+        self.place_units(ground.registry, ground.plant);
         self.raise_tickets(ground);
         self.shoppers(ground);
     }
@@ -239,6 +276,7 @@ impl Business {
         self.age_tickets(ground);
         self.bill_clients(ground);
         self.judge_clients(ground);
+        self.end_contract_day(ground);
         self.pay_costs(ground);
         self.count_debt(ground);
         if ground.date.next().month() != ground.date.month() {

@@ -232,6 +232,8 @@ registry! {
         ticket: Ticket,
         staff: Staff,
         plan_template: PlanTemplate,
+        sla: Sla,
+        contract: Contract,
     }
     parts {
         chassis: Chassis,

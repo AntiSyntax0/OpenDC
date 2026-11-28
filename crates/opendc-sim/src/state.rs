@@ -119,7 +119,7 @@ impl GameState {
         // The countryside has its own stream, so planting it cannot shift
         // anything that happens during play.
         let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
-        let mut business = Business::default();
+        let mut business = Business::new(options.seed);
         business.set_failure_percent(options.failure_percent);
         Ok(Self {
             tick: 0,

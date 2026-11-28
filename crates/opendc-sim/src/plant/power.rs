@@ -198,7 +198,12 @@ impl Plant {
                             .iter()
                             .filter_map(|&(inlet, ..)| supplies.get(usize::from(inlet)))
                             .collect();
-                        let wanted = if gear.load_test { *max_w } else { *idle_w };
+                        let wanted = if gear.load_test {
+                            *max_w
+                        } else {
+                            let more = max_w.saturating_sub(*idle_w);
+                            idle_w + more * u32::from(gear.work.min(100)) / 100
+                        };
                         let can: u32 = fed.iter().map(|p| u32::from(p.spec.item.watts)).sum();
                         match fed.first() {
                             Some(psu) if wanted <= can => {
@@ -284,6 +289,13 @@ impl Plant {
             }
         });
         flow
+    }
+
+    /// Sets how hard batch work drives each server. Those not named rest.
+    pub(crate) fn set_work(&mut self, work: &BTreeMap<u32, u8>) {
+        for (id, gear) in &mut self.gear {
+            gear.work = work.get(id).copied().unwrap_or(0);
+        }
     }
 
     /// One minute of heating and cooling in the breakers.

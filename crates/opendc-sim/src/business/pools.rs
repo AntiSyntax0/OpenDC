@@ -60,6 +60,8 @@ pub struct Member {
     pub ssd_gb: u32,
     pub hdd_gb: u32,
     pub port_mbps: u32,
+    /// The compute score of all its processors, as cooled and fed.
+    pub compute: u32,
     /// What the system's own RAID keeps for itself.
     pub raid_memory_gb: u8,
     pub raid_threads: u8,
@@ -78,6 +80,15 @@ impl Member {
         } else {
             amount * u64::from(self.wired) / u64::from(self.nodes)
         }
+    }
+
+    /// Whether something of this size fits inside one of its nodes.
+    pub(super) fn fits_a_node(&self, wanted: Resources) -> bool {
+        let nodes = u32::from(self.nodes.max(1));
+        nodes == 1
+            || (wanted.memory_mb <= u64::from(self.memory_gb / nodes) * 1024
+                && wanted.ssd_gb <= u64::from(self.ssd_gb / nodes)
+                && wanted.hdd_gb <= u64::from(self.hdd_gb / nodes))
     }
 
     /// Whole-server clients it can take.
@@ -125,6 +136,15 @@ pub struct Resources {
 }
 
 impl Resources {
+    /// So much disk, of one kind or the other.
+    pub(super) fn disk(gb: u64, solid: bool) -> Self {
+        Self {
+            ssd_gb: if solid { gb } else { 0 },
+            hdd_gb: if solid { 0 } else { gb },
+            ..Self::default()
+        }
+    }
+
     pub fn add(&mut self, other: Self) {
         self.cpu_milli += other.cpu_milli;
         self.memory_mb += other.memory_mb;
@@ -132,7 +152,7 @@ impl Resources {
         self.hdd_gb += other.hdd_gb;
     }
 
-    fn fits(self, taken: Self, room: Self) -> bool {
+    pub(super) fn fits(self, taken: Self, room: Self) -> bool {
         taken.cpu_milli + self.cpu_milli <= room.cpu_milli
             && taken.memory_mb + self.memory_mb <= room.memory_mb
             && taken.ssd_gb + self.ssd_gb <= room.ssd_gb
@@ -142,8 +162,13 @@ impl Resources {
 
 /// What a client of a plan takes up on a shared server.
 pub(super) fn demand_of(registry: &Registry, terms: &PlanTerms) -> Resources {
-    let size: &Sizing = &terms.size;
-    let (cpu_milli, memory_mb) = match terms.service.as_ref() {
+    demand_for(registry, terms.service.as_ref(), &terms.size)
+}
+
+/// What something of a size takes up on a shared server: an account of a
+/// service, or what the size itself says.
+pub(super) fn demand_for(registry: &Registry, service: Option<&Id>, size: &Sizing) -> Resources {
+    let (cpu_milli, memory_mb) = match service {
         Some(service) => registry.service_type.get(service).map_or((0, 0), |s| {
             (u64::from(s.spec.thread_milli), u64::from(s.spec.memory_mb))
         }),
@@ -217,7 +242,9 @@ impl Business {
         let units = match os.spec.licence {
             LicenceUnit::Server => u64::from(member.nodes.max(1)),
             LicenceUnit::Core => u64::from(member.cores),
-            LicenceUnit::Client => self.hosted(gear).count() as u64,
+            LicenceUnit::Client => {
+                (self.hosted(gear).count() + self.contract_units_on(gear)) as u64
+            }
             // Whole terabytes, any part counting as one.
             LicenceUnit::Terabyte => {
                 (u64::from(member.ssd_gb) + u64::from(member.hdd_gb)).div_ceil(1000)
@@ -276,14 +303,10 @@ impl Business {
             if let Some((at, gb, solid)) = client.backup
                 && at == gear
             {
-                let gb = u64::from(gb);
-                taken.add(Resources {
-                    ssd_gb: if solid { gb } else { 0 },
-                    hdd_gb: if solid { 0 } else { gb },
-                    ..Resources::default()
-                });
+                taken.add(Resources::disk(gb.into(), solid));
             }
         }
+        taken.add(self.reserved_on(registry, gear));
         taken
     }
 
@@ -314,13 +337,15 @@ impl Business {
         let shared = self
             .hosted(gear)
             .any(|c| c.terms.product != ProductKind::Dedicated);
+        // Whole servers go to contracts as well.
+        let tenants = self.hosted(gear).count() + self.contract_units_on(gear);
         m.cores / nodes >= size.cores
             && m.memory_gb / nodes >= size.memory_gb
             && m.ssd_gb / nodes >= size.ssd_gb
             && m.hdd_gb / nodes >= size.hdd_gb
             && m.port_mbps >= size.port_mbps
             && !shared
-            && self.hosted(gear).count() < usize::from(m.places())
+            && tenants < usize::from(m.places())
     }
 
     /// A place for backups: a mounted server of a storage pool with the room.
@@ -329,6 +354,17 @@ impl Business {
         registry: &Registry,
         plant: &Plant,
         gb: u32,
+    ) -> Option<(u32, bool)> {
+        self.backup_place_apart(registry, plant, gb, 0)
+    }
+
+    /// As [`Business::backup_place`], but not in the pool numbered `apart`.
+    pub(super) fn backup_place_apart(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        gb: u32,
+        apart: u32,
     ) -> Option<(u32, bool)> {
         [false, true].into_iter().find_map(|solid| {
             let wanted = Resources {
@@ -342,6 +378,7 @@ impl Business {
                     .and_then(|p| registry.os.get(&p.system))
                     .is_some_and(|o| o.spec.role == Role::Storage);
                 let fits = storage
+                    && member.pool != apart
                     && mounted(plant, gear)
                     && wanted.fits(self.taken_on(registry, gear), self.room_on(registry, gear));
                 fits.then_some((gear, solid))
@@ -370,21 +407,14 @@ impl Business {
                 .map(|(&g, _)| g)?
         } else {
             let wanted = demand_of(registry, terms);
-            // Whatever is sold has to fit inside one node.
-            let fits_a_node = |m: &Member| {
-                let nodes = u32::from(m.nodes.max(1));
-                nodes == 1
-                    || (wanted.memory_mb <= u64::from(m.memory_gb / nodes) * 1024
-                        && wanted.ssd_gb <= u64::from(m.ssd_gb / nodes)
-                        && wanted.hdd_gb <= u64::from(m.hdd_gb / nodes))
-            };
             // Spread them out: the emptiest first, ready ones before others.
             candidates
                 .filter_map(|(&g, m)| {
                     let room = self.room_on(registry, g);
                     let taken = self.taken_on(registry, g);
                     let free = room.memory_mb.saturating_sub(taken.memory_mb);
-                    (wanted.fits(taken, room) && fits_a_node(m)).then_some((
+                    // Whatever is sold has to fit inside one node.
+                    (wanted.fits(taken, room) && m.fits_a_node(wanted)).then_some((
                         m.install_left == 0,
                         free,
                         std::cmp::Reverse(g),
@@ -453,7 +483,8 @@ impl Business {
             || self
                 .members
                 .iter()
-                .any(|(&g, m)| m.pool == number && self.occupied(g));
+                .any(|(&g, m)| m.pool == number && self.occupied(g))
+            || self.contracted_pool(number);
         if used {
             return Err(E::PoolInUse);
         }
@@ -479,6 +510,7 @@ impl Business {
         self.clients
             .values()
             .any(|c| c.host == Some(gear) || c.backup.is_some_and(|(g, ..)| g == gear))
+            || self.holds_contract(gear)
     }
 
     /// Puts a server in a pool, moves it to another, or takes it out. A server
@@ -518,6 +550,7 @@ impl Business {
             nodes,
             wired: wired_nodes(registry, plant, gear),
             install_left: os.spec.install_minutes,
+            compute: figures.compute * all,
             cores: figures.cores * all,
             threads: figures.threads * all,
             memory_gb: figures.memory_gb * all,

@@ -963,6 +963,107 @@ pub struct TicketCase {
 }
 
 choice! {
+    /// What a contract asks for: servers kept running, a lump of computing
+    /// done by a deadline, or space kept for data.
+    pub enum ContractKind { Hosting, Batch, Storage, }
+}
+
+/// A step of the credits owed when an agreement is missed: once downtime is
+/// more than this many times what was allowed, this share of the period's pay
+/// is given back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreditStep {
+    pub over: u16,
+    pub percent: u8,
+}
+
+spec! {
+    /// A tier of service level agreement.
+    pub struct Sla {
+        /// The uptime promised, in hundredths of a percent.
+        pub uptime_bp: u16,
+        /// What it pays, in percent of the plain rate.
+        pub pay_percent: u16,
+        pub credits: Vec<CreditStep>,
+    }
+}
+
+spec! {
+    /// A kind of job that clients post. Hosting and storage ask for a number of
+    /// units of one size and pay by the day. Batch work is an amount of
+    /// computing, in compute score hours, to be done by a deadline, and pays a
+    /// lump sum. Ranges are the least and the most.
+    pub struct Contract {
+        pub kind: ContractKind,
+        /// The role of pool that can take it.
+        pub role: Role,
+        #[serde(default)]
+        pub min_reputation: u32,
+        /// How common it is among the jobs on offer.
+        pub weight: u16,
+        /// How much it counts towards a good name, or against it.
+        pub standing: u8,
+        /// Whether the price is bid for, rather than taken as posted.
+        #[serde(default)]
+        pub bid: bool,
+        #[serde(default)]
+        pub supported_os: bool,
+        /// Hosting and storage: for a service, which one.
+        #[serde(default)]
+        pub service: Option<Id>,
+        /// Hosting and storage: the fewest and most units.
+        #[serde(default)]
+        pub units: [u16; 2],
+        /// Hosting and storage: the size of each unit.
+        #[serde(default)]
+        pub size: Sizing,
+        /// Hosting and storage: the monthly pay, in percent of the going rate.
+        #[serde(default)]
+        pub rate_percent: u16,
+        /// Hosting and storage: the lengths of term on offer, in months.
+        #[serde(default)]
+        pub months: Vec<u8>,
+        /// The agreements on offer with it.
+        #[serde(default)]
+        pub slas: Vec<Id>,
+        #[serde(default)]
+        pub backup_required: bool,
+        /// Days from taking it on to having it all in service.
+        #[serde(default)]
+        pub start_days: u8,
+        /// Of what each unit buys, how much is used at busy times, in percent.
+        #[serde(default)]
+        pub cpu_percent: u8,
+        #[serde(default)]
+        pub memory_percent: u8,
+        #[serde(default)]
+        pub disk_percent: u8,
+        #[serde(default)]
+        pub peak_hour: u8,
+        /// Traffic each unit sends on average, in kilobits a second.
+        #[serde(default)]
+        pub unit_kbps: u32,
+        /// Batch: the amount of work.
+        #[serde(default)]
+        pub work: [u32; 2],
+        /// Batch: hours from taking it on to the deadline.
+        #[serde(default)]
+        pub hours: [u16; 2],
+        /// Batch: free memory a server needs to take part.
+        #[serde(default)]
+        pub memory_gb: u32,
+        /// Batch: the pay is this, plus a rate for each 100 of work.
+        #[serde(default)]
+        pub base_cents: i64,
+        #[serde(default)]
+        pub work_cents: i64,
+        /// Names that those who post it go by.
+        pub clients: Vec<String>,
+    }
+}
+
+choice! {
     pub enum StaffJob { Support, NightSupport, Technician, Logistics, Sales, }
 }
 

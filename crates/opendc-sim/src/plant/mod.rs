@@ -169,6 +169,9 @@ pub struct Gear {
     /// Whether the technician has finished putting it where `place` says.
     pub installed: bool,
     pub load_test: bool,
+    /// How hard batch work is driving a server's processors, in percent of
+    /// the way from idle to full power.
+    pub work: u8,
     /// A panel's main breaker.
     pub main: Trip,
 }
@@ -510,6 +513,7 @@ impl Plant {
                         place: Place::Store,
                         installed: false,
                         load_test: false,
+                        work: 0,
                         main: Trip::default(),
                     },
                 );

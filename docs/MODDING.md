@@ -251,8 +251,8 @@ take the fields for parts above. A cable's `price` is paid per cable, plus
 
 These kinds hold everything the game sells and who buys it, so a mod can add
 systems, services, add-ons, kinds of client, tickets, staff and ready-made plans.
-Fields ending in `_cents` are in hundredths of a currency unit. Contracts are not here
-yet.
+Fields ending in `_cents` are in hundredths of a currency unit. For contracts,
+see [below](#contracts).
 
 | Kind | Fields (`?` marks optional ones) |
 |---|---|
@@ -304,6 +304,36 @@ See [`segments.toml`](../mods/base/data/segments.toml),
 [`tickets.toml`](../mods/base/data/tickets.toml),
 [`staff.toml`](../mods/base/data/staff.toml) and
 [`market.toml`](../mods/base/data/market.toml).
+
+### Contracts
+
+An `sla` is an agreement about uptime, and a `contract` is a kind of job that can
+be posted. Mods can add both.
+
+An `sla` has `uptime_bp` (uptime promised, in hundredths of a percent: 9950 is
+99.5%), `pay_percent` (what it does to the pay) and `credits`: steps of `over`
+and `percent`. Downtime of more than `over` times what the agreement forgives
+returns `percent` of the month's pay. Its `description` is shown to the player.
+
+A `contract` has these fields. Those marked `?` may be left out.
+
+| Fields | Meaning |
+|---|---|
+| `kind` | `hosting`, `storage` or `batch` |
+| `role` | the kind of pool it runs on |
+| `clients` | names of those who post it |
+| `min_reputation?`, `weight` | who sees it, and how often it is posted compared with others |
+| `standing` | reputation won or lost with it |
+| `bid?` | whether the player bids for it |
+| `supported_os?`, `start_days?` | needs a supported system; days to get it into service |
+| `base_cents?`, `work_cents?`, `work?`, `hours?`, `memory_gb?` | batch: pay is the base plus `work_cents` for every 100 of work; `work` and `hours` are each a least and a most; free memory a server needs to take part. Work is in compute score hours. |
+| `units?`, `size?`, `months?`, `slas?` | hosting and storage: least and most units, each unit's size (as for plans), terms and agreements to draw from |
+| `service?` | units are accounts of this `service_type` |
+| `rate_percent?` | pay, as a percentage of the going retail rate |
+| `backup_required?` | whether copies in a second storage pool are a must |
+| `cpu_percent?`, `memory_percent?`, `disk_percent?`, `peak_hour?`, `unit_kbps?` | how hard each unit works at its busy hour, and its traffic then |
+
+See [`contracts.toml`](../mods/base/data/contracts.toml).
 
 ## Sprites
 

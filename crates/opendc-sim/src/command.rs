@@ -213,6 +213,30 @@ pub enum Command {
     SetDeskByHand {
         on: bool,
     },
+    /// Takes a job on as posted, to run in a pool, perhaps with a copy of
+    /// everything in another one. A renewal carries on where it is.
+    AcceptOffer {
+        offer: u32,
+        pool: u32,
+        #[serde(default)]
+        backup: bool,
+    },
+    /// Bids for a job, in percent of its guide price.
+    BidOffer {
+        offer: u32,
+        percent: u16,
+        pool: u32,
+        #[serde(default)]
+        backup: bool,
+    },
+    /// Turns a job away, or takes a bid back.
+    DeclineOffer {
+        offer: u32,
+    },
+    /// Walks away from a contract, at a price.
+    CancelContract {
+        contract: u32,
+    },
     /// Takes someone on.
     Hire {
         role: Id,
@@ -306,6 +330,15 @@ pub enum CommandError {
     RackRented,
     SpaceRented,
     ClientEquipment,
+    UnknownOffer,
+    UnknownContract,
+    MustBid,
+    NoBidding,
+    BidPending,
+    BadBid,
+    NeedsSupportedSystem,
+    BackupRequired,
+    NoBackupPool,
 }
 
 impl CommandError {
@@ -393,6 +426,15 @@ impl CommandError {
             Self::RackRented => "error.rack_rented",
             Self::SpaceRented => "error.space_rented",
             Self::ClientEquipment => "error.client_equipment",
+            Self::UnknownOffer => "error.unknown_offer",
+            Self::UnknownContract => "error.unknown_contract",
+            Self::MustBid => "error.must_bid",
+            Self::NoBidding => "error.no_bidding",
+            Self::BidPending => "error.bid_pending",
+            Self::BadBid => "error.bad_bid",
+            Self::NeedsSupportedSystem => "error.needs_supported_system",
+            Self::BackupRequired => "error.backup_required",
+            Self::NoBackupPool => "error.no_backup_pool",
         }
     }
 }
@@ -582,6 +624,10 @@ impl GameState {
             | Command::SetColoRack { .. }
             | Command::AnswerTicket { .. }
             | Command::SetDeskByHand { .. }
+            | Command::AcceptOffer { .. }
+            | Command::BidOffer { .. }
+            | Command::DeclineOffer { .. }
+            | Command::CancelContract { .. }
             | Command::Hire { .. }
             | Command::Dismiss { .. } => unreachable!("handled by the business"),
         };
@@ -617,6 +663,10 @@ impl GameState {
                 | Command::SetColoRack { .. }
                 | Command::AnswerTicket { .. }
                 | Command::SetDeskByHand { .. }
+                | Command::AcceptOffer { .. }
+                | Command::BidOffer { .. }
+                | Command::DeclineOffer { .. }
+                | Command::CancelContract { .. }
                 | Command::Hire { .. }
                 | Command::Dismiss { .. }
         );
@@ -666,6 +716,23 @@ impl GameState {
                 business.answer_ticket(&mut ground, ticket, choice)?;
             }
             &Command::SetDeskByHand { on } => business.set_desk_by_hand(on)?,
+            &Command::AcceptOffer {
+                offer,
+                pool,
+                backup,
+            } => business.accept_offer(&mut ground, offer, pool, backup)?,
+            &Command::BidOffer {
+                offer,
+                percent,
+                pool,
+                backup,
+            } => business.bid(&mut ground, offer, percent, pool, backup)?,
+            &Command::DeclineOffer { offer } => business.decline_offer(offer)?,
+            &Command::CancelContract { contract } => {
+                // The fee for walking away comes out as it is charged, so
+                // debt does not hold anyone to a contract.
+                business.cancel_contract(&mut ground, contract)?;
+            }
             Command::Hire { role } => cost = business.hire(&mut ground, role)?,
             &Command::Dismiss { number } => business.dismiss(&mut ground, number)?,
             _ => unreachable!("matched above"),

@@ -27,6 +27,10 @@ pub struct Ledger {
     pub setup: Money,
     /// Traffic and power beyond what plans include.
     pub overage: Money,
+    /// Pay from contracts.
+    pub contracts: Money,
+    /// Credits for missed agreements, penalties and fees for walking away.
+    pub credits: Money,
     /// Electricity used.
     pub power: Money,
     /// Utility connection fees.
@@ -43,7 +47,9 @@ pub struct Ledger {
 
 impl Ledger {
     pub fn income(&self) -> Money {
-        self.sales.plus(self.setup).plus(self.overage)
+        [self.sales, self.setup, self.overage, self.contracts]
+            .into_iter()
+            .fold(Money::ZERO, Money::plus)
     }
 
     pub fn costs(&self) -> Money {
@@ -55,6 +61,7 @@ impl Ledger {
             self.automation,
             self.wages,
             self.interest,
+            self.credits,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
@@ -69,6 +76,8 @@ impl Ledger {
         sum(&mut self.sales, other.sales);
         sum(&mut self.setup, other.setup);
         sum(&mut self.overage, other.overage);
+        sum(&mut self.contracts, other.contracts);
+        sum(&mut self.credits, other.credits);
         sum(&mut self.power, other.power);
         sum(&mut self.utilities, other.utilities);
         sum(&mut self.licences, other.licences);

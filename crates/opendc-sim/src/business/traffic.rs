@@ -60,6 +60,10 @@ pub struct HostLoad {
     pub disk: u32,
     /// The most the processors have had to do in the last day or so.
     pub peak_cpu: u32,
+    /// The processor time and memory that tenants used in the hour measured,
+    /// batch work apart.
+    pub used_cpu_milli: u64,
+    pub used_memory_mb: u64,
 }
 
 impl HostLoad {
@@ -160,8 +164,9 @@ impl Business {
                 flows.push((client.number, gear, kbps / machines.len() as u64));
             }
         }
+        let contracted = self.contract_flows(registry, network, hour);
         let mut cables: BTreeMap<u32, u64> = BTreeMap::new();
-        for &(_, gear, kbps) in &flows {
+        for &(_, gear, kbps) in flows.iter().chain(&contracted) {
             for cable in path(network, gear) {
                 *cables.entry(cable).or_default() += kbps;
             }
@@ -177,7 +182,13 @@ impl Business {
                 client.slow_now = true;
             }
         }
-        self.load_hosts(registry, hour);
+        let mut slow: Vec<u32> = contracted
+            .iter()
+            .filter(|&&(_, gear, _)| path(network, gear).any(|c| slowed.contains(&c)))
+            .map(|&(contract, ..)| contract)
+            .collect();
+        slow.extend(self.load_hosts(registry, hour));
+        self.slow_contracts(&slow);
         for client in self.clients.values_mut() {
             if client.slow_now {
                 client.slow_hours = (client.slow_hours + 1).min(24);
@@ -242,10 +253,12 @@ impl Business {
         slowed
     }
 
-    /// The load on shared servers, and the clients who feel it.
-    fn load_hosts(&mut self, registry: &Registry, hour: u32) {
+    /// The load on shared servers, and the clients who feel it. Returns the
+    /// contracts that do.
+    fn load_hosts(&mut self, registry: &Registry, hour: u32) -> Vec<u32> {
         let mut loads = BTreeMap::new();
         let mut slow = Vec::new();
+        let mut slow_contracts = Vec::new();
         for (&gear, member) in &self.members {
             let Some(pool) = self.pool(member.pool) else {
                 continue;
@@ -282,6 +295,10 @@ impl Business {
                 disk += (sold.ssd_gb + sold.hdd_gb) * full / 100;
                 tenants.push(client.number);
             }
+            let (contracts, copies, contract_tenants) = self.contract_use(registry, gear, hour);
+            cpu += contracts.cpu_milli;
+            memory += contracts.memory_mb;
+            disk += contracts.ssd_gb + contracts.hdd_gb + copies;
             let peak = self.traffic.hosts.get(&gear).map_or(0, |l| l.peak_cpu);
             let busy = percent(cpu, u64::from(member.threads) * 1000);
             let load = HostLoad {
@@ -292,9 +309,12 @@ impl Business {
                 ),
                 disk: percent(disk, u64::from(member.ssd_gb + member.hdd_gb)),
                 peak_cpu: busy.max(peak * 98 / 100),
+                used_cpu_milli: cpu,
+                used_memory_mb: memory,
             };
             if load.overloaded() {
                 slow.extend(tenants);
+                slow_contracts.extend(contract_tenants);
             }
             loads.insert(gear, load);
         }
@@ -304,5 +324,6 @@ impl Business {
                 client.slow_now = true;
             }
         }
+        slow_contracts
     }
 }

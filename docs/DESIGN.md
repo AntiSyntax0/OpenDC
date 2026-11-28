@@ -299,11 +299,17 @@ individual clients, and contracts are a small to medium part.
 - Three kinds of work: hosting that pays by the day, batch and burst computing
   for a lump sum, and storage and backup. The player picks a pool for each
   accepted contract.
+- Small jobs are taken as posted. Bigger ones are bid for: the player names a
+  price, asking more lowers the chance of winning, and reputation raises it.
+- Hosting and storage contracts set capacity aside that retail cannot sell.
+  Batch work runs on whatever is idle, so it slows when retail is busy.
+- GPU work waits for GPUs (M5).
 - Batch work finishes sooner on more or faster servers. Early earns a small
   bonus, late loses pay by the hour, and very late is cancelled.
 - Service level agreements come in tiers of promised uptime. Missing one costs
   credits and reputation, a long outage can lose the client, and higher tiers pay
-  more.
+  more. The strictest tier waits for M2, when there are generators and UPS to
+  meet it with.
 - Drives fail, brought forward from M4. Failure follows real rates with ageing:
   more on brand new and old drives, wear on written SSDs, and cheaper drives
   fail more.
@@ -312,6 +318,31 @@ individual clients, and contracts are a small to medium part.
 - If an array loses too many drives its data is gone: a large penalty and loss of
   reputation, and the client may leave. A backup copy kept in another pool
   restores it after downtime that counts against the agreement.
+
+Choices made while building 7b, all open to change. The figures are
+placeholders; the kinds of job and the agreements are data
+([`contracts.toml`](../mods/base/data/contracts.toml)).
+
+- The board holds three offers for a new company and one more for each 150 of
+  reputation, up to eight. New ones are posted each morning and stay three to
+  six days.
+- A bid is 80% to 150% of the guide price in steps of 5%. The chance of winning
+  is shown, and the answer comes in 8 to 30 hours.
+- A job can be taken before there is room. Hosting and storage must be wholly in
+  service within a set number of days, or the client withdraws. Service starts
+  after ten minutes with every unit up.
+- Agreements are 99%, 99.5% and 99.9%, settled every 30 days and at the end.
+  Downtime is shared over a contract's units: half of them down for an hour
+  counts as half an hour. Credits grow with how far over the downtime went.
+- After a day of unbroken outage a client may leave, each day that it goes on.
+- Walking away from hosting or storage in service costs 14 days' pay.
+- Batch work pays 5% more if a quarter of its time is to spare and 10% more if
+  half is. Late, it loses 2% an hour, and 36 hours late it is called off.
+- Several batch jobs share a pool, the most urgent first. Batch work raises a
+  server's power draw. Retail load does not do so yet.
+- A server out of service after losing data is given no new contract units.
+- A client's regard for the company decides whether they ask to renew, bring
+  more work directly, and favor its bids.
 
 Choices made while building 7a, all open to change:
 
