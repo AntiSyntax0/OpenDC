@@ -14,12 +14,12 @@ and a downloadable build to play-test.
 - [x] Updating from inside the game, from testing or stable releases
 
 Versions: 0.1.1 adds typed plan prices, the inventory window, placement
-previews and moving equipment, as test builds. 0.2.0 is the finished M1 and the next stable release.
+previews and moving equipment, as test builds. 0.2.0 is the finished M1, released as stable on 2026-11-28. 0.2.1 builds on it
+as test builds.
 
 ## M1: Playable vertical slice
 
-All of it is built (2026-11-28) and published as test builds. It becomes the
-stable 0.2.0 after play-testing.
+All of it is built and was released as 0.2.0 on 2026-11-28.
 
 1. [x] Simulation core (commands, tick, hashing, replay tests), mod loader, base data
 2. [x] Renderer and sprite generator: generated PNG art that mods can repaint,
@@ -49,8 +49,23 @@ stable 0.2.0 after play-testing.
 9. [x] "Why?" views and a Problems window for unpowered, unlinked, slowed or
        loss-making equipment, and a short tutorial
 
-The browser demo stays at M1, to stay light (decided 2026-11-28): once 0.2.0 is
-released, it is built from that release and no longer from `main`.
+The browser demo stays at M1, to stay light (decided 2026-11-28): it is built
+from the 0.2.0 release and no longer from `main`.
+
+## 0.2.1
+
+Asked for after playing 0.2.0, built in this order:
+
+1. [x] The mod that parts and buildables come from, shown with them
+2. [x] Racks that can be renamed
+3. [ ] Managed support that differs from unmanaged
+4. [ ] NVMe, SSD, hard disk and mixed storage for virtual and dedicated servers
+5. [ ] Game server, email and cloud services, each with its own software
+6. [ ] More 2.5" hard disks, 2.5" storage cases and storage boards
+7. [ ] Monitor graphs for power and internet, and an uptime (SLA) panel
+8. [ ] More than one RAID array in a server, and drives set aside for backups
+9. [ ] Hot-swap bays, management controllers (IPMI), consumer and server cases
+10. [ ] More providers, and cable faults, to make redundancy matter
 
 ## Later milestones
 

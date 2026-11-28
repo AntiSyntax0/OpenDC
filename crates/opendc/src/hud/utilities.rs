@@ -271,6 +271,8 @@ impl Hud {
                 wrapped(pass, text, description, theme::TEXT_SOFT, &mut rows);
             }
         }
+        let from = strings.with("ui.from_mod", registry.mod_of(id));
+        wrapped(pass, text, &from, theme::TEXT_SOFT, &mut rows);
         text_area(pass, DETAILS, text, &rows);
 
         let mut offers = vec![(

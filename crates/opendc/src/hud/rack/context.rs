@@ -189,7 +189,33 @@ impl Hud {
         let Some(gear) = plant.item(rack) else {
             return;
         };
+        // What is typed is kept until the field is left.
+        let shown = label(strings, gear);
+        let renaming = &mut self.racks.renaming;
+        if renaming.as_ref().is_none_or(|(n, _)| *n != rack) {
+            *renaming = Some((rack, shown.clone()));
+        }
+        if let Some((_, name)) = renaming {
+            let tip = strings.get("ui.rack.rename");
+            let id = WidgetId("rack.name", rack);
+            if !column.field(pass, id, name, &tip) && *name != shown {
+                let mut typed = name.trim().to_owned();
+                // The number is not a name of its own.
+                if typed == strings.with("ui.gear.rack", &gear.number.to_string()) {
+                    typed.clear();
+                }
+                let unchanged = typed == gear.name;
+                let command = Command::RenameRack { rack, name: typed };
+                if !unchanged && world.game.quote(registry, &command).error.is_none() {
+                    actions.push(Action::Issue(command));
+                    *renaming = None;
+                } else {
+                    name.clone_from(&shown);
+                }
+            }
+        }
         column.text(pass, model(registry, gear), theme::HEADING);
+        column_from(pass, column, registry, strings, gear);
         let used: u32 = plant
             .mounted(rack)
             .filter(|(_, g)| matches!(g.place, Place::Rack { .. }))
@@ -409,6 +435,7 @@ impl Hud {
         let strings = &self.strings;
         column.text(pass, &label(strings, gear), theme::HEADING);
         column.text(pass, model(registry, gear), theme::TEXT_SOFT);
+        column_from(pass, column, registry, strings, gear);
         column.text(pass, &state, theme::TEXT);
         let text = strings.get("ui.why.button");
         let tip = strings.get("ui.why.tip");
@@ -817,4 +844,22 @@ fn short_port(strings: &crate::strings::Strings, end: End) -> String {
 
 fn shape(port: PortType) -> &'static str {
     super::shape_name(port)
+}
+
+/// Says which mod a piece of bought equipment comes from. For a server that
+/// is its case.
+fn column_from(
+    pass: &mut Pass<'_>,
+    column: &mut Column,
+    registry: &opendc_data::Registry,
+    strings: &crate::strings::Strings,
+    gear: &Gear,
+) {
+    let id = match &gear.kind {
+        Kind::Server { design, .. } => &design.chassis,
+        Kind::Rack(part) | Kind::Switch(part) | Kind::Pdu(part) | Kind::Panel(part) => part,
+        Kind::Client(_) => return,
+    };
+    let from = strings.with("ui.from_mod", registry.mod_of(id));
+    column.text(pass, &from, theme::TEXT_SOFT);
 }

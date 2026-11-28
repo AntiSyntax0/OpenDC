@@ -1595,7 +1595,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "opendc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -1628,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "opendc-data"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "png",
  "postcard",
@@ -1640,7 +1640,7 @@ dependencies = [
 
 [[package]]
 name = "opendc-render"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1651,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "opendc-script"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "log",
  "mlua",
@@ -1662,7 +1662,7 @@ dependencies = [
 
 [[package]]
 name = "opendc-sim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "opendc-data",
  "postcard",
@@ -1675,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "opendc-ui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "opendc-render",
 ]
@@ -2402,7 +2402,7 @@ dependencies = [
 
 [[package]]
 name = "spritegen"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "opendc-data",

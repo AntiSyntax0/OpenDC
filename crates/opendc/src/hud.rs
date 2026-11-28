@@ -778,8 +778,11 @@ impl Hud {
             12,
             category.parts.len(),
             Some(chosen),
-            |pass, i, row, _| {
+            |pass, i, row, hovered| {
                 let part = &category.parts[i];
+                if hovered {
+                    pass.hint(&part.from);
+                }
                 let color = if i == chosen {
                     theme::TEXT_LIGHT
                 } else {

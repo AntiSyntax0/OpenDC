@@ -101,8 +101,11 @@ impl Hud {
             12,
             parts.len(),
             Some(chosen),
-            |pass, i, row, _| {
+            |pass, i, row, hovered| {
                 let id = &parts[i];
+                if hovered && let Some(part) = self.parts.get(id) {
+                    pass.hint(&part.from);
+                }
                 let mut color = row_colors(i == chosen)[0];
                 // What suppliers will not sell yet stands out.
                 if i != chosen && !trusted_with(registry, id, reputation) {

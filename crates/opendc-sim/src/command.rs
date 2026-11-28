@@ -80,6 +80,12 @@ pub enum Command {
     DeleteDesign {
         number: u32,
     },
+    /// Gives a rack a name of the player's own. An empty name goes back to
+    /// its number.
+    RenameRack {
+        rack: u32,
+        name: String,
+    },
     /// Buys servers, to be put together and delivered.
     OrderServers {
         name: String,
@@ -718,6 +724,7 @@ impl GameState {
             | Command::SwitchBreaker { .. }
             | Command::ResetMain { .. }
             | Command::SetLoadTest { .. }
+            | Command::RenameRack { .. }
             | Command::Move { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
@@ -990,6 +997,7 @@ impl GameState {
             | Command::SwitchBreaker { .. }
             | Command::ResetMain { .. }
             | Command::SetLoadTest { .. }
+            | Command::RenameRack { .. }
             | Command::Move { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
@@ -1023,6 +1031,7 @@ impl GameState {
             &Command::SwitchBreaker { link, on } => plant.set_breaker(link, on)?,
             &Command::ResetMain { panel } => plant.reset_main(panel)?,
             &Command::SetLoadTest { gear, on } => plant.set_load_test(gear, on)?,
+            Command::RenameRack { rack, name } => plant.rename_rack(*rack, name)?,
             _ => unreachable!("matched above"),
         }
         business.check_tickets(&plant);

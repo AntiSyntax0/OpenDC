@@ -331,6 +331,10 @@ fn build(
     }
     let mut registry = Registry {
         lang: merge.lang,
+        mods: order
+            .iter()
+            .map(|c| (c.manifest.id.clone(), c.manifest.name.clone()))
+            .collect(),
         ..Registry::default()
     };
     let mut failures = Vec::new();

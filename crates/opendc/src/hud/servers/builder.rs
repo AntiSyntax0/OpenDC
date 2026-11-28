@@ -704,10 +704,11 @@ impl Hud {
                         }
                     }
                 }
-                if let Some(part) = self.parts.get(id)
-                    && !part.description.is_empty()
-                {
-                    wrapped(pass, text, &part.description, theme::TEXT_SOFT, &mut rows);
+                if let Some(part) = self.parts.get(id) {
+                    if !part.description.is_empty() {
+                        wrapped(pass, text, &part.description, theme::TEXT_SOFT, &mut rows);
+                    }
+                    wrapped(pass, text, &part.from, theme::TEXT_SOFT, &mut rows);
                 }
             }
             None => {

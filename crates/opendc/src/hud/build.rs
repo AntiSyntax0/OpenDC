@@ -21,6 +21,8 @@ pub struct BuildItem {
     name: String,
     description: String,
     price: Option<Money>,
+    /// Which mod it comes from. Land comes from none.
+    from: Option<String>,
 }
 
 /// Land, then floorings, walls, doors, trays and shelving, each cheapest first.
@@ -30,7 +32,9 @@ pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
         name: strings.get("ui.build.land"),
         description: strings.get("ui.build.land_about"),
         price: None,
+        from: None,
     }];
+    let from = |id: &opendc_data::Id| Some(strings.with("ui.from_mod", registry.mod_of(id)));
     macro_rules! add {
         ($kind:ident, $tool:ident, $group:expr) => {{
             let mut found: Vec<_> = registry.$kind.iter().collect();
@@ -42,6 +46,7 @@ pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
                     name: entry.name.clone(),
                     description: entry.description.clone(),
                     price: Some(Money::from_units(entry.spec.price)),
+                    from: from(id),
                 });
             }
         }};
@@ -58,6 +63,7 @@ pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
             name: entry.name.clone(),
             description: entry.description.clone(),
             price: Some(Money::from_units(entry.spec.price)),
+            from: from(id),
         });
     }
     items
@@ -103,8 +109,11 @@ impl Hud {
             // The list highlights the row under the pointer only when it has
             // a selection, even one that is out of range.
             Some(selected.unwrap_or(usize::MAX)),
-            |pass, i, row, _| {
+            |pass, i, row, hovered| {
                 let item = &self.build_items[i];
+                if hovered && let Some(from) = &item.from {
+                    pass.hint(from);
+                }
                 let color = if selected == Some(i) {
                     theme::TEXT_LIGHT
                 } else {
@@ -172,6 +181,9 @@ impl Hud {
                     _ => "ui.build.hint_tray",
                 };
                 wrapped(pass, about, &strings.get(hint), theme::HEADING, &mut rows);
+                if let Some(from) = &item.from {
+                    wrapped(pass, about, from, theme::TEXT_SOFT, &mut rows);
+                }
             }
             None => wrapped(
                 pass,

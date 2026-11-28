@@ -19,6 +19,8 @@ pub struct Item {
     pub name: String,
     pub price: String,
     pub description: String,
+    /// Which mod it comes from, as a tooltip says it.
+    pub from: String,
     /// Label and value pairs.
     pub details: Vec<(String, String)>,
 }
@@ -234,7 +236,10 @@ fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
             part.listing.reputation.to_string(),
         ));
     }
+    let from = registry.mod_of(part.id);
+    details.push((strings.get("ui.from"), from.to_owned()));
     Item {
+        from: strings.with("ui.from_mod", from),
         name: part.name.to_owned(),
         price,
         description: part.description.to_owned(),

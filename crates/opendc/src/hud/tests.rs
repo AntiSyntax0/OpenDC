@@ -292,6 +292,30 @@ fn built(orders: &str, minutes: u32) -> Harness {
 }
 
 #[test]
+fn a_rack_can_be_named_and_goes_back_to_its_number() {
+    use opendc_sim::Command;
+    let racks = include_str!("../../../../docs/examples/racks.toml");
+    let mut h = built(racks, 3 * 24 * 60);
+    let plant = h.clock.game().plant();
+    let (rack, _) = plant
+        .gear()
+        .find(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Rack(_)))
+        .unwrap();
+    let called = |h: &Harness| crate::gear::label_of(&h.hud.strings, h.clock.game(), rack);
+    let numbered = called(&h);
+    let rename = |name: &str| Command::RenameRack {
+        rack,
+        name: name.to_owned(),
+    };
+    h.clock.apply(&h.registry, &rename("Edge row A")).unwrap();
+    assert_eq!(called(&h), "Edge row A");
+    let long = "x".repeat(opendc_sim::MAX_NAME_CHARS + 1);
+    assert!(h.clock.apply(&h.registry, &rename(&long)).is_err());
+    h.clock.apply(&h.registry, &rename("")).unwrap();
+    assert_eq!(called(&h), numbered);
+}
+
+#[test]
 fn the_problems_window_lists_what_is_wrong_and_why() {
     let racks = include_str!("../../../../docs/examples/racks.toml");
     // Soon after the orders, much is still on its way.

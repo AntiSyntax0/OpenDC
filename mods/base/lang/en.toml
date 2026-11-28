@@ -476,6 +476,9 @@
 "ui.status.via" = "Click tray tiles the cable must pass. K or Esc goes back."
 "ui.status.shown" = "{}: {} to {}"
 
+"ui.from_mod" = "From: {}"
+"ui.from" = "From"
+"ui.rack.rename" = "The rack's name. Type a new one, or empty the box to go back to its number."
 "ui.gear.rack" = "Rack {}"
 "ui.gear.switch" = "Switch {}"
 "ui.gear.pdu" = "PDU {}"

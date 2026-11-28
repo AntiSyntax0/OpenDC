@@ -69,6 +69,8 @@ pub struct RackState {
     pub via: Vec<Tile>,
     /// The chosen way of joining the two ports.
     option: usize,
+    /// What is being typed as a rack's name.
+    renaming: Option<(u32, String)>,
     /// The rack whose list has been scrolled to its equipment.
     scrolled: Option<u32>,
     cache: Option<context::Cache>,

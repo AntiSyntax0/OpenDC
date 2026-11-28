@@ -358,12 +358,13 @@ impl Hud {
                     &[&count.to_string(), &SMALL_PER_UNIT.to_string()],
                 );
                 wrapped(pass, details, &text, theme::TEXT, &mut rows);
-                if let Some(about) = self.parts.get(&stock.part)
-                    && !about.description.is_empty()
-                {
+                if let Some(about) = self.parts.get(&stock.part) {
                     rows.push((String::new(), theme::TEXT));
-                    let text = &about.description;
-                    wrapped(pass, details, text, theme::TEXT_SOFT, &mut rows);
+                    if !about.description.is_empty() {
+                        let text = &about.description;
+                        wrapped(pass, details, text, theme::TEXT_SOFT, &mut rows);
+                    }
+                    wrapped(pass, details, &about.from, theme::TEXT_SOFT, &mut rows);
                 }
             }
             Entry::Order(number) => {

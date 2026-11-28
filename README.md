@@ -11,8 +11,8 @@ is meant to be moddable.
 > power and cable your equipment, sell dedicated servers, virtual servers,
 > services and colocation to clients, deal with drive failures and support
 > tickets, take and bid for contracts, hire staff, save your game and add mods.
-> The first playable milestone (M1) is built and waits for play-testing before
-> it is released as 0.2.0. Cooling is not simulated yet. All prices are placeholders and the economy is not balanced.
+> The first playable milestone (M1) is released as 0.2.0. Cooling is not
+> simulated yet. All prices are placeholders and the economy is not balanced.
 > See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
@@ -120,6 +120,12 @@ and stays off until you reset it. A load test shows what a rack draws when busy.
 Click a tray to light up the cables in it, and use **Choose way** when a cable
 should take a particular route. See [the electrical notes](docs/ELECTRICAL.md);
 the values are a game's, not an installation guide.
+
+**Naming racks:** type a name in the box at the top of the rack window. Empty
+the box to go back to its number.
+
+**Where things come from:** parts and things to build say which mod added them,
+in their details and when the pointer is on them in a list.
 
 **Moving things:** click a rack in the map and press **Move rack**, or open the
 panel and press **Move panel**, then point at the new place. Press `R` to turn a

@@ -128,6 +128,9 @@ macro_rules! registry {
             pub image: BTreeMap<Id, Picture>,
             #[serde(skip)]
             pub sprite: BTreeMap<Id, defs::Sprite>,
+            /// The names of the loaded mods, by their IDs.
+            #[serde(skip)]
+            pub mods: BTreeMap<String, String>,
             /// Only a matter of showing money, so not part of what a save
             /// was played with.
             #[serde(skip)]
@@ -281,6 +284,13 @@ impl Registry {
     pub fn fingerprint(&self) -> u64 {
         let bytes = postcard::to_stdvec(self).expect("content is always serializable");
         fnv1a64(&bytes)
+    }
+
+    /// The name of the mod that added an entry.
+    pub fn mod_of<'a>(&'a self, id: &'a Id) -> &'a str {
+        self.mods
+            .get(id.namespace())
+            .map_or(id.namespace(), String::as_str)
     }
 
     /// Text for `key` in `language`, falling back to English.

@@ -48,6 +48,7 @@ pub fn label(strings: &Strings, gear: &Gear) -> String {
     let number = gear.number.to_string();
     let key = match &gear.kind {
         Kind::Server { .. } | Kind::Client(_) => return format!("{} {number}", gear.name),
+        Kind::Rack(_) if !gear.name.is_empty() => return gear.name.clone(),
         Kind::Rack(_) => "ui.gear.rack",
         Kind::Switch(_) => "ui.gear.switch",
         Kind::Pdu(_) => "ui.gear.pdu",

@@ -612,6 +612,24 @@ the page is closed.
   a server doing either is not called loss-making. Wages, rent of lines and loan
   interest belong to the company, not to a server.
 
+## 0.2.1
+
+Decided 2026-11-28, after 0.2.0 was released:
+
+- **Managed support** differs in four ways: tickets are owed sooner with bigger
+  penalties; the provider looks after the client's system, with maintenance jobs
+  in place of many things breaking, and outages if they are skipped; each managed
+  client takes support time, and too little staff lowers satisfaction; and
+  well-served managed clients are happier and leave less.
+- **New services** each have their own software to choose for a pool: game
+  servers, email, and cloud (object storage and managed databases).
+- **Storage** that is sold can be NVMe, SSD, hard disk or a mix.
+- **2.5" storage** means more cases with many 2.5" bays, more 2.5" hard disks and
+  storage boards with many drive connections.
+- **Uptime** on the monitor is the share of clients' time in service over the
+  last 30 days.
+- A feature that would stop older saves loading is held back and raised first.
+
 ## Installers
 
 Answers from 2026-11-28:

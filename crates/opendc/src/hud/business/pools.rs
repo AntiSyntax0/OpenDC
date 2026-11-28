@@ -218,6 +218,8 @@ impl Hud {
         let mut column = Column::new(Rect::new(x, area.y, area.right() - x, area.h));
         column.text(pass, &os.name, theme::HEADING);
         column.text(pass, &os.description, theme::TEXT_SOFT);
+        let from = strings.with("ui.from_mod", world.registry.mod_of(id));
+        column.text(pass, &from, theme::TEXT_SOFT);
         column.gap();
         let role = format!("ui.business.role_help.{}", role_key(os.spec.role));
         column.text(pass, &strings.get(&role), theme::TEXT);

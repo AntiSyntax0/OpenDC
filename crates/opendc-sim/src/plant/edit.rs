@@ -13,6 +13,7 @@ use super::{
     device_inlets, device_outlets,
 };
 use crate::campus::{Campus, TraySlot};
+use crate::command::valid_name;
 use crate::server::{Goods, Shop};
 use crate::{CommandError as E, Money};
 
@@ -672,6 +673,14 @@ impl Plant {
         let gear = self.gear.get_mut(&panel).ok_or(E::NoSuchGear)?;
         require(gear.main.tripped, E::NothingToDo)?;
         gear.main = Trip::default();
+        Ok(())
+    }
+
+    pub(crate) fn rename_rack(&mut self, id: u32, name: &str) -> Result<(), E> {
+        require(name.is_empty() || valid_name(name), E::InvalidName)?;
+        let gear = self.gear.get_mut(&id).ok_or(E::NoSuchGear)?;
+        require(matches!(gear.kind, Kind::Rack(_)), E::NeedsRack)?;
+        name.clone_into(&mut gear.name);
         Ok(())
     }
 
