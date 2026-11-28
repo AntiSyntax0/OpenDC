@@ -4,13 +4,13 @@
 [[server_design]]
 id = "web"
 name = "Web server"
-description = "One processor, mirrored sticks and two power supplies in 1U. Cheap to buy and quick to arrive."
+description = "Refurbished DDR3 parts and two power supplies in 1U. Cheap to buy and quick to arrive, but it draws more power than newer machines."
 chassis = "base:chassis/r104"
-board = "base:motherboard/tern_m17a"
+board = "base:motherboard/tern_m20a"
 parts = [
-    { slot = "cpu", part = "base:cpu/sprig_360" },
-    { slot = "cooler", part = "base:cooler/m17_1u" },
-    { slot = "memory", part = "base:memory/ddr5u_32", count = 2 },
+    { slot = "cpu", part = "base:cpu/bedrock_2420" },
+    { slot = "cooler", part = "base:cooler/m20_1u" },
+    { slot = "memory", part = "base:memory/ddr3r_16", count = 4 },
     { slot = "m2_slot", part = "base:drive/m2_480", count = 2 },
     { slot = "psu", part = "base:psu/crps_550", count = 2 },
 ]

@@ -1,6 +1,90 @@
 # Server and workstation motherboards.
 
 [[motherboard]]
+id = "tern_m20m"
+name = "Tern Relic M"
+description = "A refurbished small board. The cheapest way to own a server."
+price = 55
+lead_hours = 12
+available_from = "2013-09-01"
+form_factor = "base:form_factor/matx"
+socket = "base:socket/m20"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr3_rdimm"
+dimm_slots = 4
+channels_per_cpu = 4
+max_dimm_gb = 16
+pcie_slots = [{ lanes = 16, gen = 3 }, { lanes = 4, gen = 2 }]
+sata_ports = 4
+m2_slots = 1
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 34
+[motherboard.layout]
+size = [244, 244]
+color = "#5a4a28"
+socket_mm = 80
+cpus = [[92, 70]]
+dimms = [
+  { at = [62, 30], count = 2 },
+  { at = [62, 168], count = 2 },
+]
+pcie = [[14, 196], [14, 222]]
+m2 = [[140, 214]]
+details = [
+  { kind = "io", area = [0, 20, 22, 150] },
+  { kind = "vrm", area = [186, 74, 16, 76] },
+  { kind = "heatsink", area = [204, 184, 28, 26] },
+  { kind = "chip", area = [44, 96, 14, 14] },
+  { kind = "chip", area = [44, 130, 14, 14] },
+  { kind = "sata", area = [226, 40, 13, 60] },
+  { kind = "battery", area = [124, 196, 15, 15] },
+  { kind = "power", area = [224, 112, 14, 62] },
+]
+
+[[motherboard]]
+id = "tern_m20a"
+name = "Tern Relic A"
+description = "The full size relic, with more slots and a retrofitted pair of M.2 sockets."
+price = 80
+lead_hours = 12
+available_from = "2013-09-01"
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m20"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr3_rdimm"
+dimm_slots = 8
+channels_per_cpu = 4
+max_dimm_gb = 16
+pcie_slots = [{ lanes = 16, gen = 3 }, { lanes = 8, gen = 3 }, { lanes = 4, gen = 2 }]
+sata_ports = 8
+m2_slots = 2
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 42
+[motherboard.layout]
+size = [244, 305]
+color = "#5a4a28"
+socket_mm = 80
+cpus = [[88, 96]]
+dimms = [
+  { at = [64, 32], count = 4 },
+  { at = [64, 188], count = 4 },
+]
+pcie = [[12, 224], [12, 248], [12, 270]]
+m2 = [[140, 226], [140, 250]]
+details = [
+  { kind = "io", area = [0, 18, 22, 170] },
+  { kind = "vrm", area = [180, 100, 16, 76] },
+  { kind = "heatsink", area = [206, 270, 30, 28] },
+  { kind = "chip", area = [44, 120, 14, 14] },
+  { kind = "sata", area = [226, 190, 13, 62] },
+  { kind = "power", area = [224, 70, 14, 90] },
+  { kind = "battery", area = [150, 280, 15, 15] },
+  { kind = "header", area = [20, 292, 100, 10] },
+]
+
+[[motherboard]]
 id = "tern_m17m"
 name = "Tern S1-M"
 description = "Small, cheap and perfectly willing."

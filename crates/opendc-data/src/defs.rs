@@ -37,6 +37,11 @@ choice! {
     pub enum DriveForm { Lff, Sff, M2, }
 }
 choice! { pub enum Media { Hdd, Ssd, } }
+choice! {
+    /// What a drive is built for. Consumer drives are cheap, enterprise drives
+    /// last, and performance drives are quick.
+    pub enum DriveGrade { Consumer, Enterprise, Performance, }
+}
 choice! { pub enum ControllerMode { Hba, Raid, } }
 choice! { pub enum RaidLevel { Raid0, Raid1, Raid5, Raid6, Raid10, } }
 choice! {
@@ -123,6 +128,14 @@ spec! {
         #[serde(default = "one")]
         pub needs_cpus: u8,
     }
+}
+
+fn consumer() -> DriveGrade {
+    DriveGrade::Consumer
+}
+
+fn usual_failures() -> u16 {
+    150
 }
 
 fn one() -> u8 {
@@ -273,6 +286,12 @@ spec! {
         /// Rated lifetime writes of a solid state drive, in terabytes.
         #[serde(default)]
         pub endurance_tbw: Option<u32>,
+        #[serde(default = "consumer")]
+        pub grade: DriveGrade,
+        /// The chance that one fails within a year of use, in hundredths of a
+        /// percent.
+        #[serde(default = "usual_failures")]
+        pub yearly_failure_bp: u16,
     }
 }
 

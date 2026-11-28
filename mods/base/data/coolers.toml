@@ -1,6 +1,30 @@
 # CPU coolers. Passive heatsinks rely on high chassis airflow.
 
 [[cooler]]
+id = "m20_1u"
+name = "Bellows 20-1U Passive"
+description = "A used heatsink with fresh paste."
+price = 9
+lead_hours = 4
+sockets = ["base:socket/m20"]
+max_tdp_w = 135
+height_mm = 27
+passive = true
+power_mw = 0
+
+[[cooler]]
+id = "m20_low"
+name = "Bellows 20-Low"
+description = "Low and cheap, with a fan of its own."
+price = 14
+lead_hours = 4
+sockets = ["base:socket/m20"]
+max_tdp_w = 105
+height_mm = 62
+passive = false
+power_mw = 2500
+
+[[cooler]]
 id = "m17_1u"
 name = "Bellows 17-1U Passive"
 description = "A flat heatsink that trusts the chassis fans."

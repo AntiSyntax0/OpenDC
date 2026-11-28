@@ -462,6 +462,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
     });
     each!(drive, |check, d| {
         use crate::defs::{DriveForm, DriveInterface};
+        check.require(
+            d.yearly_failure_bp <= 10_000,
+            "'yearly_failure_bp' is out of range",
+        );
         check.positive(&[("capacity_gb", d.capacity_gb.into())]);
         check.require(d.idle_mw <= d.active_mw, "idles above its active power");
         check.require(

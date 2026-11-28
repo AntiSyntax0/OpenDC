@@ -1,6 +1,69 @@
 # Processors. compute_score is relative multi-core performance.
 
 [[cpu]]
+id = "bedrock_2420"
+name = "Meridian Bedrock 2420"
+description = "Six old cores for very little money."
+price = 24
+lead_hours = 6
+available_from = "2013-09-01"
+socket = "base:socket/m20"
+cores = 6
+threads = 12
+base_mhz = 2100
+boost_mhz = 2600
+idle_w = 28
+tdp_w = 80
+memory_types = ["base:memory_type/ddr3_rdimm"]
+memory_channels = 4
+max_sockets = 2
+pcie_lanes = 40
+pcie_gen = 3
+compute_score = 62
+
+[[cpu]]
+id = "bedrock_2650"
+name = "Meridian Bedrock 2650"
+description = "Eight cores that have already had one career."
+price = 38
+lead_hours = 6
+available_from = "2013-09-01"
+socket = "base:socket/m20"
+cores = 8
+threads = 16
+base_mhz = 2600
+boost_mhz = 3400
+idle_w = 34
+tdp_w = 95
+memory_types = ["base:memory_type/ddr3_rdimm"]
+memory_channels = 4
+max_sockets = 2
+pcie_lanes = 40
+pcie_gen = 3
+compute_score = 84
+
+[[cpu]]
+id = "bedrock_2690"
+name = "Meridian Bedrock 2690"
+description = "Ten cores from the top of an old range. It runs warm."
+price = 70
+lead_hours = 6
+available_from = "2013-09-01"
+socket = "base:socket/m20"
+cores = 10
+threads = 20
+base_mhz = 3000
+boost_mhz = 3600
+idle_w = 40
+tdp_w = 130
+memory_types = ["base:memory_type/ddr3_rdimm"]
+memory_channels = 4
+max_sockets = 2
+pcie_lanes = 40
+pcie_gen = 3
+compute_score = 105
+
+[[cpu]]
 id = "sprig_210"
 name = "Meridian Sprig 210"
 description = "Four cores. Enough for a website that behaves."

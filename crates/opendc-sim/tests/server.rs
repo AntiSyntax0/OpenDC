@@ -179,11 +179,23 @@ fn unused_and_uneven_channels_cost_performance() {
     assert!(lopsided.figures.compute < best.compute);
 }
 
+/// The web server as it would be on a current entry platform.
+fn modern(registry: &Registry) -> Design {
+    use SlotKind::{Cooler, Cpu, M2Slot, Memory, Psu};
+    let mut design = bare("r104", "tern_m17a");
+    fit(registry, &mut design, Cpu, "cpu/sprig_360", 1);
+    fit(registry, &mut design, Cooler, "cooler/m17_1u", 1);
+    fit(registry, &mut design, Memory, "memory/ddr5u_32", 2);
+    fit(registry, &mut design, M2Slot, "drive/m2_480", 2);
+    fit(registry, &mut design, Psu, "psu/crps_550", 2);
+    design
+}
+
 #[test]
 fn cooling_decides_how_fast_a_processor_runs() {
     use SlotKind::{Cooler, Cpu};
     let registry = registry();
-    let mut weak = preset(&registry, "web");
+    let mut weak = modern(&registry);
     weak.set(slot(Cpu, 0), id("cpu/sprig_4120"));
     let slowed = report(&registry, &weak);
     assert!(slowed.complete());
@@ -236,7 +248,7 @@ fn cards_must_fit_the_case_and_the_slot() {
 fn a_slow_slot_is_allowed_with_a_warning() {
     use SlotKind::Card;
     let registry = registry();
-    let mut design = preset(&registry, "web");
+    let mut design = modern(&registry);
     // 100 gigabit ports in a four lane slot of the fourth generation.
     design.set(slot(Card, 1), id("nic/qsfp28_2"));
     let report = report(&registry, &design);

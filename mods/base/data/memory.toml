@@ -1,6 +1,42 @@
 # Memory modules.
 
 [[memory]]
+id = "ddr3r_4"
+name = "Lattice 4 GB DDR3-1600 RDIMM"
+description = "Pulled from retired servers and tested."
+price = 4
+lead_hours = 4
+available_from = "2013-09-01"
+memory_type = "base:memory_type/ddr3_rdimm"
+capacity_gb = 4
+speed_mt = 1600
+power_mw = 2600
+
+[[memory]]
+id = "ddr3r_8"
+name = "Lattice 8 GB DDR3-1600 RDIMM"
+description = "Pulled from retired servers and tested."
+price = 8
+lead_hours = 4
+available_from = "2013-09-01"
+memory_type = "base:memory_type/ddr3_rdimm"
+capacity_gb = 8
+speed_mt = 1600
+power_mw = 3200
+
+[[memory]]
+id = "ddr3r_16"
+name = "Lattice 16 GB DDR3-1600 RDIMM"
+description = "Pulled from retired servers and tested."
+price = 17
+lead_hours = 4
+available_from = "2013-09-01"
+memory_type = "base:memory_type/ddr3_rdimm"
+capacity_gb = 16
+speed_mt = 1600
+power_mw = 4200
+
+[[memory]]
 id = "ddr4r_8"
 name = "Lattice 8 GB DDR4-3200 RDIMM"
 description = "Last-generation registered memory."

@@ -23,6 +23,11 @@ continuous_percent = 100
 hold_percent = 113
 
 [[socket]]
+id = "m20"
+name = "Meridian M20"
+description = "A server socket from long ago. Cheap second hand and hungry for power."
+
+[[socket]]
 id = "m17"
 name = "Meridian M17"
 description = "Entry single-socket platform."
@@ -41,6 +46,11 @@ description = "Mainstream one and two socket server platform."
 id = "cv6"
 name = "Corvid CV6"
 description = "Large socket for high core counts."
+
+[[memory_type]]
+id = "ddr3_rdimm"
+name = "DDR3 RDIMM"
+description = "Registered DDR3 server memory, pulled from retired machines."
 
 [[memory_type]]
 id = "ddr4_rdimm"

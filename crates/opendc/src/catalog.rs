@@ -31,6 +31,8 @@ const FIRST: &[&str] = &[
     "interface",
     "form",
     "media",
+    "grade",
+    "yearly_failure_bp",
     "mode",
     "capacity_gb",
     "memory_gb",
@@ -92,6 +94,8 @@ pub fn quantity(field: &str, value: i64) -> String {
         "gb" if value >= 1000 => format!("{} TB", scaled(value, 1000)),
         "gb" => format!("{value} GB"),
         "tbw" => format!("{} TB", grouped(value.unsigned_abs())),
+        // Hundredths of a percent.
+        "bp" => format!("{}%", scaled(value, 100)),
         "mbps" if value >= 1000 => format!("{} Gb/s", scaled(value, 1000)),
         "mbps" => format!("{value} Mb/s"),
         "mbs" => format!("{} MB/s", grouped(value.unsigned_abs())),
