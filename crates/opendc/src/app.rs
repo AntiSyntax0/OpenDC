@@ -54,6 +54,14 @@ const SCROLL_PER_STEP: f64 = if cfg!(target_arch = "wasm32") {
     40.0
 };
 
+/// The picture of the window, for systems that show one.
+fn window_icon() -> Option<winit::window::Icon> {
+    let bytes = include_bytes!("../../../packaging/art/icon-64.png");
+    let picture = opendc_data::Picture::decode(bytes).ok()?;
+    let (width, height) = (picture.width(), picture.height());
+    winit::window::Icon::from_rgba(picture.rgba().to_vec(), width, height).ok()
+}
+
 struct Graphics {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
@@ -840,8 +848,15 @@ impl ApplicationHandler<Opened> for App {
             // The graphics are already being opened.
             return;
         };
-        let attributes =
-            Window::default_attributes().with_title(concat!("OpenDC ", env!("CARGO_PKG_VERSION")));
+        let attributes = Window::default_attributes()
+            .with_title(concat!("OpenDC ", env!("CARGO_PKG_VERSION")))
+            .with_window_icon(window_icon());
+        // The name that the menu entry on Linux is matched by.
+        #[cfg(target_os = "linux")]
+        let attributes = {
+            use winit::platform::wayland::WindowAttributesExtWayland;
+            WindowAttributesExtWayland::with_name(attributes, "opendc", "opendc")
+        };
         // In a browser the page decides the size of the canvas.
         #[cfg(not(target_arch = "wasm32"))]
         let attributes = attributes

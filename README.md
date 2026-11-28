@@ -245,16 +245,42 @@ needed. Builds marked **Pre-release** (`Test build N`) are made from every chang
 that passes its checks, so expect rough edges. Only the ten newest are kept. Stable releases will follow once
 the game is further along.
 
-- **Windows:** `OpenDC-windows-x86_64.zip`. Unzip it into a folder of your own
-  (not `Program Files`) and run `OpenDC\opendc.exe`. If SmartScreen appears,
-  choose *More info → Run anyway*. A console window with log messages opens too.
-- **macOS:** `OpenDC-macos-arm64.tar.gz`. Unpack it, then **move `OpenDC.app`
-  in Finder** to a folder of your own, such as *Applications*. Try to open it
-  once, then go to *System Settings → Privacy & Security* and choose *Open
-  Anyway*. Or, in Terminal, run `xattr -dr com.apple.quarantine OpenDC.app`.
-- **Linux:** `OpenDC-linux-x86_64.tar.gz`. Unpack it and run `./opendc`.
+### Windows (x86-64)
 
-Keep the `mods` folder where it is; the game needs it.
+Run `OpenDC-windows-x86_64-setup.exe`. It installs for you alone, with no
+administrator prompt, and adds a Start menu entry and an uninstaller. If
+SmartScreen appears, choose *More info → Run anyway*.
+
+### macOS (Apple Silicon)
+
+Open `OpenDC-macos-arm64.dmg` and drag **OpenDC** onto **Applications**. Try to
+open it once, then go to *System Settings → Privacy & Security* and choose
+*Open Anyway*. Or, in Terminal, run
+`xattr -dr com.apple.quarantine /Applications/OpenDC.app`.
+
+### Linux (x86-64)
+
+Needs glibc 2.35 or later (Ubuntu 22.04, Debian 12, current Fedora) and a
+graphics driver with Vulkan or OpenGL.
+
+| Download | How to use it | Updates |
+|---|---|---|
+| `OpenDC-linux-x86_64.run` | `sh OpenDC-linux-x86_64.run` installs to `~/.local/opt/opendc` with a menu entry. Remove it with `~/.local/opt/opendc/uninstall.sh`. | In the game |
+| `OpenDC-linux-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. Nothing is installed. | In the game |
+| `OpenDC-linux-x86_64.deb` | `sudo apt install ./OpenDC-linux-x86_64.deb` | Install a newer `.deb` |
+| `OpenDC-linux-x86_64.rpm` | `sudo dnf install ./OpenDC-linux-x86_64.rpm` | Install a newer `.rpm` |
+
+An AppImage may need FUSE; without it, start it with
+`APPIMAGE_EXTRACT_AND_RUN=1` (it cannot update itself that way).
+
+### Portable copies
+
+`OpenDC-windows-x86_64.zip`, `OpenDC-macos-arm64.tar.gz` and
+`OpenDC-linux-x86_64.tar.gz` need no installing: unpack one into a folder of your
+own (not `Program Files`) and run it. On macOS, then move `OpenDC.app` in Finder.
+Keep the `mods` folder beside the program.
+
+Uninstalling leaves your saves, settings and your own mods.
 
 The builds are not signed by a registered developer, which is why your system
 warns you. Only bypass the warning for a build you downloaded from this
@@ -281,7 +307,9 @@ The game updates itself. Open **Settings → Updates**.
 Downloads made by the game itself are not marked as coming from the internet, so
 macOS and Windows should not ask you to allow each update. Antivirus tools or
 workplace rules can still step in. From a terminal, `--check-update`, `--update`
-and `--rollback` do the same.
+and `--rollback` do the same. The Windows program opens no console, so send its
+output somewhere to see it: `opendc.exe --check-update | more`. While it runs as
+a window it logs to `opendc.log`, in the folder that holds `settings.toml`.
 
 If you maintain a fork, turn on GitHub Actions in it: its pushes to `main`
 publish test builds there, and its `v*` tags publish stable releases. To make it

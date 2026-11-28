@@ -22,5 +22,13 @@ fn main() -> Result<()> {
     }
     fs::write(base.join("data/sprites.toml"), &output.data)?;
     println!("wrote {} sheets", output.sheets.len());
+    let art = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/art");
+    fs::create_dir_all(&art)?;
+    let pictures = spritegen::installer::files();
+    for picture in &pictures {
+        let path = art.join(picture.name);
+        fs::write(&path, &picture.bytes).with_context(|| format!("{}", path.display()))?;
+    }
+    println!("wrote {} pictures for the installers", pictures.len());
     Ok(())
 }

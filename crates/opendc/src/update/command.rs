@@ -21,8 +21,7 @@ fn explain(problem: &Problem) -> anyhow::Error {
 }
 
 fn this_layout() -> Result<Layout> {
-    let program = std::env::current_exe()?.canonicalize()?;
-    Layout::of(&super::worker::plain_path(program)).map_err(|p| explain(&p))
+    Layout::running().map_err(|p| explain(&p))
 }
 
 /// The newest build there is, if it is one to move to.
@@ -33,13 +32,9 @@ fn look() -> Result<Option<Found>> {
         settings.channel.name(),
         settings.repo
     );
-    let found = github::find(
-        &Web::new(),
-        &settings.repo,
-        settings.channel,
-        install::system(),
-    )
-    .map_err(|p| explain(&p))?;
+    let system = Layout::running().map_or_else(|_| install::system().to_owned(), |l| l.system());
+    let found = github::find(&Web::new(), &settings.repo, settings.channel, &system)
+        .map_err(|p| explain(&p))?;
     Ok(wanted(Build::this(), &found).then_some(found))
 }
 

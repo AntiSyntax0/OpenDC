@@ -59,8 +59,8 @@ and a downloadable build to play-test.
 - **Mod repositories (idea):** players add repositories of mods and browse and
   install from them in the game, like a workshop anyone can host. See
   [the design notes](DESIGN.md#mod-repositories-idea-not-built).
-- **Toward 1.0 and after:** polish, translations, more music, packaging and
-  signing; then historical and future eras, multiplayer and a mod browser.
+- **Toward 1.0 and after:** polish, translations, more music, signed packages;
+  then historical and future eras, multiplayer and a mod browser.
 - **Ideas for after 1.0, most likely:** several regions with different
   countries, each able to have its own power standard, for redundancy between
   sites and for different clients.

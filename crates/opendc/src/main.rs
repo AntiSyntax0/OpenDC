@@ -1,6 +1,9 @@
 // The browser demo leaves out the command line's tools, which stay in the
 // build so that there is one program.
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+// No console window beside the game on Windows. Output still reaches a file or
+// a pipe that it is sent to.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
 mod art;
@@ -251,13 +254,30 @@ fn main() {
     }
 }
 
+/// Logs to the terminal. A released game on Windows has none, so there it
+/// writes `opendc.log` beside its settings.
+#[cfg(not(target_arch = "wasm32"))]
+fn start_logging(window: bool) {
+    let mut logger = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("warn,opendc=info,opendc_render=info"),
+    );
+    if window && cfg!(all(windows, not(debug_assertions))) {
+        let file = saves::settings_file().with_file_name("opendc.log");
+        let made = file.parent().map(std::fs::create_dir_all);
+        if made.is_some_and(|m| m.is_ok())
+            && let Ok(file) = File::create(file)
+        {
+            logger.target(env_logger::Target::Pipe(Box::new(file)));
+            std::panic::set_hook(Box::new(|panic| log::error!("{panic}")));
+        }
+    }
+    logger.init();
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<()> {
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("warn,opendc=info,opendc_render=info"),
-    )
-    .init();
     let options = cli::parse(std::env::args().skip(1))?;
+    start_logging(matches!(options.action, Action::Window));
     match &options.action {
         Action::Help => println!("{}", cli::HELP),
         Action::Version => println!("OpenDC {}", env!("CARGO_PKG_VERSION")),
@@ -267,7 +287,13 @@ fn main() -> Result<()> {
         Action::Update => update::command::update()?,
         Action::RollBack => update::command::roll_back()?,
         Action::UpdateManifest => update::command::manifest()?,
-        Action::Window => app::run(options)?,
+        Action::Window => {
+            if let Err(error) = app::run(options) {
+                // Where there is no terminal, the log is all there is.
+                log::error!("{error:#}");
+                return Err(error);
+            }
+        }
     }
     Ok(())
 }

@@ -76,8 +76,21 @@ fn folder_for(
     root_for(beside, system, var).join("saves")
 }
 
+/// The AppImage file that a program is running from, if it is from one. The
+/// variables are passed on to anything an AppImage starts, so they count only
+/// for a program inside it.
+pub fn appimage(program: &Path, var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let inside = PathBuf::from(var("APPDIR").filter(|v| !v.is_empty())?);
+    let file = PathBuf::from(var("APPIMAGE").filter(|v| !v.is_empty())?);
+    program.starts_with(inside).then_some(file)
+}
+
+/// Works with the folder that the game was started from. An AppImage's
+/// contents cannot be written to, so there it is the folder of the file.
 fn here<T>(work: impl FnOnce(Option<&Path>) -> T) -> T {
-    let program = std::env::current_exe().ok();
+    let program = std::env::current_exe()
+        .ok()
+        .map(|program| appimage(&program, |name| std::env::var_os(name)).unwrap_or(program));
     work(program.as_deref().and_then(Path::parent))
 }
 

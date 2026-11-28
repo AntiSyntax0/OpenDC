@@ -359,6 +359,55 @@ fn a_mac_app_is_swapped_whole_and_keeps_what_the_player_added() {
 }
 
 #[test]
+fn an_appimage_is_one_file_to_swap() {
+    let folder = Scratch::new();
+    folder.write("My DC.AppImage", "1");
+    folder.write("keep.txt", "mine");
+    let file = folder.0.join("My DC.AppImage");
+    // Only what runs from inside an AppImage counts as one.
+    let var = |name: &str| match name {
+        "APPDIR" => Some("/tmp/.mount_x".into()),
+        "APPIMAGE" => Some(file.clone().into_os_string()),
+        _ => None,
+    };
+    let inside = Path::new("/tmp/.mount_x/usr/bin/opendc");
+    assert_eq!(crate::saves::appimage(inside, var), Some(file.clone()));
+    assert_eq!(
+        crate::saves::appimage(Path::new("/usr/bin/opendc"), var),
+        None
+    );
+
+    let layout = Layout::of_image(&file).unwrap();
+    assert!(layout.system().ends_with("-appimage"));
+    let mut shelf = Shelf::default();
+    let mut two = found(2, b"2", &mut shelf);
+    two.asset.file = "OpenDC-linux-x86_64.AppImage".into();
+    install(&layout, &shelf, &two, 1, &says(2), &mut |_| {}).unwrap();
+    assert_eq!(folder.read("My DC.AppImage").unwrap(), "2");
+    assert_eq!(folder.read("My DC previous.AppImage").unwrap(), "1");
+    assert_eq!(folder.read("keep.txt").unwrap(), "mine");
+    assert_eq!(
+        Layout::of_image(&folder.0.join("My DC previous.AppImage")),
+        Err(Problem::NotPackaged)
+    );
+    assert_eq!(roll_back(&layout, 2), Ok(1));
+    assert_eq!(folder.read("My DC.AppImage").unwrap(), "1");
+    assert!(!folder.0.join(STAGE).exists());
+}
+
+#[test]
+fn a_system_package_is_left_to_its_manager() {
+    let game = Scratch::new();
+    game.write(program_name(), "");
+    game.write("mods/base/mod.toml", "");
+    game.write(SYSTEM_PACKAGE, "");
+    assert_eq!(
+        Layout::of(&game.0.join(program_name())),
+        Err(Problem::SystemPackage)
+    );
+}
+
+#[test]
 fn translocated_and_loose_programs_are_left_alone() {
     let translocated = Path::new("/private/var/x/AppTranslocation/y/d/OpenDC.app/Contents/MacOS/o");
     assert_eq!(Layout::of(translocated), Err(Problem::Translocated));

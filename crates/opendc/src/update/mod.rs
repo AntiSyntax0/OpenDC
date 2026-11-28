@@ -214,6 +214,8 @@ pub enum Problem {
     DoesNotRun(String),
     /// This copy was not unpacked from a package, so it cannot be replaced.
     NotPackaged,
+    /// A package manager installed this copy, and has to replace it.
+    SystemPackage,
     /// macOS is running the app from a read-only copy of itself.
     Translocated,
     /// The game's folder cannot be written to.

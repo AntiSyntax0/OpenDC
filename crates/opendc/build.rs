@@ -1,4 +1,5 @@
-//! Lists the files of the base game, which the browser demo has built in.
+//! Lists the files of the base game, which the browser demo has built in, and
+//! gives the Windows program its icon.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -18,7 +19,22 @@ fn walk(root: &Path, folder: &Path, found: &mut Vec<(String, PathBuf)>) -> io::R
     Ok(())
 }
 
+fn windows_icon() -> io::Result<()> {
+    // The tool that compiles it comes with the compiler on Windows.
+    if cfg!(windows) && env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let icon = "../../packaging/art/opendc.ico";
+        println!("cargo::rerun-if-changed={icon}");
+        winresource::WindowsResource::new()
+            .set_icon(icon)
+            .set("ProductName", "OpenDC")
+            .set("FileDescription", "OpenDC")
+            .compile()?;
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
+    windows_icon()?;
     let missing = |_| io::Error::other("run this through Cargo");
     let base =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").map_err(missing)?).join("../../mods/base");

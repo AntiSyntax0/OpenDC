@@ -25,10 +25,7 @@ pub struct Updater {
 
 impl Updater {
     pub fn new() -> Self {
-        let layout = std::env::current_exe()
-            .and_then(|p| p.canonicalize())
-            .map_err(|e| Problem::Files(e.to_string()))
-            .and_then(|program| Layout::of(&plain_path(program)));
+        let layout = Layout::running();
         Self {
             build: Build::this(),
             layout,
@@ -81,8 +78,12 @@ impl Updater {
             return;
         }
         let (repo, on) = (settings.repo.clone(), settings.channel);
+        let system = match &self.layout {
+            Ok(layout) => layout.system(),
+            Err(_) => install::system().to_owned(),
+        };
         self.begin(Status::Checking, move |to| {
-            let found = github::find(&Web::new(), &repo, on, install::system());
+            let found = github::find(&Web::new(), &repo, on, &system);
             // Nobody may be listening any more.
             let _ = to.send(Message::Checked(found));
         });

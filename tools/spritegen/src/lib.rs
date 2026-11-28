@@ -5,6 +5,7 @@ mod crew;
 mod equipment;
 mod font;
 mod icons;
+pub mod installer;
 mod paint;
 mod props;
 mod site;

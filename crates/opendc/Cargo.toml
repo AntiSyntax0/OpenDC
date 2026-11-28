@@ -21,6 +21,9 @@ pollster.workspace = true
 web-time.workspace = true
 winit.workspace = true
 
+[build-dependencies]
+winresource = "0.1"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 env_logger.workspace = true
 # Updating from GitHub releases.

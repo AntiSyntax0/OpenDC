@@ -67,6 +67,9 @@ fn program_name() -> &'static str {
     }
 }
 
+/// Beside the program in a copy that a package manager installed.
+const SYSTEM_PACKAGE: &str = "system-package";
+
 /// How the running copy is laid out on disk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Layout {
@@ -74,6 +77,8 @@ pub enum Layout {
     Folder(PathBuf),
     /// A macOS app bundle.
     App(PathBuf),
+    /// A Linux AppImage: one file holding everything.
+    Image(PathBuf),
 }
 
 fn files(error: io::Error) -> Problem {
@@ -81,6 +86,34 @@ fn files(error: io::Error) -> Problem {
 }
 
 impl Layout {
+    /// How the running program was installed.
+    pub fn running() -> Result<Self, Problem> {
+        let program = std::env::current_exe()
+            .and_then(|p| p.canonicalize())
+            .map_err(files)?;
+        match crate::saves::appimage(&program, |name| std::env::var_os(name)) {
+            Some(image) => Self::of_image(&image),
+            None => Self::of(&super::worker::plain_path(program)),
+        }
+    }
+
+    fn of_image(image: &Path) -> Result<Self, Problem> {
+        let kept = image
+            .file_stem()
+            .is_some_and(|s| s.to_string_lossy().ends_with(" previous"));
+        (!kept && image.is_file())
+            .then(|| Self::Image(image.to_owned()))
+            .ok_or(Problem::NotPackaged)
+    }
+
+    /// The name of the package in a manifest that updates this layout.
+    pub fn system(&self) -> String {
+        match self {
+            Self::Image(_) => format!("{}-appimage", system()),
+            _ => system().to_owned(),
+        }
+    }
+
     /// Works out how the program at a path was installed.
     pub fn of(program: &Path) -> Result<Self, Problem> {
         if program
@@ -102,6 +135,9 @@ impl Layout {
         {
             return Ok(Self::App(app.to_owned()));
         }
+        if folder.join(SYSTEM_PACKAGE).is_file() {
+            return Err(Problem::SystemPackage);
+        }
         // The kept copy of an earlier build is not one to update.
         let packaged = named(program, program_name())
             && folder.join("mods/base/mod.toml").is_file()
@@ -115,7 +151,7 @@ impl Layout {
     fn root(&self) -> &Path {
         match self {
             Self::Folder(folder) => folder,
-            Self::App(app) => app.parent().unwrap_or(app),
+            Self::App(file) | Self::Image(file) => file.parent().unwrap_or(file),
         }
     }
 
@@ -127,6 +163,7 @@ impl Layout {
                 .join(app.file_name().unwrap_or_default())
                 .join("Contents/MacOS")
                 .join(program_name()),
+            Self::Image(image) => base.join(image.file_name().unwrap_or_default()),
         }
     }
 
@@ -144,7 +181,14 @@ impl Layout {
                 open.arg("-n").arg(app);
                 open
             }
-            _ => Command::new(self.program()),
+            _ => {
+                let mut program = Command::new(self.program());
+                // The new file's own runtime sets these.
+                for name in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+                    program.env_remove(name);
+                }
+                program
+            }
         }
     }
 
@@ -156,6 +200,10 @@ impl Layout {
                 let name = app.file_stem().unwrap_or_default().to_string_lossy();
                 self.root().join(format!("{name} previous.app"))
             }
+            Self::Image(image) => {
+                let name = image.file_stem().unwrap_or_default().to_string_lossy();
+                self.root().join(format!("{name} previous.AppImage"))
+            }
         }
     }
 
@@ -163,6 +211,10 @@ impl Layout {
         match self {
             Self::Folder(_) => self.previous().join(RECORD),
             Self::App(_) => self.root().join(APP_RECORD),
+            Self::Image(image) => {
+                let name = image.file_name().unwrap_or_default().to_string_lossy();
+                self.root().join(format!(".{name}{APP_RECORD}"))
+            }
         }
     }
 
@@ -170,7 +222,7 @@ impl Layout {
     fn kept(&self, item: &str) -> PathBuf {
         match self {
             Self::Folder(_) => self.previous().join(item),
-            Self::App(_) => self.previous(),
+            Self::App(_) | Self::Image(_) => self.previous(),
         }
     }
 }
@@ -543,6 +595,48 @@ fn remove_empty(folder: &Path) {
     let _ = fs::remove_dir(folder);
 }
 
+/// What is ready to be moved into place: the folder to try the new build in,
+/// and each item with where it is now.
+type Ready = (PathBuf, Vec<(String, PathBuf)>);
+
+fn ready_unpacked(
+    layout: &Layout,
+    package: &Path,
+    name: &str,
+    stage: &Path,
+) -> Result<Ready, Problem> {
+    let unpacked = stage.join("unpacked");
+    unpack(package, name, &unpacked)?;
+    let unpacked = unpacked.join(TOP);
+    let mut brought = items(layout, &unpacked)?;
+    let Layout::App(app) = layout else {
+        return Ok((unpacked, brought));
+    };
+    // The app may have been renamed. It keeps the player's name for it.
+    let ready = stage.join("ready");
+    let renamed = ready.join(app.file_name().unwrap_or_default());
+    fs::create_dir_all(&ready).map_err(files)?;
+    fs::rename(&brought[0].1, &renamed).map_err(files)?;
+    brought[0].1 = renamed;
+    Ok((ready, brought))
+}
+
+/// An AppImage arrives as it is, and keeps the player's name for it.
+fn ready_image(package: &Path, image: &Path, stage: &Path) -> Result<Ready, Problem> {
+    let ready = stage.join("ready");
+    let name = image.file_name().unwrap_or_default();
+    let new = ready.join(name);
+    fs::create_dir_all(&ready).map_err(files)?;
+    fs::rename(package, &new).map_err(files)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&new, fs::Permissions::from_mode(0o755)).map_err(files)?;
+    }
+    let item = name.to_string_lossy().into_owned();
+    Ok((ready, vec![(item, new)]))
+}
+
 /// Fetches a build, checks it, tries it and puts it in place. `current` is the
 /// number of the build being replaced. If anything fails, the game is as it
 /// was.
@@ -571,23 +665,11 @@ pub fn install(
         {
             return Err(Problem::Damaged);
         }
-        let unpacked = stage.join("unpacked");
-        unpack(&package, &found.asset.file, &unpacked)?;
-        let unpacked = unpacked.join(TOP);
-        let mut brought = items(layout, &unpacked)?;
-        // The app may have been renamed. It keeps the player's name for it.
-        let ready = stage.join("ready");
-        if let Layout::App(app) = layout {
-            let renamed = ready.join(app.file_name().unwrap_or_default());
-            fs::create_dir_all(&ready).map_err(files)?;
-            fs::rename(&brought[0].1, &renamed).map_err(files)?;
-            brought[0].1 = renamed;
-        }
-        let base = match layout {
-            Layout::Folder(_) => &unpacked,
-            Layout::App(_) => &ready,
+        let (base, brought) = match layout {
+            Layout::Image(image) => ready_image(&package, image, &stage)?,
+            _ => ready_unpacked(layout, &package, &found.asset.file, &stage)?,
         };
-        let said = run(&layout.program_in(base))?;
+        let said = run(&layout.program_in(&base))?;
         if said.build != found.manifest.build {
             return Err(Problem::DoesNotRun(format!(
                 "it says it is build {}",

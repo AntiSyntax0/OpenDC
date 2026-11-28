@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OpenDC
+GenericName=Data center building game
+Comment=Design servers, cable a data center and keep it running
+Exec=opendc
+Icon=opendc
+Terminal=false
+Categories=Game;Simulation;
+StartupWMClass=opendc

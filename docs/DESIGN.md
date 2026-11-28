@@ -398,6 +398,24 @@ How it works, and choices made while building it:
 - Bump `SAVE_VERSION` whenever the layout of saves changes; the warning relies
   on it and on the content fingerprint.
 
+## Installers
+
+Answers from 2026-11-28:
+
+- **Windows:** a setup that installs for the one user, with no administrator
+  prompt, so that updates in the game keep working.
+- **macOS:** a polished disk image with artwork for dragging the game to
+  Applications, themed after OpenTTD. The art is our own, drawn by
+  `tools/spritegen` from the game's sprites and font; nothing of OpenTTD's is
+  used.
+- **Linux:** all of them: a per-user `.run`, an AppImage, `.deb` and `.rpm`.
+- **Portable archives stay** beside the installers. The updater uses them.
+
+How the updater treats each: an installed or portable folder and a Mac app are
+replaced from the archive; an AppImage is one file, swapped for the new one; a
+copy from `.deb` or `.rpm` carries a `system-package` file, and leaves updating
+to a newer package.
+
 ## Mod repositories (idea, not built)
 
 An idea from 2026-11-28, for later: players can add the addresses of mod

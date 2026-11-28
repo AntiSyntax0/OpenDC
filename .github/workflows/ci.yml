@@ -34,7 +34,9 @@ jobs:
       matrix:
         include:
           - name: linux-x86_64
-            os: ubuntu-24.04
+            # Built on an older system, so that the game runs on older ones:
+            # it needs glibc 2.35 or later.
+            os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
           - name: macos-arm64
             os: macos-15
@@ -50,7 +52,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev libudev-dev libxkbcommon-dev \
             libxkbcommon-x11-0 libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
-            libwayland-dev libvulkan1 mesa-vulkan-drivers xvfb
+            libwayland-dev libvulkan1 mesa-vulkan-drivers xvfb rpm
       - name: Install Rust
         run: rustup toolchain install && rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
@@ -107,6 +109,10 @@ jobs:
           cp target/${{ matrix.target }}/release/opendc "$app/Contents/MacOS/"
           mkdir -p "$app/Contents/Resources"
           cp -R mods "$app/Contents/Resources/"
+          cp packaging/art/opendc.icns LICENSE LICENSE-ASSETS "$app/Contents/Resources/"
+          if [ -n "${{ github.event_name == 'push' && github.run_number || '' }}" ]; then
+            plutil -replace CFBundleVersion -string "${{ github.run_number }}" "$app/Contents/Info.plist"
+          fi
           # Ad-hoc signature only; the app is not notarized.
           codesign --force --sign - "$app"
           codesign --verify --strict "$app"
@@ -126,29 +132,167 @@ jobs:
           dist/OpenDC/opendc.exe --check-mods
           dist/OpenDC/opendc.exe --update-manifest > manifest-${{ matrix.name }}.json
           (cd dist && 7z a -tzip ../OpenDC-${{ matrix.name }}.zip OpenDC)
-      # A tarball keeps the executable permission, which a plain artifact loses.
-      - name: Upload build (Linux and macOS)
-        if: runner.os != 'Windows'
-        uses: actions/upload-artifact@v7
-        with:
-          name: OpenDC-${{ matrix.name }}
-          path: OpenDC-${{ matrix.name }}.tar.gz
-      - name: Upload build (Windows)
+      - name: Make the installers (Linux)
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGETOOL: ${{ github.workspace }}/appimage-tools/appimagetool
+          APPIMAGE_RUNTIME: ${{ github.workspace }}/appimage-tools/runtime
+          BUILD: ${{ github.event_name == 'push' && github.run_number || '0' }}
+        run: |
+          mkdir appimage-tools
+          curl -sSfL -o "$APPIMAGETOOL" \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -sSfL -o "$APPIMAGE_RUNTIME" \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c - <<SUMS
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $APPIMAGETOOL
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $APPIMAGE_RUNTIME
+          SUMS
+          chmod +x "$APPIMAGETOOL"
+          packaging/linux/build.sh dist/OpenDC installers "$BUILD"
+      - name: Try the installers (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # The .deb, as Debian and Ubuntu would install it.
+          sudo apt-get install -y ./installers/OpenDC-linux-x86_64.deb
+          opendc --check-mods
+          opendc --update-manifest
+          timeout 120 xvfb-run -a opendc --exit-after 10
+          sudo apt-get remove -y opendc
+          test ! -e /usr/lib/opendc
+          # The .rpm, on a Fedora that has nothing of the build.
+          docker run --rm -v "$PWD/installers:/installers:ro" fedora:43 sh -c \
+            'dnf install -y -q /installers/OpenDC-linux-x86_64.rpm &&
+             opendc --check-mods && opendc --update-manifest'
+          # The per-user installer: twice, then away again.
+          home=$(mktemp -d)
+          game=$home/.local/opt/opendc
+          HOME=$home sh installers/OpenDC-linux-x86_64.run
+          mkdir "$game/mods/mine"
+          echo mine > "$game/mods/mine/note.txt"
+          HOME=$home sh installers/OpenDC-linux-x86_64.run
+          grep -qF "$game/opendc" "$home/.local/share/applications/opendc.desktop"
+          "$home/.local/bin/opendc" --check-mods
+          HOME=$home timeout 120 xvfb-run -a "$game/opendc" --exit-after 10
+          HOME=$home "$game/uninstall.sh"
+          test ! -e "$game/opendc"
+          test ! -e "$home/.local/bin/opendc"
+          test ! -e "$home/.local/share/applications/opendc.desktop"
+          test -f "$game/mods/mine/note.txt"
+          # The AppImage.
+          APPIMAGE_EXTRACT_AND_RUN=1 installers/OpenDC-linux-x86_64.AppImage --update-manifest
+          HOME=$home APPIMAGE_EXTRACT_AND_RUN=1 timeout 120 xvfb-run -a \
+            installers/OpenDC-linux-x86_64.AppImage --exit-after 10
+      - name: Make the disk image (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv dmg-tools
+          dmg-tools/bin/pip install --quiet dmgbuild==2.0.0 ds-store==1.3.4 mac-alias==2.2.4
+          mkdir installers
+          dmg-tools/bin/dmgbuild -s packaging/macos/dmg.py \
+            -D app=dist/OpenDC/OpenDC.app -D art=packaging/art \
+            OpenDC installers/OpenDC-macos-arm64.dmg
+      - name: Try the disk image (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach installers/OpenDC-macos-arm64.dmg
+          ls -la /Volumes/OpenDC
+          test -L /Volumes/OpenDC/Applications
+          test -f /Volumes/OpenDC/.DS_Store
+          codesign --verify --strict /Volumes/OpenDC/OpenDC.app
+          # As dragged to another folder.
+          copy=$(mktemp -d)
+          cp -R /Volumes/OpenDC/OpenDC.app "$copy/"
+          "$copy/OpenDC.app/Contents/MacOS/opendc" --check-mods
+      # What the window looks like. Not every runner lets the screen be read,
+      # so this is only for looking at.
+      - name: Picture of the disk image window (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          open /Volumes/OpenDC
+          sleep 15
+          screencapture -x installer-window-${{ matrix.name }}.png
+      - name: Make the setup (Windows)
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
+        shell: pwsh
+        env:
+          BUILD: ${{ github.event_name == 'push' && github.run_number || '0' }}
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory installers | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DSource=$PWD\dist\OpenDC" `
+            "/DBuild=$env:BUILD" "/DVersion=$version" "/DOutput=$PWD\installers" packaging\windows\opendc.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Try the setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = "$env:LOCALAPPDATA\Programs\OpenDC"
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          function Install-Game {
+            $setup = Start-Process installers\OpenDC-windows-x86_64-setup.exe `
+              -ArgumentList ($quiet + '/LOG=setup.log') -Wait -PassThru
+            if ($setup.ExitCode) { Get-Content setup.log; throw "setup failed: $($setup.ExitCode)" }
+          }
+          Install-Game
+          # Piped, so that the shell waits for a program without a console.
+          $said = & "$app\opendc.exe" --update-manifest | Out-String
+          if ($LASTEXITCODE) { throw 'the installed game does not run' }
+          $said | ConvertFrom-Json
+          & "$app\opendc.exe" --check-mods | Out-Host
+          if ($LASTEXITCODE) { throw 'the installed mods do not load' }
+          $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\OpenDC.lnk"
+          if (!(Test-Path $shortcut)) { throw 'no Start menu entry' }
+          New-Item -ItemType Directory "$app\mods\mine" | Out-Null
+          Set-Content "$app\mods\mine\note.txt" mine
+          Install-Game
+          Start-Process "$app\unins000.exe" -ArgumentList $quiet -Wait
+          # The uninstaller goes on in a copy of itself.
+          for ($i = 0; $i -lt 60 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$app\opendc.exe") { throw 'the game was left behind' }
+          if (Test-Path "$app\mods\base") { throw 'the base mod was left behind' }
+          if (Test-Path $shortcut) { throw 'the Start menu entry was left behind' }
+          if (!(Test-Path "$app\mods\mine\note.txt")) { throw "the player's mod was removed" }
+      - name: Picture of the setup window (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Start-Process installers\OpenDC-windows-x86_64-setup.exe -ArgumentList '/NORESTART'
+          Start-Sleep 12
+          $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          $draw = [System.Drawing.Graphics]::FromImage($picture)
+          $draw.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD\installer-window-${{ matrix.name }}.png")
+          Get-Process OpenDC-windows-x86_64-setup* | Stop-Process
+      - uses: actions/upload-artifact@v7
+        if: runner.os != 'Linux'
         with:
-          name: OpenDC-${{ matrix.name }}
-          path: dist/
-      - name: Upload for the release
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@v7
+          name: installer-window-${{ matrix.name }}
+          path: installer-window-*.png
+          if-no-files-found: ignore
+      # Everything that a release holds for this system. A tarball keeps the
+      # executable permission, which a plain artifact loses.
+      - name: Gather the downloads
+        shell: bash
+        run: |
+          mkdir downloads
+          cp manifest-${{ matrix.name }}.json downloads/
+          cp OpenDC-${{ matrix.name }}.${{ runner.os == 'Windows' && 'zip' || 'tar.gz' }} downloads/
+          cp installers/OpenDC-* downloads/
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.name }}
-          path: |
-            OpenDC-${{ matrix.name }}.${{ runner.os == 'Windows' && 'zip' || 'tar.gz' }}
-            manifest-${{ matrix.name }}.json
+          path: downloads/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7
 
   web:
     name: Website and browser demo
