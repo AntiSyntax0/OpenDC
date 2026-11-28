@@ -449,9 +449,18 @@ Translating them, and choosing a language, will come later.
 
 ## Saves
 
-A save records a fingerprint of the game data it was made with, and opens only
-with the same data. Adding, removing or updating a mod that changes content makes
-earlier saves refuse to open. Repainting sprites does not.
+A save records a fingerprint of the game data it was made with, and the mods that
+were on. When they differ from those now in play, the save still opens as long
+as every ID the game in it uses is still there, and the player is told what
+differs. Repainting sprites changes nothing.
+
+So that players keep their games when your mod changes:
+
+- Adding entries and adjusting numbers such as prices is safe.
+- Do not remove or rename an entry a game may be using.
+- Do not take ports, slots, bays or outlets away from existing hardware. The
+  game does not check for this, and a loaded game that uses them may not behave.
+  Make a new entry with its own ID.
 
 ## Limits
 

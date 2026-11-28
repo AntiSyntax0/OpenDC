@@ -119,6 +119,11 @@ pub enum Event {
     PaidUp,
 }
 
+/// A rate of 100 percent, for a save from before there was one to set.
+const fn usual() -> u16 {
+    100
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Business {
     /// Days since the game began.
@@ -153,10 +158,13 @@ pub struct Business {
     /// The job board and the contracts.
     jobs: contracts::Jobs,
     /// How often clients fall behind, in percent of usual.
+    #[serde(default = "usual")]
     late_percent: u16,
     /// Months overdue after which clients are cut off by themselves.
+    #[serde(default)]
     auto_suspend: Option<u8>,
     /// How many times each client name has been given out.
+    #[serde(default)]
     names_used: BTreeMap<String, u32>,
 }
 

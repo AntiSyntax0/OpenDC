@@ -394,6 +394,7 @@ How it works, and choices made while building it:
   Only what the package brought is replaced: saves, settings and other mods stay.
   Files are moved, never overwritten, and a failed swap is undone.
 - A build that cannot load the current saves is never installed without asking.
+  (From 0.2.0, see "saves that carry over".)
 - Builds made by hand have no number and never check by themselves.
 - Bump `SAVE_VERSION` whenever the layout of saves changes; the warning relies
   on it and on the content fingerprint.
@@ -415,6 +416,27 @@ Decided 2026-11-28:
   latest stable release (by build number). So a tested build can be tagged as
   stable, and testers are offered it too. Builds older than 0.2.0 do not do
   this.
+
+## 0.2.0: saves that carry over
+
+Asked for on 2026-11-28, after the first 0.2.0 test build could not load 0.1.1
+saves:
+
+- A save is MessagePack with every field named. The rules for changing what is
+  saved are at the top of `crates/opendc-sim/src/save/mod.rs`.
+- Versions 2 (0.1.1) and 3 (test build 35) were postcard. `layout-2.json` and
+  `layout-3.json` beside it describe them, recorded from those commits with
+  `serde-reflection`, and old states are rewritten from them.
+- `crates/opendc-sim/tests/saves` holds a save from every published version.
+  The tests load each and compare it, value by value, with what the build that
+  wrote it had. A new `SAVE_VERSION` adds a save there.
+- A different content fingerprint no longer refuses a save. Every ID the game
+  uses must still exist. The header lists the mods, and the saves window shows
+  what differs. This does not check everything: content that keeps its ID but
+  loses a port or slot in use is not caught.
+- The release manifest says the oldest save version a build reads
+  (`oldest_save`). The updater still copies saves aside whenever the layout or
+  content changes.
 
 ## 0.2.0: client names and late payments
 

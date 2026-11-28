@@ -22,7 +22,7 @@ PACKAGES = {
     "macos-arm64": "OpenDC-macos-arm64.tar.gz",
     "windows-x86_64": "OpenDC-windows-x86_64.zip",
 }
-SHARED = ("format", "version", "build", "commit", "save_version", "content")
+SHARED = ("format", "version", "build", "commit", "save_version", "content", "oldest_save")
 
 
 def main() -> None:

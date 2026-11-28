@@ -367,6 +367,7 @@ mod tests {
                 commit: "abc".into(),
                 save_version: 2,
                 content: String::new(),
+                oldest_save: None,
                 assets: Default::default(),
             },
             asset: Asset {

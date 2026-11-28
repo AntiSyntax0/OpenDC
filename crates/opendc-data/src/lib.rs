@@ -15,7 +15,7 @@ mod validate;
 
 pub use date::Date;
 pub use hash::fnv1a64;
-pub use id::Id;
+pub use id::{Id, collect_ids};
 pub use loader::{Conflict, DisabledMod, LoadError, LoadOutcome, Report, load};
 pub use manifest::{API_VERSION, BASE_MOD, Manifest};
 pub use picture::Picture;

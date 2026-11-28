@@ -181,10 +181,13 @@ pub struct Manifest {
     pub version: String,
     pub build: u64,
     pub commit: String,
-    /// The layout of its saves, and the fingerprint of its content. A save
-    /// loads only where both match.
+    /// The layout of its saves, and the fingerprint of its content.
     pub save_version: u16,
     pub content: String,
+    /// The oldest layout it can read. Builds that do not say read only their
+    /// own, and only with their own content.
+    #[serde(default)]
+    pub oldest_save: Option<u16>,
     /// By system, such as `windows-x86_64`.
     #[serde(default)]
     pub assets: BTreeMap<String, Asset>,
@@ -308,8 +311,20 @@ pub enum UpdateAction {
     SetRepo(String),
 }
 
-/// Whether a build can load the saves of the one that is running.
+/// Whether a build can load the saves of the one that is running. One that
+/// reads old layouts is taken to, although a save that uses something its
+/// content has dropped would still not load; hence [`same_saves`].
 pub fn keeps_saves(manifest: &Manifest, content: u64) -> bool {
+    let ours = opendc_sim::SAVE_VERSION;
+    match manifest.oldest_save {
+        Some(oldest) => (oldest..=manifest.save_version).contains(&ours),
+        None => same_saves(manifest, content),
+    }
+}
+
+/// Whether a build has the same save layout and content as the one that is
+/// running. Where it does not, the saves are copied aside before it comes in.
+pub fn same_saves(manifest: &Manifest, content: u64) -> bool {
     manifest.save_version == opendc_sim::SAVE_VERSION
         && manifest.content == format!("{content:016x}")
 }
@@ -324,6 +339,7 @@ pub fn own_manifest(content: u64) -> Manifest {
         commit: build.commit.into(),
         save_version: opendc_sim::SAVE_VERSION,
         content: format!("{content:016x}"),
+        oldest_save: Some(opendc_sim::OLDEST_SAVE_VERSION),
         assets: BTreeMap::new(),
     }
 }
@@ -331,6 +347,37 @@ pub fn own_manifest(content: u64) -> Manifest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saves_carry_over_to_builds_that_read_their_layout() {
+        let content = 7;
+        let ours = opendc_sim::SAVE_VERSION;
+        let mine = own_manifest(content);
+        assert!(keeps_saves(&mine, content) && same_saves(&mine, content));
+        // A later layout with other content reads ours, but is not the same.
+        let later = Manifest {
+            save_version: ours + 1,
+            content: "other".into(),
+            ..mine.clone()
+        };
+        assert!(keeps_saves(&later, content) && !same_saves(&later, content));
+        let dropped = Manifest {
+            oldest_save: Some(ours + 1),
+            ..later.clone()
+        };
+        assert!(!keeps_saves(&dropped, content));
+        // An older build, or one that does not say, reads only its own.
+        let older = Manifest {
+            save_version: ours - 1,
+            ..mine.clone()
+        };
+        assert!(!keeps_saves(&older, content));
+        let silent = Manifest {
+            oldest_save: None,
+            ..later
+        };
+        assert!(!keeps_saves(&silent, content));
+    }
 
     #[test]
     fn repositories_are_read_from_names_and_addresses() {
@@ -372,6 +419,7 @@ mod tests {
                 commit: commit.into(),
                 save_version: 2,
                 content: String::new(),
+                oldest_save: None,
                 assets: BTreeMap::new(),
             },
             asset,

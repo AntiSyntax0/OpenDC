@@ -402,7 +402,8 @@ impl App {
 
     /// Writes the game to a slot, and says how it went in the saves window.
     fn save(&mut self, name: &str) {
-        let header = SaveHeader::of(&self.registry, self.clock.game(), name, saves::now());
+        let mods = self.hud.mods_in_play();
+        let header = SaveHeader::of(&self.registry, mods, self.clock.game(), name, saves::now());
         let bytes = encode(&header, self.clock.game());
         let folder = saves::folder();
         let done = saves::write(&folder, &saves::file_name(name), &bytes);
@@ -421,10 +422,15 @@ impl App {
         let folder = saves::folder();
         let read = saves::read(&folder, file)
             .map_err(|e| (None, e.to_string()))
-            .and_then(|bytes| decode(&self.registry, &bytes).map_err(|e| (Some(e), e.to_string())));
+            .and_then(|bytes| {
+                decode(&self.registry, &bytes).map_err(|e| {
+                    let text = e.to_string();
+                    (Some(e), text)
+                })
+            });
         match read {
-            Ok((header, game)) => {
-                self.clock = Clock::resume(game);
+            Ok(loaded) => {
+                self.clock = Clock::resume(loaded.game);
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
                 self.drop_tool();
@@ -433,7 +439,7 @@ impl App {
                 self.ui.close(Screen::Saves.id());
                 self.playing = true;
                 self.last_autosave = Instant::now();
-                let said = self.hud.loaded(&header.name);
+                let said = self.hud.loaded(&loaded.header.name, loaded.other_content);
                 self.notify(said);
             }
             Err((error, text)) => {

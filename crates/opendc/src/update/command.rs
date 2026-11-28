@@ -6,7 +6,7 @@ use anyhow::{Result, anyhow, bail};
 
 use super::github::{self, Web};
 use super::install::{self, Layout};
-use super::{Build, Found, Problem, keeps_saves, own_manifest, wanted};
+use super::{Build, Found, Problem, keeps_saves, own_manifest, same_saves, wanted};
 use crate::settings::Settings;
 use crate::{hud, mods, saves, strings::Strings};
 
@@ -59,13 +59,14 @@ pub fn update() -> Result<()> {
         return Ok(());
     };
     let current = Build::this().number;
-    if !keeps_saves(&found.manifest, mods::base_fingerprint()?) {
+    let content = mods::base_fingerprint()?;
+    if !same_saves(&found.manifest, content) {
         let label = format!("build-{current}-{}", saves::now());
         if let Some(folder) = saves::back_up(&saves::folder(), &label)? {
-            println!(
-                "Your saves will not load in it. They were copied to {}",
-                folder.display()
-            );
+            if !keeps_saves(&found.manifest, content) {
+                println!("Your saves will not load in it.");
+            }
+            println!("Your saves were copied to {}", folder.display());
         }
     }
     println!("Fetching build {}...", found.manifest.build);

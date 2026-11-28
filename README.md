@@ -213,8 +213,15 @@ For a portable copy, put a `saves` folder or an empty `portable.txt` file beside
 the program, and saves stay there. The environment variable `OPENDC_SAVES` names
 any other folder.
 
-While the game is in early development, **a new build may refuse saves from an
-older one**.
+Newer builds load saves from older ones, back to 0.1.1. An older build cannot
+load a save from a newer one.
+
+A save also loads after the game's data or your mods have changed, as long as
+everything the game in it uses, such as its hardware and kinds of client, is
+still there. The game tells you when they differ. If something is missing, it
+says what and leaves the save alone. Keep a copy of a save you care about
+before changing mods: if a change goes further than adding things or adjusting
+numbers, the loaded game may not behave.
 
 ## Settings
 

@@ -30,8 +30,10 @@ pub struct Ledger {
     /// Pay from contracts.
     pub contracts: Money,
     /// What late clients paid on top.
+    #[serde(default)]
     pub late_fees: Money,
     /// Payments that came back unpaid. Counted as sales again once paid.
+    #[serde(default)]
     pub bounced: Money,
     /// Credits for missed agreements, penalties and fees for walking away.
     pub credits: Money,

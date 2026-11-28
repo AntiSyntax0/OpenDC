@@ -9,7 +9,10 @@ rust-version.workspace = true
 
 [dependencies]
 postcard.workspace = true
+rmp.workspace = true
+rmp-serde.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 opendc-data.workspace = true
 
 [lints]
@@ -17,3 +20,4 @@ workspace = true
 
 [dev-dependencies]
 postcard.workspace = true
+rmpv = "1"

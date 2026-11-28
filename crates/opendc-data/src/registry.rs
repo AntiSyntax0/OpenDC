@@ -184,6 +184,13 @@ macro_rules! registry {
                     $(.or_else(|| self.$part.get(id).map(|e| &e.spec.listing)))*
             }
 
+            /// Whether there is any entry with this ID.
+            pub fn has(&self, id: &Id) -> bool {
+                self.name_of(id).is_some()
+                    || self.sprite.contains_key(id)
+                    || self.image.contains_key(id)
+            }
+
             /// The display name of an entry.
             pub fn name_of(&self, id: &Id) -> Option<&str> {
                 None

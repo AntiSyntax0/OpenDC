@@ -114,7 +114,7 @@ pub use desktop::Updates;
 mod desktop {
     use super::*;
     use crate::update::worker::Updater;
-    use crate::update::{CheckMode, Status, keeps_saves};
+    use crate::update::{CheckMode, Status, keeps_saves, same_saves};
 
     pub struct Updates {
         updater: Updater,
@@ -187,7 +187,9 @@ mod desktop {
                     // without asking.
                     let safe = keeps_saves(&found.manifest, self.updates.content);
                     if auto && safe && self.updates.updater.blocked().is_none() {
-                        self.updates.updater.install();
+                        if self.ready_saves() {
+                            self.updates.updater.install();
+                        }
                     } else if at_start || auto {
                         Screen::Updates.open(&mut self.ui);
                     }
@@ -200,6 +202,16 @@ mod desktop {
                 _ => {}
             }
             self.redraw_soon();
+        }
+
+        /// Copies the saves aside if the build on offer differs in how it
+        /// saves or in its content. Says whether it is safe to go on.
+        fn ready_saves(&mut self) -> bool {
+            let same = match self.updates.updater.status() {
+                Status::Available(found) => same_saves(&found.manifest, self.updates.content),
+                _ => true,
+            };
+            same || self.back_up_saves()
         }
 
         /// Copies the saves aside before a build that may not load them takes
@@ -230,8 +242,7 @@ mod desktop {
                     self.updates.updater.check(settings);
                 }
                 UpdateAction::Install => {
-                    let view = self.update_view();
-                    if view.keeps_saves || self.back_up_saves() {
+                    if self.ready_saves() {
                         self.updates.updater.install();
                     }
                 }

@@ -400,7 +400,7 @@ impl Hud {
             racks: rack::RackState::default(),
             power: power::PowerState::default(),
             business: business::BusinessState::default(),
-            saves: saves::SavesState::default(),
+            saves: saves::SavesState::playing(registry.fingerprint(), &outcome.report),
             tutorial: tutorial::TutorialState::default(),
             updates: updates::UpdatesState::default(),
             scale_text: String::new(),

@@ -1,5 +1,7 @@
 //! Namespaced content identifiers such as `base:cpu/m1400`.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
@@ -19,6 +21,20 @@ pub(crate) fn is_name(text: &str) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Id(String);
+
+thread_local! {
+    /// The IDs being read, while someone is collecting them.
+    static SEEN: RefCell<Option<BTreeSet<Id>>> = const { RefCell::new(None) };
+}
+
+/// Runs something that deserializes, and returns every ID it read along the
+/// way. This is how it is told what content a saved game uses.
+pub fn collect_ids<T>(read: impl FnOnce() -> T) -> (T, BTreeSet<Id>) {
+    let before = SEEN.replace(Some(BTreeSet::new()));
+    let result = read();
+    let seen = SEEN.replace(before).unwrap_or_default();
+    (result, seen)
+}
 
 impl Id {
     pub(crate) fn from_parts(namespace: &str, kind: &str, name: &str) -> Result<Self, String> {
@@ -71,7 +87,13 @@ impl TryFrom<String> for Id {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        text.parse()
+        let id: Self = text.parse()?;
+        SEEN.with_borrow_mut(|seen| {
+            if let Some(seen) = seen {
+                seen.insert(id.clone());
+            }
+        });
+        Ok(id)
     }
 }
 

@@ -134,6 +134,7 @@ pub struct Client {
     /// Prices that take over at the next renewal.
     pub next_price: Option<(Money, Vec<PlanAddon>)>,
     /// What they owe, while they are behind with it.
+    #[serde(default)]
     pub arrears: Option<Arrears>,
 }
 
@@ -316,6 +317,26 @@ impl Business {
         };
         *self.names_used.entry(base.clone()).or_default() += 1;
         name
+    }
+
+    /// Counts the names that clients go by as given out, for a game saved
+    /// before count was kept.
+    pub(crate) fn count_names_in_use(&mut self, registry: &Registry) {
+        for client in self.clients.values() {
+            let Some(segment) = registry.segment.get(&client.segment) else {
+                continue;
+            };
+            let names = &segment.spec.names;
+            // A second client of a name has a number after it.
+            let base = client
+                .name
+                .rsplit_once(' ')
+                .filter(|(_, number)| number.parse::<u32>().is_ok())
+                .map(|(base, _)| base)
+                .filter(|base| names.iter().any(|n| n == base))
+                .unwrap_or(&client.name);
+            *self.names_used.entry(base.to_owned()).or_default() += 1;
+        }
     }
 
     /// Takes an order, if there is room for it.

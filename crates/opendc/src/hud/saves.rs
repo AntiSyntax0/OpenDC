@@ -1,6 +1,7 @@
 //! The save slots: saving, loading and throwing away.
 
-use opendc_sim::{MAX_NAME_CHARS, SaveError};
+use opendc_data::Report;
+use opendc_sim::{MAX_NAME_CHARS, SaveError, SaveHeader, SavedMod};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::column::Column;
@@ -9,6 +10,7 @@ use super::servers::{row_colors, tall_row};
 use super::{Action, Hud, Screen};
 use crate::catalog::money;
 use crate::saves::{QUICKSAVE, Slot, file_name};
+use crate::strings::Strings;
 
 const SLOTS: WidgetId = WidgetId("saves.slots", 0);
 const ROW: i32 = 24;
@@ -27,6 +29,28 @@ pub struct SavesState {
     armed: Option<&'static str>,
     /// How the last thing asked for went, and whether it failed.
     pub said: Option<(String, bool)>,
+    /// Of the mods and data now in play.
+    pub content: u64,
+    pub mods: Vec<SavedMod>,
+}
+
+impl SavesState {
+    /// With the content now in play, and the mods it comes from.
+    pub fn playing(content: u64, report: &Report) -> Self {
+        let mods = report
+            .loaded
+            .iter()
+            .map(|m| SavedMod {
+                id: m.id.clone(),
+                version: m.version.to_string(),
+            })
+            .collect();
+        Self {
+            content,
+            mods,
+            ..Self::default()
+        }
+    }
 }
 
 impl Hud {
@@ -56,7 +80,7 @@ impl Hud {
                         "ui.saves.about",
                         &[&h.company, &h.date.to_string(), &money(h.cash)],
                     ),
-                    Err(error) => strings.get(error_key(*error)),
+                    Err(error) => error_text(strings, error),
                 };
                 let colors = row_colors(Some(i) == selected);
                 let name = pass.font().fit(slot.name(), row.w - 8);
@@ -144,6 +168,18 @@ impl Hud {
             }
         }
         column.gap();
+        let changes = chosen
+            .and_then(|s| s.header.as_ref().ok())
+            .map(|header| differences(strings, header, state.content, &state.mods))
+            .unwrap_or_default();
+        if !changes.is_empty() {
+            for change in changes {
+                for line in pass.font().wrap(&change, column.area.w - 10) {
+                    column.text(pass, &line, theme::WARNING);
+                }
+            }
+            column.gap();
+        }
         if let Some((text, failed)) = &state.said {
             let color = if *failed {
                 theme::WARNING
@@ -188,13 +224,23 @@ impl Hud {
         self.announce(text, failed)
     }
 
-    pub fn loaded(&mut self, name: &str) -> (String, bool) {
-        let text = self.strings.with("ui.saves.loaded", name);
+    /// The mods now in play, to note in a save.
+    pub fn mods_in_play(&self) -> Vec<SavedMod> {
+        self.saves.mods.clone()
+    }
+
+    pub fn loaded(&mut self, name: &str, other_content: bool) -> (String, bool) {
+        let key = if other_content {
+            "ui.saves.loaded_changed"
+        } else {
+            "ui.saves.loaded"
+        };
+        let text = self.strings.with(key, name);
         self.announce(text, false)
     }
 
     pub fn load_failed(&mut self, error: Option<SaveError>, why: &str) -> (String, bool) {
-        let why = error.map_or_else(|| why.to_owned(), |e| self.strings.get(error_key(e)));
+        let why = error.map_or_else(|| why.to_owned(), |e| error_text(&self.strings, &e));
         let text = self.strings.with("ui.saves.not_loaded", &why);
         self.announce(text, true)
     }
@@ -205,12 +251,52 @@ impl Hud {
     }
 }
 
-/// The language key for why a save cannot be used.
-pub fn error_key(error: SaveError) -> &'static str {
-    match error {
+/// Why a save cannot be used.
+pub fn error_text(strings: &Strings, error: &SaveError) -> String {
+    let key = match error {
         SaveError::NotASave => "ui.saves.error.not_a_save",
         SaveError::OtherVersion => "ui.saves.error.other_version",
-        SaveError::OtherContent => "ui.saves.error.other_content",
         SaveError::Damaged => "ui.saves.error.damaged",
+        SaveError::MissingContent(ids) => {
+            let mut named: Vec<&str> = ids.iter().take(3).map(|id| id.as_str()).collect();
+            if ids.len() > named.len() {
+                named.push("...");
+            }
+            return strings.with("ui.saves.error.missing_content", &named.join(", "));
+        }
+    };
+    strings.get(key)
+}
+
+/// What to say of a save made with other mods or data: nothing if they are the
+/// same. Old saves do not list their mods.
+fn differences(
+    strings: &Strings,
+    save: &SaveHeader,
+    content: u64,
+    mods: &[SavedMod],
+) -> Vec<String> {
+    if save.content == content {
+        return Vec::new();
     }
+    let mut lines = vec![strings.get("ui.saves.changed")];
+    if save.mods.is_empty() {
+        return lines;
+    }
+    let find = |list: &[SavedMod], id: &str| list.iter().find(|m| m.id == id).cloned();
+    for then in &save.mods {
+        match find(mods, &then.id) {
+            None => lines.push(strings.with("ui.saves.mod_gone", &then.id)),
+            Some(now) if now.version != then.version => {
+                lines.push(strings.with("ui.saves.mod_version", &then.id));
+            }
+            Some(_) => {}
+        }
+    }
+    for now in mods {
+        if find(&save.mods, &now.id).is_none() {
+            lines.push(strings.with("ui.saves.mod_added", &now.id));
+        }
+    }
+    lines
 }

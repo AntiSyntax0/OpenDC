@@ -115,6 +115,7 @@ fn found(build: u64, package: &[u8], shelf: &mut Shelf) -> Found {
             commit: "c".into(),
             save_version: 2,
             content: String::new(),
+            oldest_save: None,
             assets: Default::default(),
         },
         asset: Asset {
@@ -152,6 +153,7 @@ fn says(build: u64) -> impl Fn(&Path) -> Result<Manifest, Problem> {
             commit: String::new(),
             save_version: 2,
             content: String::new(),
+            oldest_save: None,
             assets: Default::default(),
         })
     }
