@@ -648,6 +648,31 @@ How they were built (numbers are first guesses, not yet play-tested):
   unreachable or waiting on overdue maintenance. Days from older saves have no
   usage figures, so those charts and the uptime start from the update.
 
+### Drive arrays and backup drives
+
+- Arrays are chosen **on each server**: in the server designer, and again on any
+  delivered server, so two servers of one design can differ. Drives left alone
+  are grouped by kind with the pool's RAID, as before.
+- Backups may be kept on **any server**, preferring another one. A copy on the
+  same server is allowed: it restores quickly after an array fails, at a risk.
+- An array takes drives of **one kind** (hard disk, SATA or SAS solid state,
+  NVMe). Sizes may mix; each counts as the smallest.
+- A delivered server's arrays change **only while it is empty**.
+
+How they were built (numbers are first guesses, not yet play-tested):
+
+- Space in backup arrays is not sold. A server with any keeps backups nowhere
+  else; storage-pool servers without them work as before. Backups go to another
+  server first, hard disks before solid state, and contract backups never to
+  their own pool.
+- With several arrays of one kind, each client's data is on one of them, with a
+  chance in proportion to its size.
+- Losing a backup array does not take the server out of service or erase it;
+  its backups start again elsewhere if there is room.
+- A copy on the same server restores in 2 hours instead of 8, but 1 time in 10
+  it is lost along with the original. The game cannot yet destroy a whole
+  server, so this stands in for that risk.
+
 ## Installers
 
 Answers from 2026-11-28:

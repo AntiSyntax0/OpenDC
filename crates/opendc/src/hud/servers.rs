@@ -11,7 +11,7 @@ mod tests;
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
 use opendc_sim::server::{
-    Design, MAX_ORDER_COUNT, delivery_minutes, report, trusted_with, unavailable,
+    ArraySetup, Design, MAX_ORDER_COUNT, delivery_minutes, report, trusted_with, unavailable,
 };
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -64,6 +64,21 @@ pub struct ServersState {
     /// The chosen order, by its number.
     order: Option<u32>,
     armed: Option<Replace>,
+}
+
+impl ServersState {
+    /// The name and design in the builder, if there is one.
+    pub fn in_builder(&self) -> Option<(String, Design)> {
+        let builder = self.builder.as_ref()?;
+        Some((builder.name.clone(), builder.design.clone()?))
+    }
+
+    /// Changes the arrays of the design in the builder.
+    pub fn set_arrays(&mut self, arrays: Vec<ArraySetup>) {
+        if let Some(design) = self.builder.as_mut().and_then(|b| b.design.as_mut()) {
+            design.arrays = arrays;
+        }
+    }
 }
 
 /// `wanted`, or if a saved design has that name, the first of `wanted 2`,
@@ -207,6 +222,7 @@ impl Hud {
         self.inventory = Default::default();
         self.racks = super::rack::RackState::default();
         self.power = super::power::PowerState::default();
+        self.arrays = Default::default();
         self.business = super::business::BusinessState::default();
         self.shown_link = None;
         self.tutorial = Default::default();

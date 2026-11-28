@@ -67,6 +67,11 @@ pub struct Member {
     /// The compute score of all its processors, as cooled and fed.
     pub compute: u32,
     /// What the system's own RAID keeps for itself.
+    /// Space in arrays that hold only backups, which is not sold.
+    #[serde(default)]
+    pub backup_ssd_gb: u32,
+    #[serde(default)]
+    pub backup_hdd_gb: u32,
     pub raid_memory_gb: u8,
     pub raid_threads: u8,
     /// Servers in its case, and how many of them have a network cable. The
@@ -257,9 +262,16 @@ impl Business {
                 (self.hosted(gear).count() + self.contract_units_on(gear)) as u64
             }
             // Whole terabytes, any part counting as one.
-            LicenceUnit::Terabyte => {
-                (u64::from(member.ssd_gb) + u64::from(member.hdd_gb)).div_ceil(1000)
-            }
+            LicenceUnit::Terabyte => [
+                member.ssd_gb,
+                member.hdd_gb,
+                member.backup_ssd_gb,
+                member.backup_hdd_gb,
+            ]
+            .into_iter()
+            .map(u64::from)
+            .sum::<u64>()
+            .div_ceil(1000),
         };
         let units = units.max(u64::from(os.spec.licence_min));
         Money::from_cents(os.spec.fee_cents.saturating_mul(units as i64))
@@ -314,6 +326,7 @@ impl Business {
             }
             if let Some((at, gb, solid)) = client.backup
                 && at == gear
+                && !self.keeps_backups_apart(gear)
             {
                 taken.add(Resources::disk(gb.into(), solid));
             }
@@ -361,14 +374,53 @@ impl Business {
             && tenants < usize::from(m.places())
     }
 
-    /// A place for backups: a mounted server of a storage pool with the room.
+    /// Whether a server has arrays for backups. It then keeps them nowhere
+    /// else.
+    pub fn keeps_backups_apart(&self, gear: u32) -> bool {
+        self.members
+            .get(&gear)
+            .is_some_and(|m| m.backup_ssd_gb > 0 || m.backup_hdd_gb > 0)
+    }
+
+    /// The gigabytes of backups kept on a server, on solid state or hard
+    /// disks.
+    pub fn backups_on(&self, gear: u32, solid: bool) -> u64 {
+        let clients = self.clients.values().filter_map(|c| c.backup);
+        clients
+            .chain(self.contract_backups())
+            .filter(|&(at, _, s)| at == gear && s == solid)
+            .map(|(_, gb, _)| u64::from(gb))
+            .sum()
+    }
+
+    /// Whether a server's backup arrays have room for this much more.
+    fn array_room(&self, gear: u32, gb: u32, solid: bool) -> bool {
+        let Some(member) = self.members.get(&gear) else {
+            return false;
+        };
+        let room = if solid {
+            member.backup_ssd_gb
+        } else {
+            member.backup_hdd_gb
+        };
+        // An array that has lost its data takes nothing until it is mended.
+        let broken = self
+            .faults_on(gear)
+            .any(|(_, f)| f.backup && f.lost && !f.swapped);
+        room > 0 && !broken && self.backups_on(gear, solid) + u64::from(gb) <= u64::from(room)
+    }
+
+    /// A place for the backups of someone served from `host`: a backup array,
+    /// or a server of a storage pool, with the room. Another machine comes
+    /// before their own, and hard disks before solid state.
     pub(super) fn backup_place(
         &self,
         registry: &Registry,
         plant: &Plant,
         gb: u32,
+        host: Option<u32>,
     ) -> Option<(u32, bool)> {
-        self.backup_place_apart(registry, plant, gb, 0)
+        self.backup_place_apart(registry, plant, gb, 0, host)
     }
 
     /// As [`Business::backup_place`], but not in the pool numbered `apart`.
@@ -378,25 +430,58 @@ impl Business {
         plant: &Plant,
         gb: u32,
         apart: u32,
+        host: Option<u32>,
     ) -> Option<(u32, bool)> {
-        [false, true].into_iter().find_map(|solid| {
+        let elsewhere = [false, true].into_iter().find_map(|solid| {
             let wanted = Resources {
                 ssd_gb: if solid { gb.into() } else { 0 },
                 hdd_gb: if solid { 0 } else { gb.into() },
                 ..Resources::default()
             };
             self.members.iter().find_map(|(&gear, member)| {
-                let storage = self
-                    .pool(member.pool)
-                    .and_then(|p| registry.os.get(&p.system))
-                    .is_some_and(|o| o.spec.role == Role::Storage);
-                let fits = storage
-                    && member.pool != apart
-                    && mounted(plant, gear)
-                    && wanted.fits(self.taken_on(registry, gear), self.room_on(registry, gear));
+                if member.pool == apart || Some(gear) == host || !mounted(plant, gear) {
+                    return None;
+                }
+                let fits = if self.keeps_backups_apart(gear) {
+                    self.array_room(gear, gb, solid)
+                } else {
+                    let storage = self
+                        .pool(member.pool)
+                        .and_then(|p| registry.os.get(&p.system))
+                        .is_some_and(|o| o.spec.role == Role::Storage);
+                    storage
+                        && wanted.fits(self.taken_on(registry, gear), self.room_on(registry, gear))
+                };
                 fits.then_some((gear, solid))
             })
+        });
+        // Their own machine will do if nowhere else will.
+        elsewhere.or_else(|| {
+            let host = host?;
+            let own = self.members.get(&host)?;
+            [false, true]
+                .into_iter()
+                .find(|&solid| own.pool != apart && self.array_room(host, gb, solid))
+                .map(|solid| (host, solid))
         })
+    }
+
+    /// Whether anywhere could keep these backups for a new client of a pool.
+    pub(super) fn room_for_backup(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        gb: u32,
+        pool: Option<u32>,
+    ) -> bool {
+        self.backup_place(registry, plant, gb, None).is_some()
+            || self.members.iter().any(|(&gear, m)| {
+                Some(m.pool) == pool
+                    && mounted(plant, gear)
+                    && [false, true]
+                        .into_iter()
+                        .any(|solid| self.array_room(gear, gb, solid))
+            })
     }
 
     /// The best place in a plan's pool for one more client with these add-ons.
@@ -408,17 +493,24 @@ impl Business {
         addons: &[Id],
     ) -> Option<Lodging> {
         let pool = terms.pool?;
-        let candidates = self
-            .members
+        let percent: u32 = addons
             .iter()
-            .filter(|&(&g, m)| m.pool == pool && mounted(plant, g));
-        let host = if terms.product == ProductKind::Dedicated {
-            // The smallest that will do, ready ones first.
-            candidates
-                .filter(|&(&g, _)| self.suits_dedicated(g, &terms.size))
-                .min_by_key(|&(&g, m)| (m.install_left > 0, m.cores, m.memory_gb, g))
-                .map(|(&g, _)| g)?
-        } else {
+            .filter_map(|id| registry.addon.get(id))
+            .map(|a| u32::from(a.spec.backup_percent))
+            .sum();
+        let gb = terms.size.disk_gb().saturating_mul(percent) / 100;
+        let best = |suits: &dyn Fn(u32) -> bool| {
+            let candidates = self
+                .members
+                .iter()
+                .filter(|&(&g, m)| m.pool == pool && mounted(plant, g) && suits(g));
+            if terms.product == ProductKind::Dedicated {
+                // The smallest that will do, ready ones first.
+                return candidates
+                    .filter(|&(&g, _)| self.suits_dedicated(g, &terms.size))
+                    .min_by_key(|&(&g, m)| (m.install_left > 0, m.cores, m.memory_gb, g))
+                    .map(|(&g, _)| g);
+            }
             let wanted = demand_of(registry, terms);
             // Spread them out: the emptiest first, ready ones before others.
             candidates
@@ -434,18 +526,22 @@ impl Business {
                     ))
                 })
                 .max()
-                .map(|(_, _, g)| g.0)?
+                .map(|(_, _, g)| g.0)
         };
-        let percent: u32 = addons
-            .iter()
-            .filter_map(|id| registry.addon.get(id))
-            .map(|a| u32::from(a.spec.backup_percent))
-            .sum();
-        let gb = terms.size.disk_gb().saturating_mul(percent) / 100;
+        let mut host = best(&|_| true)?;
         let backup = if gb == 0 {
             None
         } else {
-            let (gear, solid) = self.backup_place(registry, plant, gb)?;
+            let found = self.backup_place(registry, plant, gb, Some(host));
+            let (gear, solid) = match found {
+                Some(found) => found,
+                // Nowhere but a host's own backup array: take one that has
+                // the room.
+                None => {
+                    host = best(&|g| [false, true].iter().any(|&s| self.array_room(g, gb, s)))?;
+                    self.backup_place(registry, plant, gb, Some(host))?
+                }
+            };
             Some((gear, gb, solid))
         };
         Some(Lodging { host, backup })
@@ -570,6 +666,8 @@ impl Business {
             ssd_gb: 0,
             hdd_gb: 0,
             nvme_gb: 0,
+            backup_ssd_gb: 0,
+            backup_hdd_gb: 0,
             port_mbps: fastest.unwrap_or(0),
             raid_memory_gb: 0,
             raid_threads: 0,

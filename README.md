@@ -153,6 +153,11 @@ Open **Business** (`T`) once a server is running and online.
    server, core, client or terabyte). Choose a RAID level and whether to keep hot
    spares, then add servers. Installing takes a while. A pool can sell more than
    its servers have; busy hours may then run slow.
+   **Arrays...**, in the server builder or on a delivered server, groups drives
+   into several arrays, each with its own RAID level. An array can be set to hold
+   **backups only**. Backups go to another server first; a copy on the same
+   server comes back faster, but now and then is lost along with the original.
+   A delivered server's arrays can be changed only while it is empty.
 2. **Plans:** start from a ready-made plan, then set its price, size, limits,
    add-ons, discounts and promotion. Click any price to type it. The window shows the going rate. When you
    change a plan, clients can keep their old prices. A plan can also be sold cut

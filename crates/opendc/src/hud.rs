@@ -1,5 +1,6 @@
 //! The interface over the game: the toolbar, the status bar and the windows.
 
+mod arrays;
 mod build;
 mod business;
 mod column;
@@ -108,10 +109,12 @@ pub enum Screen {
     Problems,
     /// What one piece of equipment depends on, and where that breaks.
     Why,
+    /// How a server's drives are set up.
+    Arrays,
 }
 
 impl Screen {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -130,6 +133,7 @@ impl Screen {
         Self::KeepScale,
         Self::Problems,
         Self::Why,
+        Self::Arrays,
     ];
 
     pub fn id(self) -> WindowId {
@@ -157,6 +161,7 @@ impl Screen {
             Self::KeepScale => (200, 74),
             Self::Problems => (470, 270),
             Self::Why => (420, 290),
+            Self::Arrays => (470, 268),
         }
     }
 
@@ -180,6 +185,7 @@ impl Screen {
             Self::KeepScale => "keep_scale",
             Self::Problems => "problems",
             Self::Why => "why",
+            Self::Arrays => "arrays",
         }
     }
 
@@ -220,6 +226,9 @@ pub enum Action {
     SetUnits(Option<Units>),
     /// Which mods are wanted from the next start.
     SetMods(Choice),
+    /// Shows the arrays of a delivered server, or of the design being
+    /// built.
+    ShowArrays(Option<u32>),
     /// Shows the folders inside one, to choose where saves go.
     Browse(std::path::PathBuf),
     /// A folder for saves, or none for the usual one.
@@ -325,6 +334,7 @@ pub struct Hud {
     pub inventory: inventory::InventoryState,
     pub racks: rack::RackState,
     power: power::PowerState,
+    arrays: arrays::ArraysState,
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
     tutorial: tutorial::TutorialState,
@@ -405,6 +415,7 @@ impl Hud {
             inventory: inventory::InventoryState::default(),
             racks: rack::RackState::default(),
             power: power::PowerState::default(),
+            arrays: arrays::ArraysState::default(),
             business: business::BusinessState::default(),
             saves: saves::SavesState::playing(registry.fingerprint(), &outcome.report),
             tutorial: tutorial::TutorialState::default(),
@@ -481,8 +492,10 @@ impl Hud {
                 Screen::Monitor => self.monitor_window(pass, world),
                 Screen::Saves => self.saves_window(pass, &mut actions),
                 Screen::Tutorial => self.tutorial_window(pass, &mut actions),
+                Screen::Arrays => self.arrays_window(pass, world, &mut actions),
             }
         }
+        self.show_arrays(&mut actions);
         self.cost_label(pass, info);
         actions
     }

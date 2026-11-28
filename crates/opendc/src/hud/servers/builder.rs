@@ -965,7 +965,7 @@ impl Hud {
         pass.text(area.x + 3, y + 4, &facts, theme::TEXT);
         let x = area.x + 3 + pass.font().width(&facts) + 10;
         let helper = world.game.complexity() == Complexity::Technician;
-        let room = if helper { 312 } else { 236 };
+        let room = if helper { 370 } else { 294 };
         let status = pass.font().fit(&status, area.right() - room - x);
         pass.text(x, y + 4, &status, color);
         if helper {
@@ -976,7 +976,7 @@ impl Hud {
                 None => "ui.builder.complete_none",
             });
             let finished = finished.filter(|f| *f != design);
-            let rect = Rect::new(area.right() - 308, y, 72, BUTTON);
+            let rect = Rect::new(area.right() - 366, y, 72, BUTTON);
             let label = strings.get("ui.builder.complete");
             let id = WidgetId("builder.complete", 0);
             if action_button(pass, id, rect, &label, finished.is_some(), &tip) && finished.is_some()
@@ -986,6 +986,17 @@ impl Hud {
         }
 
         let place = |from: i32, w: i32| Rect::new(area.right() - from, y, w, BUTTON);
+        let label = strings.get("ui.builder.arrays");
+        let tip = strings.get("ui.builder.arrays_tip");
+        if pass.button(
+            WidgetId("builder.arrays", 0),
+            place(290, 56),
+            &label,
+            false,
+            &tip,
+        ) {
+            actions.push(Action::ShowArrays(None));
+        }
         let label = strings.get("ui.builder.frame");
         let id = WidgetId("builder.frame", 0);
         if pass.button(id, place(232, 90), &label, false, "") {

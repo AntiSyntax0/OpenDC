@@ -6,6 +6,7 @@ mod helper;
 mod rules;
 mod shop;
 
+use opendc_data::defs::RaidLevel;
 use opendc_data::defs::{ServerDesign, SlotKind};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,34 @@ pub struct Fit {
     pub part: Id,
 }
 
+/// What an array is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArrayRole {
+    /// Holds what the server runs.
+    #[default]
+    Primary,
+    /// Holds nothing but backups.
+    Backup,
+}
+
+/// Drives that the player has chosen to set up as one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArraySetup {
+    #[serde(default)]
+    pub raid: Option<RaidLevel>,
+    #[serde(default)]
+    pub hot_spare: bool,
+    #[serde(default)]
+    pub role: ArrayRole,
+    /// The slots of its drives, which must all be of one kind.
+    #[serde(default)]
+    pub slots: Vec<Slot>,
+}
+
+/// The most arrays that can be chosen in one server.
+pub const MAX_ARRAYS: usize = 8;
+
 /// A case, a motherboard and what is fitted to them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Design {
@@ -52,6 +81,10 @@ pub struct Design {
     /// In order of slot, at most one part in each.
     #[serde(default)]
     parts: Vec<Fit>,
+    /// Drives chosen into arrays. The rest are grouped by their kind, as the
+    /// server's pool asks.
+    #[serde(default)]
+    pub arrays: Vec<ArraySetup>,
 }
 
 impl Design {
@@ -60,6 +93,7 @@ impl Design {
             chassis,
             board,
             parts: Vec::new(),
+            arrays: Vec::new(),
         }
     }
 
@@ -84,6 +118,10 @@ impl Design {
 
     pub fn remove(&mut self, slot: Slot) {
         self.parts.retain(|fit| fit.slot != slot);
+        for array in &mut self.arrays {
+            array.slots.retain(|&s| s != slot);
+        }
+        self.arrays.retain(|a| !a.slots.is_empty());
     }
 
     /// Whether the parts are in order with one to a slot, as they must be.

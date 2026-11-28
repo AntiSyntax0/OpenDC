@@ -4,6 +4,7 @@ use opendc_data::Id;
 use opendc_data::defs::{Media, RaidLevel};
 use opendc_sim::business::{Oversell, Pool, Resources};
 use opendc_sim::plant::{Fault, Kind, PowerFlow};
+use opendc_sim::server::ArrayRole;
 use opendc_sim::server::Goods;
 use opendc_sim::{Command, MAX_NAME_CHARS};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -698,7 +699,7 @@ fn server_disks(
             }
             None => strings.get("ui.business.raid_none"),
         };
-        let line = fill(
+        let mut line = fill(
             strings,
             "ui.business.array",
             &[
@@ -708,11 +709,37 @@ fn server_disks(
                 &words::gigabytes(group.usable_gb),
             ],
         );
+        if group.role == ArrayRole::Backup {
+            line = strings.with("ui.arrays.line_backups", &line);
+        }
         column.text(pass, &line, theme::TEXT);
-        if wanted.is_some() && group.level != wanted {
+        let asked = match group.chosen {
+            Some(n) => match world.game.plant().item(server).map(|g| &g.kind) {
+                Some(Kind::Server { design, .. }) => design.arrays.get(n).and_then(|a| a.raid),
+                _ => None,
+            },
+            None => wanted,
+        };
+        if asked.is_some() && group.level != asked {
             let text = strings.get("ui.business.raid_not_here");
             column.text(pass, &text, theme::WARNING);
         }
+    }
+    if let Some(member) = business.member(server)
+        && business.keeps_backups_apart(server)
+    {
+        for (solid, room) in [(false, member.backup_hdd_gb), (true, member.backup_ssd_gb)] {
+            if room > 0 {
+                let used = business.backups_on(server, solid);
+                let line = crate::hud::arrays::backup_space(strings, used, room.into());
+                column.text(pass, &line, theme::TEXT);
+            }
+        }
+    }
+    let text = strings.get("ui.arrays.button");
+    let tip = strings.get("ui.arrays.button_tip");
+    if column.button(pass, WidgetId("business.arrays", 0), &text, true, &tip) {
+        actions.push(Action::ShowArrays(Some(server)));
     }
     let mut offered = Vec::new();
     for (_, fault) in business.faults_on(server) {

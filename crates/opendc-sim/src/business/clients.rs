@@ -530,7 +530,7 @@ impl Business {
         let mut ready = Vec::new();
         let broken: BTreeSet<u32> = self
             .failed_drives()
-            .filter(|(.., f)| f.lost && !f.swapped)
+            .filter(|(.., f)| f.stops_the_server())
             .map(|(gear, ..)| gear)
             .collect();
         for client in self.clients.values_mut() {

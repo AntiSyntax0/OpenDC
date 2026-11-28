@@ -280,12 +280,21 @@ impl Business {
                 }
                 if let Some((at, gb, solid)) = unit.backup
                     && at == gear
+                    && !self.keeps_backups_apart(gear)
                 {
                     taken.add(Resources::disk(gb.into(), solid));
                 }
             }
         }
         taken
+    }
+
+    /// Where the backups of contract units are, as their clients' are told.
+    pub(super) fn contract_backups(&self) -> impl Iterator<Item = (u32, u32, bool)> {
+        self.jobs
+            .contracts
+            .values()
+            .flat_map(|c| c.places.iter().filter_map(|u| u.backup))
     }
 
     /// Whether contract units or their backups are on a server.

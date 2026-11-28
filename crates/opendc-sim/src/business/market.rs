@@ -237,7 +237,7 @@ impl Business {
             // Backups are only on offer while there is somewhere to put them.
             let disk = sold.size.disk_gb();
             let gb = disk.saturating_mul(addon.spec.backup_percent.into()) / 100;
-            let room = gb == 0 || self.backup_place(registry, plant, gb).is_some();
+            let room = gb == 0 || self.room_for_backup(registry, plant, gb, terms.pool);
             match terms.addon(wanted) {
                 Some(offer) if room => {
                     price += offer.price.cents();

@@ -9,7 +9,7 @@ mod pools;
 mod staff;
 pub(super) use pools::offline_reason;
 mod tickets;
-mod words;
+pub(super) mod words;
 
 #[cfg(test)]
 mod tests;
@@ -100,7 +100,7 @@ impl BusinessState {
 }
 
 /// Why a command would be refused, if it would.
-fn refusal(world: &World<'_>, command: &Command) -> Option<CommandError> {
+pub(super) fn refusal(world: &World<'_>, command: &Command) -> Option<CommandError> {
     world.game.quote(world.registry, command).error
 }
 

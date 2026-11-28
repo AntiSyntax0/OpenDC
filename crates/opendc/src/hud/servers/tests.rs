@@ -510,3 +510,21 @@ fn every_kind_of_part_can_be_ordered_from_the_parts_tab() {
         assert_eq!(orders, before + 1, "{}", parts::KINDS[kind]);
     }
 }
+
+#[test]
+fn arrays_of_the_design_can_be_made_in_their_own_window() {
+    let mut h = open();
+    assert!(
+        h.hud
+            .build_preset(&h.registry, &id("base:server_design/storage"))
+    );
+    Screen::Arrays.open(&mut h.ui);
+    draw(&mut h);
+    assert!(design(&h).arrays.is_empty());
+    let window = h.ui.window_rect(Screen::Arrays.id()).unwrap();
+    // The button beside the first line of the list.
+    click(&mut h, (window.x + 344, window.y + 16 + 80));
+    draw(&mut h);
+    assert_eq!(design(&h).arrays.len(), 1);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

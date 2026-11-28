@@ -711,6 +711,8 @@ impl App {
                     Screen::Tutorial.open(&mut self.ui);
                 }
             }
+            // The interface sees to this itself.
+            Action::ShowArrays(_) => {}
             Action::Browse(at) => {
                 // The button asks with an empty path, and means somewhere
                 // good to start. While looking, it is the list of drives.

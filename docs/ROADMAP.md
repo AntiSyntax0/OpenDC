@@ -63,7 +63,7 @@ Asked for after playing 0.2.0, built in this order:
 5. [x] Game server, email and cloud services, each with its own software
 6. [x] More 2.5" hard disks, 2.5" storage cases and storage boards
 7. [x] Monitor graphs for power and internet, and an uptime (SLA) panel
-8. [ ] More than one RAID array in a server, and drives set aside for backups
+8. [x] More than one RAID array in a server, and drives set aside for backups
 9. [ ] Hot-swap bays, management controllers (IPMI), consumer and server cases
 10. [ ] More providers, and cable faults, to make redundancy matter
 

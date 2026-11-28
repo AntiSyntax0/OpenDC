@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::business::{Business, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::plant::{LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
-use crate::server::{self, Design, Shop};
+use crate::server::{self, ArraySetup, Design, Shop};
 use crate::{Complexity, GameState, Money, ScriptAction};
 
 pub const MAX_NAME_CHARS: usize = 40;
@@ -169,6 +169,13 @@ pub enum Command {
         raid: Option<RaidLevel>,
         #[serde(default)]
         hot_spare: bool,
+    },
+    /// Chooses the arrays of one server's drives. Nobody may be on it. An
+    /// empty list leaves every drive to the pool's way.
+    SetServerArrays {
+        gear: u32,
+        #[serde(default)]
+        arrays: Vec<ArraySetup>,
     },
     /// Puts a server in a pool, or takes it out of the one it is in.
     AssignServer {
@@ -353,6 +360,9 @@ pub enum CommandError {
     NeedsPool,
     WrongPool,
     PoolInUse,
+    /// An array names a drive that is not there, one of another kind, or one
+    /// that is in an array already.
+    BadArrays,
     PlanInUse,
     NotAServer,
     ServerInUse,
@@ -454,6 +464,7 @@ impl CommandError {
             Self::NeedsPool => "error.needs_pool",
             Self::WrongPool => "error.wrong_pool",
             Self::PoolInUse => "error.pool_in_use",
+            Self::BadArrays => "error.bad_arrays",
             Self::PlanInUse => "error.plan_in_use",
             Self::NotAServer => "error.not_a_server",
             Self::ServerInUse => "error.server_in_use",
@@ -731,6 +742,7 @@ impl GameState {
             | Command::DeletePool { .. }
             | Command::SetOversell { .. }
             | Command::SetPoolStorage { .. }
+            | Command::SetServerArrays { .. }
             | Command::AssignServer { .. }
             | Command::SavePlan { .. }
             | Command::DeletePlan { .. }
@@ -773,6 +785,7 @@ impl GameState {
                 | Command::DeletePool { .. }
                 | Command::SetOversell { .. }
                 | Command::SetPoolStorage { .. }
+                | Command::SetServerArrays { .. }
                 | Command::AssignServer { .. }
                 | Command::SavePlan { .. }
                 | Command::DeletePlan { .. }
@@ -830,6 +843,9 @@ impl GameState {
                 hot_spare,
             } => {
                 business.set_pool_storage(registry, ground.plant, pool, raid, hot_spare)?;
+            }
+            Command::SetServerArrays { gear, arrays } => {
+                business.set_server_arrays(registry, ground.plant, *gear, arrays)?;
             }
             &Command::SetColoRack { rack, on } => {
                 business.set_colo_rack(ground.plant, rack, on)?;

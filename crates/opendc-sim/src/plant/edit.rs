@@ -14,7 +14,7 @@ use super::{
 };
 use crate::campus::{Campus, TraySlot};
 use crate::command::valid_name;
-use crate::server::{Goods, Shop};
+use crate::server::{ArraySetup, Goods, Shop};
 use crate::{CommandError as E, Money};
 
 /// Cable used for each rack unit of height inside a rack, in millimetres, and
@@ -681,6 +681,16 @@ impl Plant {
         let gear = self.gear.get_mut(&id).ok_or(E::NoSuchGear)?;
         require(matches!(gear.kind, Kind::Rack(_)), E::NeedsRack)?;
         name.clone_into(&mut gear.name);
+        Ok(())
+    }
+
+    /// Notes the arrays that a server's drives are set up as.
+    pub(crate) fn set_arrays(&mut self, id: u32, arrays: Vec<ArraySetup>) -> Result<(), E> {
+        let gear = self.gear.get_mut(&id).ok_or(E::NoSuchGear)?;
+        let Kind::Server { design, .. } = &mut gear.kind else {
+            return Err(E::NotAServer);
+        };
+        design.arrays = arrays;
         Ok(())
     }
 

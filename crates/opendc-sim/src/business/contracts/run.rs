@@ -10,6 +10,7 @@ use super::{Contract, ContractState, MAX_REGARD, Source, unit_demand, whole_serv
 use crate::business::pools::{Resources, mounted};
 use crate::business::{Business, Event, Ground, SAMPLE_MINUTES};
 use crate::plant::{Network, Plant};
+use crate::server::ArrayRole;
 use crate::{CommandError as E, Money};
 
 const DAYS_PER_MONTH: u32 = 30;
@@ -127,7 +128,8 @@ impl Business {
                     let size = &contract.job.size;
                     let gb = size.disk_gb();
                     let pool = contract.pool;
-                    let place = self.backup_place_apart(registry, plant, gb, pool);
+                    let host = contract.places[at].host;
+                    let place = self.backup_place_apart(registry, plant, gb, pool, host);
                     if let Some((at_gear, solid)) = place
                         && let Some(c) = self.jobs.contracts.get_mut(&number)
                     {
@@ -195,7 +197,7 @@ impl Business {
         let step = SAMPLE_MINUTES;
         let broken: Vec<u32> = self
             .failed_drives()
-            .filter(|(.., f)| f.lost && !f.swapped)
+            .filter(|(.., f)| f.stops_the_server())
             .map(|(gear, ..)| gear)
             .collect();
         let mut ready = Vec::new();
@@ -659,21 +661,26 @@ impl Business {
     pub(in crate::business) fn lose_contract_data(
         &mut self,
         ground: &mut Ground<'_>,
-        gear: u32,
-        media: Media,
-        nvme: bool,
+        loss: crate::business::storage::Loss,
     ) {
+        let gear = loss.gear;
+        let primary = loss.role == ArrayRole::Primary;
+        let apart = self.keeps_backups_apart(gear);
         let numbers: Vec<u32> = self.jobs.contracts.keys().copied().collect();
         for number in numbers {
             let Some(contract) = self.jobs.contracts.get_mut(&number) else {
                 continue;
             };
             let size = contract.job.size;
-            let uses = crate::business::storage::keeps_on(&size, media, nvme);
+            let uses = crate::business::storage::keeps_on(&size, loss.media, loss.nvme);
             let whole = whole_server(ground.registry, &contract.job);
             let (mut restored, mut gone) = (0u64, 0u64);
             for unit in &mut contract.places {
-                if unit.host == Some(gear) && (whole || uses) {
+                if primary
+                    && unit.host == Some(gear)
+                    && (whole || uses)
+                    && (whole || loss.hits(&mut self.jobs.rng))
+                {
                     if unit.backup.is_some_and(|(at, ..)| at != gear) {
                         restored += 1;
                     } else {
@@ -681,9 +688,11 @@ impl Business {
                     }
                 }
                 // Copies kept here have to be made again somewhere.
-                if unit
-                    .backup
-                    .is_some_and(|(at, _, solid)| at == gear && solid == (media == Media::Ssd))
+                if apart != primary
+                    && unit.backup.is_some_and(|(at, _, solid)| {
+                        at == gear && solid == (loss.media == Media::Ssd)
+                    })
+                    && loss.hits(&mut self.jobs.rng)
                 {
                     unit.backup = None;
                 }

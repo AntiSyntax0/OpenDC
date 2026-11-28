@@ -474,6 +474,13 @@ impl Hud {
                 }));
             }
         }
+        if matches!(gear.kind, Kind::Server { .. }) {
+            let text = strings.get("ui.arrays.button");
+            let tip = strings.get("ui.arrays.button_tip");
+            if column.button(pass, WidgetId("rack.arrays", 0), &text, true, &tip) {
+                actions.push(Action::ShowArrays(Some(id)));
+            }
+        }
         if own {
             let text = strings.get("ui.move.gear");
             let tip = strings.get("ui.move.gear_tip");
