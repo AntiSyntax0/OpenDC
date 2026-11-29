@@ -48,6 +48,7 @@ impl Harness {
             day_night: true,
             scale_choice: None,
             turn_with: TurnWith::default(),
+            rack_names: None,
             scale_percent: 100,
             scale_trial: Some(9),
             tile: None,

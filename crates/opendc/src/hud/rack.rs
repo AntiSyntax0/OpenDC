@@ -14,20 +14,24 @@ use opendc_sim::{Command, GameState};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::words::{fill, name_of};
-use super::{Action, Hud, Screen, World};
+use super::{Action, Hud, Info, Screen, World};
 use crate::catalog::{bandwidth, quantity};
 use crate::gear::{cable_color, cage_color, end_label, label, medium_of, model};
 
-/// The part of the window that shows the rack.
+/// The part of the window that shows the rack, with names at their least.
 const VIEW_WIDTH: i32 = 404;
 const UNIT_ROW: i32 = 13;
 const BUTTON: i32 = 16;
 /// Where names and ports start on a row, after the unit number.
 const NAME_AT: i32 = 18;
+/// The least the column of names is given, and the most.
 const NAME_WIDTH: i32 = 72;
-const PORTS_AT: i32 = 94;
-/// The room for ports on a row that has a scrollbar.
-const PORTS_WIDTH: i32 = 296;
+const MOST_NAME_WIDTH: i32 = 260;
+/// What a row has besides its name and its ports, with room for a scrollbar.
+const BESIDE_NAME: i32 = NAME_AT + 4 + 14;
+/// The ports always keep this much: enough for a switch full of them.
+const LEAST_PORTS: i32 = 200;
+const DIVIDER: WidgetId = WidgetId("rack.divider", 0);
 const PORT_PITCH: i32 = 6;
 const UNIT_LIST: WidgetId = WidgetId("rack.units", 0);
 
@@ -74,6 +78,9 @@ pub struct RackState {
     /// The rack whose list has been scrolled to its equipment.
     scrolled: Option<u32>,
     cache: Option<context::Cache>,
+    /// The divider being pulled: where the pointer took hold of it, the width
+    /// the names had then, and the width they have now.
+    pulling: Option<(i32, i32, i32)>,
 }
 
 impl RackState {
@@ -119,6 +126,11 @@ pub fn standing_racks(game: &GameState) -> Vec<u32> {
     racks.into_iter().map(|(_, id)| id).collect()
 }
 
+/// Where on a row the ports start, beside names this wide.
+fn ports_at(names: i32) -> i32 {
+    NAME_AT + names + 4
+}
+
 /// What the window knows about the state of things this moment.
 struct Live {
     power: PowerFlow,
@@ -150,15 +162,52 @@ impl Hud {
         self.racks.rack = Some(rack);
     }
 
+    /// How wide the column of names should be in a rack: as the player has
+    /// pulled it, or else wide enough for the longest name there.
+    fn names_wanted(
+        &self,
+        pass: &Pass<'_>,
+        world: &World<'_>,
+        chosen: Option<u16>,
+        rack: u32,
+    ) -> (i32, i32) {
+        let longest = world
+            .game
+            .plant()
+            .mounted(rack)
+            .map(|(_, gear)| pass.font().width(&label(&self.strings, gear)) + 2)
+            .max()
+            .unwrap_or(0);
+        let fitted = longest.clamp(NAME_WIDTH, MOST_NAME_WIDTH);
+        let wanted = match self.racks.pulling {
+            Some((.., now)) => now,
+            None => chosen.map_or(fitted, i32::from),
+        };
+        (wanted.clamp(NAME_WIDTH / 2, MOST_NAME_WIDTH), fitted)
+    }
+
     pub(super) fn rack_window(
         &mut self,
         pass: &mut Pass<'_>,
+        info: &Info,
         world: &World<'_>,
         actions: &mut Vec<Action>,
     ) {
         let title = self.strings.get("ui.window.rack");
-        let area = pass.window(Screen::Rack.id(), &title, theme::TITLE_BLUE);
         let racks = standing_racks(world.game);
+        // The window grows to make room for long names.
+        let base = Screen::Rack.size().0;
+        let shown = self
+            .racks
+            .rack
+            .filter(|r| racks.contains(r))
+            .or(racks.first().copied());
+        let (names, fitted) = shown.map_or((NAME_WIDTH, NAME_WIDTH), |rack| {
+            self.names_wanted(pass, world, info.rack_names, rack)
+        });
+        let wider = (names - NAME_WIDTH).max(0);
+        pass.set_window_width(Screen::Rack.id(), base + wider);
+        let area = pass.window(Screen::Rack.id(), &title, theme::TITLE_BLUE);
         let Some(&first) = racks.first() else {
             let text = self.strings.get("ui.rack.none");
             for (i, line) in pass.font().wrap(&text, area.w - 8).iter().enumerate() {
@@ -181,8 +230,37 @@ impl Hud {
         self.rack_bar(pass, world, area, &racks, chosen, actions);
         // The bar may have turned to another rack.
         let chosen = self.racks.rack.unwrap_or(chosen);
-        let view = Rect::new(area.x, area.y + BUTTON + 3, VIEW_WIDTH, area.h - BUTTON - 3);
-        self.rack_view(pass, world, view, chosen, &live);
+        // On a screen too narrow to grow into, the names give way to the
+        // ports.
+        let side_width = base - 8 - VIEW_WIDTH - 4;
+        let view_width = area.w - side_width - 4;
+        let most = view_width - BESIDE_NAME - LEAST_PORTS;
+        let names = names.min(most).max(NAME_WIDTH / 2);
+        let view = Rect::new(area.x, area.y + BUTTON + 3, view_width, area.h - BUTTON - 3);
+        self.rack_view(pass, world, view, chosen, &live, names);
+        // The line between names and ports can be pulled.
+        let x = view.x + ports_at(names) - 2;
+        let grip = Rect::new(x - 1, view.y + 1, 4, view.h - 2);
+        let tip = self.strings.get("ui.rack.divider");
+        let (over, at, let_go) = pass.handle(DIVIDER, grip, &tip);
+        if over || at.is_some() {
+            pass.fill(Rect::new(x, grip.y, 1, grip.h), theme::SELECTED);
+        }
+        if let Some(at) = at {
+            let (from, was, _) = self.racks.pulling.unwrap_or((at, names, names));
+            let now = (was + at - from).clamp(NAME_WIDTH / 2, MOST_NAME_WIDTH.min(most.max(was)));
+            self.racks.pulling = Some((from, was, now));
+        }
+        if let_go && let Some((_, was, now)) = self.racks.pulling.take() {
+            if now != was {
+                // Put back where the longest name ends, it follows the names
+                // again.
+                let kept = ((now - fitted).abs() > 4).then_some(now as u16);
+                actions.push(Action::SetRackNames(kept));
+            }
+        } else if at.is_none() {
+            self.racks.pulling = None;
+        }
         let x = view.right() + 4;
         let side = Rect::new(x, view.y, area.right() - x, view.h);
         self.rack_context(pass, world, side, chosen, &live, actions);
@@ -249,7 +327,11 @@ impl Hud {
         if pass.button(WidgetId("rack.back", 0), back, "<", false, &tip) {
             turn = Some(step(racks.len() - 1));
         }
-        let text = crate::gear::label_of(strings, world.game, chosen);
+        let full = crate::gear::label_of(strings, world.game, chosen);
+        let text = pass.font().fit(&full, name.w - 2);
+        if text != full {
+            pass.region(WidgetId("rack.title", 0), name, &full);
+        }
         let x = name.x + (name.w - pass.font().width(&text)) / 2;
         pass.text(x, name.y + 4, &text, theme::HEADING);
         let tip = strings.get("ui.rack.next");
@@ -278,6 +360,7 @@ impl Hud {
             .plant()
             .plan_rack_power(world.registry, world.game.campus(), chosen);
         let rect = Rect::new(area.x + 272, area.y, VIEW_WIDTH - 272, BUTTON);
+
         let count = plan.len().to_string();
         let text = strings.with("ui.rack.plug_in", &count);
         let command = Command::Connect { links: plan };
@@ -308,7 +391,10 @@ impl Hud {
         area: Rect,
         rack: u32,
         live: &Live,
+        names: i32,
     ) {
+        let ports_from = ports_at(names);
+        let ports_width = area.w - BESIDE_NAME - names;
         let plant = world.game.plant();
         let Some(Kind::Rack(part)) = plant.item(rack).map(|g| &g.kind) else {
             return;
@@ -424,7 +510,7 @@ impl Hud {
                 if unit != top {
                     return;
                 }
-                let name = pass.font().fit(&label(strings, gear), NAME_WIDTH);
+                let name = pass.font().fit(&label(strings, gear), names);
                 let ink = if gear.installed {
                     theme::TEXT_LIGHT
                 } else {
@@ -446,15 +532,15 @@ impl Hud {
                     pass.text(row.right() - 12 - w, row.y + 3, &watts, ink);
                     let text = pass
                         .font()
-                        .fit(model(world.registry, gear), row.w - PORTS_AT - w - 20);
-                    pass.text(row.x + PORTS_AT, row.y + 3, &text, ink);
+                        .fit(model(world.registry, gear), row.w - ports_from - w - 20);
+                    pass.text(row.x + ports_from, row.y + 3, &text, ink);
                 } else {
-                    let ports = Rect::new(row.x + PORTS_AT, row.y + 1, PORTS_WIDTH, row.h - 3);
+                    let ports = Rect::new(row.x + ports_from, row.y + 1, ports_width, row.h - 3);
                     if let Some(end) = ports_of(pass, world, state, strings, ports, id, gear) {
                         clicked_port = Some(end);
                     }
                 }
-                let name_area = Rect::new(row.x, row.y, PORTS_AT - 2, row.h);
+                let name_area = Rect::new(row.x, row.y, ports_from - 2, row.h);
                 let tip = format!("{}: {}", label(strings, gear), model(world.registry, gear));
                 let key = WidgetId("rack.name", id);
                 if pass.region(key, name_area, &tip).1 {
@@ -480,7 +566,7 @@ impl Hud {
                 None => selection == Selection::Side(slot as u8),
             };
             pass.fill(row, if chosen { theme::SELECTED } else { theme::WELL });
-            let name_area = Rect::new(row.x, row.y, PORTS_AT - 2, row.h);
+            let name_area = Rect::new(row.x, row.y, ports_from - 2, row.h);
             match held {
                 Some((id, gear)) => {
                     pass.fill(
@@ -497,7 +583,8 @@ impl Hud {
                         clicked_gear = Some(id);
                     }
                     if !self.racks.front {
-                        let ports = Rect::new(row.x + PORTS_AT, row.y + 1, PORTS_WIDTH, row.h - 2);
+                        let ports =
+                            Rect::new(row.x + ports_from, row.y + 1, ports_width, row.h - 2);
                         let state = &self.racks;
                         if let Some(end) = ports_of(pass, world, state, strings, ports, id, gear) {
                             clicked_port = Some(end);

@@ -479,6 +479,7 @@
 
 "ui.from_mod" = "From: {}"
 "ui.from" = "From"
+"ui.rack.divider" = "Drag to widen or narrow the names. Dropped where the longest name ends, it follows them again."
 "ui.rack.rename" = "The rack's name. Type a new one, or empty the box to go back to its number."
 "ui.gear.rack" = "Rack {}"
 "ui.gear.switch" = "Switch {}"

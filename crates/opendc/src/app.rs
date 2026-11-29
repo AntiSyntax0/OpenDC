@@ -612,6 +612,7 @@ impl App {
             day_night: self.day_night,
             scale_choice: self.prefs.scale,
             turn_with: self.prefs.kept.turn_with,
+            rack_names: self.prefs.kept.rack_names,
             scale_percent: (scale * 100.0).round() as u16,
             scale_trial: self.prefs.seconds_left(),
             tile: self.hover(),
@@ -753,6 +754,10 @@ impl App {
             Action::SetRemove(remove) => self.remove = remove,
             Action::SetTurnWith(with) => {
                 self.prefs.kept.turn_with = with;
+                self.keep_settings();
+            }
+            Action::SetRackNames(width) => {
+                self.prefs.kept.rack_names = width;
                 self.keep_settings();
             }
             Action::SetMods(choice) => {

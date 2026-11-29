@@ -265,6 +265,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         day_night: options.day_night,
         scale_choice: options.ui_scale,
         turn_with: settings::TurnWith::default(),
+        rack_names: None,
         scale_percent: (scale * 100.0).round() as u16,
         scale_trial: Some(10),
         tile: options.hover,

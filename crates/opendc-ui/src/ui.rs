@@ -161,6 +161,17 @@ impl Ui {
         self.windows.push(Window { id, rect });
     }
 
+    fn set_width(&mut self, id: WindowId, width: i32) {
+        if let Some(index) = self.windows.iter().position(|w| w.id == id) {
+            let mut rect = self.windows[index].rect;
+            let width = width.min(self.screen.0);
+            if width != rect.w {
+                rect.w = width;
+                self.windows[index].rect = self.keep_on_screen(rect);
+            }
+        }
+    }
+
     pub fn close(&mut self, id: WindowId) {
         self.windows.retain(|w| w.id != id);
         if self.dragging.is_some_and(|(d, _)| d == id) {
@@ -514,6 +525,26 @@ impl Pass<'_> {
             self.hint(tooltip);
         }
         (hovered, clicked)
+    }
+
+    /// A handle that is pulled sideways. Returns whether it is hovered,
+    /// where the pointer is across the screen for as long as it is held, and
+    /// whether it has just been let go.
+    pub fn handle(&mut self, id: WidgetId, rect: Rect, tooltip: &str) -> (bool, Option<i32>, bool) {
+        let key = (self.surface, id);
+        let (hovered, _, _) = self.interact(id, rect);
+        if hovered {
+            self.hint(tooltip);
+        }
+        let held = self.ui.active == Some(key);
+        let at = self.ui.pointer.filter(|_| held).map(|p| p.0);
+        (hovered, at, held && self.event == Event::Release)
+    }
+
+    /// Makes an open window this wide, as far as the screen allows, and moves
+    /// it over if it would stick out. Call it before [`Pass::window`].
+    pub fn set_window_width(&mut self, id: WindowId, width: i32) {
+        self.ui.set_width(id, width);
     }
 
     /// Sets the tooltip for whatever is under the pointer. Call it only for a

@@ -221,6 +221,8 @@ pub enum Action {
     PickTool(Option<Tool>),
     SetRemove(bool),
     SetTurnWith(TurnWith),
+    /// The width of the names in the rack window, or none to fit them.
+    SetRackNames(Option<u16>),
     /// A currency by its ID, or none to follow the computer.
     SetCurrency(Option<String>),
     SetUnits(Option<Units>),
@@ -283,6 +285,7 @@ pub struct Info {
     pub day_night: bool,
     pub scale_choice: Option<u16>,
     pub turn_with: TurnWith,
+    pub rack_names: Option<u16>,
     /// The size in use, in percent.
     pub scale_percent: u16,
     /// Seconds left to settle on a size that is on trial.
@@ -477,7 +480,7 @@ impl Hud {
                 Screen::Build => self.build_window(pass, info, world, &mut actions),
                 Screen::Utilities => self.utilities_window(pass, world, &mut actions),
                 Screen::Servers => self.servers_window(pass, world, &mut actions),
-                Screen::Rack => self.rack_window(pass, world, &mut actions),
+                Screen::Rack => self.rack_window(pass, info, world, &mut actions),
                 Screen::Inventory => self.inventory_window(pass, world, &mut actions),
                 Screen::Power => self.power_window(pass, world, &mut actions),
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
