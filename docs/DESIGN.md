@@ -936,3 +936,108 @@ settings in M1 step 8. Until then everything plays in full detail.
   connectors, breaker derating) are data. Real values are checked against
   references and the game's simplifications are documented.
 - Interface text comes from language files. Units are converted only for display.
+
+## The rest of M2: cabling, planning, blueprints and areas
+
+### Where M2 stands (checked 2026-11-29, at test build 58)
+
+Built: transformers, transfer switches, UPS batteries, phase balancing (by hand
+at Expert, otherwise automatic), A and B power feeds, outages of power and
+internet lines, generators, fuel deliveries, equipment testing, the first sound
+and music, and the 99.99% agreement (only the "Enterprise server estate" job
+offers it, from 3,000 reputation).
+
+**Not started: rack blueprints, copy and paste, and bulk cabling.**
+
+This was checked by searching the code and running the simulation and sound
+tests (none failed; one is marked to be skipped), not by playing each feature.
+No test was found for a server with two supplies outliving the loss of one side;
+the code does so if the other supply can carry the load.
+
+### The next feature update, in stages
+
+One test build after each stage, in this order:
+
+1. Replace the classical track "Spring", which sounds wrong: remove it entirely
+   and add a classical piece that Claude knows well and that is not in the list
+   (Claude chooses), keeping ten classical tracks, and update `MUSIC.md`. Add
+   the A and B feed test. Tick the provider and cable fault item (0.2.1, item
+   10) on the roadmap. Build bulk cabling.
+2. Planning mode.
+3. Blueprints and their window.
+4. Copying, pasting and moving areas.
+
+After stage 4, stop: the owner tests, then decides about a stable release and
+what comes next.
+
+### Answers: bulk cabling
+
+- All of: cable everything in a rack; pick many things and connect them at once;
+  unplug or replace in bulk; a preview list that can be edited.
+- Select by dragging a box, by clicking items to add or remove them (Ctrl-click,
+  Cmd-click on a Mac), and from a list with search, filters and select all.
+- The game suggests and the player edits: choose what to run (power, network or
+  both) and preferred switches and strips; the preview splits two supplies over
+  A and B and balances the load.
+- Every complexity level gets the tools. At Expert there are no suggestions:
+  targets, breaker places and phases are chosen by hand.
+
+### Answers: planning mode
+
+- Build, cable and do everything without any of it being done, to plan the site
+  and redraw blueprints until ready.
+- Entered by a pencil button on the top toolbar. Shift-click places something as
+  a plan without entering the mode.
+- Can plan: racks, equipment and cabling; construction (floor, walls, doors,
+  trays, shelving, and buying the land); the power chain and new utility lines;
+  and changes to what is built (removing, moving, unplugging, replacing).
+- Entering pauses the game, and the player may unpause. Rules and limits are
+  checked against what is built and planned together.
+- Anything may be planned, even if locked by reputation, not affordable or on
+  land not owned. Locks, missing parts and total cost are shown, and only stop
+  that part from being carried out.
+- Plans are named. A whole plan can be executed, or a selected part of it, and
+  the rest stays planned. Placed plans have a button to execute them.
+- Planned things can be saved as a blueprint without being built, and a
+  blueprint can be opened in planning mode, redrawn, and saved over or as new.
+  Exporting whole plans as files was not chosen.
+
+### Answers: blueprints
+
+- They hold equipment, cabling and settings (pools, rented space, arrays).
+- A window of their own, with its own button: rename, delete, duplicate, folders
+  or tags, search, filters and sorting; a picture of the layout, parts list,
+  stock, missing parts, price and power draw; import and export of files, with a
+  button that opens their folder. A list of pending work there was not chosen.
+- Available in every saved game and shared as files; mods can include them.
+- A rack blueprint goes on free floor as a new rack, or fills an empty rack that
+  is large enough.
+- Placing uses stock, shows what is missing and its cost, and orders when
+  confirmed. The player chooses whether it is built in stages as parts arrive or
+  all at once.
+- A button places a blueprint as a plan only.
+- For settings, the preview suggests the pool of the same name, and the player
+  may change it, make a new one or leave it unset before confirming.
+- Editing in the window: swap parts or server designs, remove items, change
+  settings and save again. Layout is redrawn in planning mode.
+- For parts that are locked, from a missing mod or for the other power region,
+  the preview marks them (with a padlock if locked), suggests a replacement that
+  can be accepted, and otherwise leaves them out.
+
+### Answers: areas
+
+- Copy and paste of whole floor areas. After selecting one, a window with
+  checkboxes asks what to copy, as in Factorio.
+- Rotate, mirror, repeat in a row, and save an area to the blueprint library.
+- What cannot be placed (in the way, land not owned, locked) is marked red in
+  the preview and listed; the rest can be confirmed.
+- Built areas can also be cut and moved. The player plans when the move starts.
+  It is then done realistically, a part at a time, so not everything is down at
+  once.
+- Clients can be told ahead. This still annoys them and downtime still counts
+  against the uptime promised, but reputation suffers less: a few game days of
+  notice are needed for any gain, and longer notice softens it further, up to a
+  limit.
+- A moved or pasted plan follows the general rules above. Suggested but not
+  separately confirmed: for a move, pay labor, new cables, walls and trays, and
+  reuse the hardware; each moved server is down from unplugging to reconnection.
