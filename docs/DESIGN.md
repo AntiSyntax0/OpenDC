@@ -518,7 +518,10 @@ Asked and answered on 2026-11-28, when the go-ahead was given to finish M1.
   Problems window.
 - **Units:** metric or imperial lengths, with an automatic choice of currency
   and units from the computer's region.
-- **Browser demo:** it stays at M1 (decided).
+- **Browser demo:** it stays at M1 (decided). On 2026-11-29 the browser build
+  and lint check of newer code were dropped from CI. The browser code is still
+  in the source but unchecked, so moving the demo to a newer release may need
+  fixes first.
 
 Numbers and rules chosen while building, open to change:
 

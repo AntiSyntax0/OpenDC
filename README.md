@@ -508,16 +508,15 @@ cargo run -p spritegen   # redraw the base sprites
 cargo test --workspace
 ```
 
-The website and the browser demo are a folder of static files. The page about
-the game is in [`web/site`](web/site), and the demo goes in `demo/`. Building
-them needs the
-`wasm32-unknown-unknown` target and the `wasm-bindgen-cli` of the version in
-`Cargo.lock`:
-
-```sh
-web/build.sh dist/web                           # then serve the folder over HTTP
-node web/smoke.mjs dist/web screenshot-web.png  # check both in headless Chrome
-```
+The website is a folder of static files. `web/build.sh dist/web` builds the page
+about the game, from [`web/site`](web/site). The browser demo that goes in
+`demo/` is built from the 0.2.0 release by that release's own script, and newer
+code is not built or checked for the browser. To build it, check out the tag in
+another folder (`git worktree add ../opendc-demo v0.2.0`) and run its
+`web/build.sh`; that needs the `wasm32-unknown-unknown` target and the
+`wasm-bindgen-cli` of the version in its `Cargo.lock`. With the demo copied into
+`dist/web/demo`, `node web/smoke.mjs dist/web screenshot-web.png` checks both in
+headless Chrome.
 
 A push to `main` publishes it to GitHub Pages once every check has passed, and
 publishes the builds as a test release. A `v*` tag publishes a stable release.

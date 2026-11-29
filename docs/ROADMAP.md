@@ -50,7 +50,8 @@ All of it is built and was released as 0.2.0 on 2026-11-28.
        loss-making equipment, and a short tutorial
 
 The browser demo stays at M1, to stay light (decided 2026-11-28): it is built
-from the 0.2.0 release and no longer from `main`.
+from the 0.2.0 release and no longer from `main`. Since 2026-11-29 CI no longer
+builds or lints the newer code for the browser at all.
 
 ## 0.2.1
 
