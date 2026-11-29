@@ -85,7 +85,7 @@ pub fn tracks_in(folder: &Path, owner: &str) -> Vec<Track> {
         }
     };
     look(folder, "", Mood::Added);
-    for mood in [Mood::Jazz, Mood::Ambient, Mood::Funk] {
+    for mood in Mood::ALL.into_iter().filter(|&m| m != Mood::Added) {
         let name = mood.name();
         look(&folder.join(name), &format!("{name}/"), mood);
     }
@@ -125,11 +125,20 @@ fn news_sound(event: Event) -> Option<Sfx> {
         E::PowerFailed => Sfx::PowerFail,
         E::PowerBack => Sfx::PowerBack,
         E::DriveFailed | E::DataLost | E::GearFault | E::LineFailed | E::LineCut => Sfx::Failure,
-        E::SlaMissed | E::CutOff | E::PaymentLate | E::JobLate | E::JobFailed | E::JobLost => {
-            Sfx::Warning
-        }
+        E::DriveFailing
+        | E::SlaMissed
+        | E::CutOff
+        | E::PaymentLate
+        | E::JobLate
+        | E::JobFailed
+        | E::JobLost => Sfx::Warning,
         E::Asked | E::Signed | E::BidWon | E::DirectOffer | E::RenewalOffered => Sfx::Offer,
-        E::JobDone | E::Rebuilt | E::FuelArrived | E::VendorFixed | E::LevelUp => Sfx::Done,
+        E::JobDone
+        | E::Rebuilt
+        | E::DriveReplaced
+        | E::FuelArrived
+        | E::VendorFixed
+        | E::LevelUp => Sfx::Done,
         _ => return None,
     })
 }

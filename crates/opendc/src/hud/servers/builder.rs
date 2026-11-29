@@ -9,13 +9,13 @@ use opendc_data::{Id, Registry};
 use opendc_sim::Complexity;
 use opendc_sim::server::{
     Design, Report, Shop, Slot, board_fits, check, complete, delivery_minutes, fitting_order,
-    report, slot_count,
+    report, slot_count, trusted_with,
 };
 use opendc_sim::{Command, MAX_NAME_CHARS};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::words::{self, duration, fill, name_of, say, slot_name, summary};
-use super::{BUTTON, TALL_ROW, Tab, action_button, blocked, row_colors, tall_row, unused_name};
+use super::{BUTTON, TALL_ROW, Tab, action_button, blocked, locked_row, row_colors, unused_name};
 use super::{Replace, board, not_sold, price_of};
 use crate::catalog::{Item, money};
 use crate::hud::{Action, Hud, World, finder, shelf, text_area, wrapped};
@@ -243,6 +243,8 @@ struct Offer {
     size: u64,
     /// Why it cannot be used, if it cannot.
     unfit: Option<String>,
+    /// Whether the company's reputation has yet to unlock it.
+    locked: bool,
 }
 
 impl Hud {
@@ -253,6 +255,7 @@ impl Hud {
         fits: impl Fn(&Id) -> Option<String>,
     ) -> Vec<Offer> {
         let registry = world.registry;
+        let reputation = world.game.business().unlock_reputation();
         let (sort, hide) = self
             .servers
             .builder
@@ -273,6 +276,7 @@ impl Hud {
                     summary,
                     size,
                     unfit,
+                    locked: !trusted_with(registry, &id, reputation),
                     id,
                 }
             })
@@ -372,7 +376,7 @@ impl Hud {
                     }
                 }
                 let cost = money(opendc_sim::Money::from_units(offer.price));
-                tall_row(pass, row, colors, [&offer.name, &cost], under);
+                locked_row(pass, row, colors, [&offer.name, &cost], under, offer.locked);
             },
         );
         if shown.is_empty() {

@@ -537,7 +537,8 @@ mod tests {
     #[test]
     fn only_what_is_wanted_comes_round() {
         let mut mixer = mixer();
-        let moods = BTreeSet::from([Mood::Jazz, Mood::Funk]);
+        let moods = Mood::ALL.into_iter().filter(|&m| m != Mood::Ambient);
+        let moods: BTreeSet<Mood> = moods.collect();
         let off = BTreeSet::from(["Humming Halls".to_owned()]);
         mixer.choose(off, moods, true);
         for _ in 0..40 {

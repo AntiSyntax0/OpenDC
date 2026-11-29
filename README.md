@@ -235,6 +235,29 @@ When a drive dies, the technician fits a spare from the store and the array is
 rebuilt. Order spares from the pool's server or keep them in stock. The new game
 screen sets how often drives fail: at a realistic rate you will rarely see one.
 
+**Drives wear.** Old hard disks and well-written SSDs fail more often, and a
+used drive arrives with a random number of hours (and, for an SSD, of writes) on
+it. **Drive health**, on a pooled server or on a spare in the inventory, shows
+each drive's figures. **Change for a spare** replaces one before it dies: if
+other drives have its data (a mirror, parity or an idle hot spare) the server
+stays up while it is copied; if not, the server is off while the drive is
+cloned, longer for a bigger drive. The old drive returns to the store with its
+wear, to use again or throw away. How much you are told depends on the
+complexity level:
+
+| | Technician | Engineer | Expert |
+|---|---|---|---|
+| Hours and writes | yes | yes | yes |
+| Bad sectors before a drive dies of wear | always | sometimes | no |
+| Worn and failing drives under Problems | yes | yes | no |
+| Technician changes them unasked (optional) | yes | no | no |
+
+A new or sound drive can still die with no warning at any level. You choose the
+hours and the SSD wear at which a drive counts as worn.
+
+A little padlock in the parts lists marks what your reputation has not unlocked
+yet.
+
 For **colocation**, open a rack, switch on *Rent out free space* and sell a
 colocation plan. The client's equipment comes by truck, and the technician racks
 and cables it if a free power outlet, a free switch port, trays and cable money
@@ -313,22 +336,26 @@ Settings are saved in `settings.toml` in the folder above `saves` (for example
 
 ## Music and sound
 
-OpenDC has 18 tracks of its own (jazz, ambient and synth-funk, in a 16-bit
-style) and 8-bit effects. All of it is made by the game's code as it plays; no
-recordings or music by others are used. Press `F`, or the note on the toolbar:
+OpenDC has 100 tracks, ten of each kind: jazz, ambient, synth-funk, Celtic and
+folk, classical, reggae, pop, rock, techno and synthwave, in a 16-bit style,
+with 8-bit effects. All of it is made by the game's code as it plays; nothing is
+recorded. The classical tracks are themes from out-of-copyright works, arranged
+for the game ([credits](docs/MUSIC.md)); everything else is original. Press `F`, or the note on the toolbar:
 
 - **Jukebox:** play, pause, skip, shuffle, switch each kind of music on or off,
-  and play or leave out single tracks.
+  search and sort the tracks, and play or leave out single tracks.
 - **Sound:** volumes for music and effects, switches to turn them off, and
   which effects are heard: interface, building and money, alerts, tickets and offers, and the
   world (server fans, generators, trucks and crews, louder when in view).
 
 To add music of your own, put OGG Vorbis files in the `music` folder that the
 jukebox names, beside `settings.toml`, and start the game again. Files in
-folders called `jazz`, `ambient` or `funk` join that kind; the others are
-listed as **Added**. Mods can bring music too. The browser demo is silent.
+folders called `jazz`, `ambient`, `funk`, `celtic`, `classical`, `reggae`,
+`pop`, `rock`, `techno` or `synthwave` join that kind; the others are listed as
+**Added**. Mods can bring music too. The browser demo is silent.
 
-`opendc --export-music <folder>` writes the built-in tracks as WAV files.
+`opendc --export-music <folder>` writes the built-in tracks as WAV files. With
+100 tracks this takes a while and a few gigabytes.
 
 ## Controls
 

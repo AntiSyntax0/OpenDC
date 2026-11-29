@@ -1,14 +1,14 @@
 //! Finding everything that wants attention.
 
 use opendc_data::defs::UnitRole;
-use opendc_sim::business::{ClientState, DEBT_DAYS};
+use opendc_sim::business::{ClientState, DEBT_DAYS, DriveAlert};
 use opendc_sim::plant::{DeviceState, End, Kind, LONG_PERCENT, Task};
 use opendc_sim::{Complexity, Money};
 
 use super::super::business::contracts::standing;
 use super::super::business::{Tab, offline_reason};
 use super::super::power::{cable_state, care_state};
-use super::super::words::fill;
+use super::super::words::{fill, name_of};
 use super::super::{Screen, World};
 use crate::catalog::money;
 use crate::gear::{end_label, label_of, wait_label};
@@ -47,6 +47,8 @@ pub enum Goto {
     Cables(u32, Option<u32>),
     Business(Tab),
     Window(Screen),
+    /// How worn a server's drives are.
+    Drives(u32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -345,6 +347,37 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
     for (id, member) in business.members() {
         if business.faults_on(id).any(|(_, f)| !f.swapped) {
             list.gear(Level::Warning, id, say("ui.problems.dead_drive"));
+        }
+        let drives = plant.drives_in(world.registry, id);
+        for (slot, part) in drives {
+            let Some(media) = world.registry.drive.get(&part).map(|d| d.spec.item.media) else {
+                continue;
+            };
+            // What is being seen to is not a problem any more.
+            if business.replacement(id, slot).is_some()
+                || business.faults_on(id).any(|(s, _)| s == slot)
+            {
+                continue;
+            }
+            let wear = plant.drive_wear(id, slot);
+            let Some(alert) = business.drive_alert(media, &wear) else {
+                continue;
+            };
+            let key = match alert {
+                DriveAlert::Failing => "ui.problems.drive_failing",
+                DriveAlert::Worn => "ui.problems.drive_worn",
+            };
+            let name = name_of(world.registry, &part);
+            list.gear(Level::Warning, id, strings.with(key, name));
+            if let Some(problem) = list.found.last_mut() {
+                problem.goto = Goto::Drives(id);
+            }
+        }
+        if business
+            .replacements()
+            .any(|(g, _, r)| g == id && r.stops_the_server())
+        {
+            list.gear(Level::Warning, id, say("ui.problems.cloning"));
         }
         if member.wired < member.nodes {
             let text = fill(

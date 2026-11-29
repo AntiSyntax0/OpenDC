@@ -423,6 +423,12 @@ impl Chain<'_> {
         if business.faults_on(id).any(|(_, f)| !f.swapped) {
             self.said(Mark::Bad, "ui.problems.dead_drive");
         }
+        if business
+            .replacements()
+            .any(|(g, _, r)| g == id && r.stops_the_server())
+        {
+            self.said(Mark::Bad, "ui.problems.cloning");
+        }
         if member.wired < member.nodes {
             let (wired, nodes) = (member.wired.to_string(), member.nodes.to_string());
             self.with(Mark::Bad, "ui.problems.nodes", &[&wired, &nodes]);

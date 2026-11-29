@@ -128,6 +128,49 @@ impl Chord {
     }
 }
 
+/// The notes of a tune's key, as written: `A minor`, `D dorian`.
+#[derive(Clone, Copy, Debug)]
+pub struct Key {
+    root: u8,
+    scale: &'static [u8],
+}
+
+const AEOLIAN: &[u8] = &[0, 2, 3, 5, 7, 8, 10];
+const MINOR_FIVE: &[u8] = &[0, 3, 5, 7, 10];
+const MAJOR_FIVE: &[u8] = &[0, 2, 4, 7, 9];
+
+const SCALES: [(&str, &[u8]); 6] = [
+    ("major", MAJOR),
+    ("minor", AEOLIAN),
+    ("dorian", DORIAN),
+    ("mixolydian", MIXOLYDIAN),
+    ("minor five", MINOR_FIVE),
+    ("major five", MAJOR_FIVE),
+];
+
+impl Key {
+    pub const C_MAJOR: Self = Self {
+        root: 0,
+        scale: MAJOR,
+    };
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let (root, scale) = text.split_once(' ')?;
+        let root = Chord::parse(root)?.root;
+        let &(_, scale) = SCALES.iter().find(|s| s.0 == scale)?;
+        Some(Self { root, scale })
+    }
+
+    /// The key as a chord of all its notes, to walk along.
+    pub fn as_chord(self) -> Chord {
+        Chord {
+            root: self.root,
+            tones: self.scale,
+            scale: self.scale,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

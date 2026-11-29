@@ -879,7 +879,7 @@ yearly_failure_bp = 120
 [[drive]]
 id = "hdd_ent_4t_used"
 name = "Pallas Citadel 4 TB SATA, used"
-description = "Forty thousand hours on the clock. Keep a mirror."
+description = "Long hours on the clock. Keep a mirror."
 price = 52
 lead_hours = 4
 interface = "sata"

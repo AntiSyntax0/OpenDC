@@ -121,7 +121,7 @@ pub struct GameState {
     pub(crate) plant: Plant,
     pub(crate) business: Business,
     street: Street,
-    rng: Rng,
+    pub(crate) rng: Rng,
     history: VecDeque<DaySummary>,
     #[serde(default)]
     difficulty: Difficulty,
@@ -454,7 +454,7 @@ impl GameState {
         self.plant.step_cables(now);
         let delivered = self.shop.step(now, &mut self.street);
         for order in &delivered {
-            self.plant.receive(registry, order);
+            self.plant.receive(registry, &mut self.rng, order);
         }
         if !delivered.is_empty() {
             self.plant.claim();
@@ -494,6 +494,12 @@ impl GameState {
             Some(Done::Upkeep { .. } | Done::Tested(_)) | None => {}
         }
         business.step(&mut ground);
+    }
+
+    /// For a game saved before drives had any wear.
+    pub(crate) fn guess_drive_wear(&mut self, registry: &Registry) {
+        self.business
+            .guess_wear(registry, &mut self.plant, &mut self.rng);
     }
 
     /// The business, and the rest of the game as it sees it.

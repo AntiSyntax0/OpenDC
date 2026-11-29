@@ -17,6 +17,7 @@ use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::finder;
+use super::shelf;
 use super::{Action, Hud, Screen, World, inventory, text_area, wrapped};
 use crate::catalog::money;
 use crate::strings::Strings;
@@ -133,9 +134,27 @@ pub fn action_button(
 
 /// One row of a list, with a name and a line under it.
 pub fn tall_row(pass: &mut Pass<'_>, row: Rect, colors: [Rgba; 2], top: [&str; 2], under: &str) {
+    locked_row(pass, row, colors, top, under, false);
+}
+
+/// A tall row, with a padlock before its right-hand text if it is `locked`.
+fn locked_row(
+    pass: &mut Pass<'_>,
+    row: Rect,
+    colors: [Rgba; 2],
+    top: [&str; 2],
+    under: &str,
+    locked: bool,
+) {
     let [name, right] = top;
     let right_width = pass.font().width(right);
-    let name = pass.font().fit(name, row.w - right_width - 12);
+    let mut room = row.w - right_width - 12;
+    if locked {
+        room -= shelf::LOCK_ROOM;
+        let x = row.right() - right_width - 3 - shelf::LOCK_ROOM;
+        shelf::padlock(pass, x, row.y + 2, colors[0]);
+    }
+    let name = pass.font().fit(name, room);
     pass.text(row.x + 3, row.y + 3, &name, colors[0]);
     pass.text(row.right() - right_width - 3, row.y + 3, right, colors[0]);
     let under = pass.font().fit(under, row.w - 6);
@@ -227,6 +246,7 @@ impl Hud {
         self.racks = super::rack::RackState::default();
         self.power = super::power::PowerState::default();
         self.arrays = Default::default();
+        self.drives = Default::default();
         self.business = super::business::BusinessState::default();
         self.shown_link = None;
         self.tutorial = Default::default();
@@ -427,7 +447,13 @@ impl Hud {
                 };
                 let under = format!("{kind}, {}", name_of(registry, &design.chassis));
                 let cost = price_of(world, design);
-                tall_row(pass, row, row_colors(i == chosen), [name, &cost], &under);
+                // A design is locked if any part in it is.
+                let reputation = world.game.business().unlock_reputation();
+                let locked = parts_list(registry, design)
+                    .iter()
+                    .any(|(id, _)| !trusted_with(registry, id, reputation));
+                let colors = row_colors(i == chosen);
+                locked_row(pass, row, colors, [name, &cost], &under, locked);
             },
         );
         if shown.is_empty() {

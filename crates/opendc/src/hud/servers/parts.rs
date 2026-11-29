@@ -147,7 +147,13 @@ impl Hud {
                     money(world.game.shop().charged(Money::from_units(l.price)))
                 });
                 let w = pass.font().width(&price);
-                let name = pass.font().fit(name_of(registry, id), row.w - w - 12);
+                let mut room = row.w - w - 12;
+                if !trusted_with(registry, id, reputation) {
+                    room -= shelf::LOCK_ROOM;
+                    let x = row.right() - w - 3 - shelf::LOCK_ROOM;
+                    shelf::padlock(pass, x, row.y + 2, color);
+                }
+                let name = pass.font().fit(name_of(registry, id), room);
                 pass.text(row.x + 3, row.y + 3, &name, color);
                 pass.text(row.right() - w - 3, row.y + 3, &price, color);
             },

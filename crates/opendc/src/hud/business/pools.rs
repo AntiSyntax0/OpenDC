@@ -408,6 +408,8 @@ impl Hud {
                         }
                         if business.faults_on(id).any(|(_, f)| !f.swapped) {
                             (right, strings.get("ui.business.has_dead_drive"), true)
+                        } else if business.broken(id) && business.faults_on(id).next().is_none() {
+                            (right, strings.get("ui.business.cloning"), true)
                         } else if !online.contains_key(&id) {
                             (right, offline_reason(strings, world, &power, id), true)
                         } else if m.install_left > 0 {
@@ -784,6 +786,18 @@ fn server_disks(
     let tip = strings.get("ui.arrays.button_tip");
     if column.button(pass, WidgetId("business.arrays", 0), &text, true, &tip) {
         actions.push(Action::ShowArrays(Some(server)));
+    }
+    let drives = world.game.plant().drives_in(world.registry, server);
+    if !drives.is_empty() {
+        let text = strings.get("ui.drives.button");
+        let tip = strings.get("ui.drives.button_tip");
+        if column.button(pass, WidgetId("business.drives", 0), &text, true, &tip) {
+            actions.push(Action::ShowDrives(Some(server)));
+        }
+    }
+    for (_, _, change) in business.replacements().filter(|&(g, ..)| g == server) {
+        let text = super::super::drives::progress(strings, change);
+        column.text(pass, &text, theme::WARNING);
     }
     let mut offered = Vec::new();
     for (_, fault) in business.faults_on(server) {

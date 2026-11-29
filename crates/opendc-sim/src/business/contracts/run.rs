@@ -195,11 +195,7 @@ impl Business {
         network: &Network,
     ) {
         let step = SAMPLE_MINUTES;
-        let broken: Vec<u32> = self
-            .failed_drives()
-            .filter(|(.., f)| f.stops_the_server())
-            .map(|(gear, ..)| gear)
-            .collect();
+        let broken = self.out_of_service();
         let mut ready = Vec::new();
         for contract in self.jobs.contracts.values_mut() {
             if contract.job.kind == ContractKind::Batch {

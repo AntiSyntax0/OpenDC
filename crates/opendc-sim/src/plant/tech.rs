@@ -163,6 +163,11 @@ impl Plant {
             .any(|w| w.tasks.iter().any(|&(t, _)| t == wanted))
     }
 
+    /// Calls off the job of fitting a drive.
+    pub(crate) fn drop_swap_work(&mut self, gear: u32, slot: Slot) {
+        self.drop_task(Task::Swap { gear, slot });
+    }
+
     /// Takes one of a kind of spare, if there is one.
     pub(crate) fn take_spare(&mut self, stock: &Stock) -> bool {
         let Some(count) = self.spares.get_mut(stock) else {

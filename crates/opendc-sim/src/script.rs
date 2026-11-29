@@ -120,7 +120,7 @@ impl GameState {
             arrives_tick: self.tick(),
             supplies: false,
         };
-        self.plant.receive(registry, &order);
+        self.plant.receive(registry, &mut self.rng, &order);
         self.plant.claim();
     }
 }

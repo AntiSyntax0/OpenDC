@@ -771,7 +771,7 @@ impl App {
                 }
             }
             // The interface sees to this itself.
-            Action::ShowArrays(_) => {}
+            Action::ShowArrays(_) | Action::ShowDrives(_) => {}
             Action::Browse(at) => {
                 // The button asks with an empty path, and means somewhere
                 // good to start. While looking, it is the list of drives.

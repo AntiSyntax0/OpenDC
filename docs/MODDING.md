@@ -217,6 +217,10 @@ basis points (hundredths of a percent).
 | `provider` | none |
 | `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `handoff?` (a port group; internet only, copper gigabit if left out), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit), `needs_transformer?` (power only: a medium voltage supply) |
 
+A drive from a listing marked `used = true` arrives with a random amount of
+wear. `endurance_tbw` sets how fast a solid state drive wears; without it the
+drive is rated at 600 TB written for each terabyte it holds.
+
 `build_minutes` is how long the builders take over one tile or tile edge, in game
 minutes up to a week (10080). With 0 it is built at once.
 
@@ -575,8 +579,9 @@ Translating them, and choosing a language, will come later.
 ## Music
 
 OGG Vorbis files in `music/` join the jukebox while the mod is on, named after
-their files. Those in `music/jazz/`, `music/ambient/` or `music/funk/` are of
-that kind; the rest are listed as **Added**. Music is read from folder mods only,
+their files. Those in `music/jazz/`, `music/ambient/`, `music/funk/`,
+`music/celtic/`, `music/classical/`, `music/reggae/`, `music/pop/`,
+`music/rock/`, `music/techno/` or `music/synthwave/` are of that kind; the rest are listed as **Added**. Music is read from folder mods only,
 not from zips. A file may be up to 64 MiB. Nothing needs to be declared in
 `data/`. Include only music that you have the right to share, and name its
 author and license in the mod.

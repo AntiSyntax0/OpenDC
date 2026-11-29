@@ -27,7 +27,7 @@ use crate::{GameState, Money};
 
 const MARK: &[u8; 8] = b"OPENDCSV";
 /// Raised whenever the layout of a save changes.
-pub const SAVE_VERSION: u16 = 12;
+pub const SAVE_VERSION: u16 = 13;
 /// The oldest layout that can still be read: that of OpenDC 0.1.
 pub const OLDEST_SAVE_VERSION: u16 = 2;
 /// The first layout that names its fields.
@@ -216,5 +216,9 @@ fn bring_up_to_date(registry: &Registry, version: u16, game: &mut GameState) {
     // Version 12 split reputation into levels.
     if version < 12 {
         game.business.count_levels();
+    }
+    // Version 13 began to keep the wear of each drive.
+    if version < 13 {
+        game.guess_drive_wear(registry);
     }
 }

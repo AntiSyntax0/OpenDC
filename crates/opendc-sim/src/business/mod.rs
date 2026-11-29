@@ -5,6 +5,7 @@ mod clients;
 mod collections;
 mod colo;
 mod contracts;
+mod drives;
 mod earnings;
 mod market;
 mod money;
@@ -34,6 +35,10 @@ pub use colo::units_of;
 pub use contracts::{
     Account, BID_RANGE, BID_STEP, Bid, Contract, ContractState, EARLY_BONUS, EXIT_FEE_DAYS, Job,
     LATE_HOURS, LATE_PERCENT_AN_HOUR, MAX_REGARD, Offer, Source, Unit, product_of,
+};
+pub use drives::{
+    DriveAlert, DriveCare, MAX_LIMIT_HOURS, MAX_LIMIT_PERCENT, MIN_LIMIT_HOURS, MIN_LIMIT_PERCENT,
+    Replacement,
 };
 pub use earnings::Earnings;
 pub use market::{Lost, Unmet, buy_chance};
@@ -134,6 +139,10 @@ pub enum Event {
     LineCut,
     /// A new level of reputation. The plan's name is its number.
     LevelUp,
+    /// A drive has bad sectors.
+    DriveFailing,
+    /// A working drive was changed for a spare.
+    DriveReplaced,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -205,6 +214,11 @@ pub struct Business {
     numbered: u32,
     /// Dead drives, by server and slot.
     failed: BTreeMap<(u32, crate::server::Slot), DriveFault>,
+    /// Working drives being changed, by server and slot.
+    #[serde(default)]
+    replacing: BTreeMap<(u32, crate::server::Slot), Replacement>,
+    #[serde(default)]
+    drive_care: DriveCare,
     /// The day each pooled server's drives were first in service.
     born: BTreeMap<u32, u32>,
     /// How often drives fail, in percent of what is true to life.
@@ -285,6 +299,8 @@ impl Business {
             news: VecDeque::new(),
             numbered: 0,
             failed: BTreeMap::new(),
+            replacing: BTreeMap::new(),
+            drive_care: DriveCare::default(),
             born: BTreeMap::new(),
             failure_percent: 100,
             staff: Vec::new(),
@@ -383,6 +399,7 @@ impl Business {
         self.usage.meter_power(power);
         self.install_systems(ground.registry, ground.plant, network);
         self.rebuild(ground, network);
+        self.copy_drives(ground);
         self.watch_clients(ground, power, network);
         self.watch_contracts(ground, network);
     }
@@ -391,6 +408,7 @@ impl Business {
         self.settle_debt(ground);
         self.check_swaps(ground.plant);
         self.fit_spares(ground);
+        self.auto_replace(ground);
         self.restock(ground);
         self.arrange_colo(ground);
         self.measure_traffic(ground, network, hour);

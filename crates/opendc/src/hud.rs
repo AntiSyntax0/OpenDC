@@ -4,6 +4,7 @@ mod arrays;
 mod build;
 mod business;
 mod column;
+mod drives;
 mod finder;
 pub mod inventory;
 mod mods;
@@ -118,10 +119,12 @@ pub enum Screen {
     Arrays,
     /// The jukebox, and how loud things are.
     Music,
+    /// How worn the drives are.
+    Drives,
 }
 
 impl Screen {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -142,6 +145,7 @@ impl Screen {
         Self::Why,
         Self::Arrays,
         Self::Music,
+        Self::Drives,
     ];
 
     pub fn id(self) -> WindowId {
@@ -170,7 +174,8 @@ impl Screen {
             Self::Problems => (470, 270),
             Self::Why => (420, 290),
             Self::Arrays => (470, 268),
-            Self::Music => (340, 276),
+            Self::Drives => (520, 322),
+            Self::Music => (340, 312),
         }
     }
 
@@ -195,6 +200,7 @@ impl Screen {
             Self::Problems => "problems",
             Self::Why => "why",
             Self::Arrays => "arrays",
+            Self::Drives => "drives",
             Self::Music => "music",
         }
     }
@@ -241,6 +247,8 @@ pub enum Action {
     /// Shows the arrays of a delivered server, or of the design being
     /// built.
     ShowArrays(Option<u32>),
+    /// Shows how worn the drives of a server are, or all of them.
+    ShowDrives(Option<u32>),
     /// Shows the folders inside one, to choose where saves go.
     Browse(std::path::PathBuf),
     /// A folder for saves, or none for the usual one.
@@ -354,6 +362,7 @@ pub struct Hud {
     pub racks: rack::RackState,
     power: power::PowerState,
     arrays: arrays::ArraysState,
+    drives: drives::DrivesState,
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
     music: music::MusicState,
@@ -437,6 +446,7 @@ impl Hud {
             racks: rack::RackState::default(),
             power: power::PowerState::default(),
             arrays: arrays::ArraysState::default(),
+            drives: drives::DrivesState::default(),
             business: business::BusinessState::default(),
             saves: saves::SavesState::playing(registry.fingerprint(), &outcome.report),
             tutorial: tutorial::TutorialState::default(),
@@ -503,7 +513,7 @@ impl Hud {
                 Screen::Inventory => self.inventory_window(pass, world, &mut actions),
                 Screen::Power => self.power_window(pass, world, &mut actions),
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
-                Screen::Catalog => self.catalog_window(pass, world.registry),
+                Screen::Catalog => self.catalog_window(pass, world),
                 Screen::Mods => self.mods_window(pass, &mut actions),
                 Screen::Problems => self.problems_window(pass, world, &mut actions),
                 Screen::Why => self.why_window(pass, world, &mut actions),
@@ -515,10 +525,12 @@ impl Hud {
                 Screen::Saves => self.saves_window(pass, &mut actions),
                 Screen::Tutorial => self.tutorial_window(pass, &mut actions),
                 Screen::Arrays => self.arrays_window(pass, world, &mut actions),
+                Screen::Drives => self.drives_window(pass, world, &mut actions),
                 Screen::Music => self.music_window(pass, info, &mut actions),
             }
         }
         self.show_arrays(&mut actions);
+        self.show_drives(&mut actions);
         self.cost_label(pass, info);
         actions
     }
@@ -784,7 +796,9 @@ impl Hud {
         }
     }
 
-    fn catalog_window(&mut self, pass: &mut Pass<'_>, registry: &Registry) {
+    fn catalog_window(&mut self, pass: &mut Pass<'_>, world: &World<'_>) {
+        let registry = world.registry;
+        let reputation = world.game.business().unlock_reputation();
         let title = self.strings.get("ui.window.catalog");
         let area = pass.window(Screen::Catalog.id(), &title, theme::TITLE_BROWN);
 
@@ -857,6 +871,8 @@ impl Hud {
             |pass, i, row, hovered| {
                 let i = shown[i];
                 let part = &category.parts[i];
+                let id = &category.ids[i];
+                let locked = !opendc_sim::server::trusted_with(registry, id, reputation);
                 if hovered {
                     pass.hint(&part.from);
                 }
@@ -866,7 +882,13 @@ impl Hud {
                     theme::TEXT
                 };
                 let price_width = pass.font().width(&part.price);
-                let name = pass.font().fit(&part.name, row.w - price_width - 12);
+                let mut room = row.w - price_width - 12;
+                if locked {
+                    room -= shelf::LOCK_ROOM;
+                    let x = row.right() - price_width - 3 - shelf::LOCK_ROOM;
+                    shelf::padlock(pass, x, row.y + 2, color);
+                }
+                let name = pass.font().fit(&part.name, room);
                 pass.text(row.x + 3, row.y + 3, &name, color);
                 pass.text(row.right() - price_width - 3, row.y + 3, &part.price, color);
             },

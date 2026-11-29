@@ -187,7 +187,8 @@ fn the_jukebox_has_all_of_its_text_and_changes_the_sound() {
     };
     assert!(sound.moods_off.contains("jazz"));
     // The first track, and then playing it.
-    h.click((area.0 + 40, area.1 + 19 + 13 + 36 + 6));
+    // Under two rows of kinds, the search box and the genre filter.
+    h.click((area.0 + 40, area.1 + 19 + 13 + 18 + 2 * 16 + 2 + 2 * 16 + 6));
     let bottom = window.bottom() - 4 - (15 + 3 + 2 * 9 + 2) + 3 + 7;
     assert_eq!(
         h.click((area.0 + 40, bottom)),

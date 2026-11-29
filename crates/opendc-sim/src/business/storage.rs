@@ -9,14 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{Business, Event, Ground, Leaving};
 use crate::CommandError as E;
-use crate::plant::{Kind, Network, Plant, Stock};
+use crate::plant::{DriveWear, Kind, Network, Plant};
 use crate::server::{ArrayRole, ArraySetup, Design, MAX_ARRAYS, Slot};
 
-/// Failure rates are given in hundredths of a percent a year.
-const CHANCES: u64 = 365 * 10_000 * 100 * 100;
-/// New drives that are going to fail often do so early.
-const INFANT_DAYS: u32 = 30;
-const INFANT_PERCENT: u64 = 150;
 /// After this many days a drive wears out faster with each year.
 const OLD_DAYS: u32 = 2 * 365;
 const OLD_PERCENT_A_YEAR: u64 = 50;
@@ -313,6 +308,9 @@ pub struct DriveFault {
     pub backup: bool,
     /// Minutes of rebuilding still to do, and nothing before it starts.
     pub rebuild: Option<u32>,
+    /// The spare on its way in, while the technician has the job.
+    #[serde(default)]
+    pub(crate) fitted: Option<DriveWear>,
 }
 
 impl DriveFault {
@@ -328,7 +326,7 @@ impl DriveFault {
 }
 
 /// How long it takes to rebuild onto a drive.
-fn rebuild_minutes(registry: &Registry, part: &Id, hardware: bool) -> u32 {
+pub(super) fn rebuild_minutes(registry: &Registry, part: &Id, hardware: bool) -> u32 {
     let Some(drive) = registry.drive.get(part).map(|d| &d.spec.item) else {
         return 60;
     };
@@ -342,11 +340,10 @@ fn rebuild_minutes(registry: &Registry, part: &Id, hardware: bool) -> u32 {
     u32::try_from(seconds / 60).unwrap_or(u32::MAX).max(30)
 }
 
-/// A drive's chance of failing as it ages, in percent of its rating.
-fn age_percent(days: u32) -> u64 {
-    if days < INFANT_DAYS {
-        INFANT_PERCENT
-    } else if days < OLD_DAYS {
+/// How a spinning drive's chance of failing grows as it ages, in percent of
+/// its rating.
+pub(super) fn age_percent(days: u32) -> u64 {
+    if days < OLD_DAYS {
         100
     } else {
         100 + OLD_PERCENT_A_YEAR * (u64::from(days - OLD_DAYS) / 365 + 1)
@@ -391,9 +388,22 @@ impl Business {
         self.failed.iter().map(|(&(g, s), f)| (g, s, f))
     }
 
-    /// Whether a server is out of service because data on it was lost.
+    /// Whether a server is out of service because of its drives: data on it
+    /// was lost, or a drive that nothing else has a copy of is being cloned.
     pub fn broken(&self, gear: u32) -> bool {
         self.faults_on(gear).any(|(_, f)| f.stops_the_server())
+            || self
+                .replacements()
+                .any(|(g, _, r)| g == gear && r.stops_the_server())
+    }
+
+    /// Every server that is out of service because of its drives.
+    pub(super) fn out_of_service(&self) -> BTreeSet<u32> {
+        let lost = self.failed_drives().filter(|(.., f)| f.stops_the_server());
+        let cloning = self.replacements().filter(|(.., r)| r.stops_the_server());
+        lost.map(|(g, ..)| g)
+            .chain(cloning.map(|(g, ..)| g))
+            .collect()
     }
 
     /// How often drives fail, in percent of what is true to life.
@@ -526,43 +536,6 @@ impl Business {
         }
     }
 
-    /// A day in the life of every drive in service: some may die.
-    pub(super) fn age_drives(&mut self, ground: &mut Ground<'_>) {
-        let servers: Vec<u32> = self.members.keys().copied().collect();
-        for gear in servers {
-            let Some(item) = ground.plant.item(gear) else {
-                continue;
-            };
-            if !item.installed {
-                continue;
-            }
-            let born = *self.born.entry(gear).or_insert(self.day);
-            let age = age_percent(self.day.saturating_sub(born));
-            let slots: Vec<(Slot, Id)> = self
-                .arrays(ground.registry, ground.plant, gear)
-                .into_iter()
-                .flat_map(|g| g.drives)
-                .collect();
-            for (slot, part) in slots {
-                if self.failed.contains_key(&(gear, slot)) {
-                    continue;
-                }
-                let rate = ground
-                    .registry
-                    .drive
-                    .get(&part)
-                    .map_or(0, |d| u64::from(d.spec.item.yearly_failure_bp));
-                // A dense case has one of these in every node.
-                let nodes = self.members.get(&gear).map_or(1, |m| m.nodes.max(1));
-                let odds = rate * u64::from(nodes) * age * u64::from(self.failure_percent);
-                let roll = u128::from(ground.rng.below(u32::MAX)) * u128::from(CHANCES);
-                if roll < u128::from(odds) * u128::from(u32::MAX) {
-                    self.fail_drive(ground, gear, slot);
-                }
-            }
-        }
-    }
-
     /// A drive dies.
     pub(crate) fn fail_drive(&mut self, ground: &mut Ground<'_>, gear: u32, slot: Slot) {
         if self.failed.contains_key(&(gear, slot)) {
@@ -579,6 +552,14 @@ impl Business {
             return;
         };
         let part = part.1.clone();
+        self.give_up_replacement(ground.plant, gear, slot);
+        let groups = self.arrays(ground.registry, ground.plant, gear);
+        let Some(group) = groups
+            .iter()
+            .find(|g| g.drives.iter().any(|&(s, _)| s == slot))
+        else {
+            return;
+        };
         let idle_spare = group.spare == Some(slot);
         // The spare takes over if it is whole and not already busy.
         let covered = group.spare.is_some_and(|spare| {
@@ -640,6 +621,7 @@ impl Business {
                 lost,
                 backup: loss.role == ArrayRole::Backup,
                 rebuild,
+                fitted: None,
             },
         );
         self.tell(ground.date, &server, &drive, Event::DriveFailed);
@@ -767,11 +749,9 @@ impl Business {
             if fault.queued || fault.swapped || !self.members.contains_key(&gear) {
                 continue;
             }
-            let stock = Stock {
-                part: fault.part.clone(),
-                length_m: 0,
-            };
-            if ground.plant.take_spare(&stock) {
+            let best = ground.plant.best_spare(&fault.part);
+            if let Some(wear) = best.and_then(|at| ground.plant.unshelve_drive(&fault.part, at)) {
+                fault.fitted = Some(wear);
                 fault.queued = true;
                 ground.plant.add_swap_work(gear, slot);
             }
@@ -780,6 +760,9 @@ impl Business {
 
     /// The technician has fitted a new drive.
     pub(crate) fn swap_done(&mut self, ground: &mut Ground<'_>, gear: u32, slot: Slot) {
+        if self.start_copy(ground, gear, slot) {
+            return;
+        }
         let hardware_of = |groups: &[Group]| {
             groups
                 .iter()
@@ -792,6 +775,9 @@ impl Business {
         };
         fault.swapped = true;
         fault.queued = false;
+        // The dead one is thrown away.
+        let fitted = fault.fitted.take().unwrap_or_default();
+        ground.plant.fit_drive(gear, slot, fitted);
         if fault.lost || fault.rebuild == Some(0) {
             // Nothing to copy back.
             self.failed.remove(&(gear, slot));
@@ -833,11 +819,15 @@ impl Business {
 
     /// Calls off swaps that the technician no longer has on their list, so
     /// that the spare can be given again.
-    pub(super) fn check_swaps(&mut self, plant: &Plant) {
+    pub(super) fn check_swaps(&mut self, plant: &mut Plant) {
         for (&(gear, slot), fault) in &mut self.failed {
             if fault.queued && !plant.has_swap_work(gear, slot) {
                 fault.queued = false;
+                if let Some(wear) = fault.fitted.take() {
+                    plant.shelve_drive(fault.part.clone(), wear);
+                }
             }
         }
+        self.check_replacements(plant);
     }
 }

@@ -59,6 +59,8 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::CutOff => ("cut_off", theme::WARNING),
         Event::Reconnected => ("reconnected", theme::MONEY),
         Event::DriveFailed => ("drive_failed", theme::WARNING),
+        Event::DriveFailing => ("drive_failing", theme::WARNING),
+        Event::DriveReplaced => ("drive_replaced", theme::MONEY),
         Event::Rebuilt => ("rebuilt", theme::MONEY),
         Event::Restored => ("restored", theme::WARNING),
         Event::DataLost => ("data_lost", theme::WARNING),

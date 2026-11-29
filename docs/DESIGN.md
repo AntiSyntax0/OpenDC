@@ -761,9 +761,10 @@ Copyright-free music was allowed if its source is given.
 
 My own choices:
 
-- All music is original and synthesized as it plays (two-operator FM, filtered
+- All music was original (the classical tracks came later, below) and is
+  synthesized as it plays (two-operator FM, filtered
   waves, plucked strings, echo), from chord charts, a groove and a seed. No
-  outside recordings or tunes are used, so there are no sources to list, the
+  outside recordings are used, the
   download stays small, and the license is the same as the rest of the art.
 - Effects are made at start-up in an 8-bit style. Ambience follows what is in
   view: fans when zoomed in on running servers, running generators, trucks,
@@ -777,6 +778,58 @@ My own choices:
 - The `opendc-audio` crate holds the synthesizer and mixer, apart from the
   deterministic simulation. Output is through cpal. Without a sound device the
   game plays on in silence. The browser demo has no sound.
+
+### A bigger music library (before blueprints)
+
+Asked for on 2026-11-29: ten tracks of each kind, with Celtic and folk,
+classical, reggae, pop, rock, techno and synthwave added, 100 in all. Answers:
+the classical ones are all famous pieces; everything ships at once.
+
+My own choices:
+
+- The first 18 tracks sound exactly as before; a test holds them to it.
+- Classical pieces are written out note by note and credited in
+  [MUSIC.md](MUSIC.md). Titles in the jukebox leave the composers out, to fit.
+- The jukebox got the same search, filter and sort bar as other long lists.
+
+### Drive wear and health
+
+Asked for on 2026-11-29: used drives fail sooner, arrive with a random number of
+hours or wear, and show SMART-like figures so they can be changed before they
+fail. Answers: warnings depend on complexity (reliable at Technician; some drives
+at Engineer; only hours and wear at Expert). A change before failure is
+realistic: live with redundancy or a mirror, otherwise the server is off while
+the drive is cloned. The pulled drive goes back to the store with its wear. No
+alerts at Expert, warnings at Engineer, warnings and optional automatic changes
+at Technician.
+
+My own choices:
+
+- Every drive in an installed server counts hours. Solid state drives also use
+  up their rated writes: 0.2 drive writes a day with clients on the server, 0.02
+  without. Only drives in pooled servers can die, as before.
+- A used hard disk arrives with 20,000 to 55,000 hours; a used SSD with 15% to
+  70% of its writes gone. Used listings keep their higher failure rates too.
+- A failure is either sudden (the drive's rated chance, higher in its first
+  month) or from wear: for hard disks, 50% more of the rating for each year past
+  two; for SSDs, 3% more for each point written past 20%, and much more past
+  100%. A new drive in its first two years behaves as it did before.
+- "Reliable at Technician" means every failure **from wear** shows bad sectors 5
+  to 14 days ahead. Sudden failures still come unannounced. At Engineer 60% of
+  wear failures show them. At Expert none do, and bad sectors are not shown.
+- Worn means 45,000 hours or 80% written until the player says otherwise.
+- A change uses the best spare of the same model. Automatic changes use only a
+  sound spare, and work on one drive of a server at a time. Copying with other
+  drives holding the data takes as long as a rebuild; cloning with the server
+  off runs at full speed. Clients count it as downtime.
+- A change does not leave the array short of a drive while it copies.
+- In a case with several nodes, one set of figures stands for the drive in
+  every node.
+- In saves from before, drives get hours from how long their server has been in
+  service, and used ones their starting wear.
+- Parts lists mark what reputation has not unlocked with a small padlock
+  (asked for the same day). A ready-made or saved design is marked if any of its
+  parts is.
 
 ### Reputation levels
 
@@ -812,8 +865,8 @@ everywhere.
 
 My own choices:
 
-- Used gear is ordinary content with a `used` mark and its own figures. It does
-  not wear out any faster.
+- Used gear is ordinary content with a `used` mark and its own figures. Apart
+  from drives (see below), it does not wear out any faster.
 - A filter button steps through its choices. A filter with one choice is hidden.
 - Lists keep what was typed and picked until the game is closed. Short lists
   (building, new games, breakers, staff) have no bar.

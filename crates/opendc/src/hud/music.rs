@@ -4,6 +4,7 @@
 use opendc_audio::Mood;
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
+use super::finder;
 use super::{Action, Hud, Info, Screen};
 use crate::audio::{self, Deck};
 use crate::settings::SoundSettings;
@@ -11,6 +12,8 @@ use crate::settings::SoundSettings;
 const ROW: i32 = 11;
 const BUTTON: i32 = 15;
 const VOLUME_STEP: u8 = 10;
+const MOODS_ACROSS: i32 = 5;
+const TRACKS: WidgetId = WidgetId("music.tracks", 0);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -133,12 +136,16 @@ impl Hud {
         }
 
         // The kinds of music that are heard; the player's own only if any.
-        let y = y + BUTTON + 3;
+        let top = y + BUTTON + 3;
         let own = tracks.iter().any(|t| t.mood == Mood::Added);
         let moods = Mood::ALL.into_iter().filter(|&m| m != Mood::Added || own);
-        let width = area.w / (3 + i32::from(own));
+        let width = area.w / MOODS_ACROSS;
+        let mut rows = 0;
         for (i, mood) in moods.enumerate() {
-            let rect = Rect::new(area.x + i as i32 * width, y, width - 2, BUTTON);
+            let (column, row) = (i as i32 % MOODS_ACROSS, i as i32 / MOODS_ACROSS);
+            rows = row + 1;
+            let y = top + row * (BUTTON + 1);
+            let rect = Rect::new(area.x + column * width, y, width - 2, BUTTON);
             let on = !jukebox.settings.moods_off.contains(mood.name());
             let tip = strings.get("ui.music.mood.help");
             let id = WidgetId("music.mood", i as u32);
@@ -147,17 +154,50 @@ impl Hud {
             }
         }
 
-        let y = y + BUTTON + 3;
+        let y = top + rows * (BUTTON + 1) + 2;
         let foot = BUTTON + 3 + 2 * 9 + 2;
-        let rect = Rect::new(area.x, y, area.w, area.bottom() - y - foot);
+        let below = Rect::new(area.x, y, area.w, area.bottom() - y - foot);
+        let cards: Vec<finder::Card> = tracks
+            .iter()
+            .map(|track| {
+                let place = Mood::ALL.iter().position(|&m| m == track.mood);
+                finder::Card {
+                    name: track.title.clone(),
+                    tags: vec![vec![(place.unwrap_or(0) as i64, mood_name(track.mood))]],
+                    ..finder::Card::default()
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["genre"]),
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+            ],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "jukebox",
+            "music.find",
+            below,
+            &bar,
+            &cards,
+        );
+        let (shown, rect) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(TRACKS);
+        }
         let chosen = self.music.chosen.filter(|&c| c < tracks.len());
         let clicked = pass.list(
-            WidgetId("music.tracks", 0),
+            TRACKS,
             rect,
             ROW,
-            tracks.len(),
-            chosen,
+            shown.len(),
+            chosen.and_then(|c| shown.iter().position(|&i| i == c)),
             |pass, i, row, _| {
+                let i = shown[i];
                 let track = &tracks[i];
                 let left_out = jukebox.settings.tracks_off.contains(&track.key)
                     || jukebox.settings.moods_off.contains(track.mood.name());
@@ -181,7 +221,10 @@ impl Hud {
                 pass.text(row.x + 3, row.y + 2, &name, color);
             },
         );
-        if let Some(index) = clicked {
+        if shown.is_empty() {
+            finder::nothing(pass, strings, rect);
+        }
+        if let Some(index) = clicked.map(|i| shown[i]) {
             self.music.chosen = Some(index);
         }
 

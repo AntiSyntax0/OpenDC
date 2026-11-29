@@ -528,11 +528,7 @@ impl Business {
     ) {
         let step = super::SAMPLE_MINUTES as u16;
         let mut ready = Vec::new();
-        let broken: BTreeSet<u32> = self
-            .failed_drives()
-            .filter(|(.., f)| f.stops_the_server())
-            .map(|(gear, ..)| gear)
-            .collect();
+        let broken = self.out_of_service();
         for client in self.clients.values_mut() {
             if client.state == ClientState::Requested {
                 continue;

@@ -2,6 +2,8 @@
 
 use opendc_data::defs::{DriveForm, DriveInterface, Media};
 use opendc_data::{Id, Registry};
+use opendc_render::Rgba;
+use opendc_ui::{Pass, Rect};
 use toml::Value;
 
 use super::finder::{self, By, Card};
@@ -60,6 +62,26 @@ fn figure_of(kind: &str) -> Option<&'static str> {
         "transceiver" => "bandwidth",
         _ => return None,
     })
+}
+
+/// The room a padlock takes on a line, with the gap after it.
+pub const LOCK_ROOM: i32 = 10;
+
+/// A little padlock, for what the company's reputation has not unlocked yet.
+/// `color` is that of the line it is on.
+pub fn padlock(pass: &mut Pass<'_>, x: i32, y: i32, color: Rgba) {
+    // The shackle, then the body with its keyhole left open.
+    for (dx, dy, w, h) in [
+        (2, 0, 3, 1),
+        (1, 1, 1, 3),
+        (5, 1, 1, 3),
+        (0, 3, 7, 2),
+        (0, 5, 3, 2),
+        (4, 5, 3, 2),
+        (0, 7, 7, 1),
+    ] {
+        pass.fill(Rect::new(x + dx, y + dy, w, h), color);
+    }
 }
 
 /// The names of a kind's filters. Every kind can also be filtered by whether

@@ -7,9 +7,10 @@ use opendc_data::geom::{Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
-use crate::business::{Business, Oversell, PlanTerms, Priority};
+use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::plant::{Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
+use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, Shop};
 use crate::{Complexity, GameState, Money, ScriptAction};
 
@@ -181,6 +182,22 @@ pub enum Command {
         gear: u32,
         #[serde(default)]
         arrays: Vec<ArraySetup>,
+    },
+    /// Asks the technician to change a working drive for the best spare of
+    /// its kind.
+    ReplaceDrive {
+        gear: u32,
+        slot: Slot,
+    },
+    /// Throws a spare drive away, by its place among those of its kind.
+    DiscardDrive {
+        part: Id,
+        index: u32,
+    },
+    /// Sets when a drive counts as worn, and whether the technician changes
+    /// such drives unasked.
+    SetDriveCare {
+        care: DriveCare,
     },
     /// Puts a server in a pool, or takes it out of the one it is in.
     AssignServer {
@@ -433,6 +450,13 @@ pub enum CommandError {
     NoBackupPool,
     /// That job is already waiting for the technician.
     UpkeepWaiting,
+    NoSuchDrive,
+    /// A dead drive is changed as soon as there is a spare.
+    DriveDead,
+    AlreadyReplacing,
+    NoSpareDrive,
+    BadDriveLimit,
+    NoAutoDrives,
 }
 
 impl CommandError {
@@ -539,6 +563,12 @@ impl CommandError {
             Self::NeedsSupportedSystem => "error.needs_supported_system",
             Self::BackupRequired => "error.backup_required",
             Self::NoBackupPool => "error.no_backup_pool",
+            Self::NoSuchDrive => "error.no_such_drive",
+            Self::DriveDead => "error.drive_dead",
+            Self::AlreadyReplacing => "error.already_replacing",
+            Self::NoSpareDrive => "error.no_spare_drive",
+            Self::BadDriveLimit => "error.bad_drive_limit",
+            Self::NoAutoDrives => "error.no_auto_drives",
             Self::UpkeepWaiting => "error.upkeep_waiting",
         }
     }
@@ -840,6 +870,9 @@ impl GameState {
             | Command::SetOversell { .. }
             | Command::SetPoolStorage { .. }
             | Command::SetServerArrays { .. }
+            | Command::ReplaceDrive { .. }
+            | Command::DiscardDrive { .. }
+            | Command::SetDriveCare { .. }
             | Command::AssignServer { .. }
             | Command::SavePlan { .. }
             | Command::DeletePlan { .. }
@@ -934,6 +967,9 @@ impl GameState {
                 | Command::SetOversell { .. }
                 | Command::SetPoolStorage { .. }
                 | Command::SetServerArrays { .. }
+                | Command::ReplaceDrive { .. }
+                | Command::DiscardDrive { .. }
+                | Command::SetDriveCare { .. }
                 | Command::AssignServer { .. }
                 | Command::SavePlan { .. }
                 | Command::DeletePlan { .. }
@@ -995,6 +1031,13 @@ impl GameState {
             Command::SetServerArrays { gear, arrays } => {
                 business.set_server_arrays(registry, ground.plant, *gear, arrays)?;
             }
+            &Command::ReplaceDrive { gear, slot } => {
+                business.replace_drive(&mut ground, gear, slot)?;
+            }
+            Command::DiscardDrive { part, index } => {
+                Business::discard_drive(ground.plant, part, *index)?;
+            }
+            &Command::SetDriveCare { care } => business.set_drive_care(care)?,
             &Command::SetColoRack { rack, on } => {
                 business.set_colo_rack(ground.plant, rack, on)?;
             }

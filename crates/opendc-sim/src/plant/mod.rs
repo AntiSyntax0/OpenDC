@@ -5,6 +5,7 @@
 mod auto;
 mod care;
 mod chain;
+mod drives;
 mod edit;
 mod fuel;
 mod net;
@@ -22,7 +23,9 @@ use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
+use crate::Rng;
 use crate::campus::Campus;
+use crate::server::Slot;
 use crate::server::{Design, Goods, Order, Shop};
 
 pub use care::{
@@ -33,6 +36,8 @@ pub use chain::{
     BOOT_MINUTES, COOLDOWN_MINUTES, Energy, Engine, GENERATOR_START_MINUTES, RECHARGE_MINUTES,
     RETRANSFER_MINUTES, Supply, UnitLoad,
 };
+pub(crate) use drives::delivered as delivered_drive;
+pub use drives::{DriveWear, WORN_OUT_PPM};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};
 pub use net::{Fault, Network, Offline};
@@ -306,6 +311,14 @@ pub struct Plant {
     links: BTreeMap<u32, Link>,
     /// Cables, modules and breakers on hand and not spoken for.
     spares: BTreeMap<Stock, u32>,
+    /// How worn the drives in servers are, by server and slot. One that is
+    /// not here is as new.
+    #[serde(default)]
+    wear: BTreeMap<(u32, Slot), DriveWear>,
+    /// The wear of each spare drive. There is one for every spare drive that
+    /// `spares` counts.
+    #[serde(default)]
+    shelf: BTreeMap<Id, Vec<DriveWear>>,
     /// The technician's jobs, oldest first.
     jobs: VecDeque<Work>,
     tech: Option<Tech>,
@@ -393,6 +406,8 @@ impl Plant {
             gear: BTreeMap::new(),
             links: BTreeMap::new(),
             spares: BTreeMap::new(),
+            wear: BTreeMap::new(),
+            shelf: BTreeMap::new(),
             jobs: VecDeque::new(),
             tech: None,
             numbered: 0,
@@ -562,7 +577,7 @@ impl Plant {
 
     /// Takes in a delivery: equipment goes to the store, and small things
     /// become spares.
-    pub(crate) fn receive(&mut self, registry: &Registry, order: &Order) {
+    pub(crate) fn receive(&mut self, registry: &Registry, rng: &mut Rng, order: &Order) {
         for line in &order.lines {
             for _ in 0..line.count {
                 let (kind, name) = match &line.goods {
@@ -587,6 +602,9 @@ impl Plant {
                             Kind::Panel(part.clone())
                         } else if registry.power_unit.contains_key(part) {
                             Kind::Unit(part.clone())
+                        } else if let Some(wear) = drives::delivered(registry, rng, part) {
+                            self.shelve_drive(part.clone(), wear);
+                            continue;
                         } else {
                             let stock = Stock {
                                 part: part.clone(),
@@ -605,6 +623,15 @@ impl Plant {
                 };
                 let number = self.next_of_kind(&kind, &name);
                 let id = self.next_number();
+                if let Kind::Server { design, .. } = &kind {
+                    for fit in design.parts() {
+                        let wear = drives::delivered(registry, rng, &fit.part);
+                        // Only the drives that come worn need noting.
+                        if let Some(wear) = wear.filter(|w| *w != DriveWear::default()) {
+                            self.wear.insert((id, fit.slot), wear);
+                        }
+                    }
+                }
                 self.gear.insert(
                     id,
                     Gear {

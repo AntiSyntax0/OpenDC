@@ -6,6 +6,9 @@ use crate::instruments::Instrument as I;
 use crate::songs::Song;
 use crate::theory::Chord;
 
+mod classical;
+mod styles;
+
 /// A note to be played, with its times in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Note {
@@ -44,10 +47,14 @@ enum Role {
 type Bar = Vec<(u32, Chord)>;
 
 fn bars(text: &str) -> Vec<Bar> {
+    bars_of(text, SLOTS)
+}
+
+fn bars_of(text: &str, slots: u32) -> Vec<Bar> {
     text.split('|')
         .map(|bar| {
             let names: Vec<&str> = bar.split_whitespace().collect();
-            let share = SLOTS / names.len().max(1) as u32;
+            let share = slots / names.len().max(1) as u32;
             names
                 .iter()
                 .enumerate()
@@ -75,6 +82,9 @@ struct Part {
 }
 
 fn form(song: &Song) -> Vec<Part> {
+    if !matches!(song.mood, Mood::Jazz | Mood::Ambient | Mood::Funk) {
+        return styles::form(song);
+    }
     use Role::{Break, Head, Intro, Solo};
     let (a, b) = (bars(song.a), bars(song.b));
     let plan: &[(Role, u32)] = match song.mood {
@@ -98,7 +108,8 @@ fn form(song: &Song) -> Vec<Part> {
             (Solo, 1),
             (Head, 0),
         ],
-        Mood::Funk => &[
+        // The other kinds have been seen to above.
+        _ => &[
             (Intro, 0),
             (Head, 0),
             (Head, 0),
@@ -144,18 +155,35 @@ struct Writer<'a> {
     rng: Rng,
     /// The bass note before, so that the line moves smoothly.
     bass_was: i32,
+    /// Sixteenths to a bar.
+    slots: u32,
 }
 
-impl Writer<'_> {
+impl<'a> Writer<'a> {
+    fn new(song: &'a Song) -> Self {
+        Self {
+            song,
+            beat: 60.0 / f32::from(song.bpm.max(1)),
+            notes: Vec::new(),
+            rng: Rng::new(song.seed),
+            bass_was: 40,
+            slots: styles::slots(song),
+        }
+    }
+
     /// When a slot of a bar sounds, with the lilt of the kind of music.
     fn time(&self, bar: u32, slot: u32) -> f32 {
-        let beat = bar * 4 + slot / 4;
-        let within = slot % 4;
+        let sixteenth = bar * self.slots + slot;
+        let beat = sixteenth / 4;
+        let within = sixteenth % 4;
         let place = match self.song.mood {
             // Eighths swing, the second one late.
             Mood::Jazz => [0.0, 0.34, 0.64, 0.82][within as usize],
             // Sixteenths lean a little.
             Mood::Funk => [0.0, 0.27, 0.5, 0.77][within as usize],
+            // The lazy sway of reggae, and a lighter lilt for the dances.
+            Mood::Reggae => [0.0, 0.29, 0.5, 0.79][within as usize],
+            Mood::Celtic => [0.0, 0.25, 0.53, 0.77][within as usize],
             _ => within as f32 / 4.0,
         };
         (beat as f32 + place) * self.beat
@@ -551,7 +579,7 @@ impl Writer<'_> {
         let song = self.song;
         let home = bars(song.a)[0][0].1;
         let part = Part {
-            bars: bars(song.a)[..2].to_vec(),
+            bars: bars_of(song.a, self.slots)[..2].to_vec(),
             after: home,
             role: Role::Head,
             letter: 0,
@@ -561,7 +589,7 @@ impl Writer<'_> {
             self.backing(from + i as u32, &part, i);
         }
         let at = from + 2;
-        let held = 8.0 * self.beat;
+        let held = self.slots as f32 / 2.0 * self.beat;
         let start = self.time(at, 0);
         for note in home.voicing(62) {
             let by = if song.mood == Mood::Ambient {
@@ -576,6 +604,11 @@ impl Writer<'_> {
         let top = home.tone_near(76);
         self.play(song.lead, start, held, top, 0.8);
         match song.mood {
+            Mood::Rock | Mood::Pop | Mood::Synthwave | Mood::Techno => {
+                self.drum(I::Kick, at, 0, 1.0);
+                self.drum(I::Crash, at, 0, 0.8);
+            }
+            Mood::Reggae => self.drum(I::Rim, at, 0, 1.0),
             Mood::Jazz => self.drum(I::Ride, at, 0, 1.0),
             Mood::Funk => {
                 self.drum(I::Kick, at, 0, 1.0);
@@ -590,28 +623,31 @@ impl Writer<'_> {
         match self.song.mood {
             Mood::Jazz => self.jazz_bar(at, part, i),
             Mood::Funk => self.funk_bar(at, part, i),
-            Mood::Ambient | Mood::Added => self.ambient_bar(at, part, i),
+            Mood::Ambient | Mood::Added | Mood::Classical => self.ambient_bar(at, part, i),
+            _ => self.style_bar(at, part, i),
         }
     }
 }
 
 /// The arrangement of a tune.
 pub fn compose(song: &Song) -> Score {
+    if let Some(piece) = song.piece {
+        return classical::arrange(piece, song.seed);
+    }
     let beat = 60.0 / f32::from(song.bpm);
-    let mut writer = Writer {
-        song,
-        beat,
-        notes: Vec::new(),
-        rng: Rng::new(song.seed),
-        bass_was: 40,
-    };
+    let styled = !matches!(song.mood, Mood::Jazz | Mood::Ambient | Mood::Funk);
+    let mut writer = Writer::new(song);
     let mut at = 0;
     for part in form(song) {
         for i in 0..part.bars.len() {
             writer.backing(at + i as u32, &part, i);
         }
         if matches!(part.role, Role::Head | Role::Solo) {
-            writer.melody(at, &part);
+            if styled {
+                writer.style_melody(at, &part);
+            } else {
+                writer.melody(at, &part);
+            }
         }
         at += part.bars.len() as u32;
     }
@@ -629,45 +665,98 @@ pub fn compose(song: &Song) -> Score {
 mod tests {
     use super::*;
     use crate::SONGS;
+    use crate::theory::Key;
+
+    /// The first eighteen tunes were liked as they were, so nothing done for
+    /// the ones that came after may change a note of them.
+    #[test]
+    fn the_first_eighteen_tunes_sound_as_they_did() {
+        const FIRST: [&str; 18] = [
+            "First Rack Blues",
+            "Cold Aisle Strut",
+            "Uplink at Dawn",
+            "Invoice Paid",
+            "Night Shift Waltz in Four",
+            "Patch Panel Shuffle",
+            "Humming Halls",
+            "Fiber Light",
+            "Quiet Uptime",
+            "Snow on the Chillers",
+            "Overnight Backup",
+            "Green Lights",
+            "Load Test",
+            "Breaker Panel Boogie",
+            "Overclocked",
+            "Same Day Delivery",
+            "Redundant Pair",
+            "Ship It Friday",
+        ];
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for title in FIRST {
+            let song = SONGS.iter().find(|s| s.title == title).unwrap();
+            for n in &compose(song).notes {
+                for value in [
+                    n.at.to_bits(),
+                    n.held.to_bits(),
+                    n.midi.to_bits(),
+                    n.level.to_bits(),
+                    n.instrument as u32,
+                ] {
+                    hash = (hash ^ u64::from(value)).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+        }
+        assert_eq!(hash, 0x68b9_5dfb_887a_eb3f, "{hash:#x}");
+    }
 
     #[test]
     fn every_chord_of_every_tune_is_read() {
-        for song in &SONGS {
+        for song in SONGS.iter().filter(|s| s.piece.is_none()) {
             for text in [song.a, song.b] {
-                let bars = bars(text);
+                let bars = bars_of(text, styles::slots(song));
                 assert_eq!(bars.len(), 8, "{}", song.title);
                 let written = text.split(['|', ' ']).filter(|s| !s.is_empty()).count();
                 let read: usize = bars.iter().map(Vec::len).sum();
                 assert_eq!(read, written, "{}: {text}", song.title);
             }
+            let keyed = !matches!(song.mood, Mood::Jazz | Mood::Ambient | Mood::Funk);
+            assert_eq!(Key::parse(song.key).is_some(), keyed, "{}", song.title);
         }
     }
 
     #[test]
     fn tunes_are_two_to_four_minutes_and_always_the_same() {
+        let wrong: Vec<(&str, f32)> = SONGS
+            .iter()
+            .map(|s| (s.title, compose(s).seconds))
+            .filter(|(_, seconds)| !(100.0..240.0).contains(seconds))
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:?}");
         for song in &SONGS {
             let score = compose(song);
-            assert!(
-                (100.0..240.0).contains(&score.seconds),
-                "{}: {}",
-                song.title,
-                score.seconds
-            );
             assert_eq!(score, compose(song), "{}", song.title);
             assert!(score.notes.is_sorted_by(|a, b| a.at <= b.at));
-            assert!(score.notes.iter().all(|n| (28.0..100.0).contains(&n.midi)));
+            let out = score
+                .notes
+                .iter()
+                .find(|n| !(24.0..101.0).contains(&n.midi));
+            assert_eq!(out, None, "{}", song.title);
         }
     }
 
     #[test]
-    fn there_are_six_of_each_kind_and_no_two_alike() {
-        for mood in [Mood::Jazz, Mood::Ambient, Mood::Funk] {
-            assert_eq!(SONGS.iter().filter(|s| s.mood == mood).count(), 6);
+    fn there_are_ten_of_each_kind_and_no_two_alike() {
+        for mood in Mood::ALL {
+            let wanted = if mood == Mood::Added { 0 } else { 10 };
+            let found = SONGS.iter().filter(|s| s.mood == mood).count();
+            assert_eq!(found, wanted, "{}", mood.name());
         }
         for (i, a) in SONGS.iter().enumerate() {
             for b in &SONGS[i + 1..] {
                 assert_ne!(a.title, b.title);
-                assert_ne!(a.a, b.a);
+                if a.piece.is_none() && b.piece.is_none() {
+                    assert_ne!((a.a, a.b), (b.a, b.b), "{} and {}", a.title, b.title);
+                }
                 assert!(compose(a).notes != compose(b).notes);
             }
         }

@@ -92,6 +92,10 @@ impl Hud {
                 actions.push(Action::Open(Screen::Business));
             }
             Goto::Window(screen) => actions.push(Action::Open(screen)),
+            Goto::Drives(gear) => {
+                self.drives.show(Some(gear));
+                actions.push(Action::Open(Screen::Drives));
+            }
         }
     }
 

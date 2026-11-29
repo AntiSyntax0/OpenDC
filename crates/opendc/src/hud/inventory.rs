@@ -452,6 +452,22 @@ impl Hud {
         text_area(pass, DETAILS, details, &rows);
 
         // What can be done with it.
+        if let Entry::Spare(stock, _) = entry
+            && registry.drive.contains_key(&stock.part)
+        {
+            let text = strings.get("ui.drives.button");
+            let tip = strings.get("ui.drives.button_tip");
+            if action_button(
+                pass,
+                WidgetId("inventory.act", 1),
+                button,
+                &text,
+                true,
+                &tip,
+            ) {
+                actions.push(Action::ShowDrives(None));
+            }
+        }
         match entry {
             Entry::Gear(id) => {
                 let Some(item) = plant.item(*id) else {
