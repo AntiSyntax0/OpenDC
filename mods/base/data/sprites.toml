@@ -3220,9 +3220,18 @@ height = 12
 anchor = [0, 0]
 
 [[sprite]]
-id = "icon_new_game"
+id = "icon_blueprints"
 image = "base:image/icons"
 x = 325
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_new_game"
+image = "base:image/icons"
+x = 338
 y = 0
 width = 12
 height = 12

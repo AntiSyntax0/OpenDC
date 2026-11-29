@@ -240,7 +240,20 @@ fn not_sold(strings: &Strings, world: &World<'_>, id: &Id) -> Option<String> {
 
 impl Hud {
     /// Drops what refers to the game that has ended.
+    /// Forgets what the windows have picked out, as when the map changes to
+    /// another that numbers its equipment its own way.
+    pub fn forget_selections(&mut self) {
+        self.inventory = Default::default();
+        self.racks = super::rack::RackState::default();
+        self.bulk = Default::default();
+        self.power = super::power::PowerState::default();
+        self.arrays = Default::default();
+        self.drives = Default::default();
+        self.shown_link = None;
+    }
+
     pub fn forget_game(&mut self) {
+        self.forget_blueprint_work();
         self.servers = ServersState::default();
         self.inventory = Default::default();
         self.racks = super::rack::RackState::default();

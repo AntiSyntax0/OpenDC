@@ -57,6 +57,8 @@ fn renumber(plan: &mut SitePlan, from: u32, to: u32, line: bool) {
                 end(&mut spec.a);
                 end(&mut spec.b);
             }
+            Planned::Join { gear, .. } if !line => change(gear),
+            Planned::Rent { rack } if !line => change(rack),
             Planned::New { place, .. } | Planned::Place { place, .. } if !line => {
                 if let Place::Rack { rack, .. } | Place::Side { rack, .. } = place {
                     change(rack);
@@ -228,9 +230,17 @@ impl GameState {
         after.company.cash = after.company.cash.minus(ordered);
 
         after.build_some(registry, &mut plan);
-        after.planning.plans.insert(id, plan);
+        after.keep_plan(id, plan);
         after.company.unlimited = unlimited;
         Ok(after)
+    }
+
+    /// Puts a plan back, unless it was only made to carry something out and
+    /// that is done.
+    fn keep_plan(&mut self, id: u32, plan: SitePlan) {
+        if !(plan.passing && plan.is_empty()) {
+            self.planning.plans.insert(id, plan);
+        }
     }
 
     /// Whether everything that is to be carried out together has been
@@ -563,6 +573,25 @@ impl GameState {
                 Command::Disconnect { links: vec![link] }
             }
             &Planned::Slot { link, slot } => Command::MoveCircuit { link, slot },
+            &Planned::Join { gear, pool } => {
+                if is_planned(gear) {
+                    return Err(E::NoSuchGear);
+                }
+                Command::AssignServer {
+                    gear,
+                    pool: Some(pool),
+                }
+            }
+            &Planned::Rent { rack } => {
+                let to_come = plan.items.values().any(|i| {
+                    matches!(i.change, Planned::New { place, .. } | Planned::Place { place, .. }
+                        if matches!(place, Place::Rack { rack: r, .. } | Place::Side { rack: r, .. } if r == rack))
+                });
+                if is_planned(rack) || to_come {
+                    return Err(E::NoSuchGear);
+                }
+                Command::SetColoRack { rack, on: true }
+            }
         };
         match self.carry(registry, &command) {
             Err(error) if !already(&change, error) => Err(error),
@@ -616,7 +645,7 @@ impl GameState {
         for id in busy {
             if let Some(mut plan) = self.planning.plans.remove(&id) {
                 self.build_some(registry, &mut plan);
-                self.planning.plans.insert(id, plan);
+                self.keep_plan(id, plan);
             }
         }
     }

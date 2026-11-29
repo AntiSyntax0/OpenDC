@@ -118,22 +118,26 @@ fn toolbar_buttons_ask_for_their_actions() {
     );
     assert_eq!(
         h.click((3 + 9 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Inventory)]
+        [Action::Toggle(Screen::Blueprints)]
     );
     assert_eq!(
         h.click((3 + 10 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Business)]
+        [Action::Toggle(Screen::Inventory)]
     );
     assert_eq!(
         h.click((3 + 11 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Monitor)]
+        [Action::Toggle(Screen::Business)]
     );
     assert_eq!(
         h.click((3 + 12 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Problems)]
+        [Action::Toggle(Screen::Monitor)]
     );
     assert_eq!(
         h.click((3 + 13 * 19 + 10 + 9, 11)),
+        [Action::Toggle(Screen::Problems)]
+    );
+    assert_eq!(
+        h.click((3 + 14 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -1233,4 +1237,251 @@ fn a_label_on_the_map_opens_its_plan() {
     }
     assert_eq!(found, [Action::Open(Screen::Plans)]);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+/// The racks of the example, saved as one blueprint, with one of them again
+/// from a mod and a file that cannot be read.
+fn with_blueprints() -> Harness {
+    use crate::blueprints::{Entry, Key};
+    use opendc_sim::blueprint::BlueprintFile;
+
+    let mut h = built(
+        include_str!("../../../../docs/examples/racks.toml"),
+        3 * 24 * 60,
+    );
+    let racks = rack::standing_racks(h.clock.game());
+    let blueprint = h.clock.game().capture_blueprint(&racks).unwrap();
+    let mut mine = BlueprintFile::new("Web row", blueprint);
+    mine.tags = vec!["web".into(), "row".into()];
+    let one = h.clock.game().capture_blueprint(&racks[..1]).unwrap();
+    let entries = [
+        Entry {
+            key: Key::Mine("Web row".into()),
+            file: mine,
+            written: 1,
+        },
+        Entry {
+            key: Key::Mod {
+                id: "base".into(),
+                file: "blueprints/one.toml".into(),
+            },
+            file: BlueprintFile::new("One rack", one),
+            written: 0,
+        },
+    ];
+    h.hud
+        .show_blueprints(&entries, &[("junk".into(), "not a blueprint".into())]);
+    Screen::Blueprints.open(&mut h.ui);
+    h
+}
+
+/// A spot in the blueprint window, counted from its left or right edge and
+/// up from its foot.
+fn in_blueprints(h: &Harness, x: i32, up: i32) -> (i32, i32) {
+    let window = h.ui.window_rect(Screen::Blueprints.id()).unwrap();
+    let x = if x < 0 {
+        window.right() + x
+    } else {
+        window.x + x
+    };
+    (x, window.bottom() - up)
+}
+
+#[test]
+fn the_blueprint_window_lists_the_library_and_places_from_it() {
+    use opendc_sim::Command;
+    use opendc_sim::plant::Facing;
+
+    let mut h = with_blueprints();
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+
+    // Placing hands over to the map: the first button under the parts.
+    let place = in_blueprints(&h, -160, 48);
+    let actions = h.click(place);
+    assert!(
+        actions.contains(&Action::PickTool(Some(Tool::Blueprint))),
+        "{actions:?}"
+    );
+    assert!(actions.contains(&Action::Close(Screen::Blueprints)));
+    h.pass(Event::Idle, 0);
+    h.ui.close(Screen::Blueprints.id());
+    h.pass(Event::Idle, 0);
+    Screen::Blueprints.open(&mut h.ui);
+
+    // Set down on free floor, it says what it comes to.
+    let tile = (24, 33);
+    let (ghosts, marks) = h
+        .hud
+        .blueprint_marks(h.clock.game(), Some((tile, Facing::PosY)));
+    assert!(!ghosts.is_empty() && !marks.is_empty());
+    assert!(h.hud.aim_blueprint(h.clock.game(), tile, Facing::PosY));
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+
+    // As a plan only, the third button on the right.
+    let as_plan = in_blueprints(&h, -80, 50);
+    let actions = h.click(as_plan);
+    let [Action::PlaceBlueprint(command)] = &actions[..] else {
+        panic!("{actions:?}");
+    };
+    assert!(matches!(
+        **command,
+        Command::PlaceBlueprint {
+            carry: None,
+            plan: None,
+            ..
+        }
+    ));
+    h.clock.apply(&h.registry, command).unwrap();
+    h.hud.blueprint_placed();
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn every_view_of_the_blueprint_window_has_its_text() {
+    use blueprints::{BenchPanel, BlueprintAction};
+    use opendc_sim::plant::{Facing, Kind};
+
+    // Looking for a file to take in.
+    let mut h = with_blueprints();
+    h.pass(Event::Idle, 0);
+    let import = in_blueprints(&h, 130, 29);
+    let actions = h.click(import);
+    assert!(
+        matches!(
+            &actions[..],
+            [Action::Blueprint(BlueprintAction::Browse(_))]
+        ),
+        "{actions:?}"
+    );
+    h.hud.blueprint_files(
+        "/tmp".into(),
+        vec!["/tmp/a".into()],
+        vec!["/tmp/b.toml".into()],
+    );
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+
+    // Picking racks to save.
+    let mut h = with_blueprints();
+    h.pass(Event::Idle, 0);
+    let from_site = in_blueprints(&h, 80, 47);
+    let actions = h.click(from_site);
+    assert!(
+        actions.contains(&Action::PickTool(Some(Tool::PickRacks))),
+        "{actions:?}"
+    );
+    let racks = rack::standing_racks(h.clock.game());
+    h.hud.pick_blueprint_racks(&racks);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    let (_, marks) = h.hud.blueprint_marks(h.clock.game(), None);
+    assert_eq!(marks.len(), racks.len());
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    h.hud.cancel_blueprint_tool(&Tool::PickRacks);
+
+    // Editing the list, with each row picked in turn.
+    h.hud
+        .choose_blueprint(crate::blueprints::Key::Mine("Web row".into()));
+    h.hud.edit_chosen_blueprint();
+    let held = h.clock.game().plant().gear().filter(|(_, g)| {
+        matches!(
+            g.kind,
+            Kind::Rack(_) | Kind::Server { .. } | Kind::Switch(_) | Kind::Pdu(_)
+        )
+    });
+    for row in 0..held.count() {
+        h.hud.edit_blueprint_row(row);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+
+    // The workbench, with its window and without.
+    h.hud.set_bench_panel(Some(BenchPanel {
+        name: "Web row".into(),
+        mine: true,
+        lost: 2,
+    }));
+    h.hud.say_blueprints("ui.blueprints.said.unsound", "", true);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    h.ui.close(Screen::Blueprints.id());
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    let (ghosts, _) = h
+        .hud
+        .blueprint_marks(h.clock.game(), Some(((30, 30), Facing::PosX)));
+    assert!(ghosts.is_empty(), "nothing is being placed");
+}
+
+fn script(h: &mut Harness, orders: &str) {
+    let steps = crate::script::parse(orders).unwrap();
+    crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+}
+
+#[test]
+fn a_blueprint_of_one_rack_is_aimed_into_an_empty_rack() {
+    use opendc_sim::Command;
+    use opendc_sim::blueprint::BlueprintTarget;
+    use opendc_sim::plant::Facing;
+
+    let mut h = with_blueprints();
+    let tile = (24, 33);
+    // An empty rack, bought and stood on free floor.
+    let had = rack::standing_racks(h.clock.game());
+    script(
+        &mut h,
+        r#"
+[[command]]
+OrderParts = { part = "base:rack/open_42", length_m = 0, count = 1 }
+
+[[command]]
+wait = 10080
+"#,
+    );
+    let rack = h
+        .clock
+        .game()
+        .plant()
+        .gear()
+        .filter(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Rack(_)))
+        .map(|(id, _)| id)
+        .find(|id| !had.contains(id))
+        .expect("it has arrived");
+    script(
+        &mut h,
+        &format!(
+            r#"
+[[command]]
+Install = {{ items = [{{ gear = {rack}, place = {{ Floor = {{ tile = [24, 33], facing = "PosY" }} }} }}] }}
+
+[[command]]
+wait = 1440
+"#
+        ),
+    );
+
+    // The ready-made blueprint of one rack, and its Place button.
+    h.hud.choose_blueprint(crate::blueprints::Key::Mod {
+        id: "base".into(),
+        file: "blueprints/one.toml".into(),
+    });
+    h.pass(Event::Idle, 0);
+    h.click(in_blueprints(&h, -160, 48));
+    h.ui.close(Screen::Blueprints.id());
+    h.pass(Event::Idle, 0);
+    Screen::Blueprints.open(&mut h.ui);
+    assert!(h.hud.aim_blueprint(h.clock.game(), tile, Facing::PosY));
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, 0);
+    let actions = h.click(in_blueprints(&h, -80, 50));
+    let [Action::PlaceBlueprint(command)] = &actions[..] else {
+        panic!("{actions:?}");
+    };
+    let Command::PlaceBlueprint { placement, .. } = &**command else {
+        panic!("{command:?}");
+    };
+    assert_eq!(placement.target, BlueprintTarget::Fill { rack });
 }

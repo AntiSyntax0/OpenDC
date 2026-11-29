@@ -15,7 +15,7 @@ use web_time::{Duration, Instant};
 use super::{Action, Hud, Info, Screen, World, servers, text_area, wrapped};
 use crate::catalog::money;
 use crate::gear::{end_label, label_of};
-use crate::hud::words::name_of;
+use crate::hud::words::{self, name_of};
 use crate::strings::Strings;
 
 const ITEMS: WidgetId = WidgetId("plans.items", 0);
@@ -72,6 +72,8 @@ pub struct PlansState {
     deleting: bool,
     /// Whether planned things are to show faintly in the rack window.
     pub(super) faint: bool,
+    /// Whether planning mode is on.
+    pub(super) on: bool,
     figures: Option<Figures>,
 }
 
@@ -97,6 +99,14 @@ impl Hud {
 
     pub fn choose_plan(&mut self, plan: u32) {
         self.plans.choose(plan);
+    }
+
+    /// The plan that things are being added to, while in planning mode.
+    pub(super) fn plans_in_hand(&self, world: &World<'_>) -> Option<u32> {
+        self.plans
+            .on
+            .then(|| self.current_plan(world.real))
+            .flatten()
     }
 
     /// The command that starts another plan, which is then the one in hand.
@@ -608,6 +618,14 @@ fn describe(strings: &Strings, world: &World<'_>, shown: &GameState, change: &Pl
             |l| cable(world.real, "ui.plans.item.unplug", &l.cable, l.a, l.b),
         ),
         Planned::Slot { .. } => strings.get("ui.plans.item.circuit"),
+        Planned::Join { gear: id, pool } => {
+            let pool = shown
+                .business()
+                .pool(*pool)
+                .map_or("?", |p| p.name.as_str());
+            words::fill(strings, "ui.plans.item.join", &[&gear(*id), pool])
+        }
+        Planned::Rent { rack } => strings.with("ui.plans.item.rent", &gear(*rack)),
     }
 }
 

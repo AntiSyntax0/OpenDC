@@ -159,6 +159,28 @@ opendc --start base:start/starter_room --commands docs/examples/racks.toml \
     --commands docs/examples/plan.toml
 ```
 
+**Blueprints:** the blueprint button on the toolbar opens your library. A
+blueprint holds one rack, or several with the cables between them: equipment,
+cabling, pools, drive arrays and space for rent. **Save from the site** picks
+racks on the map (click them, or drag a box over a row), and **Blueprint** in the
+rack window saves that one. The library has search, tags, filters and sorting,
+and shows a picture of each blueprint, its parts, what is in the store, its
+price and its power draw. You can rename, duplicate and delete your own, and
+**Edit list** swaps or removes equipment and changes pools. **Workbench** opens a
+blank room where everything is free, unlocked and instant, to redraw one or start
+from nothing with the ordinary tools.
+
+To build one, press **Place** and click free floor (`R` turns it), or click an
+empty rack to fill it. Before you confirm, the game shows the cost and what it
+would order, suggests where the cables that leave the racks should go and which
+pools to use, and marks parts you cannot get (locked, from a mod you do not have,
+or made for other mains) with a stand-in you can accept. Anything left out is
+listed. Build it as the parts arrive, all at once, or only add it as a plan. In
+planning mode it joins the plan you are editing. Blueprints are in every saved
+game, one file each in the `blueprints` folder inside the saves folder:
+**Export** and **Import** share them, and mods can include them. A few ready-made
+racks for both mains come with the game.
+
 **Backup power:** utility lines fail now and then. A rack UPS (a power strip
 with a battery) rides through short cuts. For longer ones, order from **Power
 plant** on the Parts tab: a transfer switch with a diesel generator, a floor UPS

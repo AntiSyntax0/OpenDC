@@ -1,5 +1,6 @@
 //! The windowed game loop.
 
+mod blueprints;
 mod prefs;
 
 use std::collections::HashSet;
@@ -219,6 +220,9 @@ struct App {
     /// The scripts of the mods that are loaded.
     scripts: Vec<ModScripts>,
     library: Library,
+    blueprints: crate::blueprints::Blueprints,
+    /// A blueprint on the workbench, which the map shows instead of the site.
+    bench: Option<blueprints::Bench>,
     updates: prefs::Updates,
     modifiers: ModifiersState,
     /// Where a box for picking racks was started on the map.
@@ -268,7 +272,7 @@ impl App {
         if self.ui.owns_pointer() {
             return None;
         }
-        let map = scene::map_size(self.clock.game().campus());
+        let map = scene::map_size(self.site().campus());
         let at = (cursor.x as f32, cursor.y as f32);
         let (x, y) = self.camera.screen_to_world(map, graphics.viewport(), at);
         let on_map = map.contains((x.floor() as i32, y.floor() as i32));
@@ -283,7 +287,7 @@ impl App {
             from: self.drag.unwrap_or(to),
             to,
         };
-        let game = self.planner.view(self.clock.game());
+        let game = self.tried_on();
         tools::command(game, &self.registry, tool, self.remove, drag, self.turned())
     }
 
@@ -296,7 +300,9 @@ impl App {
     fn turn_key(&mut self, code: KeyCode) -> bool {
         if !matches!(
             self.tool,
-            Some(Tool::Place { wall: false, .. } | Tool::Move { wall: false, .. })
+            Some(
+                Tool::Place { wall: false, .. } | Tool::Move { wall: false, .. } | Tool::Blueprint
+            )
         ) {
             return false;
         }
@@ -319,7 +325,7 @@ impl App {
         let command = self.pending_command()?;
         let pointer = self.turned().is_none();
         Some(tools::preview(
-            self.planner.view(self.clock.game()),
+            self.tried_on(),
             &self.registry,
             &command,
             pointer,
@@ -329,7 +335,7 @@ impl App {
     /// Whether what is asked for now is to be planned rather than done: in
     /// planning mode, and for a click with Shift held.
     fn planning(&self) -> bool {
-        self.planner.on || self.modifiers.shift_key()
+        self.bench.is_none() && (self.planner.on || self.modifiers.shift_key())
     }
 
     /// Works the planned site out again, if it is on show or a tool is to be
@@ -363,6 +369,9 @@ impl App {
 
     /// Does what the player asked for, or puts it in the plan in hand.
     fn order(&mut self, command: &Command) -> bool {
+        if self.bench.is_some() {
+            return self.bench_order(command);
+        }
         if self.planning() && opendc_sim::planning::can_plan(command) {
             let plan = match self.hud.current_plan(self.clock.game()) {
                 Some(plan) => plan,
@@ -397,7 +406,11 @@ impl App {
 
     /// Goes into planning mode, which stops the clock, or leaves it.
     fn toggle_planning(&mut self) {
-        self.drop_tool();
+        self.cancel_tool();
+        // The workbench is nothing but a drawing already.
+        if self.bench.is_some() {
+            return;
+        }
         if self.planner.on {
             self.planner.on = false;
             self.ui.close(Screen::Plans.id());
@@ -424,6 +437,7 @@ impl App {
         };
         let game = self.clock.game();
         game.plans()
+            .filter(|_| self.bench.is_none())
             .filter_map(|(id, plan)| {
                 let tile = planmode::overlay(&self.registry, game, plan).anchor()?;
                 let map = scene::map_size(game.campus());
@@ -496,7 +510,7 @@ impl App {
             if let Some(Tool::Place { gear, wall }) = self.tool {
                 // Carry on with the next rack or panel in the store. Pieces
                 // of the power chain are placed one at a time.
-                let game = self.planner.view(self.clock.game());
+                let game = self.tried_on();
                 let role = tools::unit_role(&self.registry, game, gear);
                 self.tool = role
                     .is_none()
@@ -517,6 +531,12 @@ impl App {
         let mut opened = false;
         match self.tool {
             None if self.picking() => self.pick_drag = Some(at),
+            Some(Tool::PickRacks) => self.pick_drag = Some(at),
+            Some(Tool::Blueprint) => {
+                self.aim_blueprint(at);
+                // The window that opens must not take the same press.
+                opened = true;
+            }
             Some(Tool::Via) => {
                 self.hud
                     .toggle_via((at.0.floor() as i32, at.1.floor() as i32));
@@ -524,10 +544,10 @@ impl App {
             Some(_) => self.drag = Some(at),
             None => {
                 let down = self.down_the_screen();
-                let real = self.clock.game();
+                let (game, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
                 let world = World {
                     registry: &self.registry,
-                    game: self.planner.shown(real),
+                    game,
                     real,
                 };
                 for action in self.hud.world_click(&world, at, down) {
@@ -550,8 +570,7 @@ impl App {
         let Some(to) = self.world_point() else {
             return;
         };
-        let real = self.clock.game();
-        let game = self.planner.shown(real);
+        let (game, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
         let world = World {
             registry: &self.registry,
             game,
@@ -569,6 +588,10 @@ impl App {
                 .map(|(id, _)| id)
                 .collect()
         };
+        if self.tool == Some(Tool::PickRacks) {
+            self.hud.pick_blueprint_racks(&racks);
+            return;
+        }
         for action in self.hud.pick_racks(&world, &racks) {
             self.apply(action);
         }
@@ -576,7 +599,7 @@ impl App {
 
     /// One art pixel down the screen, in tiles across the map.
     fn down_the_screen(&self) -> (f32, f32) {
-        let map = scene::map_size(self.clock.game().campus());
+        let map = scene::map_size(self.site().campus());
         let origin = map.unrotate(self.camera.rotation, (0.0, 0.0));
         let step = map.unrotate(self.camera.rotation, (1.0 / 32.0, 1.0 / 32.0));
         (step.0 - origin.0, step.1 - origin.1)
@@ -611,6 +634,7 @@ impl App {
         let minute = self.options.time.unwrap_or(8 * 60);
         match Clock::new(&self.registry, start, region, setup, minute) {
             Ok(clock) => {
+                self.close_bench();
                 self.clock = clock;
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
@@ -718,6 +742,7 @@ impl App {
             });
         match read {
             Ok(loaded) => {
+                self.close_bench();
                 self.clock = Clock::resume(loaded.game);
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
@@ -762,7 +787,7 @@ impl App {
         if self.ui.owns_pointer() {
             return None;
         }
-        let map = scene::map_size(self.clock.game().campus());
+        let map = scene::map_size(self.site().campus());
         self.camera
             .tile_at(map, graphics.viewport(), (cursor.x as f32, cursor.y as f32))
     }
@@ -815,10 +840,16 @@ impl App {
             .refused
             .filter(|(_, when)| when.elapsed() < REFUSAL_SHOWS)
             .map(|(error, _)| error);
+        let (site, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
+        let shown = self.hud.shown_text(&World {
+            registry: &self.registry,
+            game: site,
+            real,
+        });
         let info = Info {
             date: self.clock.label(),
             cash: self.hud.cash_text(self.clock.game().company()),
-            complexity: self.clock.game().complexity(),
+            complexity: real.complexity(),
             currency_choice: self.prefs.kept.currency.clone(),
             units_choice: self.prefs.kept.units,
             speed: self.clock.speed(),
@@ -846,11 +877,7 @@ impl App {
             } else {
                 Vec::new()
             },
-            shown: self.hud.shown_text(&World {
-                registry: &self.registry,
-                game: self.planner.shown(self.clock.game()),
-                real: self.clock.game(),
-            }),
+            shown,
             quote: preview.and_then(Preview::label),
             moving: preview.and_then(|p| p.moving),
             refused,
@@ -862,10 +889,11 @@ impl App {
                 .map(|(text, failed, _)| (text.clone(), *failed)),
             pointer,
         };
+        let (game, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
         let world = World {
             registry: &self.registry,
-            game: self.planner.shown(self.clock.game()),
-            real: self.clock.game(),
+            game,
+            real,
         };
         frame.zoom = scale;
         let now = self.started.elapsed().as_millis() as u64;
@@ -935,6 +963,8 @@ impl App {
                 self.prefs.kept.show_plans = show;
                 self.keep_settings();
             }
+            // No time passes on the workbench.
+            Action::SetSpeed(_) if self.bench.is_some() => {}
             Action::SetSpeed(speed) => {
                 self.clock.set_speed(&self.registry, speed, Instant::now());
             }
@@ -945,6 +975,10 @@ impl App {
                 }
                 if screen == Screen::Tutorial {
                     self.hud.take_up_tutorial();
+                }
+                if screen == Screen::Blueprints && !self.ui.is_open(screen.id()) {
+                    // Files may have been put in the folder since.
+                    self.blueprint_action(hud::BlueprintAction::Refresh);
                 }
                 let build_was_open = self.ui.is_open(Screen::Build.id());
                 screen.toggle(&mut self.ui);
@@ -983,6 +1017,9 @@ impl App {
                 self.prefs.kept.saves_folder = folder.map(|f| f.display().to_string());
                 self.keep_settings();
                 self.look_for_saves();
+                let folder = blueprints::folder(self.options.demo);
+                self.blueprints.set_folder(folder, &self.registry);
+                self.show_library();
             }
             Action::Save(name) => {
                 self.save(&name);
@@ -995,11 +1032,17 @@ impl App {
                 self.look_for_saves();
             }
             Action::PickTool(tool) => {
-                self.drop_tool();
+                // Taking up a tool for blueprints is part of what is being
+                // done with one.
+                if matches!(tool, Some(Tool::Blueprint | Tool::PickRacks)) {
+                    self.drop_tool();
+                } else {
+                    self.cancel_tool();
+                }
                 // A rack picked up to be moved starts the way it faces.
                 if let Some(Tool::Move { gear, .. }) = tool
                     && let Some(Place::Floor { facing, .. }) =
-                        self.clock.game().plant().item(gear).map(|g| g.place)
+                        self.site().plant().item(gear).map(|g| g.place)
                 {
                     self.facing = facing;
                 }
@@ -1035,6 +1078,8 @@ impl App {
             Action::Issue(command) => {
                 self.order(&command);
             }
+            Action::Blueprint(action) => self.blueprint_action(action),
+            Action::PlaceBlueprint(command) => self.place_blueprint(&command),
             Action::NewGame {
                 start,
                 region,
@@ -1078,8 +1123,11 @@ impl App {
         let preview = self.preview();
         // A tool shows its own marks in place of the plain highlight.
         let hover = self.hover().filter(|_| preview.is_none());
-        let real = self.clock.game();
-        let game = self.planner.shown(real);
+        let pointer = (self.tool == Some(Tool::Blueprint))
+            .then(|| self.world_point())
+            .flatten()
+            .map(|at| tools::floor_spot(at, self.turned()));
+        let (game, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
         let life = site_life::observe(&self.registry, game, self.clock.fraction());
         // Nothing on the site makes a sound while time stands still.
         let heard = if self.playing && self.clock.speed() != Speed::Paused {
@@ -1098,7 +1146,12 @@ impl App {
             real,
         };
         let mut ghosts = preview.as_ref().map_or_else(Vec::new, |p| p.ghosts.clone());
-        if self.planner.on {
+        let (placing, spots) = self.hud.blueprint_marks(game, pointer);
+        ghosts.extend(placing);
+        marks.extend(spots);
+        if self.bench.is_some() {
+            // None of the site's plans belongs there.
+        } else if self.planner.on {
             // The map shows the plan as done. Marks say what it changes.
             let plan = self.hud.current_plan(real).and_then(|p| real.plan(p));
             if let Some(plan) = plan {
@@ -1129,8 +1182,13 @@ impl App {
             marks: &marks,
             ghosts: &ghosts,
             life: &life,
+            // The workbench has trays all over, which would hide what is on
+            // it. They show while one is being laid or taken up.
+            trays: self.bench.is_none() || matches!(self.tool, Some(Tool::Tray(_))),
         };
-        let campus = self.planner.shown(self.clock.game()).campus();
+        let campus = blueprints::games(&self.bench, &self.planner, &self.clock)
+            .0
+            .campus();
         let mut frame = scene::build_frame(&self.sprites, campus, &self.camera, viewport, view);
         self.run_ui(Event::Idle, preview.as_ref(), &mut frame);
         frame
@@ -1147,7 +1205,7 @@ impl App {
             |c| (c.x as f32, c.y as f32),
         );
         let zoom = self.camera.zoom.saturating_add_signed(steps);
-        let map = scene::map_size(self.clock.game().campus());
+        let map = scene::map_size(self.site().campus());
         self.camera.zoom_at(map, viewport, anchor, zoom);
         self.redraw_soon();
     }
@@ -1179,7 +1237,7 @@ impl App {
             .map_or(1.0, |g| g.window.scale_factor() as f32);
         let distance = PAN_SPEED * scale * elapsed;
         // Moving the view one way drags the map the other.
-        let map = scene::map_size(self.clock.game().campus());
+        let map = scene::map_size(self.site().campus());
         self.camera.drag(map, (-x * distance, -y * distance));
         self.redraw_soon();
     }
@@ -1194,6 +1252,7 @@ impl App {
         }
         let speed = |speed| Some(Action::SetSpeed(speed));
         let action = match code {
+            KeyCode::Space if self.bench.is_some() => None,
             KeyCode::Space => {
                 self.clock.toggle_pause(&self.registry, Instant::now());
                 None
@@ -1224,6 +1283,7 @@ impl App {
                 self.save(saves::QUICKSAVE);
                 None
             }
+            // Saving the game is fine from the workbench. Loading closes it.
             KeyCode::F9 => {
                 self.load(saves::QUICKSAVE);
                 None
@@ -1245,7 +1305,9 @@ impl App {
             KeyCode::KeyC => Some(Action::SetWalls(self.walls.next())),
             KeyCode::KeyN => Some(Action::SetDayNight(!self.day_night)),
             KeyCode::Home => {
-                let campus = self.clock.game().campus();
+                let campus = blueprints::games(&self.bench, &self.planner, &self.clock)
+                    .0
+                    .campus();
                 self.camera = scene::default_camera(campus, self.camera.zoom);
                 None
             }
@@ -1256,7 +1318,7 @@ impl App {
                     if self.tool == Some(Tool::Via) {
                         self.finish_via();
                     } else if self.tool.is_some() {
-                        self.drop_tool();
+                        self.cancel_tool();
                     } else if !self.ui.close_front() {
                         self.hud.shown_link = None;
                     }
@@ -1306,6 +1368,7 @@ impl App {
     fn open_first_windows(&mut self) {
         self.starting = false;
         self.sync_ui();
+        self.show_library();
         for screen in &self.options.open {
             screen.open(&mut self.ui);
         }
@@ -1390,7 +1453,7 @@ impl ApplicationHandler<Opened> for App {
                         (position.x - previous.x) as f32,
                         (position.y - previous.y) as f32,
                     );
-                    let map = scene::map_size(self.clock.game().campus());
+                    let map = scene::map_size(self.site().campus());
                     self.camera.drag(map, delta);
                 }
                 self.cursor = Some(position);
@@ -1639,6 +1702,8 @@ pub fn run(mut options: Options) -> Result<()> {
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
     let prefs = prefs::Prefs::open(demo, options.ui_scale);
+    let blueprints =
+        crate::blueprints::Blueprints::new(blueprints::folder(demo), &outcome.registry);
     let mut app = App {
         proxy: event_loop.create_proxy(),
         starting: false,
@@ -1676,6 +1741,8 @@ pub fn run(mut options: Options) -> Result<()> {
         countries: locale::Countries::of_this_computer(),
         scripts: outcome.scripts,
         library: Library::open((!demo).then(saves::designs_file)),
+        blueprints,
+        bench: None,
         started: Instant::now(),
         next_animation: Instant::now(),
         crews_moving: false,

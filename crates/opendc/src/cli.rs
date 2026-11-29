@@ -36,8 +36,8 @@ Usage: opendc [OPTIONS]
   --open <WINDOW>         start with a window open: build, utilities, servers,
                           rack, inventory, power, business, monitor, catalog,
                           mods,
-                          settings, saves, tutorial, new_game or plans
-                          (may be repeated)
+                          settings, saves, tutorial, new_game, plans or
+                          blueprints (may be repeated)
   --plan <NUMBER>         show this plan of the site in planning mode
   --why <NUMBER>          open the Why? window on a piece of equipment
   --rack <NUMBER>         open the rack window on this rack, seen from the rear

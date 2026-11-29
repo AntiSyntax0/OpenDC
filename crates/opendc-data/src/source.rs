@@ -58,6 +58,11 @@ impl ModSource {
         crate::manifest::Manifest::parse(text)
     }
 
+    /// Its rack blueprint files and their text, in name order.
+    pub(crate) fn blueprints(&self) -> impl Iterator<Item = (&String, &String)> {
+        self.files.iter().filter(|(path, _)| is_blueprint(path))
+    }
+
     /// Its script files and their text, in name order.
     pub(crate) fn scripts(&self) -> Vec<(String, String)> {
         self.files
@@ -80,8 +85,14 @@ impl ModSource {
 fn is_wanted(path: &str) -> bool {
     path == "mod.toml"
         || (path.ends_with(".toml") && (path.starts_with("data/") || path.starts_with("lang/")))
+        || is_blueprint(path)
         || is_script(path)
         || is_image(path)
+}
+
+/// A rack blueprint. What is in it is for the game to read.
+fn is_blueprint(path: &str) -> bool {
+    path.starts_with("blueprints/") && path.ends_with(".toml")
 }
 
 fn is_script(path: &str) -> bool {

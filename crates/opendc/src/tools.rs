@@ -39,6 +39,10 @@ pub enum Tool {
     },
     /// Picks the tiles a cable must run through. It gives no command.
     Via,
+    /// Picks where a blueprint goes. It gives no command.
+    Blueprint,
+    /// Picks racks to save as a blueprint. It gives no command.
+    PickRacks,
     /// Chooses another wall for a connection to come in at.
     MoveHookup {
         hookup: u32,
@@ -173,6 +177,14 @@ fn standing_place(wall: bool, at: (f32, f32), turned: Option<Facing>) -> Place {
     }
 }
 
+/// The tile under the pointer, and the way a rack put there would face.
+pub fn floor_spot(at: (f32, f32), turned: Option<Facing>) -> (Tile, Facing) {
+    match standing_place(false, at, turned) {
+        Place::Floor { tile, facing } => (tile, facing),
+        _ => unreachable!("a rack stands on the floor"),
+    }
+}
+
 /// What a piece of gear does in the power chain, if it has a part in it.
 pub fn unit_role(registry: &Registry, game: &GameState, gear: u32) -> Option<UnitRole> {
     let item = game.plant().item(gear)?;
@@ -272,7 +284,7 @@ pub fn command(
                 standing_place(*wall, drag.to, turned),
             ),
         },
-        Tool::Via => return None,
+        Tool::Via | Tool::Blueprint | Tool::PickRacks => return None,
         Tool::MoveHookup { hookup } => Command::MoveHookup {
             hookup: *hookup,
             edge: nearest_edge(drag.to),

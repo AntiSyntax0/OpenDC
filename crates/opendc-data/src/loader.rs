@@ -6,7 +6,7 @@ use std::fmt;
 
 use crate::picture::PictureCache;
 use crate::validate::validate;
-use crate::{BASE_MOD, Id, Manifest, ModSource, Registry};
+use crate::{BASE_MOD, BlueprintText, Id, Manifest, ModSource, Registry};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DisabledMod {
@@ -85,6 +85,7 @@ struct Merge {
     changes: BTreeMap<Id, Vec<(String, String)>>,
     conflicts: Vec<Conflict>,
     lang: BTreeMap<String, BTreeMap<String, String>>,
+    blueprints: Vec<BlueprintText>,
 }
 
 /// Whether one dotted path contains the other.
@@ -297,6 +298,14 @@ impl Merge {
                 self.change(mod_, kind, op)?;
             }
         }
+        for (path, text) in mod_.source.blueprints() {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            self.blueprints.push(BlueprintText {
+                mod_id: mod_.manifest.id.clone(),
+                file: name.trim_end_matches(".toml").to_owned(),
+                text: text.clone(),
+            });
+        }
         for (file, text) in &mod_.source.files {
             let Some(code) = file
                 .strip_prefix("lang/")
@@ -331,6 +340,7 @@ fn build(
     }
     let mut registry = Registry {
         lang: merge.lang,
+        blueprint_files: merge.blueprints,
         mods: order
             .iter()
             .map(|c| (c.manifest.id.clone(), c.manifest.name.clone()))

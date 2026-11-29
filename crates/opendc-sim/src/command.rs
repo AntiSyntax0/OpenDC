@@ -7,6 +7,7 @@ use opendc_data::geom::{Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
+use crate::blueprint::BlueprintPlacement;
 use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::plant::{
@@ -378,6 +379,13 @@ pub enum Command {
         /// Equipment is not touched until all of it has been delivered.
         together: bool,
     },
+    /// Puts a blueprint down: into a plan, or into a new one. With `carry` it
+    /// is carried out at once, everything together or each thing as it can be.
+    PlaceBlueprint {
+        placement: Box<BlueprintPlacement>,
+        plan: Option<u32>,
+        carry: Option<bool>,
+    },
     /// Stops carrying a plan out. What is left stays planned.
     HoldPlan {
         plan: u32,
@@ -467,6 +475,8 @@ pub enum CommandError {
     UnknownSitePlan,
     /// The change is not one that can be planned.
     NotInPlans,
+    /// A blueprint that does not hold together.
+    BadBlueprint,
     UnknownClient,
     BadPlan,
     NeedsPool,
@@ -586,6 +596,7 @@ impl CommandError {
             Self::UnknownPlan => "error.unknown_plan",
             Self::UnknownSitePlan => "error.unknown_site_plan",
             Self::NotInPlans => "error.not_in_plans",
+            Self::BadBlueprint => "error.bad_blueprint",
             Self::UnknownClient => "error.unknown_client",
             Self::BadPlan => "error.bad_plan",
             Self::NeedsPool => "error.needs_pool",
@@ -877,6 +888,15 @@ impl GameState {
                 cost = self.company.cash.minus(state.company.cash);
                 state.company.cash = self.company.cash;
             }
+            Command::PlaceBlueprint {
+                placement,
+                plan,
+                carry,
+            } => {
+                state = self.place_blueprint(registry, placement, *plan, *carry)?.0;
+                cost = self.company.cash.minus(state.company.cash);
+                state.company.cash = self.company.cash;
+            }
             &Command::HoldPlan { plan } => {
                 state = self.clone();
                 state.hold_plan(plan)?;
@@ -961,6 +981,7 @@ impl GameState {
             | Command::PlanEdit { .. }
             | Command::Unplan { .. }
             | Command::CarryOut { .. }
+            | Command::PlaceBlueprint { .. }
             | Command::HoldPlan { .. } => unreachable!("handled above"),
             Command::LayShelving { tiles, kind } => campus.lay_shelving(registry, tiles, kind)?,
             Command::RemoveShelving { tiles } => campus.remove_shelving(tiles)?,

@@ -970,6 +970,10 @@ One test build after each stage, in this order:
 After stage 4, stop: the owner tests, then decides about a stable release and
 what comes next.
 
+Asked for on 2026-11-29, after stage 2: do stages 3 and 4. Once they are fully
+done and ready, 0.3.0 should be able to ship as stable, and work on the next
+milestone starts as version 0.4.0.
+
 ### Answers: bulk cabling
 
 - All of: cable everything in a rack; pick many things and connect them at once;
@@ -1156,6 +1160,63 @@ Asked when stage 2 began:
 - For parts that are locked, from a missing mod or for the other power region,
   the preview marks them (with a padlock if locked), suggests a replacement that
   can be accepted, and otherwise leaves them out.
+
+Asked when stage 3 began:
+
+- Cables that leave a rack (to a panel, to a switch elsewhere, to an internet
+  line) are remembered with what they led to. When placing, the preview suggests
+  matches on the site, and each can be changed or left out.
+- A blueprint holds one rack or several picked together, such as a row, keeping
+  their positions and the cables between them. Trays, walls and floor wait for
+  stage 4's areas.
+- Redrawing happens on an empty workbench: a separate blank room holding only
+  the blueprint, with everything unlocked and free, apart from the site and its
+  plans. It can be saved over, saved as new, or closed.
+- The base game has a few ready-made rack blueprints, for both power regions.
+  They can be copied but not changed.
+
+### Blueprints as built (Claude's choices)
+
+- A blueprint is read from standing racks: their servers, switches and power
+  strips, and the cables on those. Clients' equipment, panels, backup power and
+  the racks' own names are not kept. It holds at most 32 racks, 256 pieces of
+  equipment and 1,024 cables, within 64 tiles.
+- A cable that leaves the racks may lead to a switch, a panel or an internet
+  line. A match is suggested on the same kind of part first, then the same port,
+  then the shortest run. If the game cannot join it, it is listed as left out
+  with the reason.
+- Placing one draws ordinary changes into a plan, so costs, stock, orders, locks
+  and staged cable changeovers work as they do for any plan. Building it at once
+  makes a passing plan, which disappears when all of it is done. **As a plan
+  only** makes an ordinary plan named after the blueprint. In planning mode it
+  joins the open plan.
+- Parts that cannot be had are left out unless a stand-in is accepted. A plan
+  only keeps locked parts, since plans may hold them. The Technician level adds
+  no cables the blueprint does not have.
+- A new pool chosen in the preview is made as soon as you confirm. A rack's space
+  is put up for rent once its own equipment is all in.
+- A blueprint of one rack fills an empty rack when you click that rack.
+- The library has a toolbar button and no key. The rack window has a
+  **Blueprint** button. `Esc` stops placing or picking.
+- Tags rather than folders. **Edit list**, for your own blueprints, swaps or
+  removes equipment and changes pools and rented space. The price in the library
+  leaves out the length of the cables, which is known only once there is
+  somewhere to put it.
+- The workbench is a floored room 24 tiles square with trays all over, which
+  show only while you are laying or removing trays. Its clock is stopped and it
+  has no planning mode. Server designs saved there are kept in the real game.
+  The game and its autosaves are not touched; starting or loading a game closes
+  the workbench, losing what was not saved from it.
+- The library is one TOML file for each blueprint, in a `blueprints` folder
+  inside the saves folder, so a shared saves folder shares it too. **Export**
+  copies one to a folder you choose, **Import** copies one in, and **Open
+  folder** uses the system's file browser. Mods put theirs in `blueprints/`;
+  they are not part of the content fingerprint.
+- The ready-made racks are a web rack with three servers (four would need more
+  outlets than one strip has) and a storage rack with two, for each kind of
+  mains.
+- The save layout changed (version 16). Older saves load. Builds from before
+  this cannot load a version 16 save.
 
 ### Answers: areas
 

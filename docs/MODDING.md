@@ -49,6 +49,7 @@ my_mod/
   data/       any number of .toml files, in any subfolders
   lang/       en.toml and other languages
   sprites/    .png images
+  blueprints/ .toml rack blueprints
   scripts/    .luau or .lua files
   music/      .ogg files for the jukebox
 ```
@@ -576,6 +577,20 @@ buttons, so a mod that removes those may want to change it.
 Entry names and descriptions are written in English inside the entries.
 Translating them, and choosing a language, will come later.
 
+## Blueprints
+
+Each `.toml` file in `blueprints/` is a rack blueprint that appears in the
+player's library while the mod is on. Players can place and copy it but not
+change it. The easy way to make one is to save it in the game, press
+**Export...** and put the file in your mod. Its `name` and `tags` are shown as
+written. IDs in it are full ones, such as `base:rack/open_42`, so it can use
+parts from any mod. `--check-mods` reads every blueprint and fails if one cannot
+be read or names a part that no mod in play has. Blueprints do not change the
+content fingerprint, so adding or editing one never affects a saved game.
+
+A blueprint made for one kind of mains should say so in its name: on the other,
+the game offers stand-ins for the parts that do not suit.
+
 ## Music
 
 OGG Vorbis files in `music/` join the jukebox while the mod is on, named after
@@ -604,8 +619,8 @@ So that players keep their games when your mod changes:
 
 ## Limits
 
-Mods are treated as untrusted. Only `mod.toml`, `.toml` files under `data/` and
-`lang/`, `.png` files under `sprites/` and `.luau` or `.lua` files under
+Mods are treated as untrusted. Only `mod.toml`, `.toml` files under `data/`,
+`lang/` and `blueprints/`, `.png` files under `sprites/` and `.luau` or `.lua` files under
 `scripts/` are read, and `.ogg` files under `music/` of a folder mod when they
 are played. One mod may have at most 4096 files and folders,
 4 MiB per file read and 32 MiB read in total. Folder mods may not contain

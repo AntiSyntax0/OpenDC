@@ -383,6 +383,15 @@ impl Hud {
             }
         }
 
+        let keep = Rect::new(rect.right() - 62, rect.y, 62, BUTTON);
+        rect.w -= 64;
+        let tip = strings.get("ui.rack.blueprint.help");
+        let text = strings.get("ui.rack.blueprint");
+        // The demo keeps nothing, and the workbench saves all that is on it.
+        let usable = !self.demo && !self.on_bench();
+        let id = WidgetId("rack.blueprint", 0);
+        let keeping = super::servers::action_button(pass, id, keep, &text, usable, &tip);
+
         let count = plan.len().to_string();
         let text = strings.with("ui.rack.plug_in", &count);
         let command = Command::Connect { links: plan };
@@ -403,6 +412,10 @@ impl Hud {
         }
         if let Some(rack) = turn {
             self.show_rack(rack);
+        }
+        if keeping {
+            self.save_as_blueprint(&[chosen]);
+            actions.push(Action::Open(Screen::Blueprints));
         }
         if let Some(plan) = open_plan {
             self.choose_plan(plan);

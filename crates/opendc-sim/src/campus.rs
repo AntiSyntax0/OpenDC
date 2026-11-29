@@ -238,6 +238,32 @@ fn front_spot(site: &Site) -> Tile {
 }
 
 impl Campus {
+    /// Land with nothing on it, all of it owned, as a workbench starts from.
+    pub(crate) fn bare(width: i32, height: i32) -> Self {
+        let tiles = (width * height) as usize;
+        Self {
+            width,
+            height,
+            land_price: Money::ZERO,
+            land: vec![Land::Granted; tiles],
+            roads: Vec::new(),
+            pull_overs: Vec::new(),
+            front_spot: (width / 2, height - 1),
+            trees: BTreeMap::new(),
+            floors: BTreeMap::new(),
+            walls: BTreeMap::new(),
+            trays: BTreeMap::new(),
+            shelves: BTreeMap::new(),
+            hookups: BTreeMap::new(),
+            suspended: false,
+            down: BTreeSet::new(),
+            anywhere: true,
+            next_hookup: 1,
+            queue: VecDeque::new(),
+            crew: None,
+        }
+    }
+
     /// Lays out a site. `rng` decides only where the trees grow.
     pub(crate) fn new(registry: &Registry, site: &Site, rng: &mut Rng) -> Self {
         let (width, height) = (i32::from(site.width), i32::from(site.height));

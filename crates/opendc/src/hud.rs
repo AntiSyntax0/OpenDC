@@ -1,6 +1,7 @@
 //! The interface over the game: the toolbar, the status bar and the windows.
 
 mod arrays;
+mod blueprints;
 mod build;
 mod bulk;
 mod business;
@@ -51,6 +52,7 @@ use crate::strings::Strings;
 use crate::tools::Tool;
 use crate::update::UpdateAction;
 
+pub use blueprints::{BenchPanel, BlueprintAction};
 pub use new_game::{Setup, starts, usual_region};
 #[cfg(test)]
 pub use utilities::Tab;
@@ -127,10 +129,12 @@ pub enum Screen {
     Cabling,
     /// Plans of the site.
     Plans,
+    /// The library of rack blueprints.
+    Blueprints,
 }
 
 impl Screen {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -154,6 +158,7 @@ impl Screen {
         Self::Drives,
         Self::Cabling,
         Self::Plans,
+        Self::Blueprints,
     ];
 
     pub fn id(self) -> WindowId {
@@ -184,6 +189,7 @@ impl Screen {
             Self::Arrays => (470, 268),
             Self::Drives => (520, 322),
             Self::Cabling => (632, 322),
+            Self::Blueprints => (632, 322),
             // Narrow, so that the land stays in sight beside it.
             Self::Plans => (300, 322),
             Self::Music => (340, 312),
@@ -214,6 +220,7 @@ impl Screen {
             Self::Drives => "drives",
             Self::Cabling => "cabling",
             Self::Plans => "plans",
+            Self::Blueprints => "blueprints",
             Self::Music => "music",
         }
     }
@@ -276,6 +283,10 @@ pub enum Action {
     LookAt((i32, i32)),
     /// Something for the simulation to do.
     Issue(Command),
+    /// Something to do with the library of blueprints or the workbench.
+    Blueprint(BlueprintAction),
+    /// Puts a blueprint down, with the command that does it.
+    PlaceBlueprint(Box<Command>),
     /// Begin again from the start with this ID, on the mains of a region.
     NewGame {
         start: Id,
@@ -407,6 +418,7 @@ pub struct Hud {
     pub saves: saves::SavesState,
     music: music::MusicState,
     plans: plans::PlansState,
+    blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
     pub updates: updates::UpdatesState,
     /// What is in the box for the size of the interface, and whether it was
@@ -494,6 +506,7 @@ impl Hud {
             tutorial: tutorial::TutorialState::default(),
             music: music::MusicState::default(),
             plans: Default::default(),
+            blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
             scale_text: String::new(),
             scale_typed: false,
@@ -545,6 +558,7 @@ impl Hud {
         self.toolbar(pass, art, info, &mut actions);
         self.status_bar(pass, info, world);
         self.plans.faint = info.show_plans && info.planning.is_none();
+        self.plans.on = info.planning.is_some();
         if let Some(plan) = &info.planning {
             // With its window closed, planning mode needs a way back to it.
             if !pass.windows().contains(&Screen::Plans.id()) {
@@ -552,6 +566,9 @@ impl Hud {
             }
         } else if info.show_plans {
             self.plan_tags(pass, info, world, &mut actions);
+        }
+        if !pass.windows().contains(&Screen::Blueprints.id()) {
+            self.blueprint_return(pass, &mut actions);
         }
         for id in pass.windows() {
             let Some(screen) = Screen::ALL.into_iter().find(|s| s.id() == id) else {
@@ -582,6 +599,7 @@ impl Hud {
                 Screen::Cabling => self.cabling_window(pass, world, &mut actions),
                 Screen::Music => self.music_window(pass, info, &mut actions),
                 Screen::Plans => self.plans_window(pass, info, world, &mut actions),
+                Screen::Blueprints => self.blueprints_window(pass, world, &mut actions),
             }
         }
         self.show_arrays(&mut actions);
@@ -692,6 +710,11 @@ impl Hud {
                     icons.racks,
                     "ui.tool.racks",
                     (Action::Toggle(Screen::Rack), false),
+                ),
+                (
+                    icons.blueprints,
+                    "ui.tool.blueprints",
+                    (Action::Toggle(Screen::Blueprints), false),
                 ),
                 (
                     icons.inventory,
@@ -824,6 +847,11 @@ impl Hud {
             Some(Tool::Place { wall: true, .. } | Tool::Move { wall: true, .. })
         ) {
             Some((self.strings.get("ui.status.place_panel"), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::Blueprint)) {
+            let key = format!("ui.status.place_blueprint.{}", info.turn_with.name());
+            Some((self.strings.get(&key), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::PickRacks)) {
+            Some((self.strings.get("ui.status.pick_racks"), theme::HEADING))
         } else if matches!(info.tool, Some(Tool::Via)) {
             Some((self.strings.get("ui.status.via"), theme::HEADING))
         } else if let Some(text) = &info.shown {

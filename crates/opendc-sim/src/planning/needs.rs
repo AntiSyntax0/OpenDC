@@ -236,6 +236,20 @@ impl GameState {
                     }
                 }
                 Planned::Pull { .. } => {}
+                &Planned::Join { gear, .. } => needs.push(adds(Subject::Gear(gear))),
+                &Planned::Rent { rack } => {
+                    // Not until what is to go into it has: a client could take
+                    // the space first.
+                    needs.push(adds(Subject::Gear(rack)));
+                    for (&other, theirs) in &plan.items {
+                        if let Planned::New { place, .. } | Planned::Place { place, .. } =
+                            theirs.change
+                            && matches!(place, Place::Rack { rack: r, .. } | Place::Side { rack: r, .. } if r == rack)
+                        {
+                            needs.push(Some(other));
+                        }
+                    }
+                }
                 &Planned::Slot { link, .. } => {
                     for (other, there) in &plan.items {
                         if matches!(there.change, Planned::Pull { link: l } if l != link) {

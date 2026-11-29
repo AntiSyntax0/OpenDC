@@ -88,7 +88,7 @@ Test builds, one after each stage:
 6. [x] Bulk cabling: connect, unplug and replace many cables at once, with old
        cables left in until the new ones can take over
 7. [x] Planning mode
-8. [ ] Rack blueprints, with their own window
+8. [x] Rack blueprints, with their own window
 9. [ ] Copying, pasting and moving areas
 
 ## Later milestones

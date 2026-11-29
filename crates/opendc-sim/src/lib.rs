@@ -7,6 +7,7 @@
 
 #![deny(clippy::float_arithmetic)]
 
+pub mod blueprint;
 pub mod business;
 pub mod campus;
 mod command;

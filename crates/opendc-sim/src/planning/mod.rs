@@ -106,6 +106,15 @@ pub enum Planned {
         link: u32,
         slot: u8,
     },
+    /// A server to be put in a pool, once it is there.
+    Join {
+        gear: u32,
+        pool: u32,
+    },
+    /// A rack whose free space is to be offered for colocation.
+    Rent {
+        rack: u32,
+    },
 }
 
 /// What a change is about. A plan has one change for each.
@@ -120,6 +129,8 @@ pub(crate) enum Subject {
     Gear(u32),
     Cable(u32),
     Link(u32),
+    Pool(u32),
+    Rent(u32),
 }
 
 impl Planned {
@@ -138,6 +149,8 @@ impl Planned {
             Self::Place { gear, .. } => Subject::Gear(gear),
             Self::Cable { made, .. } => Subject::Cable(made),
             Self::Pull { link } | Self::Slot { link, .. } => Subject::Link(link),
+            Self::Join { gear, .. } => Subject::Pool(gear),
+            Self::Rent { rack } => Subject::Rent(rack),
         }
     }
 
@@ -190,6 +203,7 @@ impl Planned {
                 (_, End::Inlet { .. }) => 16,
                 _ => 17,
             },
+            Self::Join { .. } | Self::Rent { .. } => 18,
         }
     }
 }
@@ -212,6 +226,9 @@ pub struct SitePlan {
     /// Whether what is being carried out waits for every delivery before any
     /// equipment is touched.
     pub together: bool,
+    /// Made only to carry something out, and gone once that is done.
+    #[serde(default)]
+    pub passing: bool,
 }
 
 impl SitePlan {
@@ -386,6 +403,19 @@ fn changes_between(before: &GameState, after: &GameState) -> Vec<Planned> {
             found.push(Planned::Pull { link: id });
         }
     }
+    let (old, new) = (&before.business, &after.business);
+    for (gear, member) in new.members() {
+        if old.member(gear).map(|m| m.pool) != Some(member.pool) && after.plant.item(gear).is_some()
+        {
+            let pool = member.pool;
+            found.push(Planned::Join { gear, pool });
+        }
+    }
+    for rack in new.colo_racks() {
+        if !old.rents_out(rack) && after.plant.item(rack).is_some() {
+            found.push(Planned::Rent { rack });
+        }
+    }
     found
 }
 
@@ -471,7 +501,7 @@ impl GameState {
 
     /// The game as a plan starts from: what is under way is done, and nothing
     /// costs anything or is locked.
-    fn plan_base(&self) -> GameState {
+    pub(crate) fn plan_base(&self) -> GameState {
         let mut base = self.clone();
         base.planning = Planning::default();
         base.history.clear();
@@ -598,6 +628,8 @@ impl GameState {
             }
             &Planned::Pull { link } => plant.disconnect(&[link])?,
             &Planned::Slot { link, slot } => plant.move_circuit(registry, link, slot)?,
+            &Planned::Join { gear, pool } => business.assign(registry, &plant, gear, Some(pool))?,
+            &Planned::Rent { rack } => business.set_colo_rack(&plant, rack, true)?,
         }
         plant.check_campus(&campus)?;
         campus.finish_all();
@@ -640,6 +672,11 @@ impl GameState {
     }
 
     pub(crate) fn new_plan(&mut self, name: &str) -> Result<(), E> {
+        self.add_plan(name, false).map(|_| ())
+    }
+
+    /// Starts a plan and returns its number.
+    pub(crate) fn add_plan(&mut self, name: &str, passing: bool) -> Result<u32, E> {
         if !valid_name(name) {
             return Err(E::InvalidName);
         }
@@ -649,10 +686,11 @@ impl GameState {
         self.planning.last += 1;
         let plan = SitePlan {
             name: name.to_owned(),
+            passing,
             ..SitePlan::default()
         };
         self.planning.plans.insert(self.planning.last, plan);
-        Ok(())
+        Ok(self.planning.last)
     }
 
     fn plan_mut(&mut self, id: u32) -> Result<&mut SitePlan, E> {
@@ -685,6 +723,33 @@ impl GameState {
         Ok(())
     }
 
+    /// Makes an ordinary change to a copy of the game that shows a plan.
+    /// Whatever it orders is there at once, and whatever it starts is done.
+    pub(crate) fn draw(&mut self, registry: &Registry, command: &Command) -> Result<(), E> {
+        self.draw_by(registry, command, true)
+    }
+
+    /// As `draw`, but with nothing that the technician level would add.
+    pub(crate) fn draw_exactly(&mut self, registry: &Registry, command: &Command) -> Result<(), E> {
+        self.draw_by(registry, command, false)
+    }
+
+    fn draw_by(&mut self, registry: &Registry, command: &Command, helped: bool) -> Result<(), E> {
+        let there: BTreeSet<u32> = self.shop.orders().iter().map(|o| o.number).collect();
+        if helped {
+            self.apply(registry, command)?;
+        } else {
+            self.carry(registry, command)?;
+        }
+        for order in self.shop.take_orders_but(&there) {
+            self.plant.receive(registry, &mut self.rng, &order);
+        }
+        self.plant.claim();
+        self.campus.finish_all();
+        self.plant.finish_all();
+        Ok(())
+    }
+
     /// Makes an ordinary change to a plan instead of to the site.
     pub(crate) fn edit_plan(
         &mut self,
@@ -695,46 +760,53 @@ impl GameState {
         if !can_plan(edit) {
             return Err(E::NotInPlans);
         }
+        self.redraw(registry, id, |game| {
+            // Planned equipment that is taken out of the plan's store is
+            // simply forgotten.
+            let mut forgotten = false;
+            let mut edit = edit.clone();
+            if let Command::Remove { gear } = &mut edit {
+                let stored = |g: &u32| {
+                    is_planned(*g) && game.plant.item(*g).is_some_and(|i| i.place == Place::Store)
+                };
+                let (gone, rest): (Vec<u32>, Vec<u32>) = gear.iter().copied().partition(stored);
+                for g in gone {
+                    game.plant.drop_planned(g);
+                    forgotten = true;
+                }
+                *gear = rest;
+            }
+            let spent = forgotten && matches!(&edit, Command::Remove { gear } if gear.is_empty());
+            if !spent {
+                game.draw(registry, &edit)?;
+            }
+            // As is what the edit took out of its place.
+            if let Command::Remove { gear } = &edit {
+                for &gear in gear.iter().filter(|&&g| is_planned(g)) {
+                    game.plant.drop_planned(gear);
+                }
+            }
+            Ok(vec![edit])
+        })
+    }
+
+    /// Changes a plan by changing the copy of the game that shows it, with
+    /// `change`, which returns the commands it made. What differs from the
+    /// site afterwards is what the plan holds.
+    pub(crate) fn redraw(
+        &mut self,
+        registry: &Registry,
+        id: u32,
+        change: impl FnOnce(&mut GameState) -> Result<Vec<Command>, E>,
+    ) -> Result<(), E> {
         let mut plan = self.plan(id).ok_or(E::UnknownSitePlan)?.clone();
         let base = self.plan_base();
         let PlannedWorld { mut game, blocked } = self.materialize(registry, &plan);
 
-        // What the edit makes is numbered after what the plan has made.
+        // What the change makes is numbered after what the plan has made.
         game.plant.set_numbered(PLANNED_IDS + plan.made);
         game.campus.set_next_hookup(PLANNED_IDS + plan.made + 1);
-        let there: BTreeSet<u32> = game.shop.orders().iter().map(|o| o.number).collect();
-        // Planned equipment that is taken out of the plan's store is simply
-        // forgotten.
-        let mut forgotten = false;
-        let mut edit = edit.clone();
-        if let Command::Remove { gear } = &mut edit {
-            let stored = |g: &u32| {
-                is_planned(*g) && game.plant.item(*g).is_some_and(|i| i.place == Place::Store)
-            };
-            let (gone, rest): (Vec<u32>, Vec<u32>) = gear.iter().copied().partition(stored);
-            for g in gone {
-                game.plant.drop_planned(g);
-                forgotten = true;
-            }
-            *gear = rest;
-        }
-        let spent = forgotten && matches!(&edit, Command::Remove { gear } if gear.is_empty());
-        if !spent {
-            game.apply(registry, &edit)?;
-        }
-        // Whatever it ordered is there at once.
-        for order in game.shop.take_orders_but(&there) {
-            game.plant.receive(registry, &mut game.rng, &order);
-        }
-        game.plant.claim();
-        game.campus.finish_all();
-        game.plant.finish_all();
-        // As is what the edit took out of its place.
-        if let Command::Remove { gear } = &edit {
-            for &gear in gear.iter().filter(|&&g| is_planned(g)) {
-                game.plant.drop_planned(gear);
-            }
-        }
+        let edits = change(&mut game)?;
         let lines = game.campus.next_hookup().saturating_sub(PLANNED_IDS + 1);
         let others = game.plant.numbered().saturating_sub(PLANNED_IDS);
         plan.made = plan.made.max(lines).max(others);
@@ -771,13 +843,17 @@ impl GameState {
                     if kept {
                         (number, item)
                     } else {
-                        hints(&edit, &mut change);
+                        for edit in &edits {
+                            hints(edit, &mut change);
+                        }
                         let carried = false;
                         (number, PlanItem { change, carried })
                     }
                 }
                 None => {
-                    hints(&edit, &mut change);
+                    for edit in &edits {
+                        hints(edit, &mut change);
+                    }
                     plan.last_item += 1;
                     let carried = false;
                     (plan.last_item, PlanItem { change, carried })
@@ -827,7 +903,11 @@ impl GameState {
                 plan.items.remove(&item);
             }
         }
-        self.planning.plans.insert(id, plan);
+        if plan.passing && plan.is_empty() {
+            self.planning.plans.remove(&id);
+        } else {
+            self.planning.plans.insert(id, plan);
+        }
         Ok(())
     }
 }

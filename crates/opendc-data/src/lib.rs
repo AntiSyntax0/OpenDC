@@ -19,6 +19,6 @@ pub use id::{Id, collect_ids};
 pub use loader::{Conflict, DisabledMod, LoadError, LoadOutcome, ModScripts, Report, load};
 pub use manifest::{API_VERSION, BASE_MOD, Manifest};
 pub use picture::Picture;
-pub use registry::{Entry, Listing, Part, PartInfo, Registry};
+pub use registry::{BlueprintText, Entry, Listing, Part, PartInfo, Registry};
 pub use source::{Limits, ModSource, SourceError, discover};
 pub use validate::{RACK_SPRITES, SHELF_SPRITES, TRAY_SPRITES, WALL_SPRITES};

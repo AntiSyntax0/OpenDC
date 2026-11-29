@@ -8,6 +8,7 @@
 mod app;
 mod art;
 mod audio;
+mod blueprints;
 #[cfg(any(target_arch = "wasm32", test))]
 mod bundled;
 mod catalog;
@@ -212,6 +213,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     // A screenshot reads no player's folder, so this says where one would be.
     hud.offer_mods(loaded.installed, choice, "~/OpenDC/mods".to_owned());
     hud.demo = options.demo;
+    // Only the blueprints that mods come with.
+    let library = blueprints::Blueprints::new(None, registry);
+    hud.show_blueprints(library.entries(), &library.broken);
     let world = hud::World {
         registry,
         game: shown,
@@ -262,6 +266,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         marks: &marks,
         ghosts: &ghosts,
         life: &life,
+        trays: true,
     };
     let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
 

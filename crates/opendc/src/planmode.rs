@@ -34,6 +34,7 @@ pub fn passes(command: &Command) -> bool {
             | Command::RenameSitePlan { .. }
             | Command::DeleteSitePlan { .. }
             | Command::PlanEdit { .. }
+            | Command::PlaceBlueprint { plan: Some(_), .. }
             | Command::Unplan { .. }
             | Command::CarryOut { .. }
             | Command::HoldPlan { .. }
@@ -311,7 +312,12 @@ pub fn overlay(registry: &Registry, game: &GameState, plan: &SitePlan) -> Overla
                     }
                 }
             }
-            Planned::Cable { .. } | Planned::Pull { .. } | Planned::Slot { .. } => {}
+            Planned::Cable { .. }
+            | Planned::Pull { .. }
+            | Planned::Slot { .. }
+            // Whatever they are for is marked already.
+            | Planned::Join { .. }
+            | Planned::Rent { .. } => {}
         }
         found.ghosts.extend(shapes.into_iter().map(ghost));
         found

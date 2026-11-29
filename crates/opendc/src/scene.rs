@@ -165,6 +165,8 @@ pub struct View<'a> {
     pub ghosts: &'a [Ghost],
     /// What the construction crews are doing.
     pub life: &'a SiteLife,
+    /// Whether cable trays show, with what lies in them.
+    pub trays: bool,
 }
 
 pub fn map_size(campus: &Campus) -> MapSize {
@@ -756,8 +758,10 @@ pub fn build_frame(
             continue;
         };
         let here = crowd.get(&spot).map_or(&[][..], Vec::as_slice);
-        painter.trays(at, tile, false);
-        painter.bundles(at, tile, false);
+        if view.trays {
+            painter.trays(at, tile, false);
+            painter.bundles(at, tile, false);
+        }
         // Markers lie on the floor, so things in front cover them.
         if view.hover == Some(tile) {
             sprites.highlight.draw(&mut painter.frame, at, WHITE);
@@ -808,8 +812,10 @@ pub fn build_frame(
         for placing in here {
             painter.actor(placing.at, placing.actor);
         }
-        painter.trays(at, tile, true);
-        painter.bundles(at, tile, true);
+        if view.trays {
+            painter.trays(at, tile, true);
+            painter.bundles(at, tile, true);
+        }
         painter.ghosts_on(at, tile, true);
     }
     // Which way a rack in hand faces must show even when it hides the floor

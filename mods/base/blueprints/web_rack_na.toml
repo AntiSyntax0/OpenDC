@@ -1,0 +1,536 @@
+format = 1
+name = "Web rack (North America)"
+tags = ["web", "starter"]
+
+[[rack]]
+x = 0
+y = 0
+facing = "PosY"
+part = "base:rack/open_42"
+rented = false
+
+[[rack.units]]
+
+[rack.units.spot]
+unit = 1
+
+[rack.units.gear.server]
+name = "Web"
+
+[rack.units.gear.server.design]
+chassis = "base:chassis/r104"
+board = "base:motherboard/tern_m20a"
+arrays = []
+
+[[rack.units.gear.server.design.parts]]
+part = "base:cpu/bedrock_2420"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "cpu"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:cooler/m20_1u"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "cooler"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 1
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 2
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 3
+
+[[rack.units.gear.server.design.parts]]
+part = "base:drive/m2_480"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "m2_slot"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:drive/m2_480"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "m2_slot"
+index = 1
+
+[[rack.units.gear.server.design.parts]]
+part = "base:psu/crps_550"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "psu"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:psu/crps_550"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "psu"
+index = 1
+
+[rack.units.pool]
+name = "Web"
+system = "base:os/trestle"
+
+[[rack.units]]
+
+[rack.units.spot]
+unit = 2
+
+[rack.units.gear.server]
+name = "Web"
+
+[rack.units.gear.server.design]
+chassis = "base:chassis/r104"
+board = "base:motherboard/tern_m20a"
+arrays = []
+
+[[rack.units.gear.server.design.parts]]
+part = "base:cpu/bedrock_2420"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "cpu"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:cooler/m20_1u"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "cooler"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 1
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 2
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 3
+
+[[rack.units.gear.server.design.parts]]
+part = "base:drive/m2_480"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "m2_slot"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:drive/m2_480"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "m2_slot"
+index = 1
+
+[[rack.units.gear.server.design.parts]]
+part = "base:psu/crps_550"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "psu"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:psu/crps_550"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "psu"
+index = 1
+
+[rack.units.pool]
+name = "Web"
+system = "base:os/trestle"
+
+[[rack.units]]
+
+[rack.units.spot]
+unit = 3
+
+[rack.units.gear.server]
+name = "Web"
+
+[rack.units.gear.server.design]
+chassis = "base:chassis/r104"
+board = "base:motherboard/tern_m20a"
+arrays = []
+
+[[rack.units.gear.server.design.parts]]
+part = "base:cpu/bedrock_2420"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "cpu"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:cooler/m20_1u"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "cooler"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 1
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 2
+
+[[rack.units.gear.server.design.parts]]
+part = "base:memory/ddr3r_16"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "memory"
+index = 3
+
+[[rack.units.gear.server.design.parts]]
+part = "base:drive/m2_480"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "m2_slot"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:drive/m2_480"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "m2_slot"
+index = 1
+
+[[rack.units.gear.server.design.parts]]
+part = "base:psu/crps_550"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "psu"
+index = 0
+
+[[rack.units.gear.server.design.parts]]
+part = "base:psu/crps_550"
+
+[rack.units.gear.server.design.parts.slot]
+kind = "psu"
+index = 1
+
+[rack.units.pool]
+name = "Web"
+system = "base:os/trestle"
+
+[[rack.units]]
+
+[rack.units.spot]
+unit = 10
+
+[rack.units.gear]
+switch = "base:switch/gig_24"
+
+[[rack.units]]
+
+[rack.units.spot]
+unit = 12
+
+[rack.units.gear]
+pdu = "base:pdu/na_120v_20a"
+
+[[cable]]
+cable = "base:cable/feed"
+modules = []
+breaker = "base:breaker/na_20a_1p"
+
+[cable.a.panel]
+part = "base:panel/na_100"
+
+[cable.b.here]
+rack = 0
+socket = "input"
+
+[cable.b.here.spot]
+unit = 12
+
+[[cable]]
+cable = "base:cable/cord_c13"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 12
+
+[cable.a.here.socket]
+outlet = 0
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 1
+
+[cable.b.here.socket]
+inlet = 0
+
+[[cable]]
+cable = "base:cable/cord_c13"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 12
+
+[cable.a.here.socket]
+outlet = 1
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 1
+
+[cable.b.here.socket]
+inlet = 1
+
+[[cable]]
+cable = "base:cable/cord_c13"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 12
+
+[cable.a.here.socket]
+outlet = 2
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 2
+
+[cable.b.here.socket]
+inlet = 0
+
+[[cable]]
+cable = "base:cable/cord_c13"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 12
+
+[cable.a.here.socket]
+outlet = 3
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 2
+
+[cable.b.here.socket]
+inlet = 1
+
+[[cable]]
+cable = "base:cable/cord_c13"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 12
+
+[cable.a.here.socket]
+outlet = 4
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 3
+
+[cable.b.here.socket]
+inlet = 0
+
+[[cable]]
+cable = "base:cable/cord_c13"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 12
+
+[cable.a.here.socket]
+outlet = 5
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 3
+
+[cable.b.here.socket]
+inlet = 1
+
+[[cable]]
+cable = "base:cable/cord_c13"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 12
+
+[cable.a.here.socket]
+outlet = 6
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 10
+
+[cable.b.here.socket]
+inlet = 0
+
+[[cable]]
+cable = "base:cable/cat6"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 1
+
+[cable.a.here.socket]
+net = 0
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 10
+
+[cable.b.here.socket]
+net = 0
+
+[[cable]]
+cable = "base:cable/cat6"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 2
+
+[cable.a.here.socket]
+net = 0
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 10
+
+[cable.b.here.socket]
+net = 1
+
+[[cable]]
+cable = "base:cable/cat6"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 3
+
+[cable.a.here.socket]
+net = 0
+
+[cable.b.here]
+rack = 0
+
+[cable.b.here.spot]
+unit = 10
+
+[cable.b.here.socket]
+net = 2
+
+[[cable]]
+b = "uplink"
+cable = "base:cable/cat6"
+modules = []
+
+[cable.a.here]
+rack = 0
+
+[cable.a.here.spot]
+unit = 10
+
+[cable.a.here.socket]
+net = 23

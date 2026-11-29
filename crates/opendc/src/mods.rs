@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use opendc_data::{
     BASE_MOD, Id, Limits, LoadOutcome, ModSource, Registry, SourceError, discover, load,
 };
+use opendc_sim::blueprint::BlueprintFile;
 use opendc_sim::server::Design;
 
 use crate::hud::words;
@@ -295,6 +296,29 @@ pub fn base_fingerprint() -> Result<u64> {
     Ok(load(base, None)?.registry.fingerprint())
 }
 
+/// The blueprints of mods that cannot be read, or that name parts no mod
+/// offers.
+fn broken_blueprints(registry: &Registry) -> Vec<(String, String)> {
+    let mut broken = Vec::new();
+    for found in &registry.blueprint_files {
+        let file = format!("{}/{}", found.mod_id, found.file);
+        match BlueprintFile::parse(&found.text) {
+            Ok(blueprint) => {
+                let unknown = blueprint
+                    .blueprint
+                    .parts()
+                    .into_iter()
+                    .find(|id| registry.name_of(id).is_none());
+                if let Some(id) = unknown {
+                    broken.push((file, format!("nothing offers {id}")));
+                }
+            }
+            Err(why) => broken.push((file, why.to_string())),
+        }
+    }
+    broken
+}
+
 /// Loads the bundled mods and any in `extra`, and prints what happened.
 pub fn check(extra: &[PathBuf]) -> Result<()> {
     let bundled = bundled_dir()?;
@@ -321,6 +345,13 @@ pub fn check(extra: &[PathBuf]) -> Result<()> {
             printable(&format!("Server design {id} cannot be built: {reason}"))
         );
     }
+    let blueprints = broken_blueprints(&outcome.registry);
+    for (file, why) in &blueprints {
+        println!(
+            "{}",
+            printable(&format!("Blueprint {file} cannot be used: {why}"))
+        );
+    }
     let scripts = crate::scripting::try_out(&outcome);
     for (id, why) in &scripts {
         println!("{}", printable(&format!("Script of {id} failed: {why}")));
@@ -334,6 +365,9 @@ pub fn check(extra: &[PathBuf]) -> Result<()> {
     }
     if failed > 0 {
         bail!("{failed} mod(s) could not be loaded");
+    }
+    if !blueprints.is_empty() {
+        bail!("{} blueprint(s) cannot be used", blueprints.len());
     }
     Ok(())
 }

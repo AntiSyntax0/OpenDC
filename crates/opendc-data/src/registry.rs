@@ -115,6 +115,16 @@ fn fields_of(spec: &impl Serialize) -> toml::Table {
     toml::Table::try_from(spec).expect("content is always serializable")
 }
 
+/// A rack blueprint file that a mod comes with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlueprintText {
+    /// The mod's ID.
+    pub mod_id: String,
+    /// The file's name, without folder or extension.
+    pub file: String,
+    pub text: String,
+}
+
 macro_rules! registry {
     (
         plain { $($plain:ident: $plain_type:ident,)* }
@@ -135,6 +145,10 @@ macro_rules! registry {
             /// The names of the loaded mods, by their IDs.
             #[serde(skip)]
             pub mods: BTreeMap<String, String>,
+            /// The rack blueprints that mods come with, as their files have
+            /// them. They are not part of what a save was played with.
+            #[serde(skip)]
+            pub blueprint_files: Vec<BlueprintText>,
             /// Only a matter of showing money, so not part of what a save
             /// was played with.
             #[serde(skip)]
