@@ -85,7 +85,8 @@ Test builds, one after each stage:
        and sorting (asked for before blueprints)
 5. [x] Drive wear, drive health and changing drives before they fail (asked for
        before blueprints)
-6. [x] Bulk cabling: connect, unplug and replace many cables at once
+6. [x] Bulk cabling: connect, unplug and replace many cables at once, with old
+       cables left in until the new ones can take over
 7. [ ] Planning mode
 8. [ ] Rack blueprints, with their own window
 9. [ ] Copying, pasting and moving areas

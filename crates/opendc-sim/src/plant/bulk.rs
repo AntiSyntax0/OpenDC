@@ -8,8 +8,8 @@ use opendc_data::defs::{Medium, PortType};
 use opendc_data::{Date, Id, Registry};
 
 use super::{
-    End, Kind, Link, LinkClass, LinkSpec, Place, Plant, cage_fits, device_inlets, device_outlets,
-    device_ports,
+    CableChange, End, Kind, Link, LinkClass, LinkSpec, Place, Plant, cage_fits, device_inlets,
+    device_outlets, device_ports,
 };
 use crate::campus::Campus;
 use crate::{Command, CommandError as E};
@@ -92,9 +92,9 @@ pub struct StripLoad {
 #[derive(Clone, Debug, Default)]
 pub struct BulkPlan {
     pub rows: Vec<BulkRow>,
-    /// Cables that come out, each to make way for the one planned for its
-    /// need.
-    pub remove: Vec<u32>,
+    /// The cables that come out, by the need whose planned cable takes over
+    /// from each. Each stays in until the technician changes over.
+    pub replaces: BTreeMap<Need, u32>,
     /// The strips in the racks concerned.
     pub strips: Vec<StripLoad>,
 }
@@ -106,12 +106,21 @@ impl BulkPlan {
         if links.is_empty() {
             return None;
         }
-        let remove = self.remove.clone();
-        Some(if remove.is_empty() {
-            Command::Connect { links }
-        } else {
-            Command::Recable { remove, links }
-        })
+        if self.replaces.is_empty() {
+            return Some(Command::Connect { links });
+        }
+        let changes = self
+            .rows
+            .iter()
+            .filter(|r| !r.left_out)
+            .filter_map(|r| {
+                r.cable.as_ref().map(|(spec, _)| CableChange {
+                    link: spec.clone(),
+                    replaces: self.replaces.get(&r.need).copied(),
+                })
+            })
+            .collect();
+        Some(Command::Recable { changes })
     }
 
     /// The cables to ask for, in an order they can be run in.
@@ -182,7 +191,7 @@ impl Plant {
             if request.power {
                 for inlet in 0..device_inlets(registry, &gear.kind).len() {
                     let inlet = inlet as u8;
-                    if self.link_at(End::Inlet { gear: id, inlet }).is_none() {
+                    if self.port_free(End::Inlet { gear: id, inlet }) {
                         needs.push(Need::Cord { gear: id, inlet });
                     }
                 }
@@ -219,6 +228,8 @@ impl Plant {
                 for (id, link) in self.links() {
                     if let End::Inlet { gear: at, inlet } = link.b
                         && at == gear
+                        && self.being_replaced_by(id).is_none()
+                        && self.staged_at(link.b).is_none()
                     {
                         found.insert(Need::Cord { gear, inlet }, id);
                     }
@@ -230,7 +241,9 @@ impl Plant {
                         .iter()
                         .any(|e| matches!(e, End::Net { gear: at, .. } if *at == gear))
                 });
-                if let (Some((id, _)), None) = (cables.next(), cables.next()) {
+                if let (Some((id, _)), None) = (cables.next(), cables.next())
+                    && self.being_replaced_by(id).is_none()
+                {
                     found.insert(Need::Network { gear }, id);
                 }
             }
@@ -317,8 +330,7 @@ impl Plant {
                 }
             }
             plan.rows.sort_by_key(|r| r.need);
-            plan.remove = pull.values().copied().collect();
-            plan.remove.sort_unstable();
+            plan.replaces = pull;
             return plan;
         }
     }
@@ -389,7 +401,7 @@ impl Plant {
         let strips = trial.strip_loads(registry, request);
         BulkPlan {
             rows,
-            remove: Vec::new(),
+            replaces: BTreeMap::new(),
             strips,
         }
     }
@@ -440,7 +452,7 @@ impl Plant {
     fn planned_watts(&self, registry: &Registry) -> BTreeMap<u32, [u32; 3]> {
         let mut loads: BTreeMap<u32, [u32; 3]> = BTreeMap::new();
         let mut outlets: BTreeMap<u32, Vec<super::Outlet>> = BTreeMap::new();
-        for (_, link) in self.links() {
+        for link in self.cables_to_be() {
             let (End::Outlet { pdu, outlet }, End::Inlet { gear, .. }) = (link.a, link.b) else {
                 continue;
             };
@@ -583,7 +595,7 @@ impl Plant {
         need: Need,
     ) -> Self {
         let own = self.redoable(request).get(&need).copied();
-        let mut trial = self.without(plan.remove.iter().copied().chain(own));
+        let mut trial = self.without(plan.replaces.values().copied().chain(own));
         for row in plan.rows.iter().filter(|r| r.need != need && !r.left_out) {
             if let Some((spec, _)) = &row.cable {
                 let _ = trial.try_run(registry, campus, spec);
@@ -708,7 +720,7 @@ impl Plant {
                         hookup,
                         port: number,
                     };
-                    if self.link_at(end).is_none() {
+                    if self.port_free(end) {
                         // Internet lines are told apart from equipment.
                         add(u32::MAX - hookup, port.port, port.speed_mbps, end);
                     }
@@ -724,7 +736,7 @@ impl Plant {
                     gear: other,
                     port: port as u16,
                 };
-                if self.link_at(end).is_none() {
+                if self.port_free(end) {
                     add(other, spec.port, spec.speed_mbps, end);
                 }
             }
@@ -766,6 +778,9 @@ impl Plant {
         links
             .iter()
             .map(|&id| {
+                if trial.being_replaced_by(id).is_some() {
+                    return (id, None);
+                }
                 let Some(old) = trial.links.remove(&id) else {
                     return (id, None);
                 };

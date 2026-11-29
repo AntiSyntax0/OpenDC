@@ -297,7 +297,7 @@ impl Hud {
                     .and_then(|id| plant.item(id))
                     .is_some_and(|g| g.place != Place::Store),
             };
-            there && plant.link_at(end).is_none()
+            there && plant.port_free(end)
         };
         if state.first.is_some_and(|e| !usable(e)) {
             state.cancel_cable();
@@ -763,6 +763,12 @@ fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> 
             text = format!("{text} {}", strings.get("ui.port.pending"));
         }
     }
+    if let Some((_, waiting)) = plant.staged_at(end) {
+        let new = &waiting.link;
+        let other = if new.a == end { new.b } else { new.a };
+        let other = end_label(strings, world.game, other);
+        text = format!("{text}. {}", strings.with("ui.port.kept", &other));
+    }
     text
 }
 
@@ -794,7 +800,9 @@ fn ports_of(
         face,
         cable: plant
             .link_at(end)
-            .map(|(_, l)| (cable_color(medium_of(registry, &l.cable)), l.installed)),
+            .map(|(_, l)| (l, l.installed))
+            .or_else(|| plant.staged_at(end).map(|(_, s)| (&s.link, false)))
+            .map(|(l, installed)| (cable_color(medium_of(registry, &l.cable)), installed)),
     };
     let mut ports: Vec<(&'static str, End, PortLook)> = Vec::new();
     // Where the network ports start, after a gap.

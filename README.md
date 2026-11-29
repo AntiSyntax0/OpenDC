@@ -123,9 +123,12 @@ the map. The window also has a list with search, filters and select all. On
 prefer. The preview puts two power supplies on two sides, where you have two
 panels, and shares the load; change or leave out any line before you run it.
 **Redo** plans cables that are already there again. **Unplug** and **Replace**
-work on many cables at once. Redo and changing to another kind of cable pull the
-old ones at once, so expect an outage until the new ones are in. At the Expert
-level nothing is suggested: you choose each outlet, port, panel place and phase.
+work on many cables at once. With Redo or a change of cable kind, each old cable
+stays in until the technician changes over to the new one, one at a time. A
+server with two supplies stays up while its cords move; one with a single supply
+or network cable drops it for a couple of minutes, or somewhat longer where
+cables trade ports. Call off a waiting cable in **Unplug**. At the Expert level
+nothing is suggested: you choose each outlet, port, panel place and phase.
 
 A technician drives out and works through your jobs one at a time. Orders can be
 queued while paused. Watch the loads: an overloaded breaker trips after a while

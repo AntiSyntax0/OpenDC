@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
-use crate::plant::{Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
+use crate::plant::{
+    CableChange, Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant,
+};
 use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, Shop};
 use crate::{Complexity, GameState, Money, ScriptAction};
@@ -341,10 +343,10 @@ pub enum Command {
     ReplaceCables {
         links: Vec<u32>,
     },
-    /// Pulls some cables and runs others, all at once or not at all.
+    /// Changes cables as one job, all of it or none. A cable that another is
+    /// to replace stays in until the technician changes over to the new one.
     Recable {
-        remove: Vec<u32>,
-        links: Vec<LinkSpec>,
+        changes: Vec<CableChange>,
     },
     /// Something a mod's script asked for.
     Script {
@@ -1252,10 +1254,9 @@ impl GameState {
                 cost = plant.replace_cables(registry, &self.campus, &mut shop, when, links)?;
                 plant.claim();
             }
-            Command::Recable { remove, links } => {
-                plant.disconnect(remove)?;
+            Command::Recable { changes } => {
                 let when = (self.date(), self.tick());
-                cost = plant.connect(registry, &self.campus, &mut shop, when, links)?;
+                cost = plant.recable(registry, &self.campus, &mut shop, when, changes)?;
             }
             &Command::Move { gear, place } => {
                 let placement = Placement { gear, place };

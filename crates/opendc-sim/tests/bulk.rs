@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common::*;
 use opendc_sim::plant::{
-    BulkPlan, BulkRequest, Choice, DeviceState, End, Facing, LinkSpec, Need, Place,
+    BulkPlan, BulkRequest, CableChange, Choice, DeviceState, End, Facing, LinkSpec, Need, Place,
 };
 use opendc_sim::{Command, CommandError as E, GameState};
 
@@ -322,18 +322,19 @@ fn recabling_happens_all_at_once_or_not_at_all() {
     };
     let mut wrong = cord.clone();
     wrong.cable = id("cable/cord_c19");
-    let error = world.refused(Command::Recable {
-        remove: vec![old],
-        links: vec![wrong],
-    });
+    let error = world.refused(change(old, wrong));
     assert_eq!(error, E::WrongInlet);
-    world.apply(Command::Recable {
-        remove: vec![old],
-        links: vec![cord],
-    });
-    assert!(world.game().plant().link(old).is_none());
+    world.apply(change(old, cord));
+    // Nothing comes out until the new cable is there to go in.
+    assert!(world.game().plant().link(old).unwrap().works());
+    assert!(world.game().plant().being_replaced_by(old).is_some());
+    let again = LinkSpec::new(end, end, id("cable/cord_c13"));
+    assert_eq!(world.refused(change(old, again)), E::UpkeepWaiting);
     world.settle();
-    assert!(world.game().plant().link_at(end).unwrap().1.installed);
+    let plant = world.game().plant();
+    assert!(plant.link(old).is_none());
+    assert!(plant.staged().next().is_none());
+    assert!(plant.link_at(end).unwrap().1.installed);
 }
 
 #[test]
@@ -387,8 +388,8 @@ fn redoing_moves_cables_and_keeps_those_with_nowhere_else_to_go() {
     let mut request = everything(&sides.room, &[]);
     request.redo = true;
     let found = plan(&sides.room.world, &request, &BTreeMap::new(), true);
-    assert_eq!(found.remove.len(), found.specs().len());
-    assert!(!found.remove.is_empty());
+    assert_eq!(found.replaces.len(), found.specs().len());
+    assert!(!found.replaces.is_empty());
     let server = sides.room.servers[0];
     // One that is left out keeps the cable it has.
     let need = Need::Cord {
@@ -407,7 +408,7 @@ fn redoing_moves_cables_and_keeps_those_with_nowhere_else_to_go() {
             inlet: 1,
         })
         .unwrap();
-    assert!(!kept.remove.contains(&stays));
+    assert!(!kept.replaces.values().any(|&c| c == stays));
     let command = kept.command().unwrap();
     let quote = sides
         .room
@@ -417,7 +418,7 @@ fn redoing_moves_cables_and_keeps_those_with_nowhere_else_to_go() {
     assert_eq!(quote.error, None);
     // With no suggestions, nothing comes out until something is chosen.
     let by_hand = plan(&sides.room.world, &request, &BTreeMap::new(), false);
-    assert!(by_hand.remove.is_empty());
+    assert!(by_hand.replaces.is_empty());
     assert!(by_hand.command().is_none());
     assert!(by_hand.rows.iter().any(|r| r.need == need));
     sides.room.world.apply(found.command().unwrap());
@@ -449,5 +450,332 @@ fn many_cables_can_be_changed_to_another_sort() {
             .plant()
             .bulk_swap(&world.registry, game.campus(), &cables, &id(cable));
         assert!(swaps.iter().all(|s| s.1.is_none()), "{cable}: {swaps:?}");
+    }
+}
+
+fn change(old: u32, link: LinkSpec) -> Command {
+    Command::Recable {
+        changes: vec![CableChange {
+            link,
+            replaces: Some(old),
+        }],
+    }
+}
+
+fn cable_on(world: &World, end: End) -> (u32, LinkSpec) {
+    let (number, link) = world.game().plant().link_at(end).unwrap();
+    let mut spec = LinkSpec::new(link.a, link.b, link.cable.clone());
+    spec.modules.clone_from(&link.modules);
+    (number, spec)
+}
+
+/// Passes time until every job is done, calling `look` after each minute, and
+/// returns how many minutes that took.
+fn watch(world: &mut World, mut look: impl FnMut(&World)) -> u64 {
+    for minute in 0..20 * DAY {
+        if world.game().plant().jobs().next().is_none() {
+            return minute;
+        }
+        world.run(1);
+        look(world);
+    }
+    panic!(
+        "never done: {:?}",
+        world.game().plant().jobs().collect::<Vec<_>>()
+    );
+}
+
+fn all_running(world: &World, servers: &[u32]) {
+    let flow = world.game().power_flow(&world.registry);
+    for server in servers {
+        assert_eq!(
+            flow.devices[server].state,
+            DeviceState::Running,
+            "at {}",
+            world.game().tick()
+        );
+    }
+}
+
+/// How many of the servers' power sockets have a cord that gets through.
+fn cords_at_work(world: &World, server: u32) -> usize {
+    world
+        .game()
+        .plant()
+        .links()
+        .filter(|(_, l)| matches!(l.b, End::Inlet { gear, .. } if gear == server) && l.works())
+        .count()
+}
+
+#[test]
+fn moving_to_two_sides_never_leaves_a_server_without_power() {
+    // As the room begins, both supplies of each server are on one strip, and
+    // the second strip has no circuit yet.
+    let mut sides = sides();
+    let mut request = everything(&sides.room, &[sides.pdu_b]);
+    request.redo = true;
+    request.network = false;
+    let found = plan(&sides.room.world, &request, &BTreeMap::new(), true);
+    assert!(
+        found
+            .rows
+            .iter()
+            .any(|r| matches!(r.need, Need::Feed { .. })),
+        "{found:?}"
+    );
+    assert!(!found.replaces.is_empty());
+    let servers = sides.room.servers.clone();
+    let world = &mut sides.room.world;
+    world.run(30);
+    all_running(world, &servers);
+    world.apply(found.command().unwrap());
+    watch(world, |world| {
+        all_running(world, &servers);
+        for &server in &servers {
+            assert!(cords_at_work(world, server) >= 1, "{}", world.game().tick());
+        }
+    });
+    for &server in &servers {
+        assert_ne!(
+            panel_behind(world.game(), server, 0),
+            panel_behind(world.game(), server, 1)
+        );
+    }
+}
+
+#[test]
+fn two_cords_that_trade_places_leave_each_server_a_supply() {
+    let sides = cabled_on_two_sides();
+    let servers = sides.room.servers.clone();
+    let mut world = sides.room.world;
+    world.run(30);
+    let [one, two] = [0, 1].map(|i| {
+        let end = End::Inlet {
+            gear: servers[i],
+            inlet: 0,
+        };
+        cable_on(&world, end)
+    });
+    let mut first = one.1.clone();
+    first.a = two.1.a;
+    let mut second = two.1.clone();
+    second.a = one.1.a;
+    world.apply(Command::Recable {
+        changes: vec![
+            CableChange {
+                link: first.clone(),
+                replaces: Some(one.0),
+            },
+            CableChange {
+                link: second.clone(),
+                replaces: Some(two.0),
+            },
+        ],
+    });
+    watch(&mut world, |world| all_running(world, &servers));
+    assert_eq!(cable_on(&world, first.b).1.a, first.a);
+    assert_eq!(cable_on(&world, second.b).1.a, second.a);
+}
+
+#[test]
+fn two_network_cables_that_trade_places_are_out_only_for_a_moment() {
+    let sides = cabled_on_two_sides();
+    let servers = sides.room.servers.clone();
+    let mut world = sides.room.world;
+    let ends: Vec<(u32, LinkSpec)> = servers
+        .iter()
+        .map(|&server| {
+            let (number, _) = world
+                .game()
+                .plant()
+                .links()
+                .find(|(_, l)| {
+                    [l.a, l.b]
+                        .iter()
+                        .any(|e| matches!(e, End::Net { gear, .. } if *gear == server))
+                })
+                .unwrap();
+            let link = world.game().plant().link(number).unwrap();
+            (number, LinkSpec::new(link.a, link.b, link.cable.clone()))
+        })
+        .collect();
+    let port = |spec: &LinkSpec| {
+        let at_switch = |e: &End| e.gear() == Some(sides.room.switch);
+        if at_switch(&spec.a) { spec.a } else { spec.b }
+    };
+    let moved = |spec: &LinkSpec, to: End| {
+        let mut spec = spec.clone();
+        if spec.a.gear() == Some(sides.room.switch) {
+            spec.a = to;
+        } else {
+            spec.b = to;
+        }
+        spec
+    };
+    let changes = vec![
+        CableChange {
+            link: moved(&ends[0].1, port(&ends[1].1)),
+            replaces: Some(ends[0].0),
+        },
+        CableChange {
+            link: moved(&ends[1].1, port(&ends[0].1)),
+            replaces: Some(ends[1].0),
+        },
+    ];
+    world.apply(Command::Recable { changes });
+    let mut out = [0u32; 2];
+    watch(&mut world, |world| {
+        for (i, &server) in servers.iter().enumerate() {
+            let linked = world.game().plant().links().any(|(_, l)| {
+                l.works()
+                    && [l.a, l.b]
+                        .iter()
+                        .any(|e| matches!(e, End::Net { gear, .. } if *gear == server))
+            });
+            out[i] += u32::from(!linked);
+        }
+    });
+    world.run(5);
+    assert!(out.iter().all(|&m| (1..=12).contains(&m)), "{out:?}");
+}
+
+#[test]
+fn a_waiting_change_can_be_called_off_or_overtaken() {
+    let sides = cabled_on_two_sides();
+    let servers = sides.room.servers.clone();
+    let mut world = sides.room.world;
+    let end = End::Inlet {
+        gear: servers[0],
+        inlet: 0,
+    };
+    let (old, cord) = cable_on(&world, end);
+    let spares = |world: &World| world.game().plant().spares().map(|(_, n)| n).sum::<u32>();
+
+    // Its ports are spoken for.
+    world.apply(change(old, cord.clone()));
+    let new = world.game().plant().being_replaced_by(old).unwrap();
+    assert!(!world.game().plant().port_free(end));
+
+    // Called off: what is in stays, and the parts are spares.
+    world.apply(Command::Disconnect { links: vec![new] });
+    world.settle();
+    assert!(world.game().plant().link(old).unwrap().works());
+    assert!(world.game().plant().staged().next().is_none());
+    let after_one = spares(&world);
+    assert!(after_one >= 1);
+
+    // The old one pulled by hand: the new one still goes in.
+    world.apply(change(old, cord.clone()));
+    world.apply(Command::Disconnect { links: vec![old] });
+    assert_eq!(
+        world.refused(Command::Connect {
+            links: vec![cord.clone()]
+        }),
+        E::PortTaken
+    );
+    world.settle();
+    assert!(world.game().plant().link_at(end).unwrap().1.works());
+
+    // The equipment taken out: the change goes with it.
+    let (old, cord) = cable_on(&world, end);
+    world.apply(change(old, cord));
+    world.apply(Command::Remove {
+        gear: vec![servers[0]],
+    });
+    assert!(world.game().plant().staged().next().is_none());
+    world.settle();
+}
+
+#[test]
+fn both_supplies_of_a_server_are_never_out_at_once_even_with_a_quick_crew() {
+    let sides = cabled_on_two_sides();
+    let server = sides.room.servers[0];
+    let servers = sides.room.servers.clone();
+    let mut world = sides.room.world;
+    for _ in 0..3 {
+        world.apply(Command::Hire {
+            role: id("staff/senior_technician"),
+        });
+    }
+    world.run(30);
+    // Each of its two cords moves to a free outlet of the same strip.
+    let mut taken = BTreeSet::new();
+    let changes = [0, 1].map(|inlet| {
+        let end = End::Inlet {
+            gear: server,
+            inlet,
+        };
+        let (old, mut link) = cable_on(&world, end);
+        let pdu = link.a.gear().unwrap();
+        let free = (0..24)
+            .map(|outlet| End::Outlet { pdu, outlet })
+            .find(|&e| world.game().plant().port_free(e) && !taken.contains(&e))
+            .unwrap();
+        taken.insert(free);
+        link.a = free;
+        CableChange {
+            link,
+            replaces: Some(old),
+        }
+    });
+    world.apply(Command::Recable {
+        changes: changes.to_vec(),
+    });
+    watch(&mut world, |world| {
+        all_running(world, &servers);
+        assert!(cords_at_work(world, server) >= 1, "{}", world.game().tick());
+    });
+}
+
+#[test]
+fn a_move_never_costs_a_cable_that_a_waiting_change_wanted_the_port_of() {
+    let sides = cabled_on_two_sides();
+    let servers = sides.room.servers.clone();
+    let mut world = sides.room.world;
+    // The first server's cord is to move to the outlet the second's is in, and
+    // the second's to a free one.
+    let [one, two] = [0, 1].map(|i| {
+        let end = End::Inlet {
+            gear: servers[i],
+            inlet: 0,
+        };
+        cable_on(&world, end)
+    });
+    let pdu = two.1.a.gear().unwrap();
+    let free = (0..24)
+        .map(|outlet| End::Outlet { pdu, outlet })
+        .find(|&e| world.game().plant().port_free(e))
+        .unwrap();
+    let mut first = one.1.clone();
+    first.a = two.1.a;
+    let mut second = two.1.clone();
+    second.a = free;
+    world.apply(Command::Recable {
+        changes: vec![
+            CableChange {
+                link: first,
+                replaces: Some(one.0),
+            },
+            CableChange {
+                link: second,
+                replaces: Some(two.0),
+            },
+        ],
+    });
+    // The second server moves before either change is made.
+    let place = Place::Rack {
+        rack: sides.room.rack,
+        unit: 20,
+    };
+    world.apply_any(Command::Move {
+        gear: servers[1],
+        place,
+    });
+    assert!(world.game().plant().staged().next().is_none());
+    world.settle();
+    for (number, end) in [(one.0, one.1.a), (two.0, two.1.a)] {
+        let link = world.game().plant().link(number).unwrap();
+        assert!(link.installed);
+        assert_eq!(link.a, end);
     }
 }

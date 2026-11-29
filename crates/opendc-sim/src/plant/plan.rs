@@ -46,7 +46,7 @@ impl Plant {
                     gear,
                     inlet: inlet as u8,
                 };
-                if trial.link_at(end).is_some() {
+                if !trial.port_free(end) {
                     continue;
                 }
                 let cord = registry.cable.iter().find(|(_, c)| {

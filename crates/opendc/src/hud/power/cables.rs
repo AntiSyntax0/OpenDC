@@ -31,6 +31,13 @@ pub fn cable_state(strings: &Strings, world: &World<'_>, id: u32, link: &Link) -
         let text = waiting(Task::Cable(id)).unwrap_or_else(|| strings.get("ui.state.queued"));
         return (text, false);
     }
+    if let Some(new) = plant.being_replaced_by(id) {
+        let mut text = strings.get("ui.cables.changing");
+        if let Some(wait) = waiting(Task::Recable(new)) {
+            text = format!("{text}: {wait}");
+        }
+        return (text, false);
+    }
     if plant.replacing_cable(id) {
         let mut text = strings.get("ui.cables.replacing");
         if let Some(wait) = waiting(Task::Replace(id)) {

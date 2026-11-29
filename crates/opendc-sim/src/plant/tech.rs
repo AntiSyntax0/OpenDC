@@ -3,14 +3,13 @@
 //! builders or for a provider is passed over.
 
 use opendc_data::Registry;
-use opendc_data::defs::TrayCarries;
 use opendc_data::geom::Tile;
 use serde::{Deserialize, Serialize};
 
-use super::{End, Job, Kind, Place, Plant, Stock, replacement};
+use super::{End, Job, Kind, Link, Place, Plant, Stock, replacement};
 use crate::campus::{
     CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Caller, Campus, CrewPhase,
-    Piece, Street, TraySlot,
+    Piece, Street,
 };
 use crate::server::Slot;
 
@@ -40,6 +39,8 @@ pub enum Task {
     Replace(u32),
     /// Testing a cable.
     TestCable(u32),
+    /// Changing over to a cable that is waiting to take another's place.
+    Recable(u32),
 }
 
 /// Something the technician finished that others need to hear of.
@@ -122,9 +123,10 @@ impl Plant {
                 }
                 _ => INSTALL_MINUTES_DEVICE,
             },
-            Task::Cable(id) | Task::Replace(id) => {
+            Task::Cable(id) | Task::Replace(id) | Task::Recable(id) => {
                 let medium = self
                     .link(id)
+                    .or_else(|| self.staged.get(&id).map(|s| &s.link))
                     .and_then(|l| registry.cable.get(&l.cable))
                     .map(|c| super::LinkClass::of(c.spec.item.medium));
                 match medium {
@@ -226,51 +228,62 @@ impl Plant {
                 }
                 Place::Yard { .. } | Place::Store => None,
             },
-            Task::Cable(id) => {
-                let link = self.link(id)?;
-                if !link.has_parts {
-                    return Some(Wait::Parts);
-                }
-                for end in [link.a, link.b] {
-                    match end {
-                        End::Uplink { hookup, .. } | End::Utility { hookup } => {
-                            if campus.hookup(hookup).is_none_or(|h| h.active.is_none()) {
-                                return Some(Wait::Provider);
-                            }
-                        }
-                        _ => {
-                            if !end.gear().is_some_and(installed) {
-                                return Some(Wait::Equipment);
-                            }
-                        }
+            Task::Cable(id) => self.cable_wait(campus, self.link(id)?),
+            Task::Recable(id) => self.recable_wait(campus, id),
+        }
+    }
+
+    /// What a cable that is to be run is waiting for.
+    pub(super) fn cable_wait(&self, campus: &Campus, link: &Link) -> Option<Wait> {
+        // What is in a rack that is being moved waits for the rack.
+        let up = |id: u32| self.item(id).is_some_and(|g| g.installed);
+        let installed = |id: u32| up(id) && self.rack_of(id).is_none_or(up);
+        if !link.has_parts {
+            return Some(Wait::Parts);
+        }
+        for end in [link.a, link.b] {
+            match end {
+                End::Uplink { hookup, .. } | End::Utility { hookup } => {
+                    if campus.hookup(hookup).is_none_or(|h| h.active.is_none()) {
+                        return Some(Wait::Provider);
                     }
                 }
-                let carries = if link.breaker.is_some() {
-                    TrayCarries::Power
-                } else {
-                    TrayCarries::Data
-                };
-                let mount = link.mount?;
-                let unbuilt = link.route.iter().any(|&tile| {
-                    let slot = TraySlot {
-                        tile,
-                        mount,
-                        carries,
-                    };
-                    campus.tray(slot).is_none_or(|t| t.todo > 0)
-                });
-                unbuilt.then_some(Wait::Builders)
+                _ => {
+                    if !end.gear().is_some_and(installed) {
+                        return Some(Wait::Equipment);
+                    }
+                }
             }
         }
+        (!Self::trays_built(campus, link)).then_some(Wait::Builders)
     }
 
     /// The first task that can be done now.
     fn next_task(&self, campus: &Campus) -> Option<Task> {
-        self.jobs
-            .iter()
-            .flat_map(|w| &w.tasks)
-            .map(|&(task, _)| task)
-            .find(|&task| self.waits_for(campus, task).is_none())
+        let ready = || {
+            self.jobs
+                .iter()
+                .flat_map(|w| &w.tasks)
+                .map(|&(task, _)| task)
+                .filter(|&task| self.waits_for(campus, task).is_none())
+        };
+        // A cable that was pulled early for a change is out until the one to
+        // take over from it is in, so that comes before anything.
+        let urgency = |task| match task {
+            Task::Recable(id) => Some(self.recable_urgency(id)),
+            _ => None,
+        };
+        if let Some(task) = ready().find(|&t| urgency(t) == Some(0)) {
+            return Some(task);
+        }
+        let first = ready().next()?;
+        if urgency(first).is_none() {
+            return Some(first);
+        }
+        // Among changes of cable, the order is the one with least time out.
+        ready()
+            .filter(|&t| urgency(t).is_some())
+            .min_by_key(|&t| urgency(t))
     }
 
     /// Where the work of a task is done.
@@ -280,8 +293,10 @@ impl Plant {
             | Task::Ticket { gear: id, .. }
             | Task::Swap { gear: id, .. }
             | Task::Upkeep { gear: id, .. } => self.tile_of(id),
-            Task::Cable(id) | Task::Replace(id) | Task::TestCable(id) => {
-                let link = self.link(id)?;
+            Task::Cable(id) | Task::Replace(id) | Task::TestCable(id) | Task::Recable(id) => {
+                let link = self
+                    .link(id)
+                    .or_else(|| self.staged.get(&id).map(|s| &s.link))?;
                 [link.a, link.b].into_iter().find_map(|end| match end {
                     End::Uplink { hookup, .. } => campus.indoor_end(hookup),
                     // A feed is wired in at the panel.
@@ -406,6 +421,13 @@ impl Plant {
         if *left > 0 {
             return None;
         }
+        if self.still_settling(task) {
+            let found = self.jobs.iter_mut().flat_map(|w| &mut w.tasks);
+            for (_, left) in found.filter(|(t, _)| *t == task) {
+                *left = 1;
+            }
+            return None;
+        }
         self.drop_task(task);
         match task {
             Task::Install(id) => {
@@ -419,6 +441,7 @@ impl Plant {
                 }
             }
             Task::Replace(id) => self.cable_replaced(id),
+            Task::Recable(id) => self.recabled(id),
             Task::TestCable(id) => return Some(Done::Tested(id)),
             Task::Upkeep { gear, job } => return Some(Done::Upkeep { gear, job }),
             Task::Ticket { number, .. } => return Some(Done::Ticket(number)),

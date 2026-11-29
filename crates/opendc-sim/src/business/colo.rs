@@ -438,7 +438,7 @@ fn power_up(ground: &mut Ground<'_>, gear: u32) -> Result<(), Waiting> {
     };
     let inlets = device_inlets(ground.registry, &item.kind).len() as u8;
     let end = End::Inlet { gear, inlet: 0 };
-    if inlets == 0 || plant.link_at(end).is_some() {
+    if inlets == 0 || !plant.port_free(end) {
         return Ok(());
     }
     let rack = plant.rack_of(gear);
@@ -455,7 +455,7 @@ fn power_up(ground: &mut Ground<'_>, gear: u32) -> Result<(), Waiting> {
         let count = device_outlets(ground.registry, plant.region(), &part).len();
         for outlet in 0..count as u16 {
             let from = End::Outlet { pdu, outlet };
-            if plant.link_at(from).is_none() {
+            if plant.port_free(from) {
                 tries.push((from, end));
             }
         }
@@ -470,7 +470,7 @@ fn plug_in(ground: &mut Ground<'_>, gear: u32) -> Result<(), Waiting> {
         return Ok(());
     };
     let ports = device_ports(ground.registry, &item.kind).len() as u16;
-    let cabled = (0..ports).any(|port| plant.link_at(End::Net { gear, port }).is_some());
+    let cabled = (0..ports).any(|port| !plant.port_free(End::Net { gear, port }));
     if ports == 0 || cabled {
         return Ok(());
     }
@@ -487,8 +487,7 @@ fn plug_in(ground: &mut Ground<'_>, gear: u32) -> Result<(), Waiting> {
             continue;
         };
         let free = device_ports(ground.registry, &item.kind).len() as u16;
-        let open =
-            (0..free).filter(|&port| plant.link_at(End::Net { gear: switch, port }).is_none());
+        let open = (0..free).filter(|&port| plant.port_free(End::Net { gear: switch, port }));
         for far in open {
             for port in 0..ports {
                 tries.push((

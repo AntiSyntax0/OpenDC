@@ -15,6 +15,7 @@ mod power;
 mod relocate;
 mod route;
 mod specs;
+mod staged;
 mod tech;
 mod wear;
 
@@ -54,6 +55,7 @@ pub use specs::{
     DevicePort, InletInfo, LinkClass, Outlet, cage_fits, device_inlets, device_outlets,
     device_ports,
 };
+pub use staged::{CableChange, Staged};
 pub use tech::{Done, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
 use wear::replacement;
 pub use wear::{CableFault, Checked, SWAP_PAUSE_MINUTES, WEAR_OF, wear_chance};
@@ -313,6 +315,9 @@ pub struct Plant {
     free_store: u16,
     gear: BTreeMap<u32, Gear>,
     links: BTreeMap<u32, Link>,
+    /// New cables waiting to take the place of ones that are in.
+    #[serde(default)]
+    staged: BTreeMap<u32, Staged>,
     /// Cables, modules and breakers on hand and not spoken for.
     spares: BTreeMap<Stock, u32>,
     /// How worn the drives in servers are, by server and slot. One that is
@@ -409,6 +414,7 @@ impl Plant {
             free_store,
             gear: BTreeMap::new(),
             links: BTreeMap::new(),
+            staged: BTreeMap::new(),
             spares: BTreeMap::new(),
             wear: BTreeMap::new(),
             shelf: BTreeMap::new(),

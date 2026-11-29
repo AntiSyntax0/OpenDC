@@ -93,7 +93,8 @@ impl Plant {
         mount: TrayMount,
     ) -> BTreeMap<Tile, u32> {
         let mut used = BTreeMap::new();
-        for link in self.links.values() {
+        let staged = self.staged.values().map(|s| &s.link);
+        for link in self.links.values().chain(staged) {
             let class = registry.cable.get(&link.cable).map(|c| c.spec.item.medium);
             let power = matches!(
                 class,

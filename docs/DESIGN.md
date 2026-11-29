@@ -1013,13 +1013,50 @@ what comes next.
   breaker, which starts as the largest that fits.
 - Replace: new cables of the same kinds (one job, swapped one at a time), or
   another kind of network cable between the same ports.
-- Redo and changing kind pull all the old cables at once, so what they served is
-  down until the new ones are in. The window says so. Nothing yet swaps them
-  piece by piece.
+- Redo and changing kind keep downtime short: see the next section. (As first
+  released, they pulled all the old cables at once.)
 - One request may ask for 1,024 cables (it was 256).
-- The save layout did not change.
+- The save layout did not change with bulk cabling itself (the changeovers below
+  raised it to 14).
 - The classical track in place of "Spring" is **Morning Mood**, the opening
   theme from Grieg's Peer Gynt.
+
+### Answers: changing cables with little downtime
+
+- Bulk changes and blueprint changes are to cause as little downtime as
+  possible, as long as nobody has to start a new save.
+
+### Changing cables as built (Claude's choices)
+
+- A new cable that takes another's place, or needs a port another is leaving,
+  waits. The old one stays in and at work. The new one's ports and tray space are
+  kept for it, and its parts are ordered at once.
+- The technician changes over one cable at a time: the old comes out as the new
+  goes in, and the new one takes two minutes to come into use.
+- A changeover waits until its parts are in, trays are built and any provider
+  line is up. It also waits for what the new place needs to be as good as the
+  old: a strip with a circuit, a switch with power and a way onward. New
+  circuits and links in the same job are therefore run first. A strip that has no
+  circuit and none on the way holds its cords back until it gets one.
+- A machine is not cut again while another of its supplies or links is still
+  coming into use, however fast the crew is. Cables between switches and to
+  providers are changed one at a time in the same way.
+- Where cables trade ports, one has to come out first. The technician does that
+  only when every cable that has to follow is ready, picks a cord whose machine
+  has another supply where there is one, and puts in what takes over before
+  doing anything else.
+- Not every change can be free of downtime. A machine with one supply or one
+  network cable loses it for about two minutes, or somewhat longer in a trade of
+  ports. So does everything behind a switch whose only supply or way out changes.
+- A waiting cable can be called off in the Unplug tab, and the old one stays.
+  Unplugging the old one by hand leaves the new one to go in. Taking out or
+  moving equipment a waiting cable leads to calls it off, as does moving
+  something whose own cable it was going to take a port from.
+- Circuits and feeders are not changed this way.
+- Blueprints and other later bulk changes are to use the same changeovers.
+- The save layout changed (version 14). Older saves load. A Redo that was under
+  way in an older save has its old cables out already and finishes as before.
+  Builds from before this cannot load a version 14 save.
 
 ### Answers: planning mode
 

@@ -272,6 +272,8 @@ impl Plant {
         for link in cables {
             self.unplug(link);
         }
+        self.call_off_where(|end| end.gear() == Some(id));
+        self.prune_staged();
         self.drop_task(Task::Install(id));
         if let Some(gear) = self.gear.get_mut(&id) {
             gear.place = Place::Store;
@@ -304,9 +306,16 @@ impl Plant {
         require(!links.is_empty(), E::NothingToDo)?;
         require(links.len() <= MAX_LINKS, E::TooMuchAtOnce)?;
         for &id in links {
-            require(self.links.contains_key(&id), E::UnknownLink)?;
-            self.unplug(id);
+            // A cable that is waiting to take another's place can be called
+            // off in the same way.
+            if self.staged.contains_key(&id) {
+                self.call_off(id);
+            } else {
+                require(self.links.contains_key(&id), E::UnknownLink)?;
+                self.unplug(id);
+            }
         }
+        self.prune_staged();
         self.claim();
         Ok(())
     }
@@ -323,7 +332,8 @@ impl Plant {
     ) -> Result<Money, E> {
         require(!specs.is_empty(), E::NothingToDo)?;
         require(
-            specs.len() <= MAX_RUN && self.links.len() + specs.len() <= MAX_LINKS,
+            specs.len() <= MAX_RUN
+                && self.links.len() + self.staged.len() + specs.len() <= MAX_LINKS,
             E::TooMuchAtOnce,
         )?;
         let mut tasks = Vec::new();
@@ -371,7 +381,8 @@ impl Plant {
     /// What waiting cables need that is neither spare nor on its way.
     fn shortage(&self, shop: &Shop) -> BTreeMap<Stock, u32> {
         let mut wanted: BTreeMap<Stock, u32> = BTreeMap::new();
-        for link in self.links.values().filter(|l| !l.has_parts) {
+        let staged = self.staged.values().map(|s| &s.link);
+        for link in self.links.values().chain(staged).filter(|l| !l.has_parts) {
             for stock in link_goods(link) {
                 *wanted.entry(stock).or_default() += 1;
             }
@@ -414,7 +425,13 @@ impl Plant {
 
     /// Sets spare parts aside for the cables that wait for them, oldest first.
     pub(crate) fn claim(&mut self) {
-        for link in self.links.values_mut().filter(|l| !l.has_parts) {
+        let staged = self.staged.values_mut().map(|s| &mut s.link);
+        for link in self
+            .links
+            .values_mut()
+            .chain(staged)
+            .filter(|l| !l.has_parts)
+        {
             let mut needed: BTreeMap<Stock, u32> = BTreeMap::new();
             for stock in link_goods(link) {
                 *needed.entry(stock).or_default() += 1;
@@ -463,7 +480,7 @@ impl Plant {
         }
         require(spec.via.len() <= MAX_VIA, E::TooMuchAtOnce)?;
         require(spec.via.iter().all(|&t| campus.contains(t)), E::OutsideSite)?;
-        let free = |end: End| require(self.link_at(end).is_none(), E::PortTaken);
+        let free = |end: End| require(self.port_free(end), E::PortTaken);
         let placed = |id: u32| {
             let gear = self.item(id).ok_or(E::NoSuchGear)?;
             require(gear.place != Place::Store, E::NotMounted)?;
@@ -697,7 +714,7 @@ impl Plant {
                 match role(from)? {
                     Some(UnitRole::BatteryCabinet) => {
                         require(batteries, E::PortsDoNotMatch)?;
-                        require(self.link_at(source).is_none(), E::PortTaken)
+                        require(self.port_free(source), E::PortTaken)
                     }
                     Some(UnitRole::Generator) => {
                         require(target == Some(UnitRole::TransferSwitch), E::PortsDoNotMatch)

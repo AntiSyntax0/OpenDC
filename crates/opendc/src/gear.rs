@@ -136,6 +136,11 @@ fn task_label(strings: &Strings, game: &GameState, task: Task) -> Option<String>
             };
             strings.with(key, &end_label(strings, game, link.b))
         }
+        Task::Recable(id) => {
+            let (_, waiting) = game.plant().staged().find(|&(n, _)| n == id)?;
+            let end = end_label(strings, game, waiting.link.b);
+            strings.with("ui.tech.recabling", &end)
+        }
         Task::Cable(id) => {
             let link = game.plant().link(id)?;
             // The far end says most about which cable it is.

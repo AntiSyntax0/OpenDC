@@ -60,7 +60,7 @@ impl Plant {
                             gear: id,
                             inlet: inlet as u8,
                         };
-                        self.link_at(end).is_some()
+                        !self.port_free(end)
                     });
                     powered && !self.needs_network(registry, id)
                 }
@@ -75,6 +75,15 @@ impl Plant {
             return false;
         };
         if device_ports(registry, &gear.kind).is_empty() {
+            return false;
+        }
+        // One is on the way.
+        let coming = self.staged().any(|(_, s)| {
+            [s.link.a, s.link.b]
+                .iter()
+                .any(|e| matches!(e, End::Net { gear, .. } if *gear == id))
+        });
+        if coming && !matches!(gear.kind, Kind::Switch(_)) {
             return false;
         }
         match gear.kind {
@@ -330,7 +339,7 @@ impl Plant {
                 };
                 let free = (0..count)
                     .map(|port| End::Uplink { hookup, port })
-                    .find(|&end| self.link_at(end).is_none());
+                    .find(|&end| self.port_free(end));
                 far.extend(free.map(|end| (false, end, port.speed_mbps, port.port)));
             }
         }
@@ -402,7 +411,7 @@ impl Plant {
             let seen = found
                 .iter()
                 .any(|&(_, speed, shape)| speed == spec.speed_mbps && shape == spec.port);
-            if !seen && self.link_at(end).is_none() {
+            if !seen && self.port_free(end) {
                 found.push((port as u16, spec.speed_mbps, spec.port));
             }
         }

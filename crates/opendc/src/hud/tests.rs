@@ -954,6 +954,56 @@ fn the_cabling_window_draws_every_part_of_itself() {
 }
 
 #[test]
+fn a_waiting_change_of_cable_shows_and_can_be_called_off() {
+    use opendc_sim::plant::{CableChange, End, LinkSpec};
+    let mut h = built(include_str!("../../../../docs/examples/racks.toml"), 3000);
+    let rack = rack::standing_racks(h.clock.game())[0];
+    let mounted: Vec<u32> = h.clock.game().plant().mounted(rack).map(|g| g.0).collect();
+    // A new cable of the same kind between the same ports as one that is in.
+    let (old, link) = h
+        .clock
+        .game()
+        .plant()
+        .links()
+        .find(|(_, l)| matches!(l.b, End::Inlet { gear, .. } if mounted.contains(&gear)))
+        .map(|(id, l)| (id, LinkSpec::new(l.a, l.b, l.cable.clone())))
+        .unwrap();
+    let changes = vec![CableChange {
+        link,
+        replaces: Some(old),
+    }];
+    h.clock
+        .apply(&h.registry, &Command::Recable { changes })
+        .unwrap();
+    let new = h.clock.game().plant().being_replaced_by(old).unwrap();
+    h.hud.bulk.pick_only(mounted);
+    h.hud.bulk.tab = bulk::Tab::Unplug;
+    Screen::Cabling.open(&mut h.ui);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    let window = h.ui.window_rect(Screen::Cabling.id()).unwrap();
+    // The button at the foot unplugs all that is listed, the waiting one too.
+    let actions = h.click((window.x + 420, window.bottom() - 12));
+    assert!(
+        matches!(&actions[..], [Action::Issue(Command::Disconnect { links })]
+            if links.contains(&old) && links.contains(&new)),
+        "{actions:?}"
+    );
+    for tab in [bulk::Tab::Connect, bulk::Tab::Replace] {
+        h.hud.bulk.tab = tab;
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    }
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+    };
+    let link = h.clock.game().plant().link(old).unwrap();
+    let (state, _) = crate::hud::power::cable_state(&h.hud.strings, &world, old, link);
+    assert!(state.starts_with("New cable waiting"), "{state}");
+    assert!(crate::gear::tech_status(&h.hud.strings, h.clock.game()).is_some());
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
 fn equipment_is_picked_with_a_click_a_box_or_by_the_rack() {
     let mut h = built(include_str!("../../../../docs/examples/racks.toml"), 3000);
     let rack = rack::standing_racks(h.clock.game())[0];

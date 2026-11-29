@@ -47,7 +47,7 @@ pub fn class_of(a: End, b: End) -> LinkClass {
 /// apart they are. It is quick enough to ask of every port on screen.
 pub fn could_join(registry: &Registry, game: &GameState, a: End, b: End) -> bool {
     let plant = game.plant();
-    if a == b || plant.link_at(b).is_some() {
+    if a == b || !plant.port_free(b) {
         return false;
     }
     match (a, b) {

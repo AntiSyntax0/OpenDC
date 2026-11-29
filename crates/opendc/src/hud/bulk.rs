@@ -7,8 +7,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use opendc_data::Id;
 use opendc_data::defs::Medium;
 use opendc_sim::plant::{
-    BulkPlan, BulkRequest, Choice, End, Gear, Kind, Link, LinkClass, LinkSpec, Need, Place,
-    device_outlets,
+    BulkPlan, BulkRequest, CableChange, Choice, End, Gear, Kind, Link, LinkClass, LinkSpec, Need,
+    Place, Plant, device_outlets,
 };
 use opendc_sim::{Command, Complexity, Quote};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -144,6 +144,9 @@ fn fingerprint(world: &World<'_>, state: &BulkState) -> u64 {
     for (id, link) in game.plant().links() {
         (id, link.installed, link.on, &link.cable).hash(&mut hash);
     }
+    for (id, waiting) in game.plant().staged() {
+        (id, waiting.replaces, waiting.link.has_parts).hash(&mut hash);
+    }
     for (id, gear) in game.plant().gear() {
         (id, gear.installed, format!("{:?}", gear.place)).hash(&mut hash);
     }
@@ -196,10 +199,16 @@ fn kind_key(gear: &Gear) -> &'static str {
 /// equipment, of the sorts asked for.
 fn cables_of(world: &World<'_>, state: &BulkState) -> Vec<u32> {
     let picked = |end: End| end.gear().is_some_and(|g| state.picked.contains(&g));
-    world
-        .game
-        .plant()
+    let plant = world.game.plant();
+    // New cables that wait to go in are listed too, so that they can be
+    // called off.
+    let waiting = plant
+        .staged()
+        .filter(|_| state.tab == Tab::Unplug)
+        .map(|(id, s)| (id, &s.link));
+    plant
         .links()
+        .chain(waiting)
         .filter(|(_, l)| picked(l.a) || picked(l.b))
         .filter(|(_, l)| match (l.a, l.b) {
             (End::Outlet { .. }, _) | (End::Breaker { .. }, _) => state.power,
@@ -208,6 +217,17 @@ fn cables_of(world: &World<'_>, state: &BulkState) -> Vec<u32> {
         })
         .map(|(id, _)| id)
         .collect()
+}
+
+/// A cable that is in or on its way in, and whether it is one that waits to
+/// take another's place.
+fn waiting_or_in(plant: &Plant, id: u32) -> Option<(&Link, bool)> {
+    plant.link(id).map(|l| (l, false)).or_else(|| {
+        let mut waiting = plant.staged();
+        waiting
+            .find(|&(n, _)| n == id)
+            .map(|(_, s)| (&s.link, true))
+    })
 }
 
 /// The sorts of cable that network cables can be.
@@ -285,10 +305,14 @@ fn work_out(world: &World<'_>, state: &BulkState) -> Worked {
             .collect();
         if !worked.swaps.is_empty() {
             let command = Command::Recable {
-                remove: worked.swaps.keys().copied().collect(),
-                links: ticked
+                changes: ticked
                     .iter()
-                    .filter_map(|c| worked.swaps.get(c).cloned())
+                    .filter_map(|c| {
+                        worked.swaps.get(c).map(|new| CableChange {
+                            link: new.clone(),
+                            replaces: Some(*c),
+                        })
+                    })
                     .collect(),
             };
             worked.quote = Some(quoted(command));
@@ -538,7 +562,7 @@ impl Hud {
         self.bulk.strips.retain(there);
         self.bulk
             .unticked
-            .retain(|&link| plant.link(link).is_some());
+            .retain(|&link| waiting_or_in(plant, link).is_some());
     }
 
     /// The list of equipment, to pick from or to prefer.
@@ -805,13 +829,13 @@ impl Hud {
             .iter()
             .filter(|r| !r.left_out && r.cable.is_none() && !has_cable(r.need))
             .count();
-        let mut summary = if plan.remove.is_empty() {
+        let mut summary = if plan.replaces.is_empty() {
             strings.with("ui.bulk.summary", &count.to_string())
         } else {
             fill(
                 strings,
-                "ui.bulk.summary_pull",
-                &[&count.to_string(), &plan.remove.len().to_string()],
+                "ui.bulk.summary_change",
+                &[&count.to_string(), &plan.replaces.len().to_string()],
             )
         };
         if missing > 0 {
@@ -823,7 +847,6 @@ impl Hud {
         let error = worked.quote.as_ref().and_then(|q| q.1.error);
         let (summary, color) = match error {
             Some(error) => (strings.get(error.key()), theme::WARNING),
-            None if !plan.remove.is_empty() => (summary, theme::WARNING),
             None => (summary, theme::TEXT),
         };
         let summary = pass.font().fit(&summary, area.w - 4);
@@ -1078,7 +1101,7 @@ impl Hud {
             Some(usize::MAX),
             |pass, i, row, hovered| {
                 let id = cables[i];
-                let Some(link) = plant.link(id) else {
+                let Some((link, waiting)) = waiting_or_in(plant, id) else {
                     return;
                 };
                 let ticked = !state.unticked.contains(&id);
@@ -1093,6 +1116,10 @@ impl Hud {
                 );
                 let mut sort = name_of(world.registry, &link.cable).to_owned();
                 let mut color = theme::TEXT_SOFT;
+                if waiting {
+                    sort = strings.with("ui.bulk.waiting", &sort);
+                    color = theme::HEADING;
+                }
                 if replacing && ticked && state.change_to.is_some() {
                     if let Some(new) = worked.swaps.get(&id) {
                         sort = name_of(world.registry, &new.cable).to_owned();
@@ -1150,7 +1177,7 @@ impl Hud {
             let count = match quoted {
                 Some((Command::Disconnect { links }, _))
                 | Some((Command::ReplaceCables { links }, _)) => links.len(),
-                Some((Command::Recable { links, .. }, _)) => links.len(),
+                Some((Command::Recable { changes }, _)) => changes.len(),
                 _ => 0,
             };
             let cost = quoted.as_ref().map(|q| money(q.1.cost));

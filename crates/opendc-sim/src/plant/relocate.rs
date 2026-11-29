@@ -26,6 +26,11 @@ fn only_turns(from: Place, to: Place) -> bool {
     )
 }
 
+/// Whether any of some cables is plugged in at a place.
+fn has_end(links: &[(u32, Link)], end: End) -> bool {
+    links.iter().any(|(_, l)| l.a == end || l.b == end)
+}
+
 impl Plant {
     /// Whether something in place could be moved somewhere else.
     pub fn check_move(
@@ -86,6 +91,10 @@ impl Plant {
         for &(number, _) in &leaving {
             self.unplug(number);
         }
+        // Changes that were waiting were measured for where things stood. One
+        // that wants a port of a cable that is being run again gives it up.
+        let called_off = self.call_off_where(|end| goes(end.gear()) || has_end(&leaving, end));
+        self.prune_staged();
         self.drop_task(Task::Install(id));
         if let Some(gear) = self.gear.get_mut(&id) {
             gear.place = place;
@@ -94,14 +103,16 @@ impl Plant {
             gear.energy = Energy::default();
         }
 
-        self.rerun(
+        let (cost, mut report) = self.rerun(
             registry,
             campus,
             shop,
             when,
             vec![Task::Install(id)],
             leaving,
-        )
+        )?;
+        report.dropped += called_off;
+        Ok((cost, report))
     }
 
     /// Runs the cables to a connection again after it has moved, as when
@@ -120,13 +131,17 @@ impl Plant {
             .filter(|(_, l)| there(l.a) || there(l.b))
             .map(|(number, l)| (number, l.clone()))
             .collect();
-        if leaving.is_empty() {
-            return Ok((Money::ZERO, MoveReport::default()));
-        }
         for &(number, _) in &leaving {
             self.unplug(number);
         }
-        self.rerun(registry, campus, shop, when, Vec::new(), leaving)
+        let called_off = self.call_off_where(|end| there(end) || has_end(&leaving, end));
+        self.prune_staged();
+        if leaving.is_empty() && called_off == 0 {
+            return Ok((Money::ZERO, MoveReport::default()));
+        }
+        let (cost, mut report) = self.rerun(registry, campus, shop, when, Vec::new(), leaving)?;
+        report.dropped += called_off;
+        Ok((cost, report))
     }
 
     /// Plans again the cables that were taken out for a move, each as it was
