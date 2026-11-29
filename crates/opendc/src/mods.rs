@@ -308,6 +308,7 @@ fn broken_blueprints(registry: &Registry) -> Vec<(String, String)> {
                     .blueprint
                     .parts()
                     .into_iter()
+                    .chain(blueprint.blueprint.structure_kinds())
                     .find(|id| registry.name_of(id).is_none());
                 if let Some(id) = unknown {
                     broken.push((file, format!("nothing offers {id}")));

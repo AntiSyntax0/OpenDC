@@ -374,7 +374,7 @@ fn a_blueprint_keeps_through_its_file() {
     file.tags = vec!["web".into(), "small".into()];
     let text = file.to_text().unwrap();
     assert_eq!(BlueprintFile::parse(&text), Ok(file));
-    let newer = text.replace("format = 1", "format = 2");
+    let newer = text.replace("format = 1", "format = 99");
     assert_eq!(BlueprintFile::parse(&newer), Err(BlueprintFileError::Newer));
     assert!(matches!(
         BlueprintFile::parse("name = 3"),

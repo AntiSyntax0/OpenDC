@@ -579,13 +579,16 @@ Translating them, and choosing a language, will come later.
 
 ## Blueprints
 
-Each `.toml` file in `blueprints/` is a rack blueprint that appears in the
+Each `.toml` file in `blueprints/` is a blueprint of racks, or of a whole area
+with its floor, walls, trays, shelving, panels and backup power, that appears in the
 player's library while the mod is on. Players can place and copy it but not
 change it. The easy way to make one is to save it in the game, press
 **Export...** and put the file in your mod. Its `name` and `tags` are shown as
 written. IDs in it are full ones, such as `base:rack/open_42`, so it can use
 parts from any mod. `--check-mods` reads every blueprint and fails if one cannot
-be read or names a part that no mod in play has. Blueprints do not change the
+be read or names a part that no mod in play has. A file of racks says
+`format = 1` and one of an area `format = 2`, which builds older than areas
+refuse. A file may be up to 4 MB. Blueprints do not change the
 content fingerprint, so adding or editing one never affects a saved game.
 
 A blueprint made for one kind of mains should say so in its name: on the other,

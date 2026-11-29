@@ -9,9 +9,9 @@ use crate::MAX_NAME_CHARS;
 
 /// The layout of the file. Raised if one is ever made that older versions
 /// would read wrongly.
-pub const BLUEPRINT_FORMAT: u32 = 1;
+pub const BLUEPRINT_FORMAT: u32 = 2;
 /// Larger files than this are not blueprints.
-pub const MAX_BLUEPRINT_BYTES: usize = 1024 * 1024;
+pub const MAX_BLUEPRINT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_TAGS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,8 +57,14 @@ fn fits(text: &str) -> bool {
 
 impl BlueprintFile {
     pub fn new(name: &str, blueprint: Blueprint) -> Self {
+        // One of racks alone is written so that older versions read it too.
+        let format = if blueprint.is_area() {
+            BLUEPRINT_FORMAT
+        } else {
+            1
+        };
         Self {
-            format: BLUEPRINT_FORMAT,
+            format,
             name: name.to_owned(),
             tags: Vec::new(),
             blueprint,

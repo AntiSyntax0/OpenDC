@@ -28,7 +28,7 @@ pub use needs::{Lock, PlanReview};
 /// here up, so that they are never taken for real ones.
 pub const PLANNED_IDS: u32 = 1 << 24;
 pub const MAX_PLANS: usize = 32;
-pub const MAX_PLAN_ITEMS: usize = 4096;
+pub const MAX_PLAN_ITEMS: usize = 12_288;
 
 /// Whether a number is that of something only planned.
 pub const fn is_planned(id: u32) -> bool {

@@ -37,6 +37,8 @@ enum Use {
     Rack,
     Switch,
     Pdu,
+    /// A panel or a piece of backup power.
+    Fixture,
     // Breakers are chosen to suit the strips, so come after them.
     Breaker,
     Chassis,
@@ -89,6 +91,9 @@ impl Blueprint {
         for rack in &self.racks {
             uses.insert((Use::Rack, rack.part.clone()));
         }
+        for fixture in &self.fixtures {
+            uses.insert((Use::Fixture, fixture.part.clone()));
+        }
         for (_, unit) in self.units() {
             match &unit.gear {
                 BlueprintGear::Switch(id) => {
@@ -123,6 +128,13 @@ impl Blueprint {
         self.uses().into_iter().map(|(_, id)| id).collect()
     }
 
+    /// Every kind of floor, wall, tray and shelving it names, each once.
+    pub fn structure_kinds(&self) -> BTreeSet<Id> {
+        let walls = self.walls.iter().map(|w| &w.kind);
+        let tiles = self.floors.iter().chain(&self.trays).chain(&self.shelves);
+        tiles.map(|t| &t.kind).chain(walls).cloned().collect()
+    }
+
     /// Puts one part wherever another was.
     pub fn replace_part(&mut self, from: &Id, to: &Id) {
         let swap = |id: &mut Id| {
@@ -139,6 +151,9 @@ impl Blueprint {
                 }
             }
         }
+        for fixture in &mut self.fixtures {
+            swap(&mut fixture.part);
+        }
         for cable in &mut self.cables {
             swap(&mut cable.cable);
             cable.modules.iter_mut().for_each(swap);
@@ -146,7 +161,11 @@ impl Blueprint {
                 swap(breaker);
             }
             for end in [&mut cable.a, &mut cable.b] {
-                if let BlueprintEnd::Switch { part, .. } | BlueprintEnd::Panel { part } = end {
+                if let BlueprintEnd::Switch { part, .. }
+                | BlueprintEnd::Panel { part }
+                | BlueprintEnd::Source { part }
+                | BlueprintEnd::Feeds { part, .. } = end
+                {
                     swap(part);
                 }
             }
@@ -311,6 +330,12 @@ impl GameState {
             }};
         }
         match as_what {
+            // Another panel can do for a panel. Nothing is suggested for
+            // backup power.
+            Use::Fixture => {
+                registry.panel.get(part)?;
+                best!(panel, |id, panel| true)
+            }
             Use::Rack => {
                 let held: Vec<usize> = (0..blueprint.racks.len())
                     .filter(|&i| blueprint.racks[i].part == *part)

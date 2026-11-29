@@ -89,7 +89,7 @@ Test builds, one after each stage:
        cables left in until the new ones can take over
 7. [x] Planning mode
 8. [x] Rack blueprints, with their own window
-9. [ ] Copying, pasting and moving areas
+9. [x] Copying, pasting and moving areas
 
 ## Later milestones
 

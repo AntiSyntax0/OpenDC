@@ -3,20 +3,40 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use opendc_data::geom::{Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
+use serde::{Deserialize, Serialize};
 
 use super::{
     Blueprint, BlueprintCable, BlueprintEnd, BlueprintPlacement, BlueprintTarget, PartTrouble,
-    PoolChoice, Socket, Spot, Troubled,
+    PoolChoice, Socket, Spot, Stand, Troubled, wall_edge,
 };
+use crate::campus::TraySlot;
 use crate::planning::{PlanReview, PlannedWorld};
 use crate::plant::{End, Kind, LinkSpec, Place, Placement, device_inlets, device_ports};
 use crate::server::Goods;
 use crate::{Command, CommandError as E, GameState};
 
+/// A piece of an area's structure, where it would go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Piece {
+    Floor(Tile),
+    Wall(Edge),
+    Tray(TraySlot),
+    Shelf(Tile),
+}
+
+/// What of a site may be built on or put things on.
+pub(crate) type MayUse<'a> = &'a dyn Fn(Tile) -> bool;
+
 /// Something in a blueprint that cannot be put down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeftOut {
+    Piece(Piece),
+    /// A panel or piece of backup power, by its place among them.
+    Fixture {
+        fixture: usize,
+    },
     Rack {
         rack: usize,
     },
@@ -77,6 +97,8 @@ pub(super) struct Drawn {
     /// What each rack became, and each piece of equipment in them.
     pub(super) racks: Vec<Option<u32>>,
     pub(super) made: BTreeMap<(usize, Spot), u32>,
+    /// What each panel and piece of backup power became.
+    pub(super) fixtures: BTreeMap<usize, u32>,
     /// The numbers given to the racks and what is in them.
     gear: Vec<u32>,
     /// The commands that did it.
@@ -84,11 +106,14 @@ pub(super) struct Drawn {
 }
 
 /// Whether two ends are on the same switch, internet line or panel.
-fn same_device(a: End, b: End) -> bool {
+pub(crate) fn same_device(a: End, b: End) -> bool {
     match (a, b) {
         (End::Net { gear: a, .. }, End::Net { gear: b, .. }) => a == b,
         (End::Uplink { hookup: a, .. }, End::Uplink { hookup: b, .. }) => a == b,
         (End::Breaker { panel: a, .. }, End::Breaker { panel: b, .. }) => a == b,
+        (End::Utility { hookup: a }, End::Utility { hookup: b }) => a == b,
+        (End::PowerOut { gear: a }, End::PowerOut { gear: b }) => a == b,
+        (End::PowerIn { gear: a, .. }, End::PowerIn { gear: b, .. }) => a == b,
         _ => false,
     }
 }
@@ -161,12 +186,17 @@ impl GameState {
         placement: &BlueprintPlacement,
         pools: &BTreeMap<String, u32>,
         unusable: &BTreeSet<Id>,
+        may_use: MayUse<'_>,
     ) -> Drawn {
         let blueprint = &placement.blueprint;
         let mut drawn = Drawn::default();
         // The number each rack and each piece of equipment gets.
         let mut racks: Vec<Option<u32>> = Vec::new();
         let mut made: BTreeMap<(usize, Spot), u32> = BTreeMap::new();
+        if let BlueprintTarget::Floor { tile, .. } = placement.target {
+            self.draw_structure(registry, blueprint, tile, may_use, &mut drawn);
+            self.draw_fixtures(registry, blueprint, tile, unusable, may_use, &mut drawn);
+        }
         let places = match placement.target {
             BlueprintTarget::Floor { tile, facing } => blueprint.footprint(tile, facing),
             BlueprintTarget::Fill { .. } => Vec::new(),
@@ -177,6 +207,8 @@ impl GameState {
                     let (tile, facing) = places[number];
                     if unusable.contains(&rack.part) {
                         Err(None)
+                    } else if !may_use(tile) {
+                        Err(Some(E::NotYourLand))
                     } else {
                         let name = registry.name_of(&rack.part).unwrap_or_default().to_owned();
                         let goods = Goods::Part {
@@ -274,12 +306,24 @@ impl GameState {
                 BlueprintEnd::Here { socket, .. } => Some(*socket),
                 _ => None,
             });
-            let kind = if sockets.contains(&Some(Socket::Input)) {
+            let feeds = [&c.a, &c.b].iter().any(|end| {
+                matches!(
+                    end,
+                    BlueprintEnd::Utility
+                        | BlueprintEnd::Source { .. }
+                        | BlueprintEnd::Feeds { .. }
+                )
+            }) || sockets
+                .iter()
+                .any(|s| matches!(s, Some(Socket::PowerIn(_) | Socket::PowerOut)));
+            let kind = if feeds {
                 0
-            } else if sockets.iter().any(|s| matches!(s, Some(Socket::Inlet(_)))) {
+            } else if sockets.contains(&Some(Socket::Input)) {
                 1
-            } else {
+            } else if sockets.iter().any(|s| matches!(s, Some(Socket::Inlet(_)))) {
                 2
+            } else {
+                3
             };
             (outside.is_some(), kind)
         });
@@ -326,6 +370,242 @@ impl GameState {
         drawn
     }
 
+    /// Draws pieces of one sort: all together if that can be done, and one at
+    /// a time if not, so that what cannot be had is only that.
+    fn draw_pieces(
+        &mut self,
+        registry: &Registry,
+        pieces: Vec<Piece>,
+        together: Command,
+        one: impl Fn(Piece) -> Command,
+        drawn: &mut Drawn,
+    ) {
+        if pieces.is_empty() {
+            return;
+        }
+        match self.draw_exactly(registry, &together) {
+            Ok(()) => drawn.edits.push(together),
+            Err(E::NothingToDo) => {}
+            Err(_) => {
+                for piece in pieces {
+                    let command = one(piece);
+                    match self.draw_exactly(registry, &command) {
+                        Ok(()) => drawn.edits.push(command),
+                        // It is there already.
+                        Err(E::NothingToDo) => {}
+                        Err(error) => drawn
+                            .preview
+                            .left_out
+                            .push((LeftOut::Piece(piece), Some(error))),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Draws the floor, walls, trays and shelving of an area, with its corner
+    /// at a tile.
+    fn draw_structure(
+        &mut self,
+        registry: &Registry,
+        blueprint: &Blueprint,
+        origin: Tile,
+        may_use: MayUse<'_>,
+        drawn: &mut Drawn,
+    ) {
+        let at = |x: i32, y: i32| (origin.0.saturating_add(x), origin.1.saturating_add(y));
+        // Whether a piece can be tried, or else is said to be left out.
+        let allowed = |piece: Piece, tiles: &[Tile], drawn: &mut Drawn| {
+            let ours = tiles.iter().any(|&t| may_use(t));
+            if !ours {
+                let out = (LeftOut::Piece(piece), Some(E::NotYourLand));
+                drawn.preview.left_out.push(out);
+            }
+            ours
+        };
+        // Floor, in runs along each row.
+        let mut floors: Vec<(Tile, &Id)> = blueprint
+            .floors
+            .iter()
+            .map(|f| (at(f.x, f.y), &f.kind))
+            .collect();
+        floors.sort_by_key(|&((x, y), _)| (y, x));
+        let mut runs: Vec<(Rect, &Id)> = Vec::new();
+        for (tile, kind) in floors {
+            if !allowed(Piece::Floor(tile), &[tile], drawn) {
+                continue;
+            }
+            match runs.last_mut() {
+                Some((run, of))
+                    if *of == kind && run.y == tile.1 && run.x + run.width == tile.0 =>
+                {
+                    run.width += 1;
+                }
+                _ => runs.push((Rect::new(tile.0, tile.1, 1, 1), kind)),
+            }
+        }
+        for (area, kind) in runs {
+            let tile_command = |piece: Piece| {
+                let (x, y) = match piece {
+                    Piece::Floor(tile) => tile,
+                    _ => (area.x, area.y),
+                };
+                Command::LayFloor {
+                    area: Rect::new(x, y, 1, 1),
+                    kind: kind.clone(),
+                }
+            };
+            // Only tiles of the site can be named in a run.
+            let pieces = (0..area.width)
+                .map(|i| Piece::Floor((area.x + i, area.y)))
+                .collect();
+            let together = Command::LayFloor {
+                area,
+                kind: kind.clone(),
+            };
+            self.draw_pieces(registry, pieces, together, tile_command, drawn);
+        }
+
+        let mut walls: BTreeMap<&Id, Vec<Edge>> = BTreeMap::new();
+        for wall in &blueprint.walls {
+            let edge = wall_edge(wall, origin);
+            if allowed(Piece::Wall(edge), &edge.tiles(), drawn) {
+                walls.entry(&wall.kind).or_default().push(edge);
+            }
+        }
+        for (kind, edges) in walls {
+            let together = Command::BuildWalls {
+                edges: edges.clone(),
+                kind: kind.clone(),
+            };
+            let pieces = edges.into_iter().map(Piece::Wall).collect();
+            let one = |piece: Piece| Command::BuildWalls {
+                edges: match piece {
+                    Piece::Wall(edge) => vec![edge],
+                    _ => Vec::new(),
+                },
+                kind: kind.clone(),
+            };
+            self.draw_pieces(registry, pieces, together, one, drawn);
+        }
+
+        let mut trays: BTreeMap<&Id, Vec<TraySlot>> = BTreeMap::new();
+        for tray in &blueprint.trays {
+            let tile = at(tray.x, tray.y);
+            let Some(spec) = registry.tray.get(&tray.kind).map(|t| &t.spec) else {
+                continue;
+            };
+            let slot = TraySlot {
+                tile,
+                mount: spec.mount,
+                carries: spec.carries,
+            };
+            if allowed(Piece::Tray(slot), &[tile], drawn) {
+                trays.entry(&tray.kind).or_default().push(slot);
+            }
+        }
+        for (kind, slots) in trays {
+            let together = Command::LayTrays {
+                tiles: slots.iter().map(|s| s.tile).collect(),
+                kind: kind.clone(),
+            };
+            let pieces = slots.into_iter().map(Piece::Tray).collect();
+            let one = |piece: Piece| Command::LayTrays {
+                tiles: match piece {
+                    Piece::Tray(slot) => vec![slot.tile],
+                    _ => Vec::new(),
+                },
+                kind: kind.clone(),
+            };
+            self.draw_pieces(registry, pieces, together, one, drawn);
+        }
+
+        let mut shelves: BTreeMap<&Id, Vec<Tile>> = BTreeMap::new();
+        for shelf in &blueprint.shelves {
+            let tile = at(shelf.x, shelf.y);
+            if allowed(Piece::Shelf(tile), &[tile], drawn) {
+                shelves.entry(&shelf.kind).or_default().push(tile);
+            }
+        }
+        for (kind, tiles) in shelves {
+            let together = Command::LayShelving {
+                tiles: tiles.clone(),
+                kind: kind.clone(),
+            };
+            let pieces = tiles.into_iter().map(Piece::Shelf).collect();
+            let one = |piece: Piece| Command::LayShelving {
+                tiles: match piece {
+                    Piece::Shelf(tile) => vec![tile],
+                    _ => Vec::new(),
+                },
+                kind: kind.clone(),
+            };
+            self.draw_pieces(registry, pieces, together, one, drawn);
+        }
+    }
+
+    /// Draws the panels and backup power of an area.
+    fn draw_fixtures(
+        &mut self,
+        registry: &Registry,
+        blueprint: &Blueprint,
+        origin: Tile,
+        unusable: &BTreeSet<Id>,
+        may_use: MayUse<'_>,
+        drawn: &mut Drawn,
+    ) {
+        for (number, fixture) in blueprint.fixtures.iter().enumerate() {
+            let tile = (
+                origin.0.saturating_add(fixture.x),
+                origin.1.saturating_add(fixture.y),
+            );
+            let out = LeftOut::Fixture { fixture: number };
+            if unusable.contains(&fixture.part) {
+                drawn.preview.left_out.push((out, None));
+                continue;
+            }
+            if !may_use(tile) {
+                drawn.preview.left_out.push((out, Some(E::NotYourLand)));
+                continue;
+            }
+            let place = match fixture.stand {
+                Stand::Floor(facing) => Place::Floor { tile, facing },
+                Stand::Yard(facing) => Place::Yard { tile, facing },
+                Stand::Wall(side) => Place::Wall { tile, side },
+            };
+            let name = registry
+                .name_of(&fixture.part)
+                .unwrap_or_default()
+                .to_owned();
+            let goods = Goods::Part {
+                part: fixture.part.clone(),
+                length_m: 0,
+            };
+            match self.draw_gear(registry, &name, &goods, place, &mut drawn.edits) {
+                Ok(id) => {
+                    drawn.fixtures.insert(number, id);
+                    drawn.gear.push(id);
+                }
+                Err(error) => drawn.preview.left_out.push((out, Some(error))),
+            }
+        }
+    }
+
+    /// Draws the floor, walls, trays and shelving of a blueprint measured
+    /// from the site's own corner, on a copy of the game. Returns the
+    /// commands that would build them and what cannot be built.
+    pub(crate) fn build_structure(
+        &mut self,
+        registry: &Registry,
+        structure: &Blueprint,
+    ) -> (Vec<Command>, Vec<(LeftOut, Option<E>)>) {
+        let theirs = self.campus.clone();
+        let may_use = |tile: Tile| theirs.may_build(tile);
+        let mut drawn = Drawn::default();
+        self.draw_structure(registry, structure, (0, 0), &may_use, &mut drawn);
+        (drawn.edits, drawn.preview.left_out)
+    }
+
     /// Whether a blueprint can go into a rack that is there.
     fn can_fill(
         &self,
@@ -337,7 +617,7 @@ impl GameState {
         let (Kind::Rack(part), Place::Floor { .. }) = (&gear.kind, gear.place) else {
             return Err(Some(E::NeedsRack));
         };
-        if blueprint.racks.len() != 1 {
+        if blueprint.racks.len() != 1 || blueprint.is_area() {
             return Err(Some(E::NeedsRack));
         }
         if self.plant().mounted(rack).next().is_some() {
@@ -411,6 +691,30 @@ impl GameState {
                 (outlet, outlets)
             }
             Socket::Input => return vec![End::Input { pdu: gear }],
+            Socket::Breaker(slot) => {
+                // The pole space named, or else one that keeps the phases
+                // even.
+                let named = End::Breaker { panel: gear, slot };
+                let other = |poles| {
+                    let slot = self.plant().balanced_slot(registry, gear, poles)?;
+                    Some(End::Breaker { panel: gear, slot })
+                };
+                return std::iter::once(named)
+                    .chain([1, 2, 3].into_iter().filter_map(other))
+                    .collect();
+            }
+            Socket::PowerOut => return vec![End::PowerOut { gear }],
+            Socket::PowerIn(input) => {
+                let named = End::PowerIn { gear, input };
+                return std::iter::once(named)
+                    .chain(
+                        (0..2)
+                            .filter(|&i| i != input)
+                            .map(|input| End::PowerIn { gear, input }),
+                    )
+                    .filter(|&end| self.plant().port_free(end))
+                    .collect();
+            }
         };
         let count = u16::try_from(count).unwrap_or(u16::MAX);
         let others = (0..count).filter(|&p| p != named);
@@ -428,7 +732,7 @@ impl GameState {
                         pdu: gear,
                         outlet: port,
                     },
-                    Socket::Input => return None,
+                    _ => return None,
                 };
                 Some(end)
             })
@@ -468,7 +772,7 @@ impl GameState {
 
     /// What a cable that leaves the racks could lead to here: one end for each
     /// device it can be joined to, nearest first.
-    fn outside_options(
+    pub(crate) fn outside_options(
         &self,
         registry: &Registry,
         cable: &BlueprintCable,
@@ -518,7 +822,34 @@ impl GameState {
                     }
                 }
             }
-            BlueprintEnd::Here { .. } => {}
+            BlueprintEnd::Utility => {
+                for (hookup, _) in self.campus().hookups() {
+                    devices.push((true, true, vec![End::Utility { hookup }]));
+                }
+            }
+            BlueprintEnd::Source { part } => {
+                for (gear, item) in self.plant().gear() {
+                    if matches!(item.kind, Kind::Unit(_)) && !ours.contains(&gear) {
+                        let alike = item.kind.part() == Some(part);
+                        devices.push((alike, true, vec![End::PowerOut { gear }]));
+                    }
+                }
+            }
+            BlueprintEnd::Feeds { part, input } => {
+                for (gear, item) in self.plant().gear() {
+                    if matches!(item.kind, Kind::Unit(_) | Kind::Panel(_)) && !ours.contains(&gear)
+                    {
+                        let ends = self.ports_like(registry, gear, Socket::PowerIn(*input));
+                        let same = ends.first()
+                            == Some(&End::PowerIn {
+                                gear,
+                                input: *input,
+                            });
+                        devices.push((item.kind.part() == Some(part), same, ends));
+                    }
+                }
+            }
+            BlueprintEnd::Here { .. } | BlueprintEnd::Fixture { .. } => {}
         }
         let mut refusal = None;
         let mut found: Vec<(bool, bool, u16, LinkSpec)> = Vec::new();
@@ -543,12 +874,18 @@ impl GameState {
         (number, cable, outside): (usize, &BlueprintCable, Option<u16>),
         drawn: &mut Drawn,
     ) -> Result<(), Option<E>> {
+        let fixtures = drawn.fixtures.clone();
         let ends = |end: &BlueprintEnd| -> Option<Vec<End>> {
-            let BlueprintEnd::Here { rack, spot, socket } = end else {
-                return None;
+            let (gear, socket) = match end {
+                BlueprintEnd::Here { rack, spot, socket } => {
+                    (made.get(&(usize::from(*rack), *spot))?, socket)
+                }
+                BlueprintEnd::Fixture { fixture, socket } => {
+                    (fixtures.get(&usize::from(*fixture))?, socket)
+                }
+                _ => return None,
             };
-            let &gear = made.get(&(usize::from(*rack), *spot))?;
-            Some(self.ports_like(registry, gear, *socket))
+            Some(self.ports_like(registry, *gear, *socket))
         };
         let spec = match outside {
             None => {
@@ -563,7 +900,7 @@ impl GameState {
                     (&cable.a, &cable.b)
                 };
                 let inner = ends(inner).ok_or(None)?;
-                let ours: BTreeSet<u32> = made.values().copied().collect();
+                let ours: BTreeSet<u32> = made.values().chain(fixtures.values()).copied().collect();
                 let (options, refusal) =
                     self.outside_options(registry, cable, outer, &inner, &ours);
                 let suggested = options.first().map(|(spec, _)| outer_end(spec, &inner));
@@ -631,9 +968,12 @@ impl GameState {
         let choices = self.pool_choices(placement);
         let pools = self.make_pools(registry, placement);
         let mut result = Drawn::default();
+        // Land that is not the company's can only be built on in a plan.
+        let theirs = self.campus.clone();
+        let may_use = |tile: Tile| keep_locked || theirs.may_build(tile);
         self.redraw(registry, plan, |game| {
-            result = game.draw_blueprint(registry, placement, &pools, &unusable);
-            if result.gear.is_empty() {
+            result = game.draw_blueprint(registry, placement, &pools, &unusable, &may_use);
+            if result.gear.is_empty() && result.edits.is_empty() {
                 let why = result.preview.left_out.iter().find_map(|l| l.1);
                 return Err(why.unwrap_or(E::NothingToDo));
             }
@@ -740,9 +1080,11 @@ impl GameState {
             return Vec::new();
         };
         let pools = BTreeMap::new();
+        let theirs = self.campus.clone();
+        let may_use = |tile: Tile| keep_locked || theirs.may_build(tile);
         let drawn = world
             .game
-            .draw_blueprint(registry, placement, &pools, &unusable);
+            .draw_blueprint(registry, placement, &pools, &unusable, &may_use);
         drawn.preview.left_out
     }
 }

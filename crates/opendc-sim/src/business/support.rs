@@ -387,7 +387,7 @@ impl Business {
             if ground.rng.below(HOURLY) < segment.spec.tickets_milli * extra {
                 raised.push((client.number, TicketCause::Routine));
             }
-            if client.down_minutes >= 30 && !client.complained.0 {
+            if client.down_minutes >= 30 && client.excused == 0 && !client.complained.0 {
                 client.complained.0 = true;
                 if ground.rng.below(2) == 0 {
                     raised.push((client.number, TicketCause::Down));

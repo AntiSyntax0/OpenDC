@@ -1179,8 +1179,9 @@ Asked when stage 3 began:
 
 - A blueprint is read from standing racks: their servers, switches and power
   strips, and the cables on those. Clients' equipment, panels, backup power and
-  the racks' own names are not kept. It holds at most 32 racks, 256 pieces of
-  equipment and 1,024 cables, within 64 tiles.
+  the racks' own names are not kept. (Areas, below, can hold panels and backup
+  power too, and raised the limits to 256 racks, 2,048 pieces of equipment and
+  8,192 cables, within 128 tiles.)
 - A cable that leaves the racks may lead to a switch, a panel or an internet
   line. A match is suggested on the same kind of part first, then the same port,
   then the shortest run. If the game cannot join it, it is listed as left out
@@ -1235,3 +1236,73 @@ Asked when stage 3 began:
 - A moved or pasted plan follows the general rules above. Suggested but not
   separately confirmed: for a move, pay labor, new cables, walls and trays, and
   reuse the hardware; each moved server is down from unplugging to reconnection.
+
+Asked when stage 4 began:
+
+- Areas are selected by dragging boxes. `Ctrl` or `Cmd` and a drag adds more, so
+  that an L shape works, and boxes can be taken away.
+- When an area is moved, the player chooses whether the old structure is removed
+  once everything has left it, or left standing.
+- The game builds the new spot first, then suggests an order, a rack at a time.
+  The player can reorder it before confirming.
+- Racks with clients' equipment can be moved if the clients are told ahead. It
+  is planned downtime: the further ahead the notice, the less they mind and the
+  less reputation suffers. It still counts against the uptime promised, and that
+  month's pay is reduced in proportion to the downtime.
+- The reduced pay goes for every client a move takes down: colocation,
+  dedicated, virtual and service clients.
+- Connections that cross the edge of an area are handled as blueprints handle
+  them: the game suggests the best match near the new spot, and each can be
+  changed or left out.
+- A move costs labor, new cables, walls, floor and trays. Hardware is reused.
+  Old structure that is removed refunds as removing it does otherwise.
+- An area can also take wall panels and backup power equipment. Internet and
+  utility connections stay where they are.
+
+### Areas as built (Claude's choices)
+
+- **Select an area** is in the blueprint window. A drag takes a box. `Ctrl` or
+  `Cmd` and a drag adds a box, or takes one away if the drag starts on a chosen
+  tile.
+- What can be ticked: floor, walls and doors, cable trays, shelving, racks and
+  their contents, cables, pools and rented space, electrical panels, backup
+  power. A wall comes along if a chosen tile is on either side of it. A
+  selection of racks only makes an ordinary blueprint of racks.
+- **Copy** places an area like any blueprint. It is turned and mirrored with
+  buttons, also while aiming, and can be put down up to 16 times in a row, with
+  up to 12 tiles between. Walls where copies touch are built once. Structure
+  that cannot be built is marked red and listed, with many of one kind together.
+- **Save to library** keeps an area, with a plan view as its picture. Areas
+  cannot go onto the workbench, whose room they would not fit. A file with an
+  area in it says format 2, which older builds refuse.
+- Moving: the new structure is built first, as ordinary building. The order
+  suggested is panels and backup power, then racks with switches, then the other
+  racks. A click on one moves it earlier. What has no room where it would go is
+  listed and stays. A move cannot go onto tiles that part of it has yet to
+  leave.
+- The work costs $50 for each rack, panel or unit moved and $10 for each thing
+  in a rack, paid when you confirm, with the cables, which are ordered then.
+  A piece is not unplugged until the cables for its step have arrived. Cables
+  taken out go to the store, so a later step may use one of the same length.
+- One piece is moved at a time. A cable between two pieces being moved is run
+  again as soon as one of them has arrived; one that leads out of the area when
+  its own piece has.
+- The start can be set up to 120 days ahead, at an hour of the day or at no set
+  hour. Nothing starts before the new structure is finished.
+- Notice: at 3 days clients mind the downtime 20% less, rising to 75% less at
+  14 days or more. The news itself costs each of them a little satisfaction.
+  While the technician is moving something, clients who were told do not open
+  tickets about being down. This covers the whole day on which a step ends.
+- Clients with their own equipment in a rack being moved must be told, at least
+  3 days ahead. A rack waiting to be moved takes no new rented equipment; its
+  offer comes back once it has arrived, or the move is called off.
+- Clients already pay nothing for time their service is down, so the reduced pay
+  asked for was in place for every kind of client.
+- With the old structure set to be removed, a wall is left standing if floor
+  that stays is on the other side of it. Whatever is still needed stays too.
+- **Call off the rest** leaves what has moved where it is. A move that something
+  is in the way of is listed in the Problems window. Up to 8 moves can be waiting
+  or under way. Moves cannot be planned: confirm and call off outside planning
+  mode.
+- The save layout changed (version 17). Older saves load. Builds from before
+  refuse saves made now.

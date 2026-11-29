@@ -286,7 +286,15 @@ impl Plant {
         }
     }
 
-    pub(super) fn unplug(&mut self, id: u32) {
+    /// On a copy that is only for working things out: sets something down
+    /// somewhere else.
+    pub(crate) fn put(&mut self, gear: u32, place: Place) {
+        if let Some(gear) = self.gear.get_mut(&gear) {
+            gear.place = place;
+        }
+    }
+
+    pub(crate) fn unplug(&mut self, id: u32) {
         if let Some(link) = self.links.remove(&id) {
             if link.has_parts {
                 for stock in link_goods(&link) {

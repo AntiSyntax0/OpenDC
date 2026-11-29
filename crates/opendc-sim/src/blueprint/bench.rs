@@ -95,6 +95,10 @@ impl GameState {
             left_out: Vec::new(),
         };
         // An empty blueprint is a place to start from scratch.
+        // The bench is for racks. An area is changed by putting it down.
+        if blueprint.is_area() {
+            return Err(E::BadBlueprint);
+        }
         if !blueprint.racks.is_empty() {
             if !blueprint.is_sound() {
                 return Err(E::BadBlueprint);
@@ -131,7 +135,7 @@ impl GameState {
             let choices = room.pool_choices(&placement);
             debug_assert!(choices.values().all(|c| *c != PoolChoice::Leave));
             let pools = room.make_pools(registry, &placement);
-            let drawn = room.draw_blueprint(registry, &placement, &pools, &unusable);
+            let drawn = room.draw_blueprint(registry, &placement, &pools, &unusable, &|_| true);
             bench.left_out = drawn.preview.left_out;
             bench.racks = drawn.racks;
             for (&(rack, spot), &gear) in &drawn.made {

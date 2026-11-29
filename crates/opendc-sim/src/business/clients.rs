@@ -146,6 +146,13 @@ pub struct Client {
     /// Minutes their system stays down for want of maintenance.
     #[serde(default)]
     pub unpatched: u16,
+    /// While equipment of theirs is being moved after notice: how much less
+    /// they mind being down, in percent.
+    #[serde(default)]
+    pub excused: u8,
+    /// Whether that ends once this day has been judged.
+    #[serde(default)]
+    pub(super) excuse_over: bool,
 }
 
 impl Client {
@@ -293,6 +300,25 @@ fn churn_percent(satisfaction: u16, strikes: i64) -> u32 {
 }
 
 impl Business {
+    /// Takes note that a client's downtime is for a move they were told of.
+    pub(crate) fn excuse_client(&mut self, number: u32, relief: u8) {
+        if let Some(client) = self.clients.get_mut(&number) {
+            (client.excused, client.excuse_over) = (relief, false);
+        }
+    }
+
+    pub(crate) fn end_excuse(&mut self, number: u32) {
+        if let Some(client) = self.clients.get_mut(&number) {
+            client.excuse_over = true;
+        }
+    }
+
+    pub(crate) fn upset_client(&mut self, number: u32, by: i64) {
+        if let Some(client) = self.clients.get_mut(&number) {
+            client.upset(by);
+        }
+    }
+
     pub fn clients(&self) -> impl Iterator<Item = &Client> {
         self.clients.values()
     }
@@ -420,6 +446,8 @@ impl Business {
             next_price: None,
             arrears: None,
             unpatched: 0,
+            excused: 0,
+            excuse_over: false,
         };
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
         self.clients.insert(number, client);
@@ -646,7 +674,9 @@ impl Business {
                 ClientState::Active => {
                     let outage = i64::from(client.down_minutes) * i64::from(segment.uptime_percent)
                         / 100
-                        / 4;
+                        / 4
+                        * i64::from(100 - client.excused.min(100))
+                        / 100;
                     let slow =
                         i64::from(client.slow_hours) * i64::from(segment.speed_percent) * 4 / 100;
                     client.upset(outage + slow);
@@ -671,6 +701,9 @@ impl Business {
                     }
                     // A client who is well looked after thinks twice.
                     let loyal = care.is_some() && !stretched && !late.contains(&number);
+                    if client.excuse_over {
+                        (client.excused, client.excuse_over) = (0, false);
+                    }
                     client.month_down += u32::from(client.down_minutes);
                     client.down_minutes = 0;
                     client.slow_hours = 0;

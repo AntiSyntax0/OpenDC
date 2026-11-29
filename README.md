@@ -181,6 +181,18 @@ game, one file each in the `blueprints` folder inside the saves folder:
 **Export** and **Import** share them, and mods can include them. A few ready-made
 racks for both mains come with the game.
 
+**Areas:** **Select an area** in the blueprint window and drag a box over part of
+the site (`Ctrl` or `Cmd` and a drag adds a box or takes one away), then tick
+what to take: floor, walls, trays, shelving, racks, cables, panels, backup power.
+**Copy** places it again, turned, mirrored or several in a row, and **Save to
+library** keeps it as a blueprint. **Move** takes the equipment itself somewhere
+else. The new place is built first, then your technician moves one rack, panel or
+unit at a time, in an order you can change, so that only part is down at once.
+You choose where the cables that lead out of the area go, when it starts, and
+whether the old structure is removed. Told at least three days ahead, clients
+mind the downtime less (and those with their own equipment there must be told).
+Nobody pays for time they were down.
+
 **Backup power:** utility lines fail now and then. A rack UPS (a power strip
 with a battery) rides through short cuts. For longer ones, order from **Power
 plant** on the Parts tab: a transfer switch with a diesel generator, a floor UPS

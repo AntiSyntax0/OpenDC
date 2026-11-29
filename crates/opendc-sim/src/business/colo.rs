@@ -80,6 +80,16 @@ impl Business {
     }
 
     /// Forgets racks that have gone back to the store.
+    /// Offers a rack's space or holds it back, without any checks. Returns
+    /// whether that changed anything.
+    pub(crate) fn set_offered(&mut self, rack: u32, offered: bool) -> bool {
+        if offered {
+            self.colo_racks.insert(rack)
+        } else {
+            self.colo_racks.remove(&rack)
+        }
+    }
+
     pub(crate) fn check_racks(&mut self, plant: &Plant) -> Result<(), E> {
         let standing = |rack: u32| {
             plant

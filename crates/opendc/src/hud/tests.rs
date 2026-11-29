@@ -1485,3 +1485,79 @@ wait = 1440
     };
     assert_eq!(placement.target, BlueprintTarget::Fill { rack });
 }
+
+#[test]
+fn an_area_is_selected_copied_and_moved() {
+    use opendc_data::geom::Rect;
+    use opendc_sim::Command;
+    use opendc_sim::plant::Facing;
+
+    let mut h = with_blueprints();
+    let mut actions = Vec::new();
+    h.hud.begin_area(&mut actions);
+    assert!(actions.contains(&Action::PickTool(Some(Tool::SelectArea))));
+
+    // Boxes add up, and one begun on a chosen tile is taken away.
+    let room: Vec<_> = Rect::new(20, 29, 5, 5).tiles().collect();
+    let more: Vec<_> = Rect::new(25, 29, 2, 2).tiles().collect();
+    let chosen = |h: &Harness| h.hud.area_return().unwrap();
+    h.hud.pick_area((20, 29), &room, false);
+    assert!(chosen(&h).contains("25"), "{}", chosen(&h));
+    h.hud.pick_area((25, 29), &more, true);
+    assert!(chosen(&h).contains("29"), "{}", chosen(&h));
+    h.hud.pick_area((25, 29), &more, true);
+    assert!(chosen(&h).contains("25"), "{}", chosen(&h));
+    let (_, marks) = h.hud.blueprint_marks(h.clock.game(), None);
+    assert_eq!(marks.len(), 25);
+
+    // The window for what is selected. Copy hands over to the map.
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    let actions = h.click(in_blueprints(&h, -100, 84));
+    assert!(
+        actions.contains(&Action::PickTool(Some(Tool::Blueprint))),
+        "{actions:?}"
+    );
+    let (ghosts, marks) = h
+        .hud
+        .blueprint_marks(h.clock.game(), Some(((19, 17), Facing::NegX)));
+    assert!(ghosts.len() >= 2 && marks.len() > 25);
+    h.hud.turn_aimed(false);
+    h.hud.turn_aimed(true);
+    assert!(h.hud.aim_blueprint(h.clock.game(), (19, 17), Facing::NegX));
+    Screen::Blueprints.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    h.hud.blueprint_placed();
+
+    // Moving: pick where, then confirm.
+    let mut actions = Vec::new();
+    h.hud.begin_area(&mut actions);
+    h.hud.pick_area((20, 29), &room, false);
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, 0);
+    let actions = h.click(in_blueprints(&h, -100, 66));
+    assert!(
+        actions.contains(&Action::PickTool(Some(Tool::Blueprint))),
+        "{actions:?}"
+    );
+    assert!(h.hud.aim_blueprint(h.clock.game(), (21, 32), Facing::PosY));
+    Screen::Blueprints.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    let actions = h.click(in_blueprints(&h, -100, 50));
+    let Some(Action::MoveArea(command)) = actions.iter().find(|a| matches!(a, Action::MoveArea(_)))
+    else {
+        panic!("{actions:?}");
+    };
+    assert!(matches!(**command, Command::MoveArea { .. }));
+    h.clock.apply(&h.registry, command).unwrap();
+    h.hud.move_started();
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    assert_eq!(h.clock.game().moves().count(), 1);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

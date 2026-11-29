@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::blueprint::BlueprintPlacement;
 use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
+use crate::moves::MoveRequest;
 use crate::plant::{
     CableChange, Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant,
 };
@@ -283,6 +284,15 @@ pub enum Command {
     Dismiss {
         number: u32,
     },
+    /// Cuts out an area and moves it, a rack at a time, once its new place is
+    /// built.
+    MoveArea {
+        request: Box<MoveRequest>,
+    },
+    /// Calls off what of a move has not been done.
+    CancelMove {
+        number: u32,
+    },
     /// Moves equipment that is in place. A rack goes with what is in it, and
     /// cables follow where they can.
     Move {
@@ -397,7 +407,7 @@ pub enum Command {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CommandError {
     InvalidName,
     AmountNotPositive,
@@ -473,6 +483,16 @@ pub enum CommandError {
     UnknownPlan,
     /// There is no such plan of the site.
     UnknownSitePlan,
+    /// There is no such move.
+    UnknownMove,
+    /// Something chosen is waiting to be moved already.
+    AlreadyMoving,
+    /// Clients with equipment in what is moved have to be told in time.
+    NeedsNotice,
+    /// The start of a move is set too far ahead.
+    MoveTooFarOff,
+    /// The next step of a move waits for cables to be delivered.
+    WaitingForParts,
     /// The change is not one that can be planned.
     NotInPlans,
     /// A blueprint that does not hold together.
@@ -595,6 +615,11 @@ impl CommandError {
             Self::UnknownPool => "error.unknown_pool",
             Self::UnknownPlan => "error.unknown_plan",
             Self::UnknownSitePlan => "error.unknown_site_plan",
+            Self::UnknownMove => "error.unknown_move",
+            Self::AlreadyMoving => "error.already_moving",
+            Self::NeedsNotice => "error.needs_notice",
+            Self::MoveTooFarOff => "error.move_too_far_off",
+            Self::WaitingForParts => "error.waiting_for_parts",
             Self::NotInPlans => "error.not_in_plans",
             Self::BadBlueprint => "error.bad_blueprint",
             Self::UnknownClient => "error.unknown_client",
@@ -845,7 +870,7 @@ impl GameState {
     }
 
     /// Refunds are always possible, even in debt.
-    fn can_afford(&self, cost: Money) -> bool {
+    pub(crate) fn can_afford(&self, cost: Money) -> bool {
         self.company.can_pay(cost)
     }
 
@@ -896,6 +921,15 @@ impl GameState {
                 state = self.place_blueprint(registry, placement, *plan, *carry)?.0;
                 cost = self.company.cash.minus(state.company.cash);
                 state.company.cash = self.company.cash;
+            }
+            Command::MoveArea { request } => {
+                state = self.confirm_move(registry, request)?;
+                cost = self.company.cash.minus(state.company.cash);
+                state.company.cash = self.company.cash;
+            }
+            &Command::CancelMove { number } => {
+                state = self.clone();
+                state.cancel_move(number)?;
             }
             &Command::HoldPlan { plan } => {
                 state = self.clone();
@@ -982,6 +1016,8 @@ impl GameState {
             | Command::Unplan { .. }
             | Command::CarryOut { .. }
             | Command::PlaceBlueprint { .. }
+            | Command::MoveArea { .. }
+            | Command::CancelMove { .. }
             | Command::HoldPlan { .. } => unreachable!("handled above"),
             Command::LayShelving { tiles, kind } => campus.lay_shelving(registry, tiles, kind)?,
             Command::RemoveShelving { tiles } => campus.remove_shelving(tiles)?,

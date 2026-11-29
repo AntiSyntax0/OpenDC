@@ -49,9 +49,10 @@ impl Blueprint {
         self.cables.retain(|c| !on(&c.a) && !on(&c.b));
     }
 
-    /// Takes a whole rack away, with what is in it. The last one stays.
+    /// Takes a whole rack away, with what is in it. The last one stays,
+    /// unless there is an area besides.
     pub fn remove_rack(&mut self, rack: usize) {
-        if rack >= self.racks.len() || self.racks.len() == 1 {
+        if rack >= self.racks.len() || (self.racks.len() == 1 && !self.is_area()) {
             return;
         }
         let spots: Vec<Spot> = self.racks[rack].units.iter().map(|u| u.spot).collect();
@@ -67,6 +68,10 @@ impl Blueprint {
                     *r -= 1;
                 }
             }
+        }
+        // An area keeps everything where it is.
+        if self.is_area() {
+            return;
         }
         // Measured from the first, wherever that now is.
         let (x, y) = (self.racks[0].x, self.racks[0].y);

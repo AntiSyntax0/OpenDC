@@ -14,9 +14,10 @@ use opendc_sim::blueprint::{
 };
 use opendc_sim::plant::{End, Facing, Kind, Place};
 use opendc_sim::server::{Design, Goods};
-use opendc_sim::{Command, GameState, MAX_NAME_CHARS, Money};
+use opendc_sim::{Command, CommandError, GameState, MAX_NAME_CHARS, Money};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
+use super::areas::{Area, area_ghosts, gathered, piece_mark, piece_text, plan_picture};
 use super::column::Column;
 use super::finder::{self, Bar, By, Card};
 use super::rack::standing_racks;
@@ -30,10 +31,13 @@ use crate::scene::{Ghost, Mark, Shape};
 use crate::strings::Strings;
 use crate::tools::Tool;
 
-const ROW: i32 = 13;
-const BUTTON: i32 = 16;
+pub(super) const ROW: i32 = 13;
+pub(super) const BUTTON: i32 = 16;
 const LEFT: i32 = 168;
-const PICTURE: i32 = 264;
+pub(super) const PICTURE: i32 = 264;
+/// How many of an area can be put in a row, and how far apart.
+const MOST_COPIES: i32 = 16;
+const MOST_GAP: i32 = 12;
 /// Racks shown side by side in a picture.
 const SHOWN: usize = 4;
 
@@ -49,8 +53,8 @@ const SWITCH: Rgba = [82, 150, 96, 255];
 const STRIP: Rgba = [204, 146, 60, 255];
 const RACK_FACE: Rgba = [58, 56, 52, 255];
 /// Where a blueprint can be put, and where it cannot.
-const FITS: Rgba = [90, 210, 110, 200];
-const REFUSED: Rgba = [255, 90, 80, 200];
+pub(super) const FITS: Rgba = [90, 210, 110, 200];
+pub(super) const REFUSED: Rgba = [255, 90, 80, 200];
 
 /// What the window asks of the game.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,7 +100,7 @@ struct Saving {
 
 /// A blueprint on its way to the site.
 #[derive(Debug)]
-struct Placing {
+pub(super) struct Placing {
     original: BlueprintFile,
     troubles: Vec<Troubled>,
     /// The parts whose stand-ins have been accepted.
@@ -107,6 +111,13 @@ struct Placing {
     outside: BTreeMap<u16, Option<End>>,
     /// What it comes to, with what that was worked out from.
     look: Option<(LookKey, BlueprintLook)>,
+    /// How an area is to be put down: mirrored, then turned, then so many of
+    /// it in a row.
+    mirrored: bool,
+    turns: u8,
+    repeats: u8,
+    along_x: bool,
+    gap: u8,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -131,7 +142,36 @@ impl Placing {
                 blueprint.replace_part(&trouble.part, to);
             }
         }
+        if blueprint.is_area() {
+            if self.mirrored {
+                blueprint.mirror_area();
+            }
+            for _ in 0..self.turns {
+                blueprint.turn_area();
+            }
+            if self.repeats > 1
+                && let Some(row) = blueprint.repeated(self.repeats, self.along_x, self.gap)
+            {
+                blueprint = row;
+            }
+        }
         blueprint
+    }
+
+    pub(super) fn is_area(&self) -> bool {
+        self.original.blueprint.is_area()
+    }
+
+    /// Turns or mirrors an area.
+    pub(super) fn rearrange(&mut self, mirror: bool) {
+        if mirror {
+            // Mirrored as it stands, which comes before the turns.
+            self.mirrored = !self.mirrored;
+            self.turns = (4 - self.turns) % 4;
+        } else {
+            self.turns = (self.turns + 1) % 4;
+        }
+        self.outside.clear();
     }
 
     fn placement(&self) -> Option<BlueprintPlacement> {
@@ -174,15 +214,19 @@ pub struct BlueprintsState {
     name: String,
     tags: String,
     deleting: bool,
-    said: Option<(String, bool)>,
+    pub(super) said: Option<(String, bool)>,
     browsing: Option<Browsing>,
     saving: Option<Saving>,
-    placing: Option<Placing>,
+    pub(super) placing: Option<Placing>,
     editing: Option<Editing>,
     bench: Option<BenchPanel>,
     /// The first rack in the picture.
     turned_to: usize,
     needs: Option<(Blueprint, u64, BlueprintNeeds)>,
+    pub(super) area: Option<Area>,
+    /// Whether the list of moves is up, and the one picked in it.
+    pub(super) moves_shown: bool,
+    pub(super) move_chosen: Option<u32>,
 }
 
 fn tags_of(text: &str) -> Vec<String> {
@@ -583,6 +627,8 @@ impl Hud {
         state.needs = None;
         state.bench = None;
         state.said = None;
+        state.area = None;
+        state.moves_shown = false;
     }
 
     /// Adds the racks clicked or boxed on the map to those being saved, or
@@ -606,16 +652,24 @@ impl Hud {
         self.blueprints
             .placing
             .as_ref()
-            .is_some_and(|p| p.original.blueprint.racks.len() == 1)
+            .is_some_and(|p| !p.is_area() && p.original.blueprint.racks.len() == 1)
     }
 
     /// Sets down what is being placed: on the free floor there, or into the
     /// empty rack that stands there. Returns whether anything is being
     /// placed.
     pub fn aim_blueprint(&mut self, game: &GameState, tile: Tile, facing: Facing) -> bool {
+        if self.aim_move(tile) {
+            return true;
+        }
         let one = self.placing_one();
         let Some(placing) = &mut self.blueprints.placing else {
             return false;
+        };
+        let facing = if placing.is_area() {
+            Facing::PosY
+        } else {
+            facing
         };
         placing.target = Some(match empty_rack(game, tile).filter(|_| one) {
             Some(rack) => BlueprintTarget::Fill { rack },
@@ -636,6 +690,7 @@ impl Hud {
     ) -> (Vec<Ghost>, Vec<Mark>) {
         let (mut ghosts, mut marks) = (Vec::new(), Vec::new());
         let state = &self.blueprints;
+        self.area_marks(game, pointer, &mut ghosts, &mut marks);
         if let Some(saving) = &state.saving {
             let tiles = saving.racks.iter().filter_map(|&r| game.plant().tile_of(r));
             marks.extend(tiles.map(|t| Mark::Tile(t, FITS)));
@@ -643,10 +698,15 @@ impl Hud {
         let Some(placing) = &state.placing else {
             return (ghosts, marks);
         };
-        let blueprint = &placing.original.blueprint;
-        let one = blueprint.racks.len() == 1;
+        let blueprint = &placing.blueprint();
+        let one = !blueprint.is_area() && blueprint.racks.len() == 1;
         let target = placing.target.or_else(|| {
             let (tile, facing) = pointer?;
+            let facing = if blueprint.is_area() {
+                Facing::PosY
+            } else {
+                facing
+            };
             Some(match empty_rack(game, tile).filter(|_| one) {
                 Some(rack) => BlueprintTarget::Fill { rack },
                 None => BlueprintTarget::Floor { tile, facing },
@@ -656,6 +716,24 @@ impl Hud {
             Some(BlueprintTarget::Fill { rack }) => {
                 if let Some(tile) = game.plant().tile_of(rack) {
                     marks.push(Mark::Tile(tile, FITS));
+                }
+            }
+            Some(BlueprintTarget::Floor { tile, .. }) if blueprint.is_area() => {
+                area_ghosts(game, blueprint, tile, &mut ghosts, &mut marks);
+                // What the last working out found cannot go there.
+                if let Some((key, look)) = &placing.look
+                    && key.placement.target
+                        == (BlueprintTarget::Floor {
+                            tile,
+                            facing: Facing::PosY,
+                        })
+                    && key.placement.blueprint == *blueprint
+                {
+                    for (what, _) in &look.preview.left_out {
+                        if let LeftOut::Piece(piece) = what {
+                            marks.push(piece_mark(*piece, REFUSED));
+                        }
+                    }
                 }
             }
             Some(BlueprintTarget::Floor { tile, facing }) => {
@@ -688,26 +766,59 @@ impl Hud {
 
     /// The way back to the window while it is closed and something waits for
     /// it: the workbench, racks being picked, or a blueprint being placed.
-    pub(super) fn blueprint_return(&self, pass: &mut Pass<'_>, actions: &mut Vec<Action>) -> bool {
+    pub(super) fn blueprint_return(
+        &mut self,
+        pass: &mut Pass<'_>,
+        actions: &mut Vec<Action>,
+    ) -> bool {
+        let area = self.area_return();
         let state = &self.blueprints;
+        // What is being aimed can be turned while it is.
+        let mut aiming = false;
         let text = if let Some(bench) = &state.bench {
             self.strings.with("ui.blueprints.return_bench", &bench.name)
         } else if let Some(saving) = &state.saving {
             let count = saving.racks.len().to_string();
             self.strings.with("ui.blueprints.return_picking", &count)
-        } else if let Some(placing) = state.placing.as_ref().filter(|p| p.target.is_none()) {
-            self.strings
-                .with("ui.blueprints.return_aiming", &placing.original.name)
+        } else if let Some(placing) = &state.placing {
+            aiming = placing.is_area();
+            let key = if placing.target.is_none() {
+                "ui.blueprints.return_aiming"
+            } else {
+                "ui.areas.return_placing"
+            };
+            self.strings.with(key, &placing.original.name)
+        } else if let Some(text) = area {
+            aiming = self.aiming_area();
+            text
         } else {
             return false;
         };
         let width = pass.font().width(&text) + 12;
-        let x = (pass.screen().0 - width) / 2;
-        let rect = Rect::new(x.max(0), TOOLBAR_HEIGHT + 3, width, 16);
+        let turning = if aiming { 2 * 66 } else { 0 };
+        let x = ((pass.screen().0 - width - turning) / 2).max(0);
+        let rect = Rect::new(x, TOOLBAR_HEIGHT + 3, width, 16);
         pass.float(1000, rect);
         let tip = self.strings.get("ui.blueprints.return_help");
         if pass.button(WidgetId("blueprints.return", 0), rect, &text, false, &tip) {
             actions.push(Action::Open(Screen::Blueprints));
+        }
+        if aiming {
+            for (i, key) in ["ui.areas.turn", "ui.areas.mirror"].into_iter().enumerate() {
+                let rect = Rect::new(rect.right() + 2 + 66 * i as i32, rect.y, 64, 16);
+                pass.float(1001 + i as u32, rect);
+                let label = self.strings.get(key);
+                let tip = self.strings.get(&format!("{key}.help"));
+                if pass.button(
+                    WidgetId("areas.return", i as u32),
+                    rect,
+                    &label,
+                    false,
+                    &tip,
+                ) {
+                    self.turn_aimed(i == 1);
+                }
+            }
         }
         true
     }
@@ -728,6 +839,10 @@ impl Hud {
             self.saving_view(pass, world, area, actions);
         } else if self.blueprints.placing.is_some() {
             self.placing_view(pass, world, area, actions);
+        } else if self.blueprints.area.is_some() {
+            self.area_view(pass, world, area, actions);
+        } else if self.blueprints.moves_shown {
+            self.moves_view(pass, world, area, actions);
         } else if self.blueprints.editing.is_some() {
             self.editing_view(pass, world, area, actions);
         } else {
@@ -791,7 +906,8 @@ impl Hud {
             ],
         };
         // Room under the list for what works on the whole library.
-        let foot = (BUTTON + 2) * 3;
+        let moves = world.real.moves().count();
+        let foot = (BUTTON + 2) * if moves > 0 { 5 } else { 4 };
         let left = Rect::new(area.x, area.y, LEFT, area.h - foot);
         let found = finder::find(
             pass,
@@ -857,6 +973,20 @@ impl Hud {
         }
 
         let mut y = left.bottom() + 3;
+        let full = Rect::new(area.x, y, LEFT, BUTTON);
+        let text = strings.get("ui.areas.select");
+        let tip = strings.get("ui.areas.select.help");
+        let mut select = pass.button(WidgetId("areas.select", 0), full, &text, false, &tip);
+        y += BUTTON + 2;
+        if moves > 0 {
+            let full = Rect::new(area.x, y, LEFT, BUTTON);
+            let text = strings.with("ui.areas.moves", &moves.to_string());
+            if pass.button(WidgetId("areas.moves", 0), full, &text, false, "") {
+                state.moves_shown = true;
+                state.said = None;
+            }
+            y += BUTTON + 2;
+        }
         let full = Rect::new(area.x, y, LEFT, BUTTON);
         let text = strings.get("ui.blueprints.from_site");
         let tip = strings.get("ui.blueprints.from_site.help");
@@ -963,18 +1093,26 @@ impl Hud {
             pass.text(middle.x + 2, y + 1, line, *color);
         }
         let Some(entry) = entry else {
+            if select {
+                self.begin_area(actions);
+            }
             return;
         };
         let framed = Rect::new(middle.x, middle.y, middle.w, middle.h - under);
-        picture(
-            pass,
-            strings,
-            registry,
-            framed,
-            &entry.file.blueprint,
-            &mut state.turned_to,
-            None,
-        );
+        let is_area = entry.file.blueprint.is_area();
+        if is_area {
+            plan_picture(pass, framed, &entry.file.blueprint);
+        } else {
+            picture(
+                pass,
+                strings,
+                registry,
+                framed,
+                &entry.file.blueprint,
+                &mut state.turned_to,
+                None,
+            );
+        }
 
         // Name and tags, which the player's own can be given anew.
         if state.filled.as_ref() != Some(&entry.key) {
@@ -1054,6 +1192,11 @@ impl Hud {
             ],
         );
         wrapped(pass, list, &size, theme::TEXT, &mut rows);
+        if is_area {
+            let (w, d) = blueprint.extent();
+            let text = fill(strings, "ui.areas.size", &[&w.to_string(), &d.to_string()]);
+            wrapped(pass, list, &text, theme::TEXT, &mut rows);
+        }
         let price = strings.with("ui.blueprints.price", &money(needs.price));
         wrapped(pass, list, &price, theme::MONEY, &mut rows);
         let power = fill(
@@ -1087,26 +1230,25 @@ impl Hud {
             let tip = strings.get(&format!("{key}.help"));
             action_button(pass, WidgetId(key, 0), at(i), &text, enabled, &tip)
         };
+        let mut place = None;
         if button(pass, 0, "ui.blueprints.place", true) {
             let troubles = world.real.blueprint_troubles(registry, blueprint);
-            state.placing = Some(Placing {
-                original: entry.file.clone(),
-                troubles,
-                accepted: BTreeSet::new(),
-                target: None,
-                pools: BTreeMap::new(),
-                outside: BTreeMap::new(),
-                look: None,
-            });
+            place = Some((entry.file.clone(), troubles));
             state.said = None;
             actions.push(Action::PickTool(Some(Tool::Blueprint)));
             actions.push(Action::Close(Screen::Blueprints));
         }
-        if button(pass, 1, "ui.blueprints.bench", true) {
+        // The workbench is a room of its own, which an area would not fit.
+        if button(pass, 1, "ui.blueprints.bench", !is_area) {
             let action = BlueprintAction::OpenBench(Some(entry.key.clone()));
             actions.push(Action::Blueprint(action));
         }
-        if button(pass, 2, "ui.blueprints.change", mine) {
+        if button(
+            pass,
+            2,
+            "ui.blueprints.change",
+            mine && !blueprint.racks.is_empty(),
+        ) {
             state.editing = Some(Editing {
                 key: entry.key.clone(),
                 file: entry.file.clone(),
@@ -1144,6 +1286,30 @@ impl Hud {
                 state.deleting = true;
             }
         }
+        select &= place.is_none();
+        if let Some((file, troubles)) = place {
+            self.start_placing(file, troubles);
+        } else if select {
+            self.begin_area(actions);
+        }
+    }
+
+    /// Takes a blueprint in hand, to be aimed at the map.
+    pub(super) fn start_placing(&mut self, file: BlueprintFile, troubles: Vec<Troubled>) {
+        self.blueprints.placing = Some(Placing {
+            original: file,
+            troubles,
+            accepted: BTreeSet::new(),
+            target: None,
+            pools: BTreeMap::new(),
+            outside: BTreeMap::new(),
+            look: None,
+            mirrored: false,
+            turns: 0,
+            repeats: 1,
+            along_x: true,
+            gap: 0,
+        });
     }
 
     fn browse_view(&mut self, pass: &mut Pass<'_>, area: Rect, actions: &mut Vec<Action>) {
@@ -1627,7 +1793,9 @@ impl Hud {
             Pool(String, PoolChoice),
             Outside(u16, Option<Option<End>>),
         }
-        let left = Rect::new(area.x, area.y, 360, area.h);
+        let arranging = placing.original.blueprint.is_area();
+        let under = if arranging { (BUTTON + 2) * 2 } else { 0 };
+        let left = Rect::new(area.x, area.y, 360, area.h - under);
         let width = left.w - 18;
         let mut rows: Vec<(String, Rgba, Choose)> = Vec::new();
         let mut line = |_: &Pass<'_>, text: &str, color: Rgba, choose: Choose| {
@@ -1683,12 +1851,12 @@ impl Hud {
             }
         }
         if !look.preview.outside.is_empty() {
-            line(
-                pass,
-                &heading("ui.blueprints.outside"),
-                theme::HEADING,
-                Choose::Nothing,
-            );
+            let key = if arranging {
+                "ui.areas.edges"
+            } else {
+                "ui.blueprints.outside"
+            };
+            line(pass, &heading(key), theme::HEADING, Choose::Nothing);
             for outside in &look.preview.outside {
                 let cable = &placement.blueprint.cables[outside.cable];
                 let what = outer_text(strings, registry, cable);
@@ -1777,13 +1945,47 @@ impl Hud {
                 theme::HEADING,
                 Choose::Nothing,
             );
-            for (what, why) in &look.preview.left_out {
-                let name = left_out_text(strings, registry, &placement.blueprint, *what);
+            let pieces = look.preview.left_out.iter().filter_map(|(what, why)| {
+                let LeftOut::Piece(piece) = what else {
+                    return None;
+                };
                 let why = why.map_or_else(
                     || strings.get("ui.blueprints.for_parts"),
                     |e| strings.get(e.key()),
                 );
+                Some((*piece, why))
+            });
+            for text in gathered(strings, pieces) {
+                line(pass, &format!("  {text}"), theme::WARNING, Choose::Nothing);
+            }
+            // Many of one sort and reason are put together.
+            let mut others: Vec<(String, usize)> = Vec::new();
+            for (what, why) in &look.preview.left_out {
+                if matches!(what, LeftOut::Piece(_)) {
+                    continue;
+                }
+                let name = left_out_text(strings, registry, &placement.blueprint, *what);
+                let why = why.map_or_else(
+                    || {
+                        let ends = cuts_off(&placement.blueprint, &look.preview.left_out, *what);
+                        strings.get(if ends {
+                            "ui.areas.for_ends"
+                        } else {
+                            "ui.blueprints.for_parts"
+                        })
+                    },
+                    |e| strings.get(e.key()),
+                );
                 let text = fill(strings, "ui.blueprints.trouble", &[&name, &why]);
+                match others.iter_mut().find(|o| o.0 == text) {
+                    Some(other) => other.1 += 1,
+                    None => others.push((text, 1)),
+                }
+            }
+            for (mut text, count) in others {
+                if count > 1 {
+                    text = fill(strings, "ui.blueprints.line", &[&count.to_string(), &text]);
+                }
                 line(pass, &format!("  {text}"), theme::WARNING, Choose::Nothing);
             }
         }
@@ -1918,6 +2120,42 @@ impl Hud {
                 issue = Some(command(None));
             }
         }
+        let mut turn = None;
+        let (mut repeats, mut gap, mut along) = (0i32, 0i32, false);
+        if arranging {
+            let top = left.bottom() + 4;
+            let cell =
+                |x: i32, i: i32, w: i32| Rect::new(area.x + x, top + (BUTTON + 2) * i, w, BUTTON);
+            let press = |pass: &mut Pass<'_>, key: &'static str, rect: Rect, on: bool| {
+                let text = strings.get(key);
+                let tip = strings.get(&format!("{key}.help"));
+                pass.button(WidgetId(key, 1), rect, &text, on, &tip)
+            };
+            if press(pass, "ui.areas.turn", cell(0, 0, 80), false) {
+                turn = Some(false);
+            }
+            if press(pass, "ui.areas.mirror", cell(82, 0, 80), placing.mirrored) {
+                turn = Some(true);
+            }
+            let key = if placing.along_x {
+                "ui.areas.along_x"
+            } else {
+                "ui.areas.along_y"
+            };
+            along = press(pass, key, cell(164, 0, 194), false);
+            let step = |pass: &mut Pass<'_>, x: i32, id: &'static str, label: &str| {
+                let minus = pass.button(WidgetId(id, 0), cell(x, 1, 16), "-", false, "");
+                let plus = pass.button(WidgetId(id, 1), cell(x + 160, 1, 16), "+", false, "");
+                let label = pass.font().fit(label, 140);
+                let at = area.x + x + 18 + (140 - pass.font().width(&label)) / 2;
+                pass.text(at, cell(x, 1, 16).y + 4, &label, theme::TEXT);
+                i32::from(plus) - i32::from(minus)
+            };
+            let text = strings.with("ui.areas.copies", &placing.repeats.to_string());
+            repeats = step(pass, 0, "areas.copies", &text);
+            let text = strings.with("ui.areas.gap", &placing.gap.to_string());
+            gap = step(pass, 182, "areas.gap", &text);
+        }
         let mut gone = false;
         let text = strings.get("ui.blueprints.move");
         if column.button(pass, WidgetId("blueprints.move", 0), &text, true, "") {
@@ -1943,6 +2181,25 @@ impl Hud {
             }
             _ => {}
         }
+        if let Some(mirror) = turn {
+            placing.rearrange(mirror);
+        }
+        if repeats != 0 || gap != 0 || along {
+            let count = (i32::from(placing.repeats) + repeats).clamp(1, MOST_COPIES);
+            // Only as many as one blueprint can hold.
+            let mut one = placing.original.blueprint.clone();
+            if placing.turns % 2 == 1 {
+                one.turn_area();
+            }
+            let along_x = placing.along_x != along;
+            let between = (i32::from(placing.gap) + gap).clamp(0, MOST_GAP);
+            if count == 1 || one.repeated(count as u8, along_x, between as u8).is_some() {
+                placing.repeats = count as u8;
+            }
+            placing.gap = between as u8;
+            placing.along_x = along_x;
+            placing.outside.clear();
+        }
         if let Some(command) = issue {
             actions.push(Action::PlaceBlueprint(Box::new(command)));
         }
@@ -1961,6 +2218,7 @@ impl Hud {
             Tool::PickRacks => state.saving = None,
             _ => {}
         }
+        self.cancel_area_tool(tool);
     }
 
     /// Starts saving these racks as a blueprint.
@@ -2109,6 +2367,34 @@ impl Hud {
     }
 }
 
+/// Whether a cable is left out because something it joins is.
+fn cuts_off(
+    blueprint: &Blueprint,
+    left_out: &[(LeftOut, Option<CommandError>)],
+    what: LeftOut,
+) -> bool {
+    let LeftOut::Cable { cable } = what else {
+        return false;
+    };
+    let Some(cable) = blueprint.cables.get(cable) else {
+        return false;
+    };
+    [&cable.a, &cable.b].into_iter().any(|end| {
+        left_out.iter().any(|(gone, _)| match (end, gone) {
+            (BlueprintEnd::Here { rack, .. }, LeftOut::Rack { rack: r }) => {
+                usize::from(*rack) == *r
+            }
+            (BlueprintEnd::Here { rack, spot, .. }, LeftOut::Unit { rack: r, spot: s }) => {
+                usize::from(*rack) == *r && spot == s
+            }
+            (BlueprintEnd::Fixture { fixture, .. }, LeftOut::Fixture { fixture: f }) => {
+                usize::from(*fixture) == *f
+            }
+            _ => false,
+        })
+    })
+}
+
 /// What a cable that leaves the racks was joined to.
 fn outer_text(
     strings: &Strings,
@@ -2119,7 +2405,12 @@ fn outer_text(
     match outer {
         Some(BlueprintEnd::Switch { part, .. }) => name_of(registry, part).to_owned(),
         Some(BlueprintEnd::Uplink) => strings.get("ui.blueprints.to_internet"),
-        Some(BlueprintEnd::Panel { part }) => name_of(registry, part).to_owned(),
+        Some(
+            BlueprintEnd::Panel { part }
+            | BlueprintEnd::Source { part }
+            | BlueprintEnd::Feeds { part, .. },
+        ) => name_of(registry, part).to_owned(),
+        Some(BlueprintEnd::Utility) => strings.get("ui.areas.to_utility"),
         _ => String::new(),
     }
 }
@@ -2154,5 +2445,7 @@ fn left_out_text(
                 to => fill(strings, "ui.blueprints.cable_to", &[name, &to]),
             }
         }),
+        LeftOut::Fixture { .. } => Hud::fixture_text(registry, blueprint, what),
+        LeftOut::Piece(piece) => piece_text(strings, piece),
     }
 }

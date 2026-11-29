@@ -13,6 +13,7 @@ pub mod campus;
 mod command;
 pub mod grid;
 mod money;
+pub mod moves;
 pub mod planning;
 pub mod plant;
 mod replay;

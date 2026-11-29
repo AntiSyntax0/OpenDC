@@ -3,7 +3,7 @@
 use opendc_data::defs::UnitRole;
 use opendc_sim::business::{ClientState, DEBT_DAYS, DriveAlert};
 use opendc_sim::plant::{DeviceState, End, Kind, LONG_PERCENT, Task};
-use opendc_sim::{Complexity, Money};
+use opendc_sim::{CommandError, Complexity, Money};
 
 use super::super::business::contracts::standing;
 use super::super::business::{Tab, offline_reason};
@@ -47,6 +47,8 @@ pub enum Goto {
     Cables(u32, Option<u32>),
     Business(Tab),
     Window(Screen),
+    /// The list of areas being moved.
+    Moves,
     /// How worn a server's drives are.
     Drives(u32),
 }
@@ -451,6 +453,21 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
             )
         };
         list.gear(Level::Money, id, text);
+    }
+
+    // A move that something is in the way of. Cables on their way are not.
+    for (_, moving) in game.moves() {
+        if let Some(why) = moving.waiting
+            && why != CommandError::WaitingForParts
+        {
+            list.found.push(Problem {
+                level: Level::Warning,
+                subject: moving.name.clone(),
+                text: strings.with("ui.areas.waiting", &strings.get(why.key())),
+                gear: None,
+                goto: Goto::Moves,
+            });
+        }
     }
 
     // The business.

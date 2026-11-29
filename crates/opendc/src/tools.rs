@@ -43,6 +43,8 @@ pub enum Tool {
     Blueprint,
     /// Picks racks to save as a blueprint. It gives no command.
     PickRacks,
+    /// Drags boxes over an area to copy or move. It gives no command.
+    SelectArea,
     /// Chooses another wall for a connection to come in at.
     MoveHookup {
         hookup: u32,
@@ -284,7 +286,7 @@ pub fn command(
                 standing_place(*wall, drag.to, turned),
             ),
         },
-        Tool::Via | Tool::Blueprint | Tool::PickRacks => return None,
+        Tool::Via | Tool::Blueprint | Tool::PickRacks | Tool::SelectArea => return None,
         Tool::MoveHookup { hookup } => Command::MoveHookup {
             hookup: *hookup,
             edge: nearest_edge(drag.to),

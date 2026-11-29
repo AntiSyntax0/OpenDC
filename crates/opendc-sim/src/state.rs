@@ -12,6 +12,7 @@ use crate::business::{Business, Event, Ground, Ledger};
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
 use crate::grid::{Grid, NEW_QUIET_DAYS};
+use crate::moves::Moves;
 use crate::planning::Planning;
 use crate::plant::{
     CareNews, Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Job, Network, Plant, PowerFlow,
@@ -135,6 +136,9 @@ pub struct GameState {
     /// Plans of the site, and what of them is being carried out.
     #[serde(default)]
     pub(crate) planning: Planning,
+    /// Areas being moved.
+    #[serde(default)]
+    pub(crate) moves: Moves,
 }
 
 impl GameState {
@@ -193,6 +197,7 @@ impl GameState {
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
             planning: Planning::default(),
+            moves: Moves::default(),
             difficulty: terms.difficulty,
             script_state: BTreeMap::new(),
             grid: Grid::new(
@@ -465,6 +470,7 @@ impl GameState {
             self.plant.claim();
         }
         self.step_plans(registry, !delivered.is_empty());
+        self.step_moves(registry);
         let helpers = self.business.staff_power(registry, StaffJob::Technician);
         let done = self
             .plant

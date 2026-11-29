@@ -122,6 +122,19 @@ impl App {
         self.notify((text, false));
     }
 
+    pub(super) fn move_area(&mut self, command: &Command) {
+        let Command::MoveArea { request } = command else {
+            return;
+        };
+        if !self.issue(command) {
+            return;
+        }
+        self.hud.move_started();
+        self.drop_tool();
+        let text = self.hud.text("ui.areas.said.moving", &request.name);
+        self.notify((text, false));
+    }
+
     /// A press on the map with a blueprint in hand.
     pub(super) fn aim_blueprint(&mut self, at: (f32, f32)) {
         let (tile, facing) = tools::floor_spot(at, self.turned());
@@ -134,7 +147,7 @@ impl App {
 
     /// Puts away the tool in hand, and what it was in the middle of.
     pub(super) fn cancel_tool(&mut self) {
-        if let Some(tool @ (Tool::Blueprint | Tool::PickRacks)) = &self.tool {
+        if let Some(tool @ (Tool::Blueprint | Tool::PickRacks | Tool::SelectArea)) = &self.tool {
             self.hud.cancel_blueprint_tool(tool);
         }
         self.drop_tool();

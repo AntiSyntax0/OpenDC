@@ -3,9 +3,13 @@
 //! plan of it, and put down again as changes to a plan, which is then carried
 //! out like any other.
 //!
+//! One that holds floor, walls, trays, shelving, panels or backup power as
+//! well is of an area, and keeps everything where it is within that area.
+//!
 //! A blueprint names parts and nothing else of the game it came from, so it can
 //! be kept in a file and used in any game.
 
+mod area;
 mod bench;
 mod edit;
 mod file;
@@ -15,28 +19,36 @@ mod place;
 use std::collections::BTreeMap;
 
 use opendc_data::Id;
-use opendc_data::geom::Tile;
+use opendc_data::geom::{Axis, Tile};
 use serde::{Deserialize, Serialize};
 
+pub use area::AreaParts;
+pub(crate) use area::{mirrored_facing, wall_edge};
 pub use bench::{BENCH_SIZE, Workbench};
 pub use edit::{BlueprintNeeds, Needed};
 pub use file::{
     BLUEPRINT_FORMAT, BlueprintFile, BlueprintFileError, MAX_BLUEPRINT_BYTES, MAX_TAGS,
 };
 pub use parts::{PartTrouble, Troubled};
-pub use place::{BlueprintLook, BlueprintPreview, LeftOut, OutsideCable};
+pub(crate) use place::same_device;
+pub use place::{BlueprintLook, BlueprintPreview, LeftOut, OutsideCable, Piece};
 
 use crate::GameState;
 use crate::plant::{End, Facing, Kind, Place};
 use crate::server::Design;
 
 /// Racks that one blueprint can hold.
-pub const MAX_BLUEPRINT_RACKS: usize = 32;
+pub const MAX_BLUEPRINT_RACKS: usize = 256;
 /// Pieces of equipment in the racks of one blueprint.
-pub const MAX_BLUEPRINT_UNITS: usize = 256;
-pub const MAX_BLUEPRINT_CABLES: usize = 1024;
-/// How far from the first rack another can be, in tiles.
-pub const MAX_BLUEPRINT_SPAN: i32 = 64;
+pub const MAX_BLUEPRINT_UNITS: usize = 2048;
+pub const MAX_BLUEPRINT_CABLES: usize = 8192;
+/// How far from where the others are measured from something can be, in
+/// tiles.
+pub const MAX_BLUEPRINT_SPAN: i32 = 128;
+/// Panels and pieces of backup power in one blueprint.
+pub const MAX_BLUEPRINT_FIXTURES: usize = 256;
+/// Tiles of floor, walls, trays and shelving in one blueprint, each.
+pub const MAX_BLUEPRINT_PIECES: usize = 8192;
 
 /// Where in a rack something is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -95,6 +107,12 @@ pub enum Socket {
     Outlet(u16),
     /// Where a power strip's circuit comes in.
     Input,
+    /// A panel's breaker, by the first pole space it takes.
+    Breaker(u8),
+    /// An input of a piece of backup power or of a panel.
+    PowerIn(u8),
+    /// What a piece of backup power puts out.
+    PowerOut,
 }
 
 /// One end of a blueprint's cable.
@@ -107,6 +125,15 @@ pub enum BlueprintEnd {
         spot: Spot,
         socket: Socket,
     },
+    /// On one of the panels or pieces of backup power.
+    Fixture { fixture: u16, socket: Socket },
+    /// A utility line, as the source of a feeder.
+    Utility,
+    /// A piece of backup power that is not in the blueprint, as a source.
+    Source { part: Id },
+    /// An input of a panel or piece of backup power that is not in the
+    /// blueprint.
+    Feeds { part: Id, input: u8 },
     /// A port of a switch that is not in the blueprint.
     Switch { part: Id, port: u16 },
     /// An internet line.
@@ -117,7 +144,7 @@ pub enum BlueprintEnd {
 
 impl BlueprintEnd {
     pub fn is_outside(&self) -> bool {
-        !matches!(self, Self::Here { .. })
+        !matches!(self, Self::Here { .. } | Self::Fixture { .. })
     }
 }
 
@@ -139,6 +166,44 @@ impl BlueprintCable {
     }
 }
 
+/// A floor, tray or shelving on a tile of an area.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintTile {
+    pub x: i32,
+    pub y: i32,
+    pub kind: Id,
+}
+
+/// A wall or door on a line of an area.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintWall {
+    pub x: i32,
+    pub y: i32,
+    pub axis: Axis,
+    pub kind: Id,
+}
+
+/// How a panel or a piece of backup power stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stand {
+    /// On a floor, facing this way.
+    Floor(Facing),
+    /// In the yard.
+    Yard(Facing),
+    /// On the wall on this side of its tile.
+    Wall(Facing),
+}
+
+/// A panel or a piece of backup power in an area.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintFixture {
+    pub x: i32,
+    pub y: i32,
+    pub part: Id,
+    pub stand: Stand,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Blueprint {
     /// The first is where the others are measured from.
@@ -146,6 +211,16 @@ pub struct Blueprint {
     pub racks: Vec<BlueprintRack>,
     #[serde(default, rename = "cable")]
     pub cables: Vec<BlueprintCable>,
+    #[serde(default, rename = "floor")]
+    pub floors: Vec<BlueprintTile>,
+    #[serde(default, rename = "wall")]
+    pub walls: Vec<BlueprintWall>,
+    #[serde(default, rename = "tray")]
+    pub trays: Vec<BlueprintTile>,
+    #[serde(default, rename = "shelf")]
+    pub shelves: Vec<BlueprintTile>,
+    #[serde(default, rename = "fixture")]
+    pub fixtures: Vec<BlueprintFixture>,
 }
 
 /// Where a blueprint is put down.
@@ -197,6 +272,15 @@ impl Blueprint {
     /// Where each rack stands and which way it faces, if the first is put at
     /// a tile facing a way.
     pub fn footprint(&self, tile: Tile, facing: Facing) -> Vec<(Tile, Facing)> {
+        // What is of an area has been turned beforehand, and is placed by
+        // the corner it is measured from.
+        if self.is_area() {
+            let at = |r: &BlueprintRack| {
+                let tile = (tile.0.saturating_add(r.x), tile.1.saturating_add(r.y));
+                (tile, r.facing)
+            };
+            return self.racks.iter().map(at).collect();
+        }
         let Some(first) = self.racks.first() else {
             return Vec::new();
         };
@@ -241,8 +325,27 @@ impl Blueprint {
     /// be.
     pub fn is_sound(&self) -> bool {
         let within = |n: i32| n.unsigned_abs() <= MAX_BLUEPRINT_SPAN.unsigned_abs() * 2;
-        if self.racks.is_empty()
+        let pieces = [
+            self.floors.len(),
+            self.walls.len(),
+            self.trays.len(),
+            self.shelves.len(),
+        ];
+        let tiles = self
+            .floors
+            .iter()
+            .chain(&self.trays)
+            .chain(&self.shelves)
+            .map(|t| (t.x, t.y));
+        let all_within = tiles
+            .chain(self.walls.iter().map(|w| (w.x, w.y)))
+            .chain(self.fixtures.iter().map(|f| (f.x, f.y)))
+            .all(|(x, y)| within(x) && within(y));
+        if (self.racks.is_empty() && !self.is_area())
             || self.racks.len() > MAX_BLUEPRINT_RACKS
+            || self.fixtures.len() > MAX_BLUEPRINT_FIXTURES
+            || pieces.iter().any(|&n| n > MAX_BLUEPRINT_PIECES)
+            || !all_within
             || self.units().count() > MAX_BLUEPRINT_UNITS
             || self.cables.len() > MAX_BLUEPRINT_CABLES
             || !self.racks.iter().all(|r| within(r.x) && within(r.y))
@@ -268,6 +371,7 @@ impl Blueprint {
                 .racks
                 .get(usize::from(*rack))
                 .is_some_and(|r| r.units.iter().any(|u| u.spot == *spot)),
+            BlueprintEnd::Fixture { fixture, .. } => usize::from(*fixture) < self.fixtures.len(),
             _ => true,
         };
         apart
@@ -373,6 +477,30 @@ impl GameState {
         Some((blueprint, racks, spots))
     }
 
+    /// What a cable's end is, so that something else like it could be looked
+    /// for. None for an end that nothing else can stand in for.
+    pub(crate) fn end_elsewhere(&self, end: End) -> Option<BlueprintEnd> {
+        let part = |gear: u32| self.plant().item(gear)?.kind.part().cloned();
+        match end {
+            End::Net { gear, port } => match self.plant().item(gear)?.kind {
+                Kind::Switch(ref part) => Some(BlueprintEnd::Switch {
+                    part: part.clone(),
+                    port,
+                }),
+                _ => None,
+            },
+            End::Uplink { .. } => Some(BlueprintEnd::Uplink),
+            End::Breaker { panel, .. } => Some(BlueprintEnd::Panel { part: part(panel)? }),
+            End::Utility { .. } => Some(BlueprintEnd::Utility),
+            End::PowerOut { gear } => Some(BlueprintEnd::Source { part: part(gear)? }),
+            End::PowerIn { gear, input } => Some(BlueprintEnd::Feeds {
+                part: part(gear)?,
+                input,
+            }),
+            End::Inlet { .. } | End::Outlet { .. } | End::Input { .. } => None,
+        }
+    }
+
     /// An end of a cable as a blueprint would have it.
     fn blueprint_end(&self, spots: &BTreeMap<u32, (u16, Spot)>, end: End) -> Option<BlueprintEnd> {
         let here = |gear: u32, socket: Socket| {
@@ -397,6 +525,7 @@ impl GameState {
             End::Input { pdu } => here(pdu, Socket::Input),
             End::Breaker { panel, .. } => Some(BlueprintEnd::Panel { part: part(panel)? }),
             End::Uplink { .. } => Some(BlueprintEnd::Uplink),
+            // Backup power and what feeds panels belong to areas.
             End::Utility { .. } | End::PowerOut { .. } | End::PowerIn { .. } => None,
         }
     }

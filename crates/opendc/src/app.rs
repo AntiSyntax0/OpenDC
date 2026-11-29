@@ -184,6 +184,19 @@ const PICK_BOX_MARK: [u8; 4] = [80, 210, 255, 255];
 
 /// The tiles in the box between two points of the floor, as far as a box is
 /// worth showing.
+/// The tiles of the site in the box between two.
+fn area_tiles(
+    campus: &opendc_sim::campus::Campus,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> Vec<(i32, i32)> {
+    let span = |a: i32, b: i32, most: i32| a.min(b).max(0)..=a.max(b).min(most - 1);
+    let across = span(from.0, to.0, campus.width());
+    span(from.1, to.1, campus.height())
+        .flat_map(|y| across.clone().map(move |x| (x, y)))
+        .collect()
+}
+
 fn box_tiles(from: (f32, f32), to: (f32, f32)) -> impl Iterator<Item = (i32, i32)> {
     let span = |a: f32, b: f32| {
         let (low, high) = (a.min(b).floor() as i32, a.max(b).floor() as i32);
@@ -531,7 +544,7 @@ impl App {
         let mut opened = false;
         match self.tool {
             None if self.picking() => self.pick_drag = Some(at),
-            Some(Tool::PickRacks) => self.pick_drag = Some(at),
+            Some(Tool::PickRacks | Tool::SelectArea) => self.pick_drag = Some(at),
             Some(Tool::Blueprint) => {
                 self.aim_blueprint(at);
                 // The window that opens must not take the same press.
@@ -577,6 +590,13 @@ impl App {
             real,
         };
         let tile = |p: (f32, f32)| (p.0.floor() as i32, p.1.floor() as i32);
+        if self.tool == Some(Tool::SelectArea) {
+            let boxed = area_tiles(world.game.campus(), tile(from), tile(to));
+            let more = self.picking();
+            self.hud.pick_area(tile(from), &boxed, more);
+            self.redraw_soon();
+            return;
+        }
         let racks: Vec<u32> = if tile(from) == tile(to) {
             // A click, which may be on the part of a rack above its tile.
             let down = self.down_the_screen();
@@ -1034,7 +1054,10 @@ impl App {
             Action::PickTool(tool) => {
                 // Taking up a tool for blueprints is part of what is being
                 // done with one.
-                if matches!(tool, Some(Tool::Blueprint | Tool::PickRacks)) {
+                if matches!(
+                    tool,
+                    Some(Tool::Blueprint | Tool::PickRacks | Tool::SelectArea)
+                ) {
                     self.drop_tool();
                 } else {
                     self.cancel_tool();
@@ -1080,6 +1103,7 @@ impl App {
             }
             Action::Blueprint(action) => self.blueprint_action(action),
             Action::PlaceBlueprint(command) => self.place_blueprint(&command),
+            Action::MoveArea(command) => self.move_area(&command),
             Action::NewGame {
                 start,
                 region,

@@ -1,5 +1,6 @@
 //! The interface over the game: the toolbar, the status bar and the windows.
 
+mod areas;
 mod arrays;
 mod blueprints;
 mod build;
@@ -287,6 +288,8 @@ pub enum Action {
     Blueprint(BlueprintAction),
     /// Puts a blueprint down, with the command that does it.
     PlaceBlueprint(Box<Command>),
+    /// Confirms a move of an area.
+    MoveArea(Box<Command>),
     /// Begin again from the start with this ID, on the mains of a region.
     NewGame {
         start: Id,
@@ -847,6 +850,10 @@ impl Hud {
             Some(Tool::Place { wall: true, .. } | Tool::Move { wall: true, .. })
         ) {
             Some((self.strings.get("ui.status.place_panel"), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::SelectArea)) {
+            Some((self.strings.get("ui.status.select_area"), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::Blueprint)) && self.aiming_area() {
+            Some((self.strings.get("ui.status.place_area"), theme::HEADING))
         } else if matches!(info.tool, Some(Tool::Blueprint)) {
             let key = format!("ui.status.place_blueprint.{}", info.turn_with.name());
             Some((self.strings.get(&key), theme::HEADING))

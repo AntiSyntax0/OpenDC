@@ -312,7 +312,7 @@ mod tests {
             name,
             Blueprint {
                 racks: vec![rack],
-                cables: Vec::new(),
+                ..Blueprint::default()
             },
         )
     }
