@@ -1,0 +1,35 @@
+# A plan of the site: a third rack with a server in it, shelving, and a switch
+# taken out of one rack. Nothing in it is built. Draw it with:
+#
+#   opendc --start base:start/starter_room --commands docs/examples/racks.toml \
+#       --commands docs/examples/plan.toml
+#
+# Add "--plan 1 --open plans" to a screenshot to see it in planning mode.
+# Equipment that only a plan has is numbered from 16777217.
+
+[[command]]
+NewSitePlan = { name = "Third rack" }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { OrderParts = { part = "base:rack/open_42", length_m = 0, count = 1 } } }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { Install = { items = [{ gear = 16777217, place = { Floor = { tile = [25, 31], facing = "PosY" } } }] } } }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { OrderParts = { part = "base:switch/gig_24", length_m = 0, count = 1 } } }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { Install = { items = [{ gear = 16777219, place = { Rack = { rack = 16777217, unit = 20 } } }] } } }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { OrderParts = { part = "base:switch/gig_24", length_m = 0, count = 1 } } }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { Install = { items = [{ gear = 16777221, place = { Rack = { rack = 11, unit = 20 } } }] } } }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { Remove = { gear = [8] } } }
+
+[[command]]
+PlanEdit = { plan = 1, edit = { LayShelving = { tiles = [[27, 33], [27, 34]], kind = "base:shelving/steel" } } }

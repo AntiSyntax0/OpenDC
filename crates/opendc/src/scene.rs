@@ -68,6 +68,8 @@ pub struct Ghost {
     pub shape: Shape,
     /// Whether it could be put there. It is tinted to say.
     pub allowed: bool,
+    /// Whether it is part of a plan rather than what a tool would do.
+    pub planned: bool,
 }
 
 impl Ghost {
@@ -76,7 +78,9 @@ impl Ghost {
     }
 
     fn tint(&self) -> Rgba {
-        if self.allowed {
+        if self.planned {
+            [140, 195, 255, 140]
+        } else if self.allowed {
             [190, 255, 170, 190]
         } else {
             [255, 110, 90, 190]
@@ -168,6 +172,15 @@ pub fn map_size(campus: &Campus) -> MapSize {
         width: campus.width(),
         height: campus.height(),
     }
+}
+
+/// Where the middle of a tile is on the screen, in the screen's own pixels.
+pub fn screen_point(camera: &Camera, map: MapSize, viewport: (u32, u32), tile: Tile) -> (f32, f32) {
+    let (ox, oy) = camera.offset(map, viewport);
+    let middle = (tile.0 as f32 + 0.5, tile.1 as f32 + 0.5);
+    let (x, y) = project(map.rotate(camera.rotation, middle));
+    let zoom = camera.zoom as f32;
+    ((x + ox as f32) * zoom, (y + oy as f32) * zoom)
 }
 
 /// A view of the middle of the company's land.
@@ -802,7 +815,9 @@ pub fn build_frame(
     // Which way a rack in hand faces must show even when it hides the floor
     // there, so it goes over everything.
     for ghost in view.ghosts {
-        if let Shape::Rack { tile, facing, .. } = ghost.shape {
+        if let Shape::Rack { tile, facing, .. } = ghost.shape
+            && !ghost.planned
+        {
             let step = facing.step();
             let front = (tile.0 + step.0, tile.1 + step.1);
             let seen = arm_steps(rotation);

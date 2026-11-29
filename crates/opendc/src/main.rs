@@ -20,6 +20,7 @@ mod hud;
 mod library;
 mod locale;
 mod mods;
+mod planmode;
 mod saves;
 mod scene;
 mod script;
@@ -169,7 +170,19 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     let time = options.time.unwrap_or(12 * 60);
     let registry = &outcome.registry;
     let clock = new_clock(registry, options, time)?;
-    let campus = clock.game().campus();
+    // With a plan to look at, the picture is of planning mode.
+    let in_plan = match options.plan {
+        Some(plan) => Some(
+            clock
+                .game()
+                .planned_world(registry, plan)
+                .with_context(|| format!("there is no plan {plan}"))?,
+        ),
+        None => None,
+    };
+    let real = clock.game();
+    let shown = in_plan.as_ref().map_or(real, |p| &p.game);
+    let campus = shown.campus();
     let mut camera = scene::default_camera(campus, options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
@@ -181,7 +194,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     let tool = match options.tool.as_deref() {
         // The next rack or panel in the store, as a game would have it.
         Some(name @ ("rack" | "panel")) => {
-            let found = tools::next_to_place(clock.game(), name == "panel");
+            let found = tools::next_to_place(shown, name == "panel");
             Some(found.with_context(|| format!("there is no {name} in the store"))?)
         }
         _ => chosen_tool(registry, options)?,
@@ -191,16 +204,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         to: (c, d),
     });
     let preview = tool.as_ref().zip(dragged).and_then(|(tool, drag)| {
-        let command = tools::command(
-            clock.game(),
-            registry,
-            tool,
-            options.remove,
-            drag,
-            options.facing,
-        )?;
+        let command = tools::command(shown, registry, tool, options.remove, drag, options.facing)?;
         let pointer = options.facing.is_none();
-        Some(tools::preview(clock.game(), registry, &command, pointer))
+        Some(tools::preview(shown, registry, &command, pointer))
     });
     let mut hud = hud::Hud::new(&outcome, &unreadable);
     // A screenshot reads no player's folder, so this says where one would be.
@@ -208,8 +214,12 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     hud.demo = options.demo;
     let world = hud::World {
         registry,
-        game: clock.game(),
+        game: shown,
+        real,
     };
+    if let Some(plan) = options.plan {
+        hud.choose_plan(plan);
+    }
     hud.shown_link = options.show_cable;
     if let Some(gear) = options.why {
         hud.preset_why(gear);
@@ -228,13 +238,29 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     if cabling {
         marks.extend(hud.pick_marks(&world));
     }
-    let life = site_life::observe(registry, clock.game(), 0.0);
+    let life = site_life::observe(registry, shown, 0.0);
+    let mut ghosts = preview.as_ref().map_or_else(Vec::new, |p| p.ghosts.clone());
+    let mut plan_tags = Vec::new();
+    for (id, plan) in real.plans() {
+        if options.plan.is_some_and(|p| p != id) {
+            continue;
+        }
+        let overlay = planmode::overlay(registry, real, plan);
+        marks.extend(overlay.marks.iter().copied());
+        if options.plan.is_none() {
+            if let Some(tile) = overlay.anchor() {
+                let map = scene::map_size(campus);
+                plan_tags.push((id, scene::screen_point(&camera, map, options.size, tile)));
+            }
+            ghosts.extend(overlay.ghosts);
+        }
+    }
     let view = scene::View {
         walls: options.walls,
         light,
         hover: options.hover,
         marks: &marks,
-        ghosts: preview.as_ref().map_or(&[], |p| &p.ghosts),
+        ghosts: &ghosts,
         life: &life,
     };
     let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
@@ -274,11 +300,20 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         interface_point(((x as i32 + ox) * zoom, (y as i32 + oy) * zoom))
     });
     let info = hud::Info {
+        planning: options
+            .plan
+            .and_then(|p| real.plan(p))
+            .map(|p| p.name.clone()),
+        show_plans: true,
+        plan_tags: plan_tags
+            .into_iter()
+            .map(|(id, (x, y))| (id, interface_point((x as i32, y as i32))))
+            .collect(),
         jukebox: audio::Desk::open(Vec::new(), None, &Default::default(), true)
             .view(&Default::default()),
         date: clock.label(),
-        cash: hud.cash_text(clock.game().company()),
-        complexity: clock.game().complexity(),
+        cash: hud.cash_text(real.company()),
+        complexity: real.complexity(),
         currency_choice: None,
         units_choice: None,
         speed: clock.speed(),

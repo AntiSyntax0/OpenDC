@@ -8,6 +8,7 @@ fn found(h: &Harness, filter: Filter) -> Vec<Entry> {
     let world = World {
         registry: &h.registry,
         game: h.clock.game(),
+        real: h.clock.game(),
     };
     entries(&world, filter)
 }

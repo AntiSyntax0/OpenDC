@@ -348,6 +348,40 @@ pub enum Command {
     Recable {
         changes: Vec<CableChange>,
     },
+    /// Starts a new plan of the site.
+    NewSitePlan {
+        name: String,
+    },
+    RenameSitePlan {
+        plan: u32,
+        name: String,
+    },
+    DeleteSitePlan {
+        plan: u32,
+    },
+    /// Makes a change to a plan instead of to the site. Nothing is built,
+    /// bought or touched.
+    PlanEdit {
+        plan: u32,
+        edit: Box<Command>,
+    },
+    /// Takes changes out of a plan, with whatever cannot be made without them.
+    Unplan {
+        plan: u32,
+        items: Vec<u32>,
+    },
+    /// Has changes of a plan carried out, with whatever they need first. With
+    /// none named, all of it.
+    CarryOut {
+        plan: u32,
+        items: Vec<u32>,
+        /// Equipment is not touched until all of it has been delivered.
+        together: bool,
+    },
+    /// Stops carrying a plan out. What is left stays planned.
+    HoldPlan {
+        plan: u32,
+    },
     /// Something a mod's script asked for.
     Script {
         module: String,
@@ -429,6 +463,10 @@ pub enum CommandError {
     NeedsReputation,
     UnknownPool,
     UnknownPlan,
+    /// There is no such plan of the site.
+    UnknownSitePlan,
+    /// The change is not one that can be planned.
+    NotInPlans,
     UnknownClient,
     BadPlan,
     NeedsPool,
@@ -546,6 +584,8 @@ impl CommandError {
             Self::NeedsReputation => "error.needs_reputation",
             Self::UnknownPool => "error.unknown_pool",
             Self::UnknownPlan => "error.unknown_plan",
+            Self::UnknownSitePlan => "error.unknown_site_plan",
+            Self::NotInPlans => "error.not_in_plans",
             Self::UnknownClient => "error.unknown_client",
             Self::BadPlan => "error.bad_plan",
             Self::NeedsPool => "error.needs_pool",
@@ -654,18 +694,29 @@ impl GameState {
                 company.cash = company.cash.minus(amount);
             }
             _ => {
-                let work = self.prepare(registry, command)?;
-                require(self.can_afford(work.cost), E::NotEnoughCash)?;
-                match work.change {
-                    Change::Campus(campus) => self.campus = *campus,
-                    Change::Shop(shop) => self.shop = *shop,
-                    Change::Plant(all) => (self.plant, self.shop, self.business) = *all,
-                    Change::Whole(state) => *self = *state,
-                }
-                self.company.cash = self.company.cash.minus(work.cost);
+                self.carry(registry, command)?;
                 self.after(registry, command);
             }
         }
+        Ok(())
+    }
+
+    /// Applies a command that changes more than the company's money, without
+    /// what the technician level would then do by itself.
+    pub(crate) fn carry(
+        &mut self,
+        registry: &Registry,
+        command: &Command,
+    ) -> Result<(), CommandError> {
+        let work = self.prepare(registry, command)?;
+        require(self.can_afford(work.cost), CommandError::NotEnoughCash)?;
+        match work.change {
+            Change::Campus(campus) => self.campus = *campus,
+            Change::Shop(shop) => self.shop = *shop,
+            Change::Plant(all) => (self.plant, self.shop, self.business) = *all,
+            Change::Whole(state) => *self = *state,
+        }
+        self.company.cash = self.company.cash.minus(work.cost);
         Ok(())
     }
 
@@ -787,6 +838,57 @@ impl GameState {
         self.company.can_pay(cost)
     }
 
+    /// Commands about plans of the site. Only carrying one out costs anything.
+    fn prepare_planning(
+        &self,
+        registry: &Registry,
+        command: &Command,
+    ) -> Result<Option<Work>, CommandError> {
+        let mut state;
+        let mut cost = Money::ZERO;
+        match command {
+            Command::NewSitePlan { name } => {
+                state = self.clone();
+                state.new_plan(name)?;
+            }
+            Command::RenameSitePlan { plan, name } => {
+                state = self.clone();
+                state.rename_plan(*plan, name)?;
+            }
+            &Command::DeleteSitePlan { plan } => {
+                state = self.clone();
+                state.delete_plan(plan)?;
+            }
+            Command::PlanEdit { plan, edit } => {
+                state = self.clone();
+                state.edit_plan(registry, *plan, edit)?;
+            }
+            Command::Unplan { plan, items } => {
+                state = self.clone();
+                state.unplan(registry, *plan, items)?;
+            }
+            Command::CarryOut {
+                plan,
+                items,
+                together,
+            } => {
+                state = self.carry_out(registry, *plan, items, *together)?;
+                // What the copy spent is what is charged.
+                cost = self.company.cash.minus(state.company.cash);
+                state.company.cash = self.company.cash;
+            }
+            &Command::HoldPlan { plan } => {
+                state = self.clone();
+                state.hold_plan(plan)?;
+            }
+            _ => return Ok(None),
+        }
+        Ok(Some(Work {
+            change: Change::Whole(Box::new(state)),
+            cost,
+        }))
+    }
+
     /// Works on a copy of the part of the state that a command changes, so
     /// that a refused command leaves no trace.
     fn prepare(&self, registry: &Registry, command: &Command) -> Result<Work, CommandError> {
@@ -797,6 +899,9 @@ impl GameState {
                 change: Change::Whole(Box::new(state)),
                 cost: Money::ZERO,
             });
+        }
+        if let Some(work) = self.prepare_planning(registry, command)? {
+            return Ok(work);
         }
         if let &Command::SetComplexity { complexity } = command {
             let mut state = self.clone();
@@ -849,7 +954,14 @@ impl GameState {
             } => campus.change_hookup(registry, now, *hookup, plan, *express)?,
             &Command::CancelHookupChange { hookup } => campus.cancel_change(hookup)?,
             &Command::RemoveHookup { hookup } => campus.remove_hookup(hookup)?,
-            Command::MoveHookup { .. } => unreachable!("handled above"),
+            Command::MoveHookup { .. }
+            | Command::NewSitePlan { .. }
+            | Command::RenameSitePlan { .. }
+            | Command::DeleteSitePlan { .. }
+            | Command::PlanEdit { .. }
+            | Command::Unplan { .. }
+            | Command::CarryOut { .. }
+            | Command::HoldPlan { .. } => unreachable!("handled above"),
             Command::LayShelving { tiles, kind } => campus.lay_shelving(registry, tiles, kind)?,
             Command::RemoveShelving { tiles } => campus.remove_shelving(tiles)?,
             Command::SaveDesign { .. }
@@ -1155,6 +1267,9 @@ impl GameState {
 
     /// Orders count against the store's room as soon as they are placed.
     fn check_room(&self, registry: &Registry, shop: &Shop) -> Result<(), CommandError> {
+        if self.plant.is_roomy() {
+            return Ok(());
+        }
         let used = self.plant.store_used(registry, shop);
         let room = self.plant.store_capacity(registry, &self.campus);
         require(used <= room, CommandError::StorageFull)?;

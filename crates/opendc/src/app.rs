@@ -35,6 +35,7 @@ use crate::hud::Setup;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
 use crate::library::Library;
 use crate::locale;
+use crate::planmode::{self, Planner};
 use crate::saves;
 use crate::scene::{self, View, WallMode};
 use crate::scripting::Scripts;
@@ -229,6 +230,12 @@ struct App {
     /// which case its button's click is not.
     ordered: bool,
     clock: Clock,
+    planner: Planner,
+    /// The plan that the tool in hand was picked up under.
+    planned: Option<u32>,
+    /// How many commands have been carried out, so that the planned site can
+    /// be worked out again.
+    changes: u64,
     /// Whether there is a game worth saving: one the player began or loaded.
     playing: bool,
     last_autosave: Instant,
@@ -276,7 +283,7 @@ impl App {
             from: self.drag.unwrap_or(to),
             to,
         };
-        let game = self.clock.game();
+        let game = self.planner.view(self.clock.game());
         tools::command(game, &self.registry, tool, self.remove, drag, self.turned())
     }
 
@@ -312,11 +319,119 @@ impl App {
         let command = self.pending_command()?;
         let pointer = self.turned().is_none();
         Some(tools::preview(
-            self.clock.game(),
+            self.planner.view(self.clock.game()),
             &self.registry,
             &command,
             pointer,
         ))
+    }
+
+    /// Whether what is asked for now is to be planned rather than done: in
+    /// planning mode, and for a click with Shift held.
+    fn planning(&self) -> bool {
+        self.planner.on || self.modifiers.shift_key()
+    }
+
+    /// Works the planned site out again, if it is on show or a tool is to be
+    /// tried on it.
+    fn refresh_plan(&mut self) {
+        // Equipment that only a plan has cannot be held once nothing is
+        // being planned.
+        if !self.planning()
+            && let Some(Tool::Place { gear, .. } | Tool::Move { gear, .. }) = self.tool
+            && opendc_sim::planning::is_planned(gear)
+        {
+            self.drop_tool();
+        }
+        let game = self.clock.game();
+        let plan = self.hud.current_plan(game);
+        let trying = self.modifiers.shift_key() && self.tool.is_some();
+        // What a tool holds in one plan means nothing in another.
+        if self.planner.on && self.planned != plan {
+            self.planned = plan;
+            self.tool = None;
+            self.drag = None;
+        }
+        self.planner.refresh(
+            &self.registry,
+            game,
+            plan,
+            self.planner.on || trying,
+            self.changes,
+        );
+    }
+
+    /// Does what the player asked for, or puts it in the plan in hand.
+    fn order(&mut self, command: &Command) -> bool {
+        if self.planning() && opendc_sim::planning::can_plan(command) {
+            let plan = match self.hud.current_plan(self.clock.game()) {
+                Some(plan) => plan,
+                None => {
+                    let new = self.hud.start_plan(self.clock.game());
+                    let number = self.clock.game().next_plan();
+                    if !self.issue(&new) {
+                        return false;
+                    }
+                    number
+                }
+            };
+            let edit = Box::new(command.clone());
+            let done = self.issue(&Command::PlanEdit { plan, edit });
+            self.refresh_plan();
+            return done;
+        }
+        if self.planner.on && !planmode::passes(command) {
+            self.refuse(CommandError::NotInPlans);
+            return false;
+        }
+        let done = self.issue(command);
+        self.refresh_plan();
+        done
+    }
+
+    fn refuse(&mut self, error: CommandError) {
+        self.sound.effect(Sfx::Refused);
+        self.ordered = true;
+        self.refused = Some((error, Instant::now()));
+    }
+
+    /// Goes into planning mode, which stops the clock, or leaves it.
+    fn toggle_planning(&mut self) {
+        self.drop_tool();
+        if self.planner.on {
+            self.planner.on = false;
+            self.ui.close(Screen::Plans.id());
+        } else {
+            self.clock
+                .set_speed(&self.registry, Speed::Paused, Instant::now());
+            if self.hud.current_plan(self.clock.game()).is_none() {
+                let new = self.hud.start_plan(self.clock.game());
+                if !self.issue(&new) {
+                    return;
+                }
+            }
+            self.planner.on = true;
+            self.planned = self.hud.current_plan(self.clock.game());
+            Screen::Plans.open(&mut self.ui);
+        }
+        self.refresh_plan();
+    }
+
+    /// Where on the screen each plan is labeled, in interface pixels.
+    fn plan_tags(&self) -> Vec<(u32, (i32, i32))> {
+        let Some(viewport) = self.graphics.as_ref().map(Graphics::viewport) else {
+            return Vec::new();
+        };
+        let game = self.clock.game();
+        game.plans()
+            .filter_map(|(id, plan)| {
+                let tile = planmode::overlay(&self.registry, game, plan).anchor()?;
+                let map = scene::map_size(game.campus());
+                let at = scene::screen_point(&self.camera, map, viewport, tile);
+                let scale = self.ui_scale();
+                Some((id, ((at.0 / scale) as i32, (at.1 / scale) as i32)))
+            })
+            .collect()
     }
 
     fn issue(&mut self, command: &Command) -> bool {
@@ -328,6 +443,7 @@ impl App {
         let cost = self.clock.game().quote(&self.registry, command).cost;
         match self.clock.apply(&self.registry, command) {
             Ok(()) => {
+                self.changes += 1;
                 if let Some(sound) = audio::command_sound(command, cost) {
                     self.sound.effect(sound);
                     self.ordered = true;
@@ -345,9 +461,7 @@ impl App {
                 true
             }
             Err(error) => {
-                self.sound.effect(Sfx::Refused);
-                self.ordered = true;
-                self.refused = Some((error, Instant::now()));
+                self.refuse(error);
                 false
             }
         }
@@ -370,7 +484,7 @@ impl App {
         let command = self.pending_command();
         self.drag = None;
         if let Some(command) = command
-            && self.issue(&command)
+            && self.order(&command)
         {
             if matches!(
                 command,
@@ -382,10 +496,11 @@ impl App {
             if let Some(Tool::Place { gear, wall }) = self.tool {
                 // Carry on with the next rack or panel in the store. Pieces
                 // of the power chain are placed one at a time.
-                let role = tools::unit_role(&self.registry, self.clock.game(), gear);
+                let game = self.planner.view(self.clock.game());
+                let role = tools::unit_role(&self.registry, game, gear);
                 self.tool = role
                     .is_none()
-                    .then(|| tools::next_to_place(self.clock.game(), wall))
+                    .then(|| tools::next_to_place(game, wall))
                     .flatten();
             }
         }
@@ -409,9 +524,11 @@ impl App {
             Some(_) => self.drag = Some(at),
             None => {
                 let down = self.down_the_screen();
+                let real = self.clock.game();
                 let world = World {
                     registry: &self.registry,
-                    game: self.clock.game(),
+                    game: self.planner.shown(real),
+                    real,
                 };
                 for action in self.hud.world_click(&world, at, down) {
                     opened |= matches!(action, Action::Open(_));
@@ -433,10 +550,12 @@ impl App {
         let Some(to) = self.world_point() else {
             return;
         };
-        let game = self.clock.game();
+        let real = self.clock.game();
+        let game = self.planner.shown(real);
         let world = World {
             registry: &self.registry,
             game,
+            real,
         };
         let tile = |p: (f32, f32)| (p.0.floor() as i32, p.1.floor() as i32);
         let racks: Vec<u32> = if tile(from) == tile(to) {
@@ -496,6 +615,7 @@ impl App {
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
                 self.drop_tool();
+                self.planner.forget();
                 self.hud.forget_game();
                 self.sound.watch.forget();
                 self.share_designs();
@@ -602,6 +722,7 @@ impl App {
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
                 self.drop_tool();
+                self.planner.forget();
                 self.hud.forget_game();
                 self.sound.watch.forget();
                 self.share_designs();
@@ -712,9 +833,23 @@ impl App {
             tool: self.tool.clone(),
             remove: self.remove,
             jukebox: self.sound.view(&self.prefs.kept.sound),
+            planning: self
+                .planner
+                .on
+                .then(|| self.hud.current_plan(self.clock.game()))
+                .flatten()
+                .and_then(|p| self.clock.game().plan(p))
+                .map(|p| p.name.clone()),
+            show_plans: self.prefs.kept.show_plans,
+            plan_tags: if self.prefs.kept.show_plans && !self.planner.on {
+                self.plan_tags()
+            } else {
+                Vec::new()
+            },
             shown: self.hud.shown_text(&World {
                 registry: &self.registry,
-                game: self.clock.game(),
+                game: self.planner.shown(self.clock.game()),
+                real: self.clock.game(),
             }),
             quote: preview.and_then(Preview::label),
             moving: preview.and_then(|p| p.moving),
@@ -729,7 +864,8 @@ impl App {
         };
         let world = World {
             registry: &self.registry,
-            game: self.clock.game(),
+            game: self.planner.shown(self.clock.game()),
+            real: self.clock.game(),
         };
         frame.zoom = scale;
         let now = self.started.elapsed().as_millis() as u64;
@@ -794,6 +930,11 @@ impl App {
 
     fn apply(&mut self, action: Action) {
         match action {
+            Action::TogglePlanning => self.toggle_planning(),
+            Action::SetShowPlans(show) => {
+                self.prefs.kept.show_plans = show;
+                self.keep_settings();
+            }
             Action::SetSpeed(speed) => {
                 self.clock.set_speed(&self.registry, speed, Instant::now());
             }
@@ -892,7 +1033,7 @@ impl App {
                 self.keep_settings();
             }
             Action::Issue(command) => {
-                self.issue(&command);
+                self.order(&command);
             }
             Action::NewGame {
                 start,
@@ -933,14 +1074,16 @@ impl App {
     /// The world, then the interface over it.
     fn compose(&mut self, viewport: (u32, u32)) -> Frame {
         self.sync_ui();
+        self.refresh_plan();
         let preview = self.preview();
         // A tool shows its own marks in place of the plain highlight.
         let hover = self.hover().filter(|_| preview.is_none());
-        let game = self.clock.game();
+        let real = self.clock.game();
+        let game = self.planner.shown(real);
         let life = site_life::observe(&self.registry, game, self.clock.fraction());
         // Nothing on the site makes a sound while time stands still.
         let heard = if self.playing && self.clock.speed() != Speed::Paused {
-            audio::ambient(game, &life, self.camera.center, self.camera.zoom)
+            audio::ambient(real, &life, self.camera.center, self.camera.zoom)
         } else {
             Default::default()
         };
@@ -952,7 +1095,22 @@ impl App {
         let world = World {
             registry: &self.registry,
             game,
+            real,
         };
+        let mut ghosts = preview.as_ref().map_or_else(Vec::new, |p| p.ghosts.clone());
+        if self.planner.on {
+            // The map shows the plan as done. Marks say what it changes.
+            let plan = self.hud.current_plan(real).and_then(|p| real.plan(p));
+            if let Some(plan) = plan {
+                marks.extend(planmode::overlay(&self.registry, real, plan).marks);
+            }
+        } else if self.prefs.kept.show_plans {
+            for (_, plan) in real.plans() {
+                let overlay = planmode::overlay(&self.registry, real, plan);
+                marks.extend(overlay.marks);
+                ghosts.extend(overlay.ghosts);
+            }
+        }
         marks.extend(self.hud.route_marks(&world, self.tool == Some(Tool::Via)));
         if self.ui.is_open(Screen::Cabling.id()) {
             marks.extend(self.hud.pick_marks(&world));
@@ -969,10 +1127,10 @@ impl App {
             },
             hover,
             marks: &marks,
-            ghosts: preview.as_ref().map_or(&[], |p| &p.ghosts),
+            ghosts: &ghosts,
             life: &life,
         };
-        let campus = self.clock.game().campus();
+        let campus = self.planner.shown(self.clock.game()).campus();
         let mut frame = scene::build_frame(&self.sprites, campus, &self.camera, viewport, view);
         self.run_ui(Event::Idle, preview.as_ref(), &mut frame);
         frame
@@ -1043,6 +1201,7 @@ impl App {
             KeyCode::Digit1 | KeyCode::Numpad1 => speed(Speed::Normal),
             KeyCode::Digit2 | KeyCode::Numpad2 => speed(Speed::Fast),
             KeyCode::Digit3 | KeyCode::Numpad3 => speed(Speed::Fastest),
+            KeyCode::KeyZ => Some(Action::TogglePlanning),
             KeyCode::KeyG => Some(Action::Toggle(Screen::Build)),
             KeyCode::KeyU => Some(Action::Toggle(Screen::Utilities)),
             KeyCode::KeyV => Some(Action::Toggle(Screen::Servers)),
@@ -1495,6 +1654,9 @@ pub fn run(mut options: Options) -> Result<()> {
         modifiers: ModifiersState::empty(),
         pick_drag: None,
         clock,
+        planner: Planner::default(),
+        planned: None,
+        changes: 0,
         playing: false,
         last_autosave: Instant::now(),
         notice: None,

@@ -25,6 +25,8 @@ pub struct WidgetId(pub &'static str, pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Surface {
     Bar(u32),
+    /// A small thing over the world, under the windows.
+    Float(u32),
     Window(WindowId),
 }
 
@@ -62,6 +64,8 @@ pub struct Ui {
     pointer: Option<(i32, i32)>,
     /// Open windows, back to front.
     windows: Vec<Window>,
+    /// Where the floating things of the latest pass were.
+    floating: Vec<(u32, Rect)>,
     /// A window being moved, and where the pointer holds it.
     dragging: Option<(WindowId, (i32, i32))>,
     /// The widget the button went down on.
@@ -234,6 +238,9 @@ impl Ui {
         if let Some(window) = self.windows.iter().rev().find(|w| w.rect.contains(at)) {
             return Some(Surface::Window(window.id));
         }
+        if let Some(&(index, _)) = self.floating.iter().rev().find(|f| f.1.contains(at)) {
+            return Some(Surface::Float(index));
+        }
         let (width, height) = self.screen;
         let (top, bottom) = self.margins;
         if Rect::new(0, 0, width, top).contains(at) {
@@ -283,6 +290,8 @@ impl Ui {
             .pointer
             .and_then(|p| self.surface_at(p))
             .filter(|_| self.dragging.is_none());
+        // Where the floating things were is replaced by where they are now.
+        self.floating.clear();
         let mut pass = Pass {
             ui: self,
             skin,
@@ -387,6 +396,15 @@ impl Pass<'_> {
     /// `index` is 0 for the top bar and 1 for the bottom one.
     pub fn bar(&mut self, index: u32, rect: Rect) {
         self.surface = Surface::Bar(index);
+        self.bevel(rect, theme::FACE, true);
+    }
+
+    /// A raised box over the world, under the windows, such as a label on
+    /// the map. Widgets after this belong to it. Each in a pass needs its own
+    /// `index`, and all come before the windows.
+    pub fn float(&mut self, index: u32, rect: Rect) {
+        self.surface = Surface::Float(index);
+        self.ui.floating.push((index, rect));
         self.bevel(rect, theme::FACE, true);
     }
 

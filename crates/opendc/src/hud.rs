@@ -12,6 +12,7 @@ mod mods;
 mod monitor;
 mod music;
 mod new_game;
+mod plans;
 mod pointing;
 mod power;
 mod rack;
@@ -124,10 +125,12 @@ pub enum Screen {
     Drives,
     /// Cabling many things at once.
     Cabling,
+    /// Plans of the site.
+    Plans,
 }
 
 impl Screen {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -150,6 +153,7 @@ impl Screen {
         Self::Music,
         Self::Drives,
         Self::Cabling,
+        Self::Plans,
     ];
 
     pub fn id(self) -> WindowId {
@@ -180,6 +184,8 @@ impl Screen {
             Self::Arrays => (470, 268),
             Self::Drives => (520, 322),
             Self::Cabling => (632, 322),
+            // Narrow, so that the land stays in sight beside it.
+            Self::Plans => (300, 322),
             Self::Music => (340, 312),
         }
     }
@@ -207,6 +213,7 @@ impl Screen {
             Self::Arrays => "arrays",
             Self::Drives => "drives",
             Self::Cabling => "cabling",
+            Self::Plans => "plans",
             Self::Music => "music",
         }
     }
@@ -223,7 +230,7 @@ impl Screen {
         if self == Self::Build {
             // At the side, where it leaves the land in view.
             ui.open_at(self.id(), self.size(), (4, TOOLBAR_HEIGHT + 4));
-        } else if self == Self::Tutorial {
+        } else if matches!(self, Self::Tutorial | Self::Plans) {
             // As far to the right as the screen goes.
             ui.open_at(self.id(), self.size(), (i32::MAX / 2, TOOLBAR_HEIGHT + 4));
         } else {
@@ -236,6 +243,10 @@ impl Screen {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     SetSpeed(Speed),
+    /// Goes into planning mode, or out of it.
+    TogglePlanning,
+    /// Whether planned things show over the site when not planning.
+    SetShowPlans(bool),
     Toggle(Screen),
     Close(Screen),
     /// Opens a window, or brings it to the front.
@@ -318,6 +329,11 @@ pub struct Info {
     pub scale_percent: u16,
     /// Seconds left to settle on a size that is on trial.
     pub scale_trial: Option<u32>,
+    /// The name of the plan in hand, while in planning mode.
+    pub planning: Option<String>,
+    pub show_plans: bool,
+    /// Where on the screen to label each plan, in interface pixels.
+    pub plan_tags: Vec<(u32, (i32, i32))>,
     /// The tile under the pointer.
     pub tile: Option<(i32, i32)>,
     pub tool: Option<Tool>,
@@ -342,7 +358,21 @@ pub struct Info {
 /// The game that the windows look into.
 pub struct World<'a> {
     pub registry: &'a Registry,
+    /// The game on show: while planning, the site as it would be.
     pub game: &'a GameState,
+    /// The game as it is.
+    pub real: &'a GameState,
+}
+
+impl World<'_> {
+    /// The same, looking at nothing but what is built.
+    fn built(&self) -> Self {
+        World {
+            registry: self.registry,
+            game: self.real,
+            real: self.real,
+        }
+    }
 }
 
 enum Line {
@@ -376,6 +406,7 @@ pub struct Hud {
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
     music: music::MusicState,
+    plans: plans::PlansState,
     tutorial: tutorial::TutorialState,
     pub updates: updates::UpdatesState,
     /// What is in the box for the size of the interface, and whether it was
@@ -462,6 +493,7 @@ impl Hud {
             saves: saves::SavesState::playing(registry.fingerprint(), &outcome.report),
             tutorial: tutorial::TutorialState::default(),
             music: music::MusicState::default(),
+            plans: Default::default(),
             updates: updates::UpdatesState::default(),
             scale_text: String::new(),
             scale_typed: false,
@@ -512,6 +544,15 @@ impl Hud {
         }
         self.toolbar(pass, art, info, &mut actions);
         self.status_bar(pass, info, world);
+        self.plans.faint = info.show_plans && info.planning.is_none();
+        if let Some(plan) = &info.planning {
+            // With its window closed, planning mode needs a way back to it.
+            if !pass.windows().contains(&Screen::Plans.id()) {
+                self.plan_return(pass, plan, &mut actions);
+            }
+        } else if info.show_plans {
+            self.plan_tags(pass, info, world, &mut actions);
+        }
         for id in pass.windows() {
             let Some(screen) = Screen::ALL.into_iter().find(|s| s.id() == id) else {
                 continue;
@@ -531,14 +572,16 @@ impl Hud {
                 Screen::Settings => self.settings_window(pass, info, &mut actions),
                 Screen::Updates => self.updates_window(pass, &mut actions),
                 Screen::KeepScale => self.keep_scale_window(pass, info, &mut actions),
-                Screen::Business => self.business_window(pass, world, &mut actions),
-                Screen::Monitor => self.monitor_window(pass, world),
+                // The company and its readings are never the planned ones.
+                Screen::Business => self.business_window(pass, &world.built(), &mut actions),
+                Screen::Monitor => self.monitor_window(pass, &world.built()),
                 Screen::Saves => self.saves_window(pass, &mut actions),
                 Screen::Tutorial => self.tutorial_window(pass, &mut actions),
                 Screen::Arrays => self.arrays_window(pass, world, &mut actions),
                 Screen::Drives => self.drives_window(pass, world, &mut actions),
                 Screen::Cabling => self.cabling_window(pass, world, &mut actions),
                 Screen::Music => self.music_window(pass, info, &mut actions),
+                Screen::Plans => self.plans_window(pass, info, world, &mut actions),
             }
         }
         self.show_arrays(&mut actions);
@@ -629,6 +672,11 @@ impl Hud {
                         Action::Toggle(Screen::Build),
                         info.tool.as_ref().is_some_and(Tool::is_construction),
                     ),
+                ),
+                (
+                    icons.planning,
+                    "ui.tool.planning",
+                    (Action::TogglePlanning, info.planning.is_some()),
                 ),
                 (
                     icons.utilities,
@@ -758,6 +806,9 @@ impl Hud {
             Some((text, color))
         } else if let Some(error) = info.refused {
             Some((self.strings.get(error.key()), theme::WARNING))
+        } else if let Some(plan) = info.planning.as_ref().filter(|_| info.tool.is_none()) {
+            let text = self.strings.with("ui.status.planning", plan);
+            Some((text, theme::HEADING))
         } else if matches!(info.tool, Some(Tool::MoveHookup { .. })) {
             Some((self.strings.get("ui.status.move_hookup"), theme::HEADING))
         } else if matches!(info.tool, Some(Tool::Hookup { .. })) {

@@ -12,6 +12,7 @@ pub mod campus;
 mod command;
 pub mod grid;
 mod money;
+pub mod planning;
 pub mod plant;
 mod replay;
 mod rng;

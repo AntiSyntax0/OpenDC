@@ -164,6 +164,10 @@ pub struct Campus {
     /// Connections out of order just now.
     #[serde(default)]
     down: BTreeSet<u32>,
+    /// While planning, things may be planned on land that is not owned. A game
+    /// that is played never has this set, and it is not saved.
+    #[serde(skip)]
+    anywhere: bool,
 }
 
 fn require(ok: bool, error: E) -> Result<(), E> {
@@ -253,6 +257,7 @@ impl Campus {
             hookups: BTreeMap::new(),
             suspended: false,
             down: BTreeSet::new(),
+            anywhere: false,
             next_hookup: 1,
             queue: VecDeque::new(),
             crew: None,
@@ -384,6 +389,57 @@ impl Campus {
 
     pub fn owns(&self, tile: Tile) -> bool {
         self.land(tile) != Land::Wild
+    }
+
+    /// Whether something may be built on a tile as far as its owner goes.
+    pub(crate) fn may_build(&self, tile: Tile) -> bool {
+        self.owns(tile) || (self.anywhere && self.contains(tile) && !self.is_road(tile))
+    }
+
+    pub(crate) fn allow_anywhere(&mut self) {
+        self.anywhere = true;
+    }
+
+    /// Takes land into the company's holding, as a plan to buy it does.
+    pub(crate) fn plan_land(&mut self, tile: Tile) -> Result<(), E> {
+        require(self.contains(tile), E::OutsideSite)?;
+        require(!self.is_road(tile), E::OnRoad)?;
+        require(!self.owns(tile), E::NothingToDo)?;
+        self.set_land(tile, Land::Bought);
+        Ok(())
+    }
+
+    /// The number the next connection will get.
+    pub(crate) fn next_hookup(&self) -> u32 {
+        self.next_hookup
+    }
+
+    pub(crate) fn set_next_hookup(&mut self, next: u32) {
+        self.next_hookup = next;
+    }
+
+    /// Finishes all that builders and providers have yet to do, as a plan
+    /// shows things.
+    pub(crate) fn finish_all(&mut self) {
+        for floor in self.floors.values_mut() {
+            (floor.todo, floor.replaces) = (0, None);
+        }
+        for wall in self.walls.values_mut() {
+            (wall.todo, wall.replaces) = (0, None);
+        }
+        for tray in self.trays.values_mut() {
+            tray.todo = 0;
+        }
+        for shelf in self.shelves.values_mut() {
+            shelf.todo = 0;
+        }
+        for hookup in self.hookups.values_mut() {
+            if let Some(order) = hookup.pending.take() {
+                hookup.active = Some(order.subscription);
+            }
+        }
+        self.queue.clear();
+        self.crew = None;
     }
 
     pub fn owned_tiles(&self) -> usize {
@@ -697,7 +753,7 @@ impl Campus {
         let mut cost = Money::ZERO;
         let mut changed = false;
         for tile in area.tiles() {
-            require(self.owns(tile), E::NotYourLand)?;
+            require(self.may_build(tile), E::NotYourLand)?;
             let old = self.floors.get(&tile);
             if old.is_some_and(|f| f.kind == *kind) {
                 continue;
@@ -769,7 +825,7 @@ impl Campus {
             let mut sides = tiles.iter().filter(|&&t| self.contains(t));
             require(sides.clone().next().is_some(), E::OutsideSite)?;
             require(!sides.clone().any(|&t| self.is_road(t)), E::OnRoad)?;
-            require(sides.any(|&t| self.owns(t)), E::NotYourLand)?;
+            require(sides.any(|&t| self.may_build(t)), E::NotYourLand)?;
             let old = self.walls.get(&edge);
             if old.is_some_and(|w| w.kind == *kind) {
                 continue;

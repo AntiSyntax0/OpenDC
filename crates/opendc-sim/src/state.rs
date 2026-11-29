@@ -12,6 +12,7 @@ use crate::business::{Business, Event, Ground, Ledger};
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
 use crate::grid::{Grid, NEW_QUIET_DAYS};
+use crate::planning::Planning;
 use crate::plant::{
     CareNews, Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Job, Network, Plant, PowerFlow,
 };
@@ -122,7 +123,7 @@ pub struct GameState {
     pub(crate) business: Business,
     street: Street,
     pub(crate) rng: Rng,
-    history: VecDeque<DaySummary>,
+    pub(crate) history: VecDeque<DaySummary>,
     #[serde(default)]
     difficulty: Difficulty,
     /// What each mod's script has asked to be remembered, by the mod's ID.
@@ -131,6 +132,9 @@ pub struct GameState {
     /// The utility lines' failures.
     #[serde(default)]
     pub(crate) grid: Grid,
+    /// Plans of the site, and what of them is being carried out.
+    #[serde(default)]
+    pub(crate) planning: Planning,
 }
 
 impl GameState {
@@ -188,6 +192,7 @@ impl GameState {
             street: Street::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
+            planning: Planning::default(),
             difficulty: terms.difficulty,
             script_state: BTreeMap::new(),
             grid: Grid::new(
@@ -459,6 +464,7 @@ impl GameState {
         if !delivered.is_empty() {
             self.plant.claim();
         }
+        self.step_plans(registry, !delivered.is_empty());
         let helpers = self.business.staff_power(registry, StaffJob::Technician);
         let done = self
             .plant

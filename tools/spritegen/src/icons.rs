@@ -122,6 +122,10 @@ const ICONS: &[(&str, [&str; 12])] = &[
         "....kkkkkkk.", "....kyyyyyk.", "....kkkkkyk.", "....kyk.kyk.",
         "....kyk.kyk.", "....kyk.kyk.", ".kkkkyk.kyk.", "kyyyyykkkyk.",
         "kyyyyykyyyk.", ".kkkkkkyyyk.", "......kyyyk.", ".......kkk.."]),
+    ("planning", [
+        ".........kk.", "........krrk", ".......kwkrk", "......kyywk.",
+        ".....kyyyk..", "....kyyyk...", "...kyyyk....", "..kyyyk.....",
+        ".knyyk......", ".knnk.......", ".kkk........", ".....bbbbbb."]),
     ("new_game", [
         "..kk........", "..kkGGk.....", "..kkGGGGGk..", "..kkGGGGGGGk",
         "..kkGGGGGk..", "..kkGGk.....", "..kk........", "..kk........",

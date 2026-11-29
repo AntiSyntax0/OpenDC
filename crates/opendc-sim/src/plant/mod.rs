@@ -318,6 +318,9 @@ pub struct Plant {
     /// New cables waiting to take the place of ones that are in.
     #[serde(default)]
     staged: BTreeMap<u32, Staged>,
+    /// While planning, the store takes any amount. Not saved.
+    #[serde(skip)]
+    roomy: bool,
     /// Cables, modules and breakers on hand and not spoken for.
     spares: BTreeMap<Stock, u32>,
     /// How worn the drives in servers are, by server and slot. One that is
@@ -415,6 +418,7 @@ impl Plant {
             gear: BTreeMap::new(),
             links: BTreeMap::new(),
             staged: BTreeMap::new(),
+            roomy: false,
             spares: BTreeMap::new(),
             wear: BTreeMap::new(),
             shelf: BTreeMap::new(),
@@ -505,7 +509,12 @@ impl Plant {
 
     /// Rack units a piece of gear takes. Zero for a side strip.
     pub fn height_of(&self, registry: &Registry, gear: &Gear) -> u8 {
-        match &gear.kind {
+        Self::height_of_kind(registry, &gear.kind)
+    }
+
+    /// The same for equipment that need not be there.
+    pub fn height_of_kind(registry: &Registry, kind: &Kind) -> u8 {
+        match kind {
             Kind::Server { design, .. } => registry
                 .chassis
                 .get(&design.chassis)
@@ -548,6 +557,72 @@ impl Plant {
             bulk.add(bulk_of(registry, &line.goods), line.count.into());
         }
         bulk.total()
+    }
+
+    /// How many of a part lie spare.
+    pub(crate) fn spare_count(&self, stock: &Stock) -> u32 {
+        self.spares.get(stock).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn is_roomy(&self) -> bool {
+        self.roomy
+    }
+
+    pub(crate) fn allow_any_amount(&mut self) {
+        self.roomy = true;
+    }
+
+    /// The last number given to a piece of gear, cable or job.
+    pub(crate) fn numbered(&self) -> u32 {
+        self.numbered
+    }
+
+    pub(crate) fn set_numbered(&mut self, numbered: u32) {
+        self.numbered = numbered;
+    }
+
+    /// Finishes all the technician has yet to do, and what deliveries it waits
+    /// for, as a plan shows things.
+    pub(crate) fn finish_all(&mut self) {
+        while let Some(&id) = self.staged.keys().next() {
+            self.recabled(id);
+        }
+        for gear in self.gear.values_mut() {
+            gear.installed = gear.place != Place::Store;
+        }
+        for link in self.links.values_mut() {
+            (link.has_parts, link.installed, link.pause) = (true, true, 0);
+        }
+        self.jobs.clear();
+        self.tech = None;
+    }
+
+    /// Puts a piece of gear that is only planned into the store, under a number
+    /// of the plan's own.
+    pub(crate) fn add_planned(&mut self, id: u32, kind: Kind, name: String, number: u32) {
+        self.gear.insert(
+            id,
+            Gear {
+                care: Care::default(),
+                kind,
+                name,
+                number,
+                place: Place::Store,
+                installed: false,
+                load_test: false,
+                work: 0,
+                main: Trip::default(),
+                shed: false,
+                energy: Energy::default(),
+            },
+        );
+    }
+
+    /// Forgets a planned piece of gear altogether.
+    pub(crate) fn drop_planned(&mut self, id: u32) {
+        self.take_out(id);
+        self.gear.remove(&id);
+        self.claim();
     }
 
     fn next_number(&mut self) -> u32 {

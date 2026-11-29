@@ -71,6 +71,7 @@ fn every_ready_made_design_can_be_ordered_as_it_is() {
     let world = World {
         registry: &h.registry,
         game: h.clock.game(),
+        real: h.clock.game(),
     };
     for (id, design) in found {
         let stop = blocked(&world, &h.hud.strings, "x", &design, 1);
@@ -289,6 +290,7 @@ fn names_are_never_used_twice() {
         let world = World {
             registry: &h.registry,
             game: h.clock.game(),
+            real: h.clock.game(),
         };
         let command = Command::SaveDesign {
             number: None,

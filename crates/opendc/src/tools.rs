@@ -437,6 +437,7 @@ fn standing_ghost(registry: &Registry, game: &GameState, item: Placement) -> Opt
     Some(Ghost {
         shape,
         allowed: true,
+        planned: false,
     })
 }
 
@@ -446,6 +447,7 @@ fn ghosts(game: &GameState, registry: &Registry, command: &Command) -> Vec<Ghost
     let shape = |shape| Ghost {
         shape,
         allowed: true,
+        planned: false,
     };
     match command {
         Command::LayFloor { area, kind } => area

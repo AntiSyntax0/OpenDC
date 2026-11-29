@@ -33,6 +33,9 @@ const BESIDE_NAME: i32 = NAME_AT + 4 + 14;
 const LEAST_PORTS: i32 = 200;
 const DIVIDER: WidgetId = WidgetId("rack.divider", 0);
 const PORT_PITCH: i32 = 6;
+/// The face of a unit that a plan would fill, and the mark of what it touches.
+const PLANNED_FACE: opendc_render::Rgba = [150, 196, 240, 150];
+const PLAN_MARK: opendc_render::Rgba = [90, 170, 255, 255];
 const PICK_BOX: WidgetId = WidgetId("rack.pick_box", 0);
 const PICK_MARK: opendc_render::Rgba = [80, 210, 255, 255];
 const UNIT_LIST: WidgetId = WidgetId("rack.units", 0);
@@ -362,7 +365,23 @@ impl Hud {
             .game
             .plant()
             .plan_rack_power(world.registry, world.game.campus(), chosen);
-        let rect = Rect::new(area.x + 272, area.y, VIEW_WIDTH - 272, BUTTON);
+        let mut rect = Rect::new(area.x + 272, area.y, VIEW_WIDTH - 272, BUTTON);
+        // A rack that a plan has something for says so.
+        let planned = self
+            .plans
+            .faint
+            .then(|| super::Hud::plan_for_rack(world, chosen))
+            .flatten();
+        let mut open_plan = None;
+        if let Some(plan) = planned {
+            let button = Rect::new(rect.right() - 62, rect.y, 62, BUTTON);
+            rect.w -= 64;
+            let tip = strings.get("ui.plans.tag_help");
+            let text = strings.get("ui.rack.plan");
+            if pass.button(WidgetId("rack.plan", 0), button, &text, false, &tip) {
+                open_plan = Some(plan);
+            }
+        }
 
         let count = plan.len().to_string();
         let text = strings.with("ui.rack.plug_in", &count);
@@ -384,6 +403,10 @@ impl Hud {
         }
         if let Some(rack) = turn {
             self.show_rack(rack);
+        }
+        if let Some(plan) = open_plan {
+            self.choose_plan(plan);
+            actions.push(Action::Open(Screen::Plans));
         }
     }
 
@@ -451,6 +474,20 @@ impl Hud {
             Some((unit, unit.saturating_add(height), fits))
         });
 
+        // What plans would put here shows faintly, and what they touch is
+        // marked.
+        let faint = if self.plans.faint {
+            super::Hud::planned_in_rack(&self.strings, world, rack)
+        } else {
+            Default::default()
+        };
+        let planning = !std::ptr::eq(world.game, world.real);
+        let touched = if self.plans.faint || planning {
+            super::Hud::planned_changes(world, self.current_plan(world.real))
+        } else {
+            Default::default()
+        };
+
         let selection = self.racks.selection;
         let selected_row = match selection {
             Selection::Unit(unit) if unit <= units => Some(usize::from(units - unit)),
@@ -481,6 +518,19 @@ impl Hud {
                     {
                         let face = if fits { TARGET } else { NO_TARGET };
                         pass.fill(Rect::new(slab.x, row.y, slab.w, row.h - 1), face);
+                        return;
+                    }
+                    let ghost = faint.iter().find(|(low, (_, height))| {
+                        (**low..low.saturating_add(*height)).contains(&unit)
+                    });
+                    if let Some((&low, (text, height))) = ghost {
+                        let top = unit == low.saturating_add(*height - 1).min(units);
+                        let trim = i32::from(unit == low);
+                        pass.fill(Rect::new(slab.x, row.y, slab.w, row.h - trim), PLANNED_FACE);
+                        if top {
+                            let text = pass.font().fit(text, slab.w - 8);
+                            pass.text(row.x + NAME_AT, row.y + 3, &text, theme::TEXT_SOFT);
+                        }
                         return;
                     }
                     let Some(name) = rented[usize::from(unit)] else {
@@ -518,6 +568,10 @@ impl Hud {
                 pass.fill(Rect::new(slab.x, row.y, slab.w, row.h - trim), face);
                 if picked.contains(&id) {
                     pass.fill(Rect::new(slab.x, row.y, 2, row.h - trim), PICK_MARK);
+                }
+                if touched.contains(&id) {
+                    let x = slab.right() - 2;
+                    pass.fill(Rect::new(x, row.y, 2, row.h - trim), PLAN_MARK);
                 }
                 if unit != top {
                     return;

@@ -36,8 +36,9 @@ Usage: opendc [OPTIONS]
   --open <WINDOW>         start with a window open: build, utilities, servers,
                           rack, inventory, power, business, monitor, catalog,
                           mods,
-                          settings, saves, tutorial or new_game
+                          settings, saves, tutorial, new_game or plans
                           (may be repeated)
+  --plan <NUMBER>         show this plan of the site in planning mode
   --why <NUMBER>          open the Why? window on a piece of equipment
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
   --front                 with --rack, see the front instead
@@ -112,6 +113,8 @@ pub struct Options {
     /// Ports picked for a new cable.
     pub ports: Vec<End>,
     pub show_cable: Option<u32>,
+    /// A plan of the site to show in planning mode.
+    pub plan: Option<u32>,
     /// A ready-made server design to show in the builder.
     pub design: Option<String>,
     pub pointer: Option<(i32, i32)>,
@@ -183,6 +186,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         ui_scale: None,
         open: Vec::new(),
         design: None,
+        plan: None,
         rack: None,
         why: None,
         front: false,
@@ -301,6 +305,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             "--show-cable" => {
                 let number = value()?.parse().context("--show-cable expects a number")?;
                 options.show_cable = Some(number);
+            }
+            "--plan" => {
+                options.plan = Some(value()?.parse().context("--plan expects a number")?);
             }
             "--design" => options.design = Some(value()?),
             "--pointer" => {

@@ -1078,6 +1078,63 @@ what comes next.
   blueprint can be opened in planning mode, redrawn, and saved over or as new.
   Exporting whole plans as files was not chosen.
 
+Asked when stage 2 began:
+
+- While one plan is being edited, only that plan counts with what is built:
+  other plans do not take its space or ports. So two plans may be alternatives
+  for the same room, and carrying out one may block parts of the other.
+- Carrying out a plan with parts missing: the player chooses each time between
+  building in stages as parts arrive and building all at once. Missing parts are
+  ordered on confirming.
+- When the whole of what is being carried out cannot be afforded, nothing
+  happens: the total and the shortfall are shown, and the player may pick less.
+  Locked parts are simply left planned.
+- Outside planning mode, planned things show faintly on the map and in the rack
+  windows, each placed plan with its button to carry it out, and a toggle hides
+  them.
+
+### Planning mode as built (Claude's choices)
+
+- The pencil sits after Build on the toolbar, and `Z` does the same. Entering
+  starts "Plan 1" if there is none. Leaving does not start the clock again.
+- A plan is a list of changes. To check and show it, the game makes those
+  changes to a copy of itself, with unlimited money, everything unlocked, all
+  land open to building, no limit on storage and all deliveries and work done.
+  So what can be planned obeys the same rules as what can be done. A change that
+  no longer fits what is built stays in the plan and says why. Taking a change
+  out takes with it what cannot be made without it.
+- In planning mode the map and the building windows show that copy, with green
+  tile marks where the plan adds and red where it takes away. The date, cash,
+  sound, saves, the Business window and the Monitor stay the real ones. Parts
+  lists show no padlocks there; the plan window names each lock.
+- Planned equipment is numbered from 16777217, apart from real equipment, and
+  takes its real number when it is ordered.
+- Cannot be planned, and is refused in planning mode: loans, selling, fuel,
+  upkeep, repairs, spare cables and drives, and staff. Saving server designs and
+  managing plans work as usual. Out of planning mode, Shift changes nothing
+  about these.
+- Land that is not the company's is a lock until it is bought, in the plan or
+  for real.
+- Plan window: rows that read the same are shown as one with a count. A click
+  picks a row; `Ctrl` or `Cmd` and a click picks more. Carrying out picked
+  changes takes in what they need. Deleting a plan with changes takes two
+  clicks. An emptied plan stays until deleted.
+- Carrying out charges what it would cost now: building work, equipment to be
+  ordered and the cables and parts for planned cabling. Equipment and parts that
+  are in stock are used first, and two plans being carried out do not count on
+  the same ones. Charges that arise later, such as recabling after a move, come
+  when the work does. If it cannot all be paid, nothing happens.
+- Building work is queued at once. Equipment follows the choice made: each piece
+  as it arrives, or nothing until all of it is there. Cable changes use the
+  staged changeovers above. Things are taken out last, unless something new
+  needs their place and is ready to go there.
+- Stop leaves the rest planned. What was ordered still arrives.
+- Outside planning mode, planned things are faint on the map, with a label over
+  each plan that opens it. Racks list planned units, mark equipment a plan would
+  move or take out, and have a Plan button. Planned cables are not drawn.
+- The save layout changed (version 15). Older saves load. Builds from before
+  this cannot load a version 15 save.
+
 ### Answers: blueprints
 
 - They hold equipment, cabling and settings (pools, rented space, arrays).

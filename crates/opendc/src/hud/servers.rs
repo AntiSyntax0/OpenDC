@@ -251,6 +251,7 @@ impl Hud {
         self.business = super::business::BusinessState::default();
         self.shown_link = None;
         self.tutorial = Default::default();
+        self.plans = Default::default();
     }
 
     /// Opens the builder on one of the ready-made designs.

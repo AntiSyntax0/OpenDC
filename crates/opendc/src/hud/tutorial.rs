@@ -87,7 +87,12 @@ impl Step {
     /// Whether the game shows that the step has been taken. The first and last
     /// only end when the player says so.
     pub fn done(self, world: &World<'_>) -> bool {
-        let World { registry, game } = *world;
+        // Planning a step does not take it.
+        let World {
+            registry,
+            real: game,
+            ..
+        } = *world;
         let business = game.business();
         match self {
             Self::Welcome | Self::Done => false,

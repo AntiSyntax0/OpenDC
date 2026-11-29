@@ -150,7 +150,7 @@ impl Plant {
                 )?;
                 if outdoors {
                     require(campus.floor(tile).is_none(), E::NeedsYard)?;
-                    require(campus.owns(tile), E::NeedsYard)?;
+                    require(campus.may_build(tile), E::NeedsYard)?;
                     require(campus.tree(tile).is_none(), E::NeedsYard)?;
                 } else {
                     require(campus.floor(tile).is_some(), E::NeedsFloor)?;
@@ -358,8 +358,19 @@ impl Plant {
         shop: &mut Shop,
         (date, now): (Date, u64),
     ) -> Result<Money, E> {
-        let short: Vec<(Goods, u16)> = self
-            .shortage(shop)
+        let short = self.shortage(shop, &BTreeMap::new());
+        self.order_short(registry, campus, shop, (date, now), short)
+    }
+
+    fn order_short(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        shop: &mut Shop,
+        (date, now): (Date, u64),
+        short: BTreeMap<Stock, u32>,
+    ) -> Result<Money, E> {
+        let short: Vec<(Goods, u16)> = short
             .into_iter()
             .map(|(stock, count)| {
                 let goods = Goods::Part {
@@ -373,14 +384,31 @@ impl Plant {
         if !short.is_empty() {
             cost = shop.order_supplies(registry, (date, now), &short)?;
             let room = self.store_capacity(registry, campus);
-            require(self.store_used(registry, shop) <= room, E::StorageFull)?;
+            require(
+                self.roomy || self.store_used(registry, shop) <= room,
+                E::StorageFull,
+            )?;
         }
         Ok(cost)
     }
 
-    /// What waiting cables need that is neither spare nor on its way.
-    fn shortage(&self, shop: &Shop) -> BTreeMap<Stock, u32> {
-        let mut wanted: BTreeMap<Stock, u32> = BTreeMap::new();
+    /// Orders what cables yet to be asked for will need, along with whatever
+    /// waiting ones do, and returns what that costs.
+    pub(crate) fn order_ahead(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        shop: &mut Shop,
+        when: (Date, u64),
+        more: &BTreeMap<Stock, u32>,
+    ) -> Result<Money, E> {
+        self.order_short(registry, campus, shop, when, self.shortage(shop, more))
+    }
+
+    /// What waiting cables, and others besides, need that is neither spare nor
+    /// on its way.
+    fn shortage(&self, shop: &Shop, more: &BTreeMap<Stock, u32>) -> BTreeMap<Stock, u32> {
+        let mut wanted = more.clone();
         let staged = self.staged.values().map(|s| &s.link);
         for link in self.links.values().chain(staged).filter(|l| !l.has_parts) {
             for stock in link_goods(link) {
@@ -960,7 +988,7 @@ impl Plant {
                 }
                 Place::Yard { tile, .. } => {
                     require(campus.floor(tile).is_none(), E::EquipmentThere)?;
-                    require(campus.owns(tile), E::EquipmentThere)?;
+                    require(campus.may_build(tile), E::EquipmentThere)?;
                 }
                 _ => {}
             }

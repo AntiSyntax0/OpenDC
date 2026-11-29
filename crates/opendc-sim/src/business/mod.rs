@@ -342,6 +342,11 @@ impl Business {
         self.all_unlocked = terms.all_unlocked;
     }
 
+    /// Lets anything be bought, as a plan does.
+    pub(crate) fn unlock_all(&mut self) {
+        self.all_unlocked = true;
+    }
+
     /// Days since the game began.
     pub fn day(&self) -> u32 {
         self.day

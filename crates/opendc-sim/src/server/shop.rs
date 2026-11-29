@@ -278,6 +278,15 @@ impl Shop {
         &self.orders
     }
 
+    /// Takes away every order but those numbered, and returns them.
+    pub(crate) fn take_orders_but(&mut self, keep: &std::collections::BTreeSet<u32>) -> Vec<Order> {
+        let (stay, go) = std::mem::take(&mut self.orders)
+            .into_iter()
+            .partition(|o| keep.contains(&o.number));
+        self.orders = stay;
+        go
+    }
+
     fn next_number(&mut self) -> u32 {
         self.numbered += 1;
         self.numbered

@@ -130,4 +130,32 @@ mod tests {
         assert!(power.devices.keys().all(|&d| power.running(d)));
         assert_eq!(game.network(&registry).online.len(), 6);
     }
+
+    /// The planning example leaves the site alone and can be carried out.
+    #[test]
+    fn the_example_plan_can_be_carried_out() {
+        let registry = mods::load_bundled().unwrap().0.registry;
+        let start = "base:start/starter_room".parse().unwrap();
+        let region = crate::usual_region();
+        let mut clock =
+            Clock::new(&registry, &start, &region, Default::default(), 12 * 60).unwrap();
+        let racks = parse(include_str!("../../../docs/examples/racks.toml")).unwrap();
+        apply(&registry, &mut clock, &racks).unwrap();
+        let before = clock.game().plant().gear().count();
+        let plan = parse(include_str!("../../../docs/examples/plan.toml")).unwrap();
+        apply(&registry, &mut clock, &plan).unwrap();
+        assert_eq!(clock.game().plant().gear().count(), before);
+        let review = clock.game().review_plan(&registry, 1, &[], false).unwrap();
+        assert_eq!(review.error, None);
+        assert!(review.blocked.is_empty() && review.locked.is_empty());
+        let carry = Command::CarryOut {
+            plan: 1,
+            items: Vec::new(),
+            together: false,
+        };
+        clock.apply(&registry, &carry).unwrap();
+        clock.skip(&registry, 30 * 24 * 60);
+        assert!(clock.game().plan(1).is_none_or(|p| p.is_empty()));
+        assert_eq!(clock.game().plant().gear().count(), before + 3);
+    }
 }

@@ -137,6 +137,28 @@ Click a tray to light up the cables in it, and use **Choose way** when a cable
 should take a particular route. See [the electrical notes](docs/ELECTRICAL.md);
 the values are a game's, not an installation guide.
 
+**Planning:** press the pencil on the toolbar, or `Z`, to draw up changes
+without making them. The clock pauses (you may start it again), and what you
+build, place, cable, move or take out goes into a named plan, checked against
+the site as built plus that plan. You can plan racks, equipment, cables,
+construction, land, backup power and utility lines, even things you cannot yet
+afford or have not unlocked, and on land you do not own. Loans, fuel, upkeep and
+spare cables or drives cannot be planned. Without entering the mode, hold
+`Shift` while you place or click to plan that one thing. The plan window shows
+what stands in the way, what would be ordered and what it costs. **Carry out**
+all of it, or pick rows (`Ctrl` or `Cmd` picks more) and carry out those with
+what they need. Choose to install equipment as it arrives, or all at once when
+everything is there. If you cannot pay for what you chose, nothing happens;
+locked changes stay planned. Outside planning mode, planned things show faintly
+on the map and in racks (planned cables are not drawn), with a label that opens
+each plan; the plan window can hide them. Only the plan you are editing counts
+while you edit, so two plans can be alternatives for the same space. To see one:
+
+```sh
+opendc --start base:start/starter_room --commands docs/examples/racks.toml \
+    --commands docs/examples/plan.toml
+```
+
 **Backup power:** utility lines fail now and then. A rack UPS (a power strip
 with a battery) rides through short cuts. For longer ones, order from **Power
 plant** on the Parts tab: a transfer switch with a diesel generator, a floor UPS
@@ -382,6 +404,8 @@ see what it does. Drag a window by its title bar.
 | `1` / `2` / `3` | Normal, 3x or 10x speed |
 | Left click or drag on the map | Use the chosen tool |
 | `Ctrl` (`Cmd` on macOS) + click or drag | With no tool: pick racks on the map, or equipment in the rack view, for bulk cabling |
+| `Z` | Planning mode |
+| `Shift` + click or drag | Plan what the click or tool would do |
 | `G` | Build window |
 | `U` | Utilities window |
 | `V` | Servers window |

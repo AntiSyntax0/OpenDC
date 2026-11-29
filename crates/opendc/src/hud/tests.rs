@@ -45,35 +45,11 @@ impl Harness {
     }
 
     pub fn pass(&mut self, event: Event, now: u64) -> Vec<Action> {
-        let info = Info {
-            jukebox: self.jukebox.clone(),
-            date: "2027-01-01   08:00".into(),
-            cash: "$40,000".into(),
-            complexity: Default::default(),
-            currency_choice: None,
-            units_choice: None,
-            speed: Speed::Normal,
-            walls: WallMode::Cutaway,
-            day_night: true,
-            scale_choice: None,
-            turn_with: TurnWith::default(),
-            rack_names: None,
-            scale_percent: 100,
-            scale_trial: Some(9),
-            tile: None,
-            tool: self.tool.clone(),
-            remove: false,
-            shown: None,
-            quote: None,
-            moving: None,
-            refused: None,
-            notice: None,
-            picking: self.picking,
-            pointer: None,
-        };
+        let info = plain_info(self);
         let world = World {
             registry: &self.registry,
             game: self.clock.game(),
+            real: self.clock.game(),
         };
         let mut frame = Frame::new([0; 4], 1);
         let (hud, art) = (&mut self.hud, &self.art);
@@ -86,6 +62,39 @@ impl Harness {
         self.ui.pointer_moved(Some(at));
         self.pass(Event::Press, 0);
         self.pass(Event::Release, 0)
+    }
+}
+
+/// What the interface is told when nothing in particular is going on.
+fn plain_info(h: &Harness) -> Info {
+    Info {
+        jukebox: h.jukebox.clone(),
+        date: "2027-01-01   08:00".into(),
+        cash: "$40,000".into(),
+        complexity: Default::default(),
+        currency_choice: None,
+        units_choice: None,
+        speed: Speed::Normal,
+        walls: WallMode::Cutaway,
+        day_night: true,
+        scale_choice: None,
+        turn_with: TurnWith::default(),
+        rack_names: None,
+        scale_percent: 100,
+        scale_trial: Some(9),
+        tile: None,
+        tool: h.tool.clone(),
+        remove: false,
+        shown: None,
+        quote: None,
+        moving: None,
+        refused: None,
+        planning: None,
+        show_plans: true,
+        plan_tags: Vec::new(),
+        notice: None,
+        picking: h.picking,
+        pointer: None,
     }
 }
 
@@ -102,28 +111,29 @@ fn toolbar_buttons_ask_for_their_actions() {
         h.click((3 + 4 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Build)]
     );
+    assert_eq!(h.click((3 + 5 * 19 + 10 + 9, 11)), [Action::TogglePlanning]);
     assert_eq!(
-        h.click((3 + 7 * 19 + 10 + 9, 11)),
+        h.click((3 + 8 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Rack)]
     );
     assert_eq!(
-        h.click((3 + 8 * 19 + 10 + 9, 11)),
+        h.click((3 + 9 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Inventory)]
     );
     assert_eq!(
-        h.click((3 + 9 * 19 + 10 + 9, 11)),
+        h.click((3 + 10 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Business)]
     );
     assert_eq!(
-        h.click((3 + 10 * 19 + 10 + 9, 11)),
+        h.click((3 + 11 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Monitor)]
     );
     assert_eq!(
-        h.click((3 + 11 * 19 + 10 + 9, 11)),
+        h.click((3 + 12 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Problems)]
     );
     assert_eq!(
-        h.click((3 + 12 * 19 + 10 + 9, 11)),
+        h.click((3 + 13 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -267,6 +277,7 @@ fn a_utility_box_leads_to_its_connection_which_can_be_moved() {
     let world = World {
         registry: &h.registry,
         game: h.clock.game(),
+        real: h.clock.game(),
     };
     assert_eq!(
         h.hud.world_click(&world, at, (0.0, 0.0)),
@@ -459,6 +470,7 @@ fn the_problems_window_lists_what_is_wrong_and_why() {
         let world = World {
             registry: &h.registry,
             game: h.clock.game(),
+            real: h.clock.game(),
         };
         let found = trouble::find(&world, &h.hud.strings);
         let ids: Vec<u32> = world.game.plant().gear().map(|(id, _)| id).collect();
@@ -496,6 +508,7 @@ fn a_new_game_has_nothing_wrong_with_it() {
     let world = World {
         registry: &h.registry,
         game: h.clock.game(),
+        real: h.clock.game(),
     };
     assert_eq!(trouble::find(&world, &h.hud.strings), []);
 }
@@ -620,6 +633,7 @@ fn the_power_chain_has_all_of_its_text() {
     let world = World {
         registry: &h.registry,
         game: h.clock.game(),
+        real: h.clock.game(),
     };
     assert_eq!(
         h.hud.world_click(&world, (20.5, 33.5), DOWN),
@@ -809,6 +823,7 @@ fn clicking_a_rack_or_a_tray_in_the_world_looks_at_it() {
     let world = World {
         registry: &h.registry,
         game: h.clock.game(),
+        real: h.clock.game(),
     };
     assert_eq!(
         h.hud.world_click(&world, (23.5, 31.5), DOWN),
@@ -995,6 +1010,7 @@ fn a_waiting_change_of_cable_shows_and_can_be_called_off() {
     let world = World {
         registry: &h.registry,
         game: h.clock.game(),
+        real: h.clock.game(),
     };
     let link = h.clock.game().plant().link(old).unwrap();
     let (state, _) = crate::hud::power::cable_state(&h.hud.strings, &world, old, link);
@@ -1035,6 +1051,7 @@ fn equipment_is_picked_with_a_click_a_box_or_by_the_rack() {
         let world = World {
             registry: &h.registry,
             game: h.clock.game(),
+            real: h.clock.game(),
         };
         h.hud.pick_racks(&world, &[rack])
     };
@@ -1042,4 +1059,178 @@ fn equipment_is_picked_with_a_click_a_box_or_by_the_rack() {
     assert_eq!(h.hud.bulk.picked, mounted);
     assert_eq!(pick(&mut h), []);
     assert!(h.hud.bulk.picked.is_empty());
+}
+
+/// A game with racks standing, and a plan that changes them in many ways.
+fn with_a_plan() -> Harness {
+    use opendc_sim::Command;
+    use opendc_sim::plant::{Kind, Place};
+
+    let racks = include_str!("../../../../docs/examples/racks.toml");
+    let mut h = built(racks, 3 * 24 * 60);
+    h.clock
+        .apply(
+            &h.registry,
+            &Command::NewSitePlan {
+                name: "Second row".into(),
+            },
+        )
+        .unwrap();
+    let plant = h.clock.game().plant();
+    let (server, _) = plant
+        .gear()
+        .find(|(_, g)| {
+            matches!(g.kind, Kind::Server { .. }) && matches!(g.place, Place::Rack { .. })
+        })
+        .unwrap();
+    let (link, _) = plant.links().next().unwrap();
+    let edits = [
+        Command::OrderParts {
+            part: "base:rack/open_42".parse().unwrap(),
+            length_m: 0,
+            count: 1,
+        },
+        Command::Disconnect { links: vec![link] },
+        Command::Remove { gear: vec![server] },
+        Command::LayShelving {
+            tiles: vec![(27, 33)],
+            kind: "base:shelving/steel".parse().unwrap(),
+        },
+        Command::BuyLand {
+            area: opendc_data::geom::Rect::new(0, 0, 2, 2),
+        },
+    ];
+    for edit in edits {
+        let command = Command::PlanEdit {
+            plan: 1,
+            edit: Box::new(edit.clone()),
+        };
+        // Some of these depend on where the game's land lies.
+        let done = h.clock.apply(&h.registry, &command);
+        assert!(
+            done.is_ok() || matches!(edit, Command::BuyLand { .. }),
+            "{edit:?}: {done:?}"
+        );
+    }
+    h
+}
+
+#[test]
+fn the_plans_window_shows_a_plan_and_carries_it_out() {
+    use opendc_sim::Command;
+    let mut h = with_a_plan();
+    Screen::Plans.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.current_plan(h.clock.game()), Some(1));
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+
+    // The button at the foot carries out the whole plan.
+    let window = h.ui.window_rect(Screen::Plans.id()).unwrap();
+    let found = h.click((window.x + 20, window.bottom() - 12));
+    assert_eq!(
+        found,
+        [Action::Issue(Command::CarryOut {
+            plan: 1,
+            items: Vec::new(),
+            together: false,
+        })]
+    );
+    h.clock
+        .apply(
+            &h.registry,
+            &Command::CarryOut {
+                plan: 1,
+                items: Vec::new(),
+                together: true,
+            },
+        )
+        .unwrap();
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn a_rack_shows_what_is_planned_for_it() {
+    let mut h = with_a_plan();
+    Screen::Rack.open(&mut h.ui);
+    for rack in [6, 11] {
+        h.hud.preset_rack(rack, true, &[]);
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn planning_mode_looks_into_the_planned_site() {
+    use crate::planmode::{Planner, overlay};
+    let h = with_a_plan();
+    let real = h.clock.game();
+    let mut planner = Planner::default();
+    planner.refresh(&h.registry, real, Some(1), false, 0);
+    assert!(std::ptr::eq(planner.view(real), real));
+    planner.refresh(&h.registry, real, Some(1), true, 0);
+    assert!(planner.view(real).plant().gear().count() > 0);
+    assert!(!std::ptr::eq(planner.view(real), real));
+    // The windows only look into it in planning mode.
+    assert!(std::ptr::eq(planner.shown(real), real));
+    planner.on = true;
+    let shelf = |g: &opendc_sim::GameState| g.campus().shelf((27, 33)).is_some();
+    assert!(shelf(planner.shown(real)) && !shelf(real));
+
+    let drawn = overlay(&h.registry, real, real.plan(1).unwrap());
+    assert!(!drawn.ghosts.is_empty() && !drawn.marks.is_empty());
+    assert!(drawn.ghosts.iter().all(|g| g.planned));
+    assert!(drawn.anchor().is_some());
+}
+
+#[test]
+fn planning_mode_keeps_a_way_back_to_its_window() {
+    let mut h = with_a_plan();
+    let info = Info {
+        planning: Some("Second row".into()),
+        ..plain_info(&h)
+    };
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+        real: h.clock.game(),
+    };
+    let mut found = Vec::new();
+    h.ui.pointer_moved(Some((320, TOOLBAR_HEIGHT + 11)));
+    for event in [Event::Idle, Event::Press, Event::Release] {
+        let mut frame = Frame::new([0; 4], 1);
+        let (hud, art) = (&mut h.hud, &h.art);
+        found = h.ui.pass(event, 0, &art.skin, &mut frame, |pass| {
+            hud.build(pass, art, &info, &world)
+        });
+    }
+    assert_eq!(found, [Action::Open(Screen::Plans)]);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn a_label_on_the_map_opens_its_plan() {
+    let mut h = with_a_plan();
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+        real: h.clock.game(),
+    };
+    let info = Info {
+        plan_tags: vec![(1, (200, 150))],
+        ..plain_info(&h)
+    };
+    let mut found = Vec::new();
+    h.ui.pointer_moved(Some((200, 156)));
+    // The first pass is how the interface learns where the label is.
+    for event in [Event::Idle, Event::Press, Event::Release] {
+        let mut frame = Frame::new([0; 4], 1);
+        let (hud, art) = (&mut h.hud, &h.art);
+        found = h.ui.pass(event, 0, &art.skin, &mut frame, |pass| {
+            hud.build(pass, art, &info, &world)
+        });
+    }
+    assert_eq!(found, [Action::Open(Screen::Plans)]);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
