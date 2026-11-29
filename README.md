@@ -242,7 +242,11 @@ allow. For a private cage, close in floor with the cage fence and its door, put
 empty racks inside and rent them out.
 
 Money settles every day, and electricity is billed by what your equipment draws.
-Better reputation brings larger clients and lets you buy high-end parts. Without
+Better reputation brings larger clients and lets you buy high-end parts. It
+comes in levels of 1,000 points: fill one and you start the next. A level you
+have reached is never lost, though its points can all go. Each level takes
+longer than the one before, at least three game months for the first. After
+outages, late work or lost clients, reputation comes back slowly at first. Without
 money, suppliers stop taking orders, and after weeks unpaid the utilities are cut
 off until you pay.
 
@@ -300,7 +304,7 @@ recordings or music by others are used. Press `F`, or the note on the toolbar:
 - **Jukebox:** play, pause, skip, shuffle, switch each kind of music on or off,
   and play or leave out single tracks.
 - **Sound:** volumes for music and effects, switches to turn them off, and
-  which effects are heard: interface, building and money, alerts, and the
+  which effects are heard: interface, building and money, alerts, tickets and offers, and the
   world (server fans, generators, trucks and crews, louder when in view).
 
 To add music of your own, put OGG Vorbis files in the `music` folder that the

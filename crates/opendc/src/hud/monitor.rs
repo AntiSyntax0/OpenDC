@@ -1,6 +1,6 @@
 //! The monitor: how the company and the site are doing, on one screen.
 
-use opendc_sim::business::{ClientState, MAX_REPUTATION};
+use opendc_sim::business::{ClientState, LEVEL_POINTS};
 use opendc_sim::plant::Kind;
 use opendc_sim::{DaySummary, Money};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
@@ -174,7 +174,15 @@ impl Hud {
             ),
             (
                 "reputation",
-                format!("{} / {MAX_REPUTATION}", business.reputation()),
+                fill(
+                    &self.strings,
+                    "ui.monitor.level",
+                    &[
+                        &business.level().to_string(),
+                        &business.level_progress().to_string(),
+                        &LEVEL_POINTS.to_string(),
+                    ],
+                ),
                 Money::ZERO,
             ),
         ];

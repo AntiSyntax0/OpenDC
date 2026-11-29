@@ -3,7 +3,7 @@
 use opendc_render::Rgba;
 use opendc_sim::Money;
 use opendc_sim::business::{
-    ClientState, DEBT_DAYS, Event, Leaving, Ledger, Lost, MAX_REPUTATION, News, RECONNECT_FEE,
+    ClientState, DEBT_DAYS, Event, LEVEL_POINTS, Leaving, Ledger, Lost, News, RECONNECT_FEE,
 };
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
@@ -85,6 +85,7 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::GearFault => ("gear_fault", theme::WARNING),
         Event::VendorFixed => ("vendor_fixed", theme::MONEY),
         Event::LineCut => ("line_cut", theme::WARNING),
+        Event::LevelUp => ("level_up", theme::MONEY),
     };
     let key = format!("ui.business.news.{key}");
     let text = fill(strings, &key, &[&news.client, &news.plan]);
@@ -99,14 +100,19 @@ impl Hud {
             .clients()
             .filter(|c| c.state == ClientState::Active)
             .count();
-        let reputation = fill(
+        let mut reputation = fill(
             strings,
             "ui.business.reputation",
             &[
-                &business.reputation().to_string(),
-                &MAX_REPUTATION.to_string(),
+                &business.level().to_string(),
+                &business.level_progress().to_string(),
+                &LEVEL_POINTS.to_string(),
             ],
         );
+        if business.recovery_percent() < 100 {
+            let percent = business.recovery_percent().to_string();
+            reputation.push_str(&strings.with("ui.business.recovering", &percent));
+        }
         pass.text(area.x + 2, area.y + 2, &reputation, theme::TEXT);
         let selling = fill(
             strings,

@@ -166,7 +166,11 @@ Parts for sale also have `price` (whole currency units) and may have
 buy it) and `lead_hours` (delivery time, 8 if left out; the slowest part of a
 server sets the date). Servers can only be ordered while their parts are on sale.
 Suppliers will not sell a part
-with a `reputation` to a company whose name is not that good yet.
+with a `reputation` to a company whose name is not that good yet. Every
+`reputation` and `min_reputation` counts the points of all levels, 1,000 to a
+level: `1000` unlocks at level 2, `3000` at level 4, and `250` partway through
+level 1. A whole number of thousands is best, since a level is never lost but
+points within it can be.
 
 Units are in field names: `_w` watts, `_mw` milliwatts, `_gb` gigabytes, `_tbw`
 terabytes written, `_mbps` megabits per second, `_mbs` megabytes per second,

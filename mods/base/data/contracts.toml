@@ -38,7 +38,7 @@ name = "Critical, 99.99%"
 description = "About four minutes of downtime a month are forgiven."
 uptime_bp = 9999
 pay_percent = 160
-min_reputation = 500
+min_reputation = 3000
 credits = [{ over = 1, percent = 30 }, { over = 4, percent = 75 }, { over = 10, percent = 100 }]
 
 # Hosting.
@@ -116,7 +116,7 @@ name = "Dedicated application servers"
 description = "Whole machines for software that does not like to share, on a supported system."
 kind = "hosting"
 role = "bare_metal"
-min_reputation = 200
+min_reputation = 1000
 weight = 14
 standing = 8
 bid = true
@@ -140,7 +140,7 @@ name = "Enterprise server estate"
 description = "A large organisation moves out of its own server room. It wants backups, and means its agreement."
 kind = "hosting"
 role = "hypervisor"
-min_reputation = 400
+min_reputation = 3000
 weight = 10
 standing = 14
 bid = true
@@ -279,7 +279,7 @@ name = "Research computing grant"
 description = "A research group has money for a great deal of computing, and a date it must be done by."
 kind = "batch"
 role = "hypervisor"
-min_reputation = 300
+min_reputation = 2000
 weight = 8
 standing = 12
 bid = true

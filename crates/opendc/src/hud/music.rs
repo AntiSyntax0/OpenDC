@@ -306,7 +306,7 @@ impl Hud {
         }
         if !info.jukebox.available {
             let note = strings.get("ui.music.no_device");
-            pass.text(area.x + 3, y + 44, &note, theme::WARNING);
+            pass.text(area.x + 3, y + 61, &note, theme::WARNING);
         }
     }
 }

@@ -211,7 +211,10 @@ fn not_sold(strings: &Strings, world: &World<'_>, id: &Id) -> Option<String> {
     Some(words::fill(
         strings,
         "ui.servers.needs_reputation",
-        &[&needed.to_string(), &reputation.to_string()],
+        &[
+            &crate::strings::standing(strings, needed),
+            &crate::strings::standing(strings, reputation),
+        ],
     ))
 }
 

@@ -4,7 +4,7 @@ use opendc_data::defs::{ContractKind, Role};
 use opendc_data::{Id, Registry, defs};
 
 use super::{Bid, Contract, ContractState, Job, Offer, Source, Unit, product_of};
-use crate::business::{Business, Event, Ground, rate_of};
+use crate::business::{Business, Event, Ground, LEVEL_POINTS, rate_of};
 use crate::{CommandError as E, Money};
 
 /// Offers on the board for a company of no name, how much more name brings one
@@ -56,7 +56,7 @@ impl Business {
     /// The chance in percent that a bid wins an offer.
     pub fn bid_chance(&self, client: &str, percent: u16) -> u32 {
         let mut chance = 70 - (i64::from(percent) - 100) * 2;
-        chance += i64::from(self.reputation() / 50);
+        chance += i64::from(self.reputation().min(LEVEL_POINTS) / 50);
         if let Some(account) = self.account(client) {
             chance += (i64::from(account.regard) - 500) / 25;
         }

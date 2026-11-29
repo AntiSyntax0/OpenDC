@@ -755,6 +755,8 @@ Answers from 2026-11-29: ship it ahead of blueprints. All three moods (laid-back
 jazz, calm synth, upbeat synth-funk) with a genre picker and settings; 18 or
 more tracks, in a jukebox that can skip, pick and turn off; players and mods can
 add music; effects for the interface, building and money, alerts, and the world.
+Tickets and offers were given a switch of their own, apart from alerts, later
+the same day.
 Copyright-free music was allowed if its source is given.
 
 My own choices:
@@ -775,6 +777,28 @@ My own choices:
 - The `opendc-audio` crate holds the synthesizer and mixer, apart from the
   deterministic simulation. Output is through cpal. Without a sound device the
   game plays on in silence. The browser demo has no sound.
+
+### Reputation levels
+
+Asked for on 2026-11-29: 1,000 came too soon. Answers: no limit on levels; at
+least about three months for a level and longer for each after; levels are kept,
+reputation within one can fall to nothing, and after trouble it comes back
+slowly, speeding up while clients are kept happy; the locks there were are
+spread over the levels.
+
+My own choices:
+
+- Gains are added at the end of each day, up to the most a day allows: 1,000
+  points over 100 days at level 1, 30 days more for each level, at most 360.
+  From the starting 100 the first level takes at least 90 days. Up to 10 days of
+  unused room and 14 days of waiting gains are held over.
+- Each point lost takes 2% off the rate of gain, down to 25% of usual. Each day
+  that loses less than a point gives 2% back.
+- Old locks: 100 to 150 points stay in level 1; 200 and 250 went to level 2, 300
+  and 350 to level 3, 400 and 500 to level 4.
+- A company saved with a full 1,000 loads at level 2.
+- Shoppers and the job board grow mostly during level 1, as before, and a little
+  more up to level 5.
 
 ## Installers
 

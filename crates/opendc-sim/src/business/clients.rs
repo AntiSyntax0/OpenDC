@@ -604,7 +604,7 @@ impl Business {
     /// stay.
     pub(super) fn judge_clients(&mut self, ground: &mut Ground<'_>) {
         let numbers: Vec<u32> = self.clients.keys().copied().collect();
-        let reputation = i64::from(self.reputation());
+        let progress = i64::from(self.level_progress());
         let mut praise = 0;
         let mut leaving = Vec::new();
         let mut moving_up = Vec::new();
@@ -684,7 +684,7 @@ impl Business {
                     let gain = client.weight() * (i64::from(client.satisfaction) - 650);
                     praise += if gain > 0 {
                         // A good name gets harder to better.
-                        gain * 200 / (200 + reputation)
+                        gain * 200 / (200 + progress)
                     } else {
                         // Word of a bad day gets around more slowly than the day
                         // is long.

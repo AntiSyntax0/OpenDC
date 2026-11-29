@@ -5,7 +5,7 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::clients::Signing;
-use super::{Business, Ground, PlanTerms, fit, going_rate, rate_of};
+use super::{Business, Ground, LEVEL_POINTS, PlanTerms, fit, going_rate, rate_of};
 use crate::Money;
 use crate::plant::Plant;
 
@@ -63,8 +63,11 @@ pub fn buy_chance(price_percent: i64) -> u32 {
 }
 
 /// How many more or fewer shoppers a name brings, in percent.
+/// Most of it comes with the first level; the levels after add a little.
 fn pull(reputation: u32) -> u64 {
-    70 + u64::from(reputation) * 3 / 10
+    let first = reputation.min(LEVEL_POINTS);
+    let later = (reputation - first).min(4 * LEVEL_POINTS);
+    70 + u64::from(first) * 3 / 10 + u64::from(later) / 20
 }
 
 /// Whether a plan has everything a shopper needs.
@@ -284,7 +287,7 @@ impl Business {
         }
         offers.sort_by_key(|o| (o.strikes, o.plan));
         // A little known firm is taken a chance on less often.
-        let trust = (85 + self.reputation() / 10).min(100);
+        let trust = (85 + self.reputation().min(LEVEL_POINTS) / 10).min(100);
         let chance = buy_chance(offers[0].strikes) * trust / 100;
         let roll = ground.rng.below(100);
         if roll >= chance {

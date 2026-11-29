@@ -450,7 +450,7 @@ disk_percent = 50
 peak_hour = 10
 term_weights = [30, 20, 50]
 supported_os = true
-min_reputation = 200
+min_reputation = 1000
 addons = [
     { addon = "base:addon/backups", percent = 80 },
     { addon = "base:addon/managed", percent = 35 },
@@ -527,7 +527,7 @@ disk_percent = 50
 peak_hour = 11
 term_weights = [10, 20, 70]
 supported_os = true
-min_reputation = 350
+min_reputation = 2000
 addons = [
     { addon = "base:addon/backups", percent = 90 },
     { addon = "base:addon/managed", percent = 40 },
@@ -619,7 +619,7 @@ memory_percent = 55
 disk_percent = 50
 peak_hour = 10
 term_weights = [20, 20, 60]
-min_reputation = 200
+min_reputation = 1000
 addons = [
     { addon = "base:addon/extra_ip", percent = 40 },
     { addon = "base:addon/ddos", percent = 25 },
@@ -671,7 +671,7 @@ memory_percent = 55
 disk_percent = 50
 peak_hour = 11
 term_weights = [5, 15, 80]
-min_reputation = 400
+min_reputation = 3000
 addons = [
     { addon = "base:addon/ddos", percent = 60 },
     { addon = "base:addon/remote_hands", percent = 60 },

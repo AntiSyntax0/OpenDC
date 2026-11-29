@@ -238,7 +238,7 @@ fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
     if part.listing.reputation > 0 {
         details.push((
             strings.get("ui.reputation"),
-            part.listing.reputation.to_string(),
+            crate::strings::standing(strings, part.listing.reputation),
         ));
     }
     let from = registry.mod_of(part.id);

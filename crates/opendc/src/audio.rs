@@ -129,7 +129,7 @@ fn news_sound(event: Event) -> Option<Sfx> {
             Sfx::Warning
         }
         E::Asked | E::Signed | E::BidWon | E::DirectOffer | E::RenewalOffered => Sfx::Offer,
-        E::JobDone | E::Rebuilt | E::FuelArrived | E::VendorFixed => Sfx::Done,
+        E::JobDone | E::Rebuilt | E::FuelArrived | E::VendorFixed | E::LevelUp => Sfx::Done,
         _ => return None,
     })
 }
@@ -272,15 +272,16 @@ pub struct Desk {
     folder: String,
 }
 
-const CATEGORIES: [(Category, &str); 4] = [
+const CATEGORIES: [(Category, &str); 5] = [
     (Category::Interface, "interface"),
     (Category::Building, "building"),
     (Category::Alerts, "alerts"),
+    (Category::Requests, "requests"),
     (Category::World, "world"),
 ];
 
 /// The kinds of effects, with the names they are kept by.
-pub fn categories() -> [(Category, &'static str); 4] {
+pub fn categories() -> [(Category, &'static str); 5] {
     CATEGORIES
 }
 

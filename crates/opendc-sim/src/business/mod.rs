@@ -11,6 +11,7 @@ mod money;
 mod plans;
 mod pools;
 mod staff;
+mod standing;
 mod storage;
 mod support;
 mod traffic;
@@ -43,16 +44,12 @@ pub use plans::{
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
 pub use staff::{Employee, MAX_STAFF};
+pub use standing::LEVEL_POINTS;
 pub use storage::{DriveFault, Group, check_arrays, drive_kind, fewest, holds, layout};
 pub use support::Case;
 pub use support::{CARED_PER_DESK, Priority, SUPPORT_HOURS, Ticket};
 pub use traffic::{HostLoad, LinkLoad, Traffic, hour_percent};
 
-/// Reputation runs from nothing to this.
-pub const MAX_REPUTATION: u32 = 1000;
-const START_REPUTATION: u32 = 100;
-/// Standing is reputation in thousandths.
-const STANDING: i64 = 1000;
 /// Game minutes between looks at what is up and what is down.
 pub const SAMPLE_MINUTES: u32 = 10;
 /// Pieces of news kept.
@@ -135,6 +132,8 @@ pub enum Event {
     VendorFixed,
     /// A digger has cut one of a provider's lines.
     LineCut,
+    /// A new level of reputation. The plan's name is its number.
+    LevelUp,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -231,6 +230,19 @@ pub struct Business {
     market_percent: u16,
     #[serde(default)]
     all_unlocked: bool,
+    #[serde(default = "standing::first_level")]
+    level: u32,
+    /// How fast reputation comes in, in thousandths of a percent.
+    #[serde(default = "standing::full_trust")]
+    trust: u32,
+    /// Standing gained but not yet added, the room there is for adding it,
+    /// and what today has lost.
+    #[serde(default)]
+    waiting: i64,
+    #[serde(default)]
+    room: i64,
+    #[serde(default)]
+    lost_today: i64,
 }
 
 /// The rest of the game, as the business sees and changes it.
@@ -251,7 +263,12 @@ impl Business {
         Self {
             usage: DayUsage::default(),
             day: 0,
-            standing: i64::from(START_REPUTATION) * STANDING,
+            standing: i64::from(standing::START_REPUTATION) * 1000,
+            level: standing::first_level(),
+            trust: standing::full_trust(),
+            waiting: 0,
+            room: 0,
+            lost_today: 0,
             pools: Vec::new(),
             members: BTreeMap::new(),
             plans: Vec::new(),
@@ -289,19 +306,6 @@ impl Business {
         self.clients()
             .filter(|c| c.state == ClientState::Active)
             .count() as u32
-    }
-
-    pub fn reputation(&self) -> u32 {
-        u32::try_from(self.standing / STANDING).unwrap_or(0)
-    }
-
-    /// The reputation that locked things are judged against.
-    pub fn unlock_reputation(&self) -> u32 {
-        if self.all_unlocked {
-            MAX_REPUTATION
-        } else {
-            self.reputation()
-        }
     }
 
     /// What something with this base rate is worth in this game's market.
@@ -347,12 +351,6 @@ impl Business {
             plan: plan.to_owned(),
             event,
         });
-    }
-
-    /// Moves reputation by thousandths of a point.
-    fn credit(&mut self, thousandths: i64) {
-        let top = i64::from(MAX_REPUTATION) * STANDING;
-        self.standing = self.standing.saturating_add(thousandths).clamp(0, top);
     }
 
     /// One game minute, after the equipment has had its turn.
@@ -412,6 +410,7 @@ impl Business {
         self.collect(ground);
         self.judge_clients(ground);
         self.end_contract_day(ground);
+        self.settle_reputation(ground.date);
         self.pay_costs(ground);
         self.count_debt(ground);
         if ground.date.next().month() != ground.date.month() {

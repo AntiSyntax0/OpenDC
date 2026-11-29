@@ -4,6 +4,19 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use opendc_data::Registry;
+use opendc_sim::business::LEVEL_POINTS;
+
+/// A place on the ladder of reputation, in words: a level, and any points
+/// into it. `total` counts the points of every level.
+pub fn standing(strings: &Strings, total: u32) -> String {
+    let level = (total / LEVEL_POINTS + 1).to_string();
+    match total % LEVEL_POINTS {
+        0 => strings.with("ui.level", &level),
+        points => strings
+            .with("ui.level_points", &level)
+            .replacen("{}", &points.to_string(), 1),
+    }
+}
 
 #[derive(Default)]
 pub struct Strings {

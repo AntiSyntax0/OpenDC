@@ -63,7 +63,7 @@ fn a_sandbox_can_make_everything_affordable_and_unlocked() {
         count: 1,
     };
     assert!(world.game().company().unlimited);
-    assert_eq!(world.game().business().unlock_reputation(), 1000);
+    assert_eq!(world.game().business().unlock_reputation(), u32::MAX);
     // More than there is in the bank, again and again.
     let costs = world.game().quote(&world.registry, &command).cost;
     world.apply(command);

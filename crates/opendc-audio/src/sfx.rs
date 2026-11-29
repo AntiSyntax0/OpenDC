@@ -13,6 +13,8 @@ pub enum Category {
     Interface,
     Building,
     Alerts,
+    /// Tickets coming in, and work and clients on offer.
+    Requests,
     /// The sounds of the site itself, which go on for as long as their cause.
     World,
 }
@@ -78,13 +80,10 @@ impl Sfx {
             Self::Place | Self::Remove | Self::Plug | Self::Buy | Self::Money | Self::Done => {
                 Category::Building
             }
-            Self::PowerFail
-            | Self::PowerBack
-            | Self::Trip
-            | Self::Failure
-            | Self::Warning
-            | Self::Ticket
-            | Self::Offer => Category::Alerts,
+            Self::PowerFail | Self::PowerBack | Self::Trip | Self::Failure | Self::Warning => {
+                Category::Alerts
+            }
+            Self::Ticket | Self::Offer => Category::Requests,
         }
     }
 
