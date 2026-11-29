@@ -97,7 +97,7 @@ pub fn tracks_in(folder: &Path, owner: &str) -> Vec<Track> {
 pub fn command_sound(command: &Command, cost: Money) -> Option<Sfx> {
     use Command as C;
     Some(match command {
-        C::Connect { .. } => Sfx::Plug,
+        C::Connect { .. } | C::Recable { .. } => Sfx::Plug,
         C::Disconnect { .. }
         | C::Remove { .. }
         | C::RemoveFloor { .. }

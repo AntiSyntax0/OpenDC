@@ -635,7 +635,7 @@ pub const SONGS: [Song; 100] = [
     Song::of(&pieces::LULLABY_SONG),
     Song::of(&pieces::MOUNTAIN_KING),
     Song::of(&pieces::NEW_WORLD),
-    Song::of(&pieces::SPRING),
+    Song::of(&pieces::MORNING_MOOD),
     tune!(
         "One Drop Downtime",
         Reggae,

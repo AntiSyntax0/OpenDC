@@ -116,6 +116,17 @@ Open **Servers** (`V`).
    a cable. Link servers to a switch, and a switch to the internet. Buttons
    repeat a job across the rack.
 
+**Bulk cabling:** press **Cable this rack** in the rack window, or hold `Ctrl`
+(`Cmd` on a Mac) and click or drag a box over equipment there, or over racks on
+the map. The window also has a list with search, filters and select all. On
+**Connect**, choose power, network or both, and any switches and strips you
+prefer. The preview puts two power supplies on two sides, where you have two
+panels, and shares the load; change or leave out any line before you run it.
+**Redo** plans cables that are already there again. **Unplug** and **Replace**
+work on many cables at once. Redo and changing to another kind of cable pull the
+old ones at once, so expect an outage until the new ones are in. At the Expert
+level nothing is suggested: you choose each outlet, port, panel place and phase.
+
 A technician drives out and works through your jobs one at a time. Orders can be
 queued while paused. Watch the loads: an overloaded breaker trips after a while
 and stays off until you reset it. A load test shows what a rack draws when busy.
@@ -367,6 +378,7 @@ see what it does. Drag a window by its title bar.
 | `Space` | Pause or resume |
 | `1` / `2` / `3` | Normal, 3x or 10x speed |
 | Left click or drag on the map | Use the chosen tool |
+| `Ctrl` (`Cmd` on macOS) + click or drag | With no tool: pick racks on the map, or equipment in the rack view, for bulk cabling |
 | `G` | Build window |
 | `U` | Utilities window |
 | `V` | Servers window |

@@ -31,7 +31,7 @@ the complete works, and may differ from the scores in places.
 | Lullaby | Johannes Brahms (1833–1897) | Wiegenlied, Op. 49 No. 4 |
 | In the Hall of the Mountain King | Edvard Grieg (1843–1907) | Peer Gynt |
 | Largo from the New World | Antonín Dvořák (1841–1904) | Symphony No. 9, second movement |
-| Spring | Antonio Vivaldi (1678–1741) | The Four Seasons, first movement of Spring |
+| Morning Mood | Edvard Grieg (1843–1907) | Peer Gynt, the opening theme |
 
 If a tune sounds wrong to you, please report it: the notes are plain text in
 `pieces.rs` and easy to correct.

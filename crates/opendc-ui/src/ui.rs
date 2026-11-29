@@ -537,6 +537,39 @@ impl Pass<'_> {
         (hovered, clicked)
     }
 
+    /// An area that a box can be pulled across. While it is held, returns the
+    /// corner it started from, kept in `from`, and where the pointer is now,
+    /// and whether it has just been let go.
+    pub fn drag_box(
+        &mut self,
+        id: WidgetId,
+        area: Rect,
+        from: &mut Option<(i32, i32)>,
+    ) -> Option<(Rect, bool)> {
+        let key = (self.surface, id);
+        let (hovered, _, _) = self.interact(id, area);
+        if hovered && self.event == Event::Press {
+            *from = self.ui.pointer;
+        }
+        if self.ui.active != Some(key) {
+            *from = None;
+        }
+        let start = (*from)?;
+        let now = self.ui.pointer.unwrap_or(start);
+        let rect = Rect::new(
+            start.0.min(now.0),
+            start.1.min(now.1),
+            (now.0 - start.0).abs() + 1,
+            (now.1 - start.1).abs() + 1,
+        );
+        let let_go = self.event == Event::Release;
+        if let_go {
+            self.ui.clicked = true;
+            *from = None;
+        }
+        Some((rect, let_go))
+    }
+
     /// A handle that is pulled sideways. Returns whether it is hovered,
     /// where the pointer is across the screen for as long as it is held, and
     /// whether it has just been let go.

@@ -66,6 +66,13 @@ impl Hud {
         Vec::new()
     }
 
+    /// The rack drawn at a point, found as [`Hud::world_click`] finds it.
+    pub fn rack_at(world: &World<'_>, at: (f32, f32), down: (f32, f32)) -> Option<u32> {
+        rack_under(world, |height| {
+            (at.0 + down.0 * height, at.1 + down.1 * height)
+        })
+    }
+
     /// On a tray, each click lights up the next cable running through it, and
     /// after the last one none. Returns whether any cable runs through.
     fn show_next_cable(&mut self, world: &World<'_>, tile: Tile) -> bool {

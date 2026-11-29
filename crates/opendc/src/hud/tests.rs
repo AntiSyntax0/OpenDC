@@ -13,6 +13,7 @@ pub(super) struct Harness {
     pub registry: Registry,
     pub clock: Clock,
     tool: Option<Tool>,
+    pub picking: bool,
     jukebox: crate::audio::Jukebox,
 }
 
@@ -34,6 +35,7 @@ impl Harness {
             registry,
             clock,
             tool: None,
+            picking: false,
             jukebox: Default::default(),
         }
     }
@@ -66,6 +68,7 @@ impl Harness {
             moving: None,
             refused: None,
             notice: None,
+            picking: self.picking,
             pointer: None,
         };
         let world = World {
@@ -907,4 +910,86 @@ fn a_size_can_be_typed_into_the_settings() {
     let mut asked = h.pass(Event::Done, 0);
     asked.extend(h.pass(Event::Idle, 0));
     assert_eq!(asked, [Action::SetScale(Some(170))]);
+}
+
+#[test]
+fn the_cabling_window_draws_every_part_of_itself() {
+    let mut h = built(include_str!("../../../../docs/examples/racks.toml"), 3000);
+    let rack = rack::standing_racks(h.clock.game())[0];
+    let mounted: Vec<u32> = h.clock.game().plant().mounted(rack).map(|g| g.0).collect();
+    h.hud.bulk.pick_only(mounted);
+    Screen::Cabling.open(&mut h.ui);
+    for tab in [bulk::Tab::Connect, bulk::Tab::Unplug, bulk::Tab::Replace] {
+        h.hud.bulk.tab = tab;
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    }
+    // With cords gone there are rows to look at, each with its editor.
+    let cords: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .links()
+        .filter(|(_, l)| matches!(l.b, opendc_sim::plant::End::Inlet { .. }))
+        .map(|l| l.0)
+        .collect();
+    h.clock
+        .apply(&h.registry, &Command::Disconnect { links: cords })
+        .unwrap();
+    h.hud.bulk.tab = bulk::Tab::Connect;
+    h.pass(Event::Idle, 0);
+    let first = h.hud.bulk.row;
+    assert_eq!(first, None);
+    // The first line of the preview.
+    let window = h.ui.window_rect(Screen::Cabling.id()).unwrap();
+    h.click((window.x + 300, window.y + 40));
+    assert!(h.hud.bulk.row.is_some());
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    // Its run button asks for all of it at once.
+    let actions = h.click((window.x + 420, window.bottom() - 12));
+    assert!(
+        matches!(&actions[..], [Action::Issue(Command::Connect { links })] if !links.is_empty()),
+        "{actions:?}"
+    );
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn equipment_is_picked_with_a_click_a_box_or_by_the_rack() {
+    let mut h = built(include_str!("../../../../docs/examples/racks.toml"), 3000);
+    let rack = rack::standing_racks(h.clock.game())[0];
+    let mounted: std::collections::BTreeSet<u32> =
+        h.clock.game().plant().mounted(rack).map(|g| g.0).collect();
+    h.hud.show_rack(rack);
+    Screen::Rack.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    let window = h.ui.window_rect(Screen::Rack.id()).unwrap();
+    h.picking = true;
+    // A box over the whole view of the rack.
+    h.ui.pointer_moved(Some((window.x + 6, window.y + 40)));
+    h.pass(Event::Press, 0);
+    h.ui.pointer_moved(Some((window.x + 380, window.bottom() - 6)));
+    h.pass(Event::Idle, 0);
+    h.pass(Event::Release, 0);
+    assert_eq!(h.hud.bulk.picked, mounted);
+    // A click on the name of what is on the lowest unit that shows takes it
+    // out again, and another puts it back.
+    let found = (window.y + 40..window.bottom() - 6).rev().any(|y| {
+        h.click((window.x + 40, y));
+        h.hud.bulk.picked.len() < mounted.len()
+    });
+    assert!(found);
+    assert_eq!(h.hud.bulk.picked.len(), mounted.len() - 1);
+    // By the rack, from the map.
+    h.hud.bulk.pick_only([]);
+    let pick = |h: &mut Harness| {
+        let world = World {
+            registry: &h.registry,
+            game: h.clock.game(),
+        };
+        h.hud.pick_racks(&world, &[rack])
+    };
+    assert_eq!(pick(&mut h), [Action::Open(Screen::Cabling)]);
+    assert_eq!(h.hud.bulk.picked, mounted);
+    assert_eq!(pick(&mut h), []);
+    assert!(h.hud.bulk.picked.is_empty());
 }

@@ -70,7 +70,7 @@ impl Plant {
         }
     }
 
-    fn needs_network(&self, registry: &Registry, id: u32) -> bool {
+    pub(super) fn needs_network(&self, registry: &Registry, id: u32) -> bool {
         let Some(gear) = self.item(id) else {
             return false;
         };
@@ -225,27 +225,16 @@ impl Plant {
         }
     }
 
-    /// A breaker and a whip for a power strip: the largest breaker it may
-    /// have, in the first places that are free.
-    fn plan_circuit(
-        &self,
-        registry: &Registry,
-        campus: &Campus,
-        pdu: u32,
-        date: Date,
-    ) -> Option<LinkSpec> {
-        let Kind::Pdu(part) = &self.item(pdu)?.kind else {
-            return None;
+    /// The breakers a power strip may have, the largest and then the cheapest
+    /// first.
+    pub(super) fn breakers_for(&self, registry: &Registry, pdu: u32, date: Date) -> Vec<Id> {
+        let Some(Kind::Pdu(part)) = self.item(pdu).map(|g| &g.kind) else {
+            return Vec::new();
         };
-        if self.link_at(End::Input { pdu }).is_some() {
-            return None;
-        }
-        let strip = &registry.pdu.get(part)?.spec.item;
-        let (feed, _) = registry
-            .cable
-            .iter()
-            .find(|(_, c)| c.spec.item.medium == Medium::Feed)?;
-        let mut breakers: Vec<(u16, i64, &Id, u8)> = registry
+        let Some(strip) = registry.pdu.get(part).map(|p| &p.spec.item) else {
+            return Vec::new();
+        };
+        let mut breakers: Vec<(u16, i64, &Id)> = registry
             .breaker
             .iter()
             .filter(|(id, b)| {
@@ -255,17 +244,21 @@ impl Plant {
                     && b.amps <= strip.amps
                     && crate::server::unavailable(registry, id, date).is_none()
             })
-            .map(|(id, b)| {
-                (
-                    b.spec.item.amps,
-                    b.spec.listing.price,
-                    id,
-                    b.spec.item.poles,
-                )
-            })
+            .map(|(id, b)| (b.spec.item.amps, b.spec.listing.price, id))
             .collect();
-        breakers.sort_by_key(|&(amps, price, id, _)| (std::cmp::Reverse(amps), price, id));
-        let (_, _, breaker, poles) = breakers.into_iter().next()?;
+        breakers.sort_by_key(|&(amps, price, id)| (std::cmp::Reverse(amps), price, id));
+        breakers.into_iter().map(|b| b.2.clone()).collect()
+    }
+
+    /// A breaker and a whip for a power strip: the largest breaker it may
+    /// have, in the first places that are free.
+    fn plan_circuit(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        pdu: u32,
+        date: Date,
+    ) -> Option<LinkSpec> {
         let mut panels: Vec<(usize, u32)> = self
             .gear()
             .filter(|(_, g)| matches!(g.kind, Kind::Panel(_)) && g.place != Place::Store)
@@ -273,7 +266,29 @@ impl Plant {
             .collect();
         // The emptiest first, which shares strips between two sides.
         panels.sort_unstable();
-        for (_, panel) in panels {
+        let panels: Vec<u32> = panels.into_iter().map(|p| p.1).collect();
+        self.circuit_on(registry, campus, pdu, date, &panels)
+    }
+
+    /// The same, on the first of some panels that has room.
+    pub(super) fn circuit_on(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        pdu: u32,
+        date: Date,
+        panels: &[u32],
+    ) -> Option<LinkSpec> {
+        if self.link_at(End::Input { pdu }).is_some() {
+            return None;
+        }
+        let breaker = self.breakers_for(registry, pdu, date).into_iter().next()?;
+        let poles = registry.breaker.get(&breaker)?.spec.item.poles;
+        let (feed, _) = registry
+            .cable
+            .iter()
+            .find(|(_, c)| c.spec.item.medium == Medium::Feed)?;
+        for &panel in panels {
             let Some(slot) = self.balanced_slot(registry, panel, poles) else {
                 continue;
             };
@@ -294,6 +309,17 @@ impl Plant {
     /// fast and then as cheap as can be. A switch goes to a provider's line
     /// first.
     fn plan_network(&self, registry: &Registry, campus: &Campus, id: u32) -> Option<LinkSpec> {
+        self.plan_network_to(registry, campus, id, &BTreeSet::new())
+    }
+
+    /// The same, linking only to the switches named, if any are.
+    pub(super) fn plan_network_to(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        id: u32,
+        allowed: &BTreeSet<u32>,
+    ) -> Option<LinkSpec> {
         let kind = &self.item(id)?.kind;
         let own = self.free_ports(registry, id);
         let mut far: Vec<(bool, End, u32, PortType)> = Vec::new();
@@ -311,6 +337,7 @@ impl Plant {
         let rack = self.rack_of(id);
         let switches = self.gear().filter(|&(other, g)| {
             other != id
+                && (allowed.is_empty() || allowed.contains(&other))
                 && matches!(g.kind, Kind::Switch(_))
                 && g.place != Place::Store
                 // Between switches, only towards a way out, so no loop forms.
@@ -362,7 +389,7 @@ impl Plant {
     }
 
     /// The first free port of each speed and shape, which stand for the rest.
-    fn free_ports(&self, registry: &Registry, gear: u32) -> Vec<(u16, u32, PortType)> {
+    pub(super) fn free_ports(&self, registry: &Registry, gear: u32) -> Vec<(u16, u32, PortType)> {
         let Some(item) = self.item(gear) else {
             return Vec::new();
         };

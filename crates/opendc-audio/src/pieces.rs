@@ -85,11 +85,10 @@ const LARGO: &str = "E4:6 G4:2 G4:8 | E4:6 D4:2 C4:8 | D4:6 E4:2 G4:6 E4:2 | D4:
 const LARGO_MIDDLE: &str = "A4:6 C5:2 C5:8 | B4:4 G4:4 A4:8 | A4:4 C5:4 B4:4 G4:4 | A4:16 | A4:6 C5:2 C5:8 | B4:4 G4:4 A4:8 | A4:4 C5:4 B4:4 G4:4 | A4:16";
 const LARGO_CHORDS: &str = "C|C|C|G|C|C|G7|C";
 const LARGO_MIDDLE_CHORDS: &str = "Am|Em|F G|Am|Am|Em|F G|Am";
-const SPRING_LEAD_IN: &str = "r:14 E5:2";
-const SPRING_A: &str = "G#5:2 G#5:2 G#5:2 F#5:1 E5:1 B5:6 B5:1 A5:1 | G#5:2 G#5:2 G#5:2 F#5:1 E5:1 B5:6 B5:1 A5:1 | G#5:2 A5:1 B5:1 A5:2 G#5:2 F#5:4 D#5:1 B4:1 E5:2";
-const SPRING_B: &str = "B5:4 A5:1 G#5:1 A5:2 B5:2 C#6:2 B5:4 | B5:4 A5:1 G#5:1 A5:2 B5:2 C#6:2 B5:4 | C#6:2 B5:2 A5:2 G#5:2 F#5:1 E5:1 F#5:2 E5:4";
-const SPRING_A_CHORDS: &str = "E|E|E B7";
-const SPRING_B_CHORDS: &str = "E|E|A B7";
+const MORNING: &str = "B5:2 G#5:2 F#5:2 E5:2 F#5:2 G#5:2 | B5:2 G#5:2 F#5:2 E5:2 F#5:1 G#5:1 F#5:1 G#5:1 | B5:2 G#5:2 B5:2 C#6:2 G#5:2 C#6:2 | B5:2 G#5:2 F#5:2 E5:6";
+const MORNING_CHORDS: &str = "E|E|E C#m|E";
+/// The same, a major third higher.
+const MORNING_HIGHER_CHORDS: &str = "Ab|Ab|Ab Fm|Ab";
 pub const ODE_TO_JOY: Piece = Piece {
     title: "Ode to Joy",
     bar: 16,
@@ -550,163 +549,131 @@ pub const NEW_WORLD: Piece = Piece {
     ],
     ending: ("C", I::Strings, I::Horn),
 };
-pub const SPRING: Piece = Piece {
-    title: "Spring",
-    bar: 16,
+pub const MORNING_MOOD: Piece = Piece {
+    title: "Morning Mood",
+    bar: 12,
     loud: 1.35,
     passes: &[
         Pass {
-            chords: "E",
-            bpm: 88,
-            lines: &[(SPRING_LEAD_IN, I::Violin, 0, 0.9)],
-            backing: &[],
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Flute, 0, 0.9)],
+            backing: &[(B::Bass, I::Cello, 0.45), (B::Pads, I::Strings, 0.4)],
         },
         Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Oboe, -12, 0.85)],
+            backing: &[(B::Bass, I::Cello, 0.45), (B::Pads, I::Strings, 0.4)],
+        },
+        Pass {
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Flute, 0, 0.9)],
+            backing: &[
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
+            ],
+        },
+        Pass {
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Oboe, -12, 0.85)],
+            backing: &[
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
+            ],
+        },
+        Pass {
+            chords: MORNING_HIGHER_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Flute, 4, 0.9)],
+            backing: &[
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
+            ],
+        },
+        Pass {
+            chords: MORNING_HIGHER_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Oboe, -8, 0.85)],
+            backing: &[
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
+            ],
+        },
+        Pass {
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Violin, 0, 0.9), (MORNING, I::Cello, -24, 0.35)],
+            backing: &[
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
+            ],
+        },
+        Pass {
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Violin, 0, 0.95), (MORNING, I::Horn, -12, 0.45)],
+            backing: &[
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
+            ],
+        },
+        Pass {
+            chords: MORNING_HIGHER_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Violin, 4, 0.95), (MORNING, I::Horn, -8, 0.45)],
+            backing: &[
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
+            ],
+        },
+        Pass {
+            chords: MORNING_CHORDS,
+            bpm: 84,
             lines: &[
-                (SPRING_A, I::Violin, 0, 0.95),
-                (SPRING_A, I::Oboe, -12, 0.55),
+                (MORNING, I::Violin, 0, 0.95),
+                (MORNING, I::Flute, 0, 0.5),
+                (MORNING, I::Horn, -12, 0.5),
             ],
             backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
+                (B::Bass, I::Cello, 0.5),
+                (B::Pads, I::Strings, 0.5),
+                (B::Rolling, I::Pluck, 0.3),
             ],
         },
         Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[(SPRING_A, I::Violin, 0, 0.6)],
-            backing: &[(B::Beats, I::Strings, 0.3), (B::Bass, I::Cello, 0.45)],
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Horn, -12, 0.85)],
+            backing: &[(B::Bass, I::Cello, 0.45), (B::Pads, I::Strings, 0.4)],
         },
         Pass {
-            chords: SPRING_B_CHORDS,
-            bpm: 88,
-            lines: &[
-                (SPRING_B, I::Violin, 0, 0.95),
-                (SPRING_B, I::Oboe, -12, 0.55),
-            ],
-            backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
-            ],
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Oboe, -12, 0.85)],
+            backing: &[(B::Bass, I::Cello, 0.45), (B::Pads, I::Strings, 0.4)],
         },
         Pass {
-            chords: SPRING_B_CHORDS,
-            bpm: 88,
-            lines: &[(SPRING_B, I::Violin, 0, 0.6)],
-            backing: &[(B::Beats, I::Strings, 0.3), (B::Bass, I::Cello, 0.45)],
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Flute, 0, 0.85)],
+            backing: &[(B::Bass, I::Cello, 0.45), (B::Pads, I::Strings, 0.4)],
         },
         Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[
-                (SPRING_A, I::Violin, 0, 0.95),
-                (SPRING_A, I::Oboe, -12, 0.55),
-            ],
-            backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
-            ],
-        },
-        Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[(SPRING_A, I::Flute, 0, 0.6)],
-            backing: &[(B::Beats, I::Strings, 0.3), (B::Bass, I::Cello, 0.45)],
-        },
-        Pass {
-            chords: SPRING_B_CHORDS,
-            bpm: 88,
-            lines: &[(SPRING_B, I::Flute, 0, 0.6)],
-            backing: &[(B::Beats, I::Strings, 0.3), (B::Bass, I::Cello, 0.45)],
-        },
-        Pass {
-            chords: SPRING_B_CHORDS,
-            bpm: 88,
-            lines: &[
-                (SPRING_B, I::Violin, 0, 0.95),
-                (SPRING_B, I::Oboe, -12, 0.55),
-            ],
-            backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
-            ],
-        },
-        Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[(SPRING_A, I::Violin, 0, 0.6)],
-            backing: &[(B::Beats, I::Strings, 0.3), (B::Bass, I::Cello, 0.45)],
-        },
-        Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[
-                (SPRING_A, I::Violin, 0, 0.95),
-                (SPRING_A, I::Oboe, -12, 0.55),
-            ],
-            backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
-            ],
-        },
-        Pass {
-            chords: SPRING_B_CHORDS,
-            bpm: 88,
-            lines: &[(SPRING_B, I::Oboe, 0, 0.6)],
-            backing: &[(B::Beats, I::Strings, 0.3), (B::Bass, I::Cello, 0.45)],
-        },
-        Pass {
-            chords: SPRING_B_CHORDS,
-            bpm: 88,
-            lines: &[
-                (SPRING_B, I::Violin, 0, 0.95),
-                (SPRING_B, I::Oboe, -12, 0.55),
-            ],
-            backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
-            ],
-        },
-        Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[
-                (SPRING_A, I::Violin, 0, 0.95),
-                (SPRING_A, I::Oboe, -12, 0.55),
-            ],
-            backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
-            ],
-        },
-        Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[(SPRING_A, I::Flute, 0, 0.6)],
-            backing: &[(B::Beats, I::Strings, 0.3), (B::Bass, I::Cello, 0.45)],
-        },
-        Pass {
-            chords: SPRING_A_CHORDS,
-            bpm: 88,
-            lines: &[
-                (SPRING_A, I::Violin, 0, 0.95),
-                (SPRING_A, I::Oboe, -12, 0.55),
-            ],
-            backing: &[
-                (B::Beats, I::Strings, 0.55),
-                (B::Bass, I::Cello, 0.7),
-                (B::Beats, I::Harpsichord, 0.4),
-            ],
+            chords: MORNING_CHORDS,
+            bpm: 84,
+            lines: &[(MORNING, I::Flute, 0, 0.75)],
+            backing: &[(B::Bass, I::Cello, 0.45), (B::Pads, I::Strings, 0.4)],
         },
     ],
-    ending: ("E", I::Strings, I::Violin),
+    ending: ("E", I::Strings, I::Flute),
 };

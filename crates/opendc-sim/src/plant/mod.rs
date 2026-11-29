@@ -3,6 +3,7 @@
 //! network traffic flow through it.
 
 mod auto;
+mod bulk;
 mod care;
 mod chain;
 mod drives;
@@ -28,6 +29,7 @@ use crate::campus::Campus;
 use crate::server::Slot;
 use crate::server::{Design, Goods, Order, Shop};
 
+pub use bulk::{BulkPlan, BulkRequest, BulkRow, Choice, Need, StripLoad};
 pub use care::{
     BATTERY_LIFE_DAYS, CHANCE_OF, Care, CareNews, Every, Job, Sort, TEST_DROP_MINUTES,
     VENDOR_EVERY_DAYS, VENDOR_FIX_MINUTES, WEAK_BATTERY_PERCENT,
@@ -70,6 +72,8 @@ pub struct ClientGear {
 /// Pieces of equipment the company can own.
 pub const MAX_GEAR: usize = 2000;
 pub const MAX_LINKS: usize = 6000;
+/// Cables that can be asked for in one go.
+pub const MAX_RUN: usize = 1024;
 /// Cables, modules and breakers share a size unit.
 pub const SMALL_PER_UNIT: u32 = 10;
 

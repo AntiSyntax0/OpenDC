@@ -6,7 +6,7 @@ use opendc_data::Registry;
 use opendc_data::defs::Medium;
 use serde::{Deserialize, Serialize};
 
-use super::{Link, Plant, Stock, Task};
+use super::{Link, MAX_RUN, Plant, Stock, Task};
 use crate::Money;
 use crate::campus::Campus;
 use crate::command::CommandError as E;
@@ -173,14 +173,38 @@ impl Plant {
         when: (Date, u64),
         link: u32,
     ) -> Result<Money, E> {
-        let found = self.links.get(&link).ok_or(E::UnknownLink)?;
-        if !found.installed {
-            return Err(E::NotMounted);
+        self.replace_cables(registry, campus, shop, when, &[link])
+    }
+
+    /// Has new cables put in where some are, as one job with one order for
+    /// what it needs.
+    pub(crate) fn replace_cables(
+        &mut self,
+        registry: &Registry,
+        campus: &Campus,
+        shop: &mut Shop,
+        when: (Date, u64),
+        links: &[u32],
+    ) -> Result<Money, E> {
+        if links.is_empty() {
+            return Err(E::NothingToDo);
         }
-        if self.replacing_cable(link) {
-            return Err(E::UpkeepWaiting);
+        if links.len() > MAX_RUN {
+            return Err(E::TooMuchAtOnce);
         }
-        self.add_work(registry, vec![Task::Replace(link)]);
+        let mut tasks = Vec::new();
+        for &link in links {
+            let found = self.links.get(&link).ok_or(E::UnknownLink)?;
+            if !found.installed {
+                return Err(E::NotMounted);
+            }
+            let task = Task::Replace(link);
+            if self.replacing_cable(link) || tasks.contains(&task) {
+                return Err(E::UpkeepWaiting);
+            }
+            tasks.push(task);
+        }
+        self.add_work(registry, tasks);
         self.order_missing(registry, campus, shop, when)
     }
 

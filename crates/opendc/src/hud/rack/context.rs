@@ -73,6 +73,15 @@ impl Hud {
         actions: &mut Vec<Action>,
     ) {
         let mut column = Column::new(area);
+        if !self.bulk.picked.is_empty() {
+            let count = self.bulk.picked.len().to_string();
+            let text = self.strings.with("ui.rack.cable_picked", &count);
+            let tip = self.strings.get("ui.rack.cable_picked_tip");
+            let id = WidgetId("rack.cable_picked", 0);
+            if column.button(pass, id, &text, true, &tip) {
+                actions.push(Action::Open(Screen::Cabling));
+            }
+        }
         if let Some(id) = self.racks.moving {
             self.moving_gear(pass, world, &mut column, rack, id, actions);
             return;
@@ -243,6 +252,13 @@ impl Hud {
             column.text(pass, &text, theme::WARNING);
         }
         column.gap();
+        let text = self.strings.get("ui.rack.cable_rack");
+        let tip = self.strings.get("ui.rack.cable_rack_tip");
+        let id = WidgetId("rack.cable_rack", 0);
+        let any = plant.mounted(rack).next().is_some();
+        if column.button(pass, id, &text, any, &tip) {
+            actions.push(self.cable_rack(world, rack));
+        }
         let strings = &self.strings;
         let business = world.game.business();
         let renting = business.rents_out(rack);

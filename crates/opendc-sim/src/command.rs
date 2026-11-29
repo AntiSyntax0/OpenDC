@@ -337,6 +337,15 @@ pub enum Command {
     SetComplexity {
         complexity: Complexity,
     },
+    /// Has new cables put in where some are, as one job.
+    ReplaceCables {
+        links: Vec<u32>,
+    },
+    /// Pulls some cables and runs others, all at once or not at all.
+    Recable {
+        remove: Vec<u32>,
+        links: Vec<LinkSpec>,
+    },
     /// Something a mod's script asked for.
     Script {
         module: String,
@@ -863,7 +872,9 @@ impl GameState {
             | Command::SetServiceContract { .. }
             | Command::ReplaceCable { .. }
             | Command::TestCable { .. }
-            | Command::MoveCircuit { .. } => unreachable!("handled by the plant"),
+            | Command::MoveCircuit { .. }
+            | Command::ReplaceCables { .. }
+            | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
             | Command::DeletePool { .. }
@@ -1214,7 +1225,9 @@ impl GameState {
             | Command::SetServiceContract { .. }
             | Command::ReplaceCable { .. }
             | Command::TestCable { .. }
-            | Command::MoveCircuit { .. } => self.plant.clone(),
+            | Command::MoveCircuit { .. }
+            | Command::ReplaceCables { .. }
+            | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
         let mut shop = self.shop.clone();
@@ -1234,6 +1247,16 @@ impl GameState {
                 cost = plant.connect(registry, &self.campus, &mut shop, when, links)?;
             }
             Command::Disconnect { links } => plant.disconnect(links)?,
+            Command::ReplaceCables { links } => {
+                let when = (self.date(), self.tick());
+                cost = plant.replace_cables(registry, &self.campus, &mut shop, when, links)?;
+                plant.claim();
+            }
+            Command::Recable { remove, links } => {
+                plant.disconnect(remove)?;
+                let when = (self.date(), self.tick());
+                cost = plant.connect(registry, &self.campus, &mut shop, when, links)?;
+            }
             &Command::Move { gear, place } => {
                 let placement = Placement { gear, place };
                 (cost, _) = self.moved(registry, &mut plant, &mut shop, placement)?;

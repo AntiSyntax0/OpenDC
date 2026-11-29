@@ -66,8 +66,8 @@ Asked for after playing 0.2.0, built in this order:
 7. [x] Monitor graphs for power and internet, and an uptime (SLA) panel
 8. [x] More than one RAID array in a server, and drives set aside for backups
 9. [ ] Hot-swap bays, management controllers (IPMI), consumer and server cases
-10. [ ] More providers, and cable faults, to make redundancy matter (now part
-    of M2)
+10. [x] More providers, and cable faults, to make redundancy matter (built as
+    part of M2)
 
 ## 0.3.0 (M2)
 
@@ -85,7 +85,10 @@ Test builds, one after each stage:
        and sorting (asked for before blueprints)
 5. [x] Drive wear, drive health and changing drives before they fail (asked for
        before blueprints)
-6. [ ] Rack blueprints, copy and paste, and bulk cabling
+6. [x] Bulk cabling: connect, unplug and replace many cables at once
+7. [ ] Planning mode
+8. [ ] Rack blueprints, with their own window
+9. [ ] Copying, pasting and moving areas
 
 ## Later milestones
 

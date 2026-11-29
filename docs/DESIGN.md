@@ -982,6 +982,45 @@ what comes next.
 - Every complexity level gets the tools. At Expert there are no suggestions:
   targets, breaker places and phases are chosen by hand.
 
+### Bulk cabling as built (Claude's choices)
+
+- A window of its own with three tabs: Connect, Unplug and Replace. It opens
+  from **Cable this rack** in the rack window, from picks made there, and from
+  racks picked on the map. It has no toolbar button.
+- Ctrl-click or a box (Cmd on a Mac) picks equipment in the rack view. On the
+  map it picks whole racks, and the box follows the floor grid. A Ctrl-click on
+  a rack that is all picked takes it out again.
+- The list offers the equipment mounted in standing racks, with search and
+  filters by rack, kind and what is missing.
+- Sides are the panels that are up, in the order they arrived: A, B and so on.
+  A strip without a circuit gets one on the side that feeds the fewest strips of
+  its rack, then on the emptiest panel, with the largest breaker it may have.
+- A device's supplies go to different sides where there are two, else to
+  different strips; the first to A. Then the strip with the least planned load
+  for its rating, and on it the least loaded phase. Planned load is each
+  device's most, shared between its supplies. The preview shows each strip's.
+- Network: one cable for each device that has none, chosen as the technician's
+  own cabling chooses. Preferred switches limit where servers and client
+  machines go, not a switch's own way out. A rack with no preferred strip uses
+  any of its strips.
+- The preview: each line can be left out, sent elsewhere, or given another
+  cable or breaker. Suggestions go around what the player has chosen.
+- **Redo** (off until asked) also plans cords and single network cables again.
+  A cable only comes out when a different one takes its place. Circuits,
+  switches' ways out and devices with several network cables are left alone.
+- At Expert nothing is suggested. After a target with nothing else to decide,
+  the next line that is waiting is picked. A circuit stays picked to choose its
+  breaker, which starts as the largest that fits.
+- Replace: new cables of the same kinds (one job, swapped one at a time), or
+  another kind of network cable between the same ports.
+- Redo and changing kind pull all the old cables at once, so what they served is
+  down until the new ones are in. The window says so. Nothing yet swaps them
+  piece by piece.
+- One request may ask for 1,024 cables (it was 256).
+- The save layout did not change.
+- The classical track in place of "Spring" is **Morning Mood**, the opening
+  theme from Grieg's Peer Gynt.
+
 ### Answers: planning mode
 
 - Build, cable and do everything without any of it being done, to plan the site

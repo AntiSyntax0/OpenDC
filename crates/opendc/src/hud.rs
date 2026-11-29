@@ -2,6 +2,7 @@
 
 mod arrays;
 mod build;
+mod bulk;
 mod business;
 mod column;
 mod drives;
@@ -121,10 +122,12 @@ pub enum Screen {
     Music,
     /// How worn the drives are.
     Drives,
+    /// Cabling many things at once.
+    Cabling,
 }
 
 impl Screen {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -146,6 +149,7 @@ impl Screen {
         Self::Arrays,
         Self::Music,
         Self::Drives,
+        Self::Cabling,
     ];
 
     pub fn id(self) -> WindowId {
@@ -175,6 +179,7 @@ impl Screen {
             Self::Why => (420, 290),
             Self::Arrays => (470, 268),
             Self::Drives => (520, 322),
+            Self::Cabling => (632, 322),
             Self::Music => (340, 312),
         }
     }
@@ -201,6 +206,7 @@ impl Screen {
             Self::Why => "why",
             Self::Arrays => "arrays",
             Self::Drives => "drives",
+            Self::Cabling => "cabling",
             Self::Music => "music",
         }
     }
@@ -326,6 +332,9 @@ pub struct Info {
     pub refused: Option<CommandError>,
     /// News of a save or a load, and whether it failed.
     pub notice: Option<(String, bool)>,
+    /// Whether the key for picking several things is held: Ctrl, or Cmd on a
+    /// Mac.
+    pub picking: bool,
     /// The pointer, in interface pixels, while it is on the world.
     pub pointer: Option<(i32, i32)>,
 }
@@ -360,6 +369,7 @@ pub struct Hud {
     pub servers: servers::ServersState,
     pub inventory: inventory::InventoryState,
     pub racks: rack::RackState,
+    pub bulk: bulk::BulkState,
     power: power::PowerState,
     arrays: arrays::ArraysState,
     drives: drives::DrivesState,
@@ -444,6 +454,7 @@ impl Hud {
             servers: servers::ServersState::default(),
             inventory: inventory::InventoryState::default(),
             racks: rack::RackState::default(),
+            bulk: Default::default(),
             power: power::PowerState::default(),
             arrays: arrays::ArraysState::default(),
             drives: drives::DrivesState::default(),
@@ -526,6 +537,7 @@ impl Hud {
                 Screen::Tutorial => self.tutorial_window(pass, &mut actions),
                 Screen::Arrays => self.arrays_window(pass, world, &mut actions),
                 Screen::Drives => self.drives_window(pass, world, &mut actions),
+                Screen::Cabling => self.cabling_window(pass, world, &mut actions),
                 Screen::Music => self.music_window(pass, info, &mut actions),
             }
         }

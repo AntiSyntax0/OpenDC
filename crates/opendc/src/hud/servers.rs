@@ -244,6 +244,7 @@ impl Hud {
         self.servers = ServersState::default();
         self.inventory = Default::default();
         self.racks = super::rack::RackState::default();
+        self.bulk = Default::default();
         self.power = super::power::PowerState::default();
         self.arrays = Default::default();
         self.drives = Default::default();

@@ -177,6 +177,20 @@ impl Graphics {
 /// What opening the graphics came to. A browser delivers it as an event.
 type Opened = Result<Graphics>;
 
+/// The color of the box pulled over racks to pick them.
+const PICK_BOX_MARK: [u8; 4] = [80, 210, 255, 255];
+
+/// The tiles in the box between two points of the floor, as far as a box is
+/// worth showing.
+fn box_tiles(from: (f32, f32), to: (f32, f32)) -> impl Iterator<Item = (i32, i32)> {
+    let span = |a: f32, b: f32| {
+        let (low, high) = (a.min(b).floor() as i32, a.max(b).floor() as i32);
+        low..=high.min(low + 63)
+    };
+    let across = span(from.0, to.0);
+    span(from.1, to.1).flat_map(move |y| across.clone().map(move |x| (x, y)))
+}
+
 struct App {
     options: Options,
     /// Only the browser needs it, to hand over the graphics.
@@ -206,6 +220,8 @@ struct App {
     library: Library,
     updates: prefs::Updates,
     modifiers: ModifiersState,
+    /// Where a box for picking racks was started on the map.
+    pick_drag: Option<(f32, f32)>,
     registry: Registry,
     /// Music and effects.
     sound: audio::Desk,
@@ -385,21 +401,18 @@ impl App {
         };
         let mut opened = false;
         match self.tool {
+            None if self.picking() => self.pick_drag = Some(at),
             Some(Tool::Via) => {
                 self.hud
                     .toggle_via((at.0.floor() as i32, at.1.floor() as i32));
             }
             Some(_) => self.drag = Some(at),
             None => {
+                let down = self.down_the_screen();
                 let world = World {
                     registry: &self.registry,
                     game: self.clock.game(),
                 };
-                let map = scene::map_size(self.clock.game().campus());
-                // One art pixel down the screen, in tiles across the map.
-                let origin = map.unrotate(self.camera.rotation, (0.0, 0.0));
-                let step = map.unrotate(self.camera.rotation, (1.0 / 32.0, 1.0 / 32.0));
-                let down = (step.0 - origin.0, step.1 - origin.1);
                 for action in self.hud.world_click(&world, at, down) {
                     opened |= matches!(action, Action::Open(_));
                     self.apply(action);
@@ -407,6 +420,47 @@ impl App {
             }
         }
         opened
+    }
+
+    /// Whether the key for picking several things is held: Ctrl, or Cmd on
+    /// a Mac.
+    fn picking(&self) -> bool {
+        self.modifiers.control_key() || self.modifiers.super_key()
+    }
+
+    /// Picks the rack that was clicked, or every rack in the box pulled.
+    fn finish_picking(&mut self, from: (f32, f32)) {
+        let Some(to) = self.world_point() else {
+            return;
+        };
+        let game = self.clock.game();
+        let world = World {
+            registry: &self.registry,
+            game,
+        };
+        let tile = |p: (f32, f32)| (p.0.floor() as i32, p.1.floor() as i32);
+        let racks: Vec<u32> = if tile(from) == tile(to) {
+            // A click, which may be on the part of a rack above its tile.
+            let down = self.down_the_screen();
+            Hud::rack_at(&world, to, down).into_iter().collect()
+        } else {
+            box_tiles(from, to)
+                .flat_map(|t| game.plant().standing_at(t))
+                .filter(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Rack(_)))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        for action in self.hud.pick_racks(&world, &racks) {
+            self.apply(action);
+        }
+    }
+
+    /// One art pixel down the screen, in tiles across the map.
+    fn down_the_screen(&self) -> (f32, f32) {
+        let map = scene::map_size(self.clock.game().campus());
+        let origin = map.unrotate(self.camera.rotation, (0.0, 0.0));
+        let step = map.unrotate(self.camera.rotation, (1.0 / 32.0, 1.0 / 32.0));
+        (step.0 - origin.0, step.1 - origin.1)
     }
 
     /// Puts down the tool for choosing a cable's way, and goes back to the
@@ -665,6 +719,7 @@ impl App {
             quote: preview.and_then(Preview::label),
             moving: preview.and_then(|p| p.moving),
             refused,
+            picking: self.picking(),
             notice: self
                 .notice
                 .as_ref()
@@ -899,6 +954,12 @@ impl App {
             game,
         };
         marks.extend(self.hud.route_marks(&world, self.tool == Some(Tool::Via)));
+        if self.ui.is_open(Screen::Cabling.id()) {
+            marks.extend(self.hud.pick_marks(&world));
+        }
+        if let (Some(from), Some(to)) = (self.pick_drag, self.world_point()) {
+            marks.extend(box_tiles(from, to).map(|tile| scene::Mark::Tile(tile, PICK_BOX_MARK)));
+        }
         let view = View {
             walls: self.walls,
             light: if self.day_night {
@@ -1181,6 +1242,7 @@ impl ApplicationHandler<Opened> for App {
                 self.cursor = None;
                 self.dragging = false;
                 self.drag = None;
+                self.pick_drag = None;
                 self.sync_ui();
                 self.redraw_soon();
             }
@@ -1195,8 +1257,12 @@ impl ApplicationHandler<Opened> for App {
                             let opened = on_world && self.press_world();
                             // The interface hears of any press that did not
                             // start a drag.
-                            if self.drag.is_none() && !opened {
+                            if self.drag.is_none() && self.pick_drag.is_none() && !opened {
                                 self.ui_input(event_loop, Event::Press);
+                            }
+                        } else if let Some(from) = self.pick_drag.take() {
+                            if on_world {
+                                self.finish_picking(from);
                             }
                         } else if self.drag.is_some() && on_world {
                             self.finish_drag();
@@ -1427,6 +1493,7 @@ pub fn run(mut options: Options) -> Result<()> {
         ordered: false,
         updates: prefs::Updates::new(),
         modifiers: ModifiersState::empty(),
+        pick_drag: None,
         clock,
         playing: false,
         last_autosave: Instant::now(),

@@ -33,6 +33,8 @@ const BESIDE_NAME: i32 = NAME_AT + 4 + 14;
 const LEAST_PORTS: i32 = 200;
 const DIVIDER: WidgetId = WidgetId("rack.divider", 0);
 const PORT_PITCH: i32 = 6;
+const PICK_BOX: WidgetId = WidgetId("rack.pick_box", 0);
+const PICK_MARK: opendc_render::Rgba = [80, 210, 255, 255];
 const UNIT_LIST: WidgetId = WidgetId("rack.units", 0);
 
 const LIT: opendc_render::Rgba = [90, 240, 90, 255];
@@ -238,7 +240,7 @@ impl Hud {
         let most = view_width - BESIDE_NAME - LEAST_PORTS;
         let names = names.min(most).max(NAME_WIDTH / 2);
         let view = Rect::new(area.x, area.y + BUTTON + 3, view_width, area.h - BUTTON - 3);
-        self.rack_view(pass, world, view, chosen, &live, names);
+        self.rack_view(pass, world, view, chosen, &live, names, info.picking);
         // The line between names and ports can be pulled.
         let x = view.x + ports_at(names) - 2;
         let grip = Rect::new(x - 1, view.y + 1, 4, view.h - 2);
@@ -385,6 +387,7 @@ impl Hud {
         }
     }
 
+    #[expect(clippy::too_many_arguments, reason = "all of them differ")]
     fn rack_view(
         &mut self,
         pass: &mut Pass<'_>,
@@ -393,6 +396,7 @@ impl Hud {
         rack: u32,
         live: &Live,
         names: i32,
+        picking: bool,
     ) {
         let ports_from = ports_at(names);
         let ports_width = area.w - BESIDE_NAME - names;
@@ -454,6 +458,9 @@ impl Hud {
         };
         let mut clicked_port = None;
         let mut clicked_gear = None;
+        // Where each piece of equipment shows, for picking several.
+        let mut places: Vec<(u32, Rect)> = Vec::new();
+        let picked = &self.bulk.picked;
         let state = &self.racks;
         let strings = &self.strings;
         let clicked = pass.list(
@@ -499,6 +506,7 @@ impl Hud {
                     return;
                 };
                 let top = lowest + height - 1;
+                places.push((id, slab));
                 let chosen = selection == Selection::Gear(id);
                 let face = if chosen {
                     theme::SELECTED
@@ -508,6 +516,9 @@ impl Hud {
                 // A line between one device and the next.
                 let trim = i32::from(unit == lowest);
                 pass.fill(Rect::new(slab.x, row.y, slab.w, row.h - trim), face);
+                if picked.contains(&id) {
+                    pass.fill(Rect::new(slab.x, row.y, 2, row.h - trim), PICK_MARK);
+                }
                 if unit != top {
                     return;
                 }
@@ -578,6 +589,10 @@ impl Hud {
                             face_color(gear)
                         },
                     );
+                    places.push((id, row));
+                    if self.bulk.picked.contains(&id) {
+                        pass.fill(Rect::new(row.x, row.y, 2, row.h), PICK_MARK);
+                    }
                     let name = pass.font().fit(&label(strings, gear), name_area.w - 6);
                     pass.text(row.x + 3, row.y + 2, &name, theme::TEXT_LIGHT);
                     if pass.region(WidgetId("rack.name", id), name_area, "").1 {
@@ -611,6 +626,39 @@ impl Hud {
             }
         }
 
+        // With the picking key held, a click picks and a pulled box picks all
+        // it touches.
+        if picking || self.bulk.boxing.is_some() {
+            if let Some((rect, let_go)) = pass.drag_box(PICK_BOX, area, &mut self.bulk.boxing) {
+                for edge in [
+                    Rect::new(rect.x, rect.y, rect.w, 1),
+                    Rect::new(rect.x, rect.bottom() - 1, rect.w, 1),
+                    Rect::new(rect.x, rect.y, 1, rect.h),
+                    Rect::new(rect.right() - 1, rect.y, 1, rect.h),
+                ] {
+                    pass.fill(edge, PICK_MARK);
+                }
+                if let_go {
+                    let touched: Vec<u32> = places
+                        .iter()
+                        .filter(|(_, place)| touches(rect, *place))
+                        .map(|&(id, _)| id)
+                        .collect();
+                    if rect.w <= 3 && rect.h <= 3 {
+                        if let Some(&id) = touched.first() {
+                            self.bulk.toggle(id);
+                        }
+                    } else {
+                        self.bulk.picked.extend(touched);
+                    }
+                }
+                return;
+            }
+            if picking {
+                return;
+            }
+        }
+
         if let Some(end) = clicked_port {
             self.racks.click_port(world, end);
         } else if let Some(selection) = clicked_gear
@@ -622,6 +670,11 @@ impl Hud {
             self.racks.selection = selection;
         }
     }
+}
+
+/// Whether two areas overlap.
+fn touches(a: Rect, b: Rect) -> bool {
+    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
 }
 
 fn face_color(gear: &Gear) -> opendc_render::Rgba {

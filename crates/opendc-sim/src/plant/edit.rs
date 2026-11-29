@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::replacement;
 use super::route::MAX_VIA;
 use super::{
-    End, Energy, Gear, Kind, Link, LinkClass, MAX_LINKS, Place, Plant, Stock, Task, Trip,
+    End, Energy, Gear, Kind, Link, LinkClass, MAX_LINKS, MAX_RUN, Place, Plant, Stock, Task, Trip,
     cage_fits, device_inlets, device_outlets,
 };
 use crate::campus::{Campus, TraySlot};
@@ -323,7 +323,7 @@ impl Plant {
     ) -> Result<Money, E> {
         require(!specs.is_empty(), E::NothingToDo)?;
         require(
-            specs.len() <= 256 && self.links.len() + specs.len() <= MAX_LINKS,
+            specs.len() <= MAX_RUN && self.links.len() + specs.len() <= MAX_LINKS,
             E::TooMuchAtOnce,
         )?;
         let mut tasks = Vec::new();

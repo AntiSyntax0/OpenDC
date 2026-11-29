@@ -214,11 +214,20 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     if let Some(gear) = options.why {
         hud.preset_why(gear);
     }
+    // With the cabling window asked for too, the rack is what it works on.
+    let cabling = options.open.contains(&hud::Screen::Cabling);
     if let Some(rack) = options.rack {
-        hud.preset_rack(rack, options.front, &options.ports);
+        if cabling {
+            hud.cable_rack(&world, rack);
+        } else {
+            hud.preset_rack(rack, options.front, &options.ports);
+        }
     }
     let mut marks = preview.as_ref().map_or_else(Vec::new, |p| p.marks.clone());
     marks.extend(hud.route_marks(&world, false));
+    if cabling {
+        marks.extend(hud.pick_marks(&world));
+    }
     let life = site_life::observe(registry, clock.game(), 0.0);
     let view = scene::View {
         walls: options.walls,
@@ -247,7 +256,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         ((x as f32 / scale) as i32, (y as f32 / scale) as i32)
     };
     ui.pointer_moved(options.pointer.map(interface_point));
-    if options.rack.is_some() {
+    if options.rack.is_some() && !cabling {
         hud::Screen::Rack.open(&mut ui);
     }
     if options.why.is_some() {
@@ -288,6 +297,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         moving: preview.as_ref().and_then(|p| p.moving),
         refused: None,
         notice: None,
+        picking: false,
         pointer: drag_end,
     };
     let mut draw = |now, frame: &mut Frame| {
