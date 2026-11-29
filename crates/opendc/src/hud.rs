@@ -4,6 +4,7 @@ mod arrays;
 mod build;
 mod business;
 mod column;
+mod finder;
 pub mod inventory;
 mod mods;
 mod monitor;
@@ -14,6 +15,7 @@ mod power;
 mod rack;
 mod saves;
 mod servers;
+mod shelf;
 mod trouble;
 mod tutorial;
 mod updates;
@@ -339,6 +341,8 @@ pub struct Hud {
     category: usize,
     /// The chosen part in each category.
     chosen: Vec<usize>,
+    /// What is typed and picked above each long list.
+    finds: finder::Finds,
     mod_report: Vec<Line>,
     mod_problems: usize,
     pub(crate) mods: mods::ModsState,
@@ -421,6 +425,7 @@ impl Hud {
             chosen: vec![0; categories.len()],
             categories,
             category: 0,
+            finds: finder::Finds::default(),
             mod_problems: unreadable.len() + outcome.report.disabled.len(),
             mod_report,
             mods: mods::ModsState::default(),
@@ -498,7 +503,7 @@ impl Hud {
                 Screen::Inventory => self.inventory_window(pass, world, &mut actions),
                 Screen::Power => self.power_window(pass, world, &mut actions),
                 Screen::NewGame => self.new_game_window(pass, world, &mut actions),
-                Screen::Catalog => self.catalog_window(pass),
+                Screen::Catalog => self.catalog_window(pass, world.registry),
                 Screen::Mods => self.mods_window(pass, &mut actions),
                 Screen::Problems => self.problems_window(pass, world, &mut actions),
                 Screen::Why => self.why_window(pass, world, &mut actions),
@@ -779,7 +784,7 @@ impl Hud {
         }
     }
 
-    fn catalog_window(&mut self, pass: &mut Pass<'_>) {
+    fn catalog_window(&mut self, pass: &mut Pass<'_>, registry: &Registry) {
         let title = self.strings.get("ui.window.catalog");
         let area = pass.window(Screen::Catalog.id(), &title, theme::TITLE_BROWN);
 
@@ -814,15 +819,43 @@ impl Hud {
             return;
         };
 
-        let list = Rect::new(area.x + 92, area.y, 232, area.h);
-        let chosen = self.chosen[self.category];
+        let column = Rect::new(area.x + 92, area.y, 232, area.h);
+        let kind = category.kind;
+        let cards = shelf::cards(registry, &self.strings, kind, &category.ids);
+        let bar = finder::Bar {
+            filters: &shelf::filters(&self.strings, kind),
+            sorts: &shelf::sorts(&self.strings, kind),
+        };
+        let found = finder::find(
+            pass,
+            &self.strings,
+            &mut self.finds,
+            &format!("catalog.{kind}"),
+            "catalog.find",
+            column,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        let mut chosen = self.chosen[self.category];
+        if found.changed {
+            pass.scroll_to_top(PARTS);
+            if let Some(&first) = shown.first()
+                && !shown.contains(&chosen)
+            {
+                chosen = first;
+                self.chosen[self.category] = first;
+            }
+        }
+        let at = shown.iter().position(|&i| i == chosen);
         let clicked = pass.list(
             PARTS,
             list,
             12,
-            category.parts.len(),
-            Some(chosen),
+            shown.len(),
+            Some(at.unwrap_or(usize::MAX)),
             |pass, i, row, hovered| {
+                let i = shown[i];
                 let part = &category.parts[i];
                 if hovered {
                     pass.hint(&part.from);
@@ -838,7 +871,10 @@ impl Hud {
                 pass.text(row.right() - price_width - 3, row.y + 3, &part.price, color);
             },
         );
-        if let Some(index) = clicked
+        if shown.is_empty() {
+            finder::nothing(pass, &self.strings, list);
+        }
+        if let Some(index) = clicked.map(|i| shown[i])
             && index != chosen
         {
             self.chosen[self.category] = index;
@@ -846,9 +882,9 @@ impl Hud {
         }
 
         let rect = Rect::new(
-            list.right() + 4,
+            column.right() + 4,
             area.y,
-            area.right() - list.right() - 4,
+            area.right() - column.right() - 4,
             area.h,
         );
         let Some(part) = category.parts.get(self.chosen[self.category]) else {

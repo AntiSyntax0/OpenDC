@@ -2,6 +2,7 @@
 
 [[motherboard]]
 id = "tern_m20m"
+used = true
 name = "Tern Relic M"
 description = "A refurbished small board. The cheapest way to own a server."
 price = 55
@@ -44,6 +45,7 @@ details = [
 
 [[motherboard]]
 id = "tern_m20a"
+used = true
 name = "Tern Relic A"
 description = "The full size relic, with more slots and a retrofitted pair of M.2 sockets."
 price = 80
@@ -685,4 +687,218 @@ details = [
   { kind = "power", area = [314, 152, 12, 34] },
   { kind = "power", area = [214, 288, 100, 11] },
   { kind = "chip", area = [200, 282, 12, 12] },
+]
+
+[[motherboard]]
+id = "tern_m36s_used"
+name = "Tern R2-S, used"
+description = "Wiped, reseated and sold as it is."
+price = 85
+lead_hours = 4
+available_from = "2019-04-01"
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m36"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr4_rdimm"
+dimm_slots = 6
+channels_per_cpu = 6
+max_dimm_gb = 64
+pcie_slots = [{ lanes = 16, gen = 3 }, { lanes = 8, gen = 3 }, { lanes = 8, gen = 3 }]
+sata_ports = 8
+m2_slots = 1
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 47
+used = true
+[motherboard.layout]
+size = [244, 305]
+color = "#2c5438"
+socket_mm = 88
+cpus = [[86, 80]]
+dimms = [
+  { at = [64, 52], count = 3 },
+  { at = [64, 176], count = 3 },
+]
+pcie = [[12, 214], [12, 236], [12, 258]]
+m2 = [[150, 216]]
+details = [
+  { kind = "io", area = [0, 20, 22, 170] },
+  { kind = "vrm", area = [90, 24, 80, 18] },
+  { kind = "heatsink", area = [170, 248, 40, 40] },
+  { kind = "sata", area = [226, 238, 13, 60] },
+  { kind = "power", area = [224, 80, 14, 90] },
+  { kind = "battery", area = [124, 254, 15, 15] },
+  { kind = "header", area = [20, 286, 110, 10] },
+  { kind = "chip", area = [34, 60, 18, 18] },
+  { kind = "chip", area = [142, 276, 16, 16] },
+]
+
+[[motherboard]]
+id = "ostrel_m36d_used"
+name = "Ostrel Duo R2, used"
+description = "Two older sockets for the price of a new fan wall."
+price = 160
+lead_hours = 4
+available_from = "2019-04-01"
+form_factor = "base:form_factor/eeb"
+socket = "base:socket/m36"
+cpu_sockets = 2
+memory_type = "base:memory_type/ddr4_rdimm"
+dimm_slots = 12
+channels_per_cpu = 6
+max_dimm_gb = 64
+pcie_slots = [{ lanes = 16, gen = 3 }, { lanes = 16, gen = 3 }, { lanes = 8, gen = 3 }, { lanes = 16, gen = 3, needs_cpus = 2 }, { lanes = 8, gen = 3, needs_cpus = 2 }]
+sata_ports = 10
+m2_slots = 1
+u2_ports = 4
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+power_w = 78
+used = true
+[motherboard.layout]
+size = [330, 305]
+color = "#23405c"
+socket_mm = 86
+cpus = [[152, 37], [152, 181]]
+dimms = [
+  { at = [128, 13], count = 3 },
+  { at = [128, 126], count = 3 },
+  { at = [128, 157], count = 3 },
+  { at = [128, 270], count = 3 },
+]
+pcie = [[12, 150], [12, 172], [12, 194], [12, 216], [12, 238]]
+m2 = [[12, 272]]
+details = [
+  { kind = "io", area = [0, 16, 22, 116] },
+  { kind = "heatsink", area = [58, 52, 38, 38] },
+  { kind = "chip", area = [52, 108, 22, 22] },
+  { kind = "u2", area = [284, 50, 18, 90] },
+  { kind = "sata", area = [284, 170, 18, 110] },
+  { kind = "power", area = [314, 20, 11, 100] },
+  { kind = "power", area = [314, 200, 11, 70] },
+  { kind = "vrm", area = [104, 50, 18, 60] },
+  { kind = "vrm", area = [104, 194, 18, 60] },
+  { kind = "battery", area = [104, 276, 15, 15] },
+]
+
+[[motherboard]]
+id = "ostrel_m47s_used"
+name = "Ostrel M47-S, used"
+description = "An early revision that draws more than the new one."
+price = 360
+lead_hours = 4
+form_factor = "base:form_factor/atx"
+socket = "base:socket/m47"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 8
+channels_per_cpu = 8
+max_dimm_gb = 128
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 16, gen = 5 }, { lanes = 8, gen = 5 }]
+sata_ports = 8
+m2_slots = 2
+u2_ports = 4
+onboard_nics = [{ count = 2, speed_mbps = 10000, port = "rj45" }]
+power_w = 70
+used = true
+[motherboard.layout]
+size = [244, 305]
+color = "#23405c"
+socket_mm = 94
+cpus = [[124, 52]]
+dimms = [
+  { at = [104, 20], count = 4 },
+  { at = [104, 148], count = 4 },
+]
+pcie = [[12, 196], [12, 218], [12, 240], [12, 262]]
+m2 = [[130, 196], [130, 216]]
+details = [
+  { kind = "io", area = [0, 20, 22, 160] },
+  { kind = "vrm", area = [72, 56, 26, 86] },
+  { kind = "vrm", area = [226, 56, 14, 86] },
+  { kind = "heatsink", area = [184, 244, 38, 38] },
+  { kind = "u2", area = [130, 282, 100, 14] },
+  { kind = "sata", area = [20, 286, 76, 12] },
+  { kind = "chip", area = [44, 40, 20, 20] },
+  { kind = "power", area = [226, 188, 12, 50] },
+  { kind = "battery", area = [146, 248, 15, 15] },
+]
+
+[[motherboard]]
+id = "quarrie_m17"
+name = "Quarrie QB17-M"
+description = "A bare budget board: fewer SATA ports and slower to arrive."
+price = 115
+lead_hours = 48
+form_factor = "base:form_factor/matx"
+socket = "base:socket/m17"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_udimm"
+dimm_slots = 4
+channels_per_cpu = 2
+max_dimm_gb = 48
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 4, gen = 4 }]
+sata_ports = 2
+m2_slots = 2
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 27
+[motherboard.layout]
+size = [244, 244]
+color = "#3a3f5c"
+socket_mm = 82
+cpus = [[100, 52]]
+dimms = [
+  { at = [75, 34], count = 2 },
+  { at = [75, 138], count = 2 },
+]
+pcie = [[14, 176], [14, 200]]
+m2 = [[120, 172], [120, 196]]
+details = [
+  { kind = "io", area = [0, 20, 22, 130] },
+  { kind = "vrm", area = [62, 56, 24, 74] },
+  { kind = "heatsink", area = [212, 170, 26, 26] },
+  { kind = "sata", area = [168, 224, 60, 13] },
+  { kind = "battery", area = [110, 222, 15, 15] },
+  { kind = "chip", area = [36, 140, 20, 20] },
+  { kind = "power", area = [226, 50, 12, 60] },
+]
+
+[[motherboard]]
+id = "quarrie_m47"
+name = "Quarrie QB47-M"
+description = "The cheapest way onto the newer socket. No U.2."
+price = 360
+lead_hours = 48
+form_factor = "base:form_factor/matx"
+socket = "base:socket/m47"
+cpu_sockets = 1
+memory_type = "base:memory_type/ddr5_rdimm"
+dimm_slots = 8
+channels_per_cpu = 8
+max_dimm_gb = 96
+pcie_slots = [{ lanes = 16, gen = 5 }, { lanes = 8, gen = 5 }]
+sata_ports = 4
+m2_slots = 2
+u2_ports = 0
+onboard_nics = [{ count = 2, speed_mbps = 1000, port = "rj45" }]
+power_w = 52
+[motherboard.layout]
+size = [244, 244]
+color = "#3a3f5c"
+socket_mm = 94
+cpus = [[96, 44]]
+dimms = [
+  { at = [77, 13], count = 4 },
+  { at = [77, 142], count = 4 },
+]
+pcie = [[12, 182], [12, 206]]
+m2 = [[120, 180], [120, 200]]
+details = [
+  { kind = "io", area = [0, 20, 22, 130] },
+  { kind = "vrm", area = [58, 50, 24, 82] },
+  { kind = "power", area = [218, 112, 14, 50] },
+  { kind = "heatsink", area = [212, 176, 26, 26] },
+  { kind = "sata", area = [176, 224, 58, 13] },
+  { kind = "battery", area = [110, 220, 15, 15] },
+  { kind = "chip", area = [36, 154, 18, 18] },
 ]

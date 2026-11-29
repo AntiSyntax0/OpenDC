@@ -7,6 +7,7 @@ use opendc_sim::{MAX_NAME_CHARS, SaveError, SaveHeader, SavedMod};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
 use super::column::Column;
+use super::finder;
 use super::servers::words::fill;
 use super::servers::{action_button, row_colors, tall_row};
 use super::{Action, Hud, Screen};
@@ -98,18 +99,51 @@ impl Hud {
             }
         }
         let slots = &state.slots;
-        let selected = state
-            .chosen
-            .as_ref()
-            .and_then(|file| slots.iter().position(|s| &s.file == file));
+        let cards: Vec<finder::Card> = slots
+            .iter()
+            .map(|slot| finder::Card {
+                name: slot.name().to_owned(),
+                words: slot
+                    .header
+                    .as_ref()
+                    .map_or_else(|_| String::new(), |h| h.company.clone()),
+                ..finder::Card::default()
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &[],
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+            ],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "saves",
+            "saves.find",
+            list,
+            &bar,
+            &cards,
+        );
+        let (shown, column, list) = (found.shown, list, found.rest);
+        if found.changed {
+            pass.scroll_to_top(SLOTS);
+        }
+        let selected = state.chosen.as_ref().and_then(|file| {
+            shown
+                .iter()
+                .position(|&i| slots.get(i).is_some_and(|s| &s.file == file))
+        });
         let clicked = pass.list(
             SLOTS,
             list,
             ROW,
-            slots.len(),
+            shown.len(),
             selected.or(Some(usize::MAX)),
             |pass, i, row, _| {
-                let slot = &slots[i];
+                let slot = &slots[shown[i]];
                 let under = match &slot.header {
                     Ok(h) => fill(
                         strings,
@@ -128,14 +162,17 @@ impl Hud {
             let none = strings.get("ui.saves.none");
             pass.text(list.x + 4, list.y + 4, &none, theme::TEXT_SOFT);
         }
-        if let Some(slot) = clicked.and_then(|i| slots.get(i)) {
+        if shown.is_empty() && !slots.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        if let Some(slot) = clicked.and_then(|i| slots.get(shown[i])) {
             state.name = slot.name().to_owned();
             state.chosen = Some(slot.file.clone());
             state.armed = None;
             state.said = None;
         }
 
-        let x = list.right() + 6;
+        let x = column.right() + 6;
         let mut column = Column::new(Rect::new(x, area.y, area.right() - x, area.h));
         column.text(pass, &strings.get("ui.saves.name"), theme::HEADING);
         let help = strings.get("ui.saves.name.help");

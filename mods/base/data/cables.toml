@@ -111,3 +111,28 @@ price_per_m = 28
 lead_hours = 8
 medium = "feeder"
 lengths_m = [3, 5, 7, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300]
+
+[[cable]]
+id = "cat6a"
+name = "Cat6a patch cable"
+description = "Thicker copper network cable that carries ten gigabit the full 100 metres."
+price = 3
+lead_hours = 4
+price_per_m = 2
+medium = "copper"
+lengths_m = [1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 75, 100]
+reach = [{ speed_mbps = 1000, metres = 100 }, { speed_mbps = 10000, metres = 100 }]
+
+[[cable]]
+id = "dac_400g"
+name = "400G QSFP112 DAC"
+description = "Thick, stiff and quick. For very short runs."
+price = 160
+lead_hours = 24
+reputation = 3000
+available_from = "2027-03-01"
+price_per_m = 30
+medium = "dac"
+lengths_m = [1, 2, 3]
+port = "qsfp112"
+speed_mbps = 400000

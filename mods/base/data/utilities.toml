@@ -242,3 +242,144 @@ monthly_fee = 520
 install_days = 5
 uptime_bps = 9950
 handoff = { count = 1, speed_mbps = 10000, port = "rj45" }
+
+[[provider]]
+id = "northgate"
+name = "Northgate Energy"
+description = "A newer supplier with buried lines. Steady, at a price."
+
+[[provider]]
+id = "sunfield"
+name = "Sunfield Solar Cooperative"
+description = "Cheap power from nearby fields, over a line that is not the sturdiest."
+
+[[provider]]
+id = "ridgeway"
+name = "Ridgeway Wireless"
+description = "A mast on the hill. Here in days, and it minds the weather."
+
+[[provider]]
+id = "corestone"
+name = "Corestone Networks"
+description = "A carrier that sells big pipes to people who ask for them."
+
+[[utility_plan]]
+id = "northgate_60"
+name = "Buried commercial supply"
+provider = "base:provider/northgate"
+service = "power"
+capacity = 60
+install_fee = 8200
+trench_fee = 170
+monthly_fee = 190
+install_days = 12
+uptime_bps = 9998
+kwh_price_mills = 134
+
+[[utility_plan]]
+id = "northgate_250"
+name = "Buried industrial supply"
+provider = "base:provider/northgate"
+service = "power"
+capacity = 250
+install_fee = 47000
+trench_fee = 480
+monthly_fee = 880
+install_days = 21
+uptime_bps = 9999
+kwh_price_mills = 118
+
+[[utility_plan]]
+id = "sunfield_17"
+name = "Cooperative small supply"
+provider = "base:provider/sunfield"
+service = "power"
+capacity = 17
+install_fee = 900
+trench_fee = 90
+monthly_fee = 25
+install_days = 7
+uptime_bps = 9950
+kwh_price_mills = 119
+
+[[utility_plan]]
+id = "sunfield_60"
+name = "Cooperative farm supply"
+provider = "base:provider/sunfield"
+service = "power"
+capacity = 60
+install_fee = 5600
+trench_fee = 170
+monthly_fee = 110
+install_days = 14
+uptime_bps = 9950
+kwh_price_mills = 106
+
+[[utility_plan]]
+id = "kilnside_250"
+name = "Fast industrial supply"
+provider = "base:provider/kilnside"
+service = "power"
+capacity = 250
+install_fee = 41000
+trench_fee = 330
+monthly_fee = 650
+install_days = 8
+express_fee = 21000
+express_days = 5
+uptime_bps = 9993
+kwh_price_mills = 132
+
+[[utility_plan]]
+id = "ridgeway_500"
+name = "Fixed wireless 500"
+provider = "base:provider/ridgeway"
+service = "internet"
+capacity = 500
+install_fee = 250
+trench_fee = 4
+monthly_fee = 70
+install_days = 2
+uptime_bps = 9880
+handoff = { count = 1, speed_mbps = 1000, port = "rj45" }
+
+[[utility_plan]]
+id = "ridgeway_2g"
+name = "Fixed wireless 2G"
+provider = "base:provider/ridgeway"
+service = "internet"
+capacity = 2000
+install_fee = 700
+trench_fee = 4
+monthly_fee = 290
+install_days = 3
+uptime_bps = 9900
+handoff = { count = 1, speed_mbps = 10000, port = "rj45" }
+
+[[utility_plan]]
+id = "corestone_25g"
+name = "Wholesale 25G"
+provider = "base:provider/corestone"
+service = "internet"
+capacity = 25000
+install_fee = 8500
+trench_fee = 70
+monthly_fee = 3600
+install_days = 14
+express_fee = 5000
+express_days = 9
+uptime_bps = 9997
+handoff = { count = 2, speed_mbps = 25000, port = "sfp28" }
+
+[[utility_plan]]
+id = "corestone_40g"
+name = "Wholesale 40G"
+provider = "base:provider/corestone"
+service = "internet"
+capacity = 40000
+install_fee = 11000
+trench_fee = 70
+monthly_fee = 5200
+install_days = 14
+uptime_bps = 9998
+handoff = { count = 2, speed_mbps = 100000, port = "qsfp28" }

@@ -700,3 +700,182 @@ leads_milli = 120
 sizes = [
     { cage_racks = 3, watts = 10000, port_mbps = 1000, traffic_gb = 60000 },
 ]
+
+[[segment]]
+id = "charities"
+name = "Clubs and charities"
+description = "Volunteers on small budgets, who are patient and rarely leave."
+price_percent = 150
+uptime_percent = 80
+speed_percent = 70
+patience = 560
+tickets_milli = 200
+late_milli = 40
+cpu_percent = 15
+memory_percent = 45
+disk_percent = 40
+peak_hour = 19
+term_weights = [40, 10, 50]
+addons = [{ addon = "base:addon/backups", percent = 25 }]
+names = ["Riverside Rowing Club", "Hill Street Choir", "Allotment Society", "Eastside Food Bank", "Beekeepers Guild", "Model Rail Club", "Youth Theatre Trust", "Canal Restoration Group", "Chess in the Park", "Village Hall Committee", "Wildlife Rescue", "Repair Cafe", "Walking Football League", "Open Garden Network", "Astronomy Circle", "Community Radio"]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/web"
+leads_milli = 2500
+sizes = [{ ssd_gb = 5, port_mbps = 100 }, { ssd_gb = 10, port_mbps = 100 }]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/email"
+leads_milli = 1200
+sizes = [{ ssd_gb = 5, port_mbps = 100 }, { ssd_gb = 10, port_mbps = 100 }]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/backup"
+leads_milli = 500
+sizes = [{ hdd_gb = 500, port_mbps = 100 }]
+
+[[segment]]
+id = "shops"
+name = "Online shops"
+description = "A slow page or an hour offline costs them sales, and they know the sum."
+price_percent = 90
+uptime_percent = 190
+speed_percent = 170
+patience = 360
+tickets_milli = 300
+late_milli = 30
+cpu_percent = 45
+memory_percent = 60
+disk_percent = 45
+peak_hour = 20
+term_weights = [30, 20, 50]
+min_reputation = 1000
+addons = [{ addon = "base:addon/backups", percent = 70 }, { addon = "base:addon/ddos", percent = 35 }, { addon = "base:addon/priority", percent = 15 }]
+names = ["Thistle and Twine", "Copper Kettle Supply", "The Sock Drawer", "Marlowe Cycles", "Pepper Lane", "Bright Fern Plants", "Anvil Tools Direct", "Paper Harbor", "Mothball Vintage", "Good Crumb Bakery", "Tall Ship Coffee", "Wren and Willow", "Spoke and Chain", "Juniper Candles", "Brass Button", "Little Acre Seeds"]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/web"
+leads_milli = 2000
+sizes = [{ ssd_gb = 25, port_mbps = 100 }, { ssd_gb = 10, port_mbps = 100 }]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/database"
+leads_milli = 600
+sizes = [{ ssd_gb = 10, port_mbps = 100 }, { ssd_gb = 25, port_mbps = 100 }]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 900
+sizes = [{ cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 }, { cores = 4, memory_gb = 16, ssd_gb = 160, port_mbps = 1000, traffic_gb = 3000 }]
+
+[[segment]]
+id = "publishers"
+name = "Streamers and publishers"
+description = "Podcasts, video and downloads. They fill a line and a disk."
+price_percent = 100
+uptime_percent = 130
+speed_percent = 200
+patience = 420
+tickets_milli = 220
+late_milli = 35
+cpu_percent = 35
+memory_percent = 50
+disk_percent = 70
+peak_hour = 21
+term_weights = [50, 20, 30]
+min_reputation = 1000
+addons = [{ addon = "base:addon/ddos", percent = 40 }, { addon = "base:addon/backups", percent = 30 }]
+names = ["Night Shift Podcasts", "Lamplight Video", "Fern Radio", "Tall Tales Audio", "Open Lens Weekly", "Pocket Documentary", "Cabin Sessions", "Slow TV Collective", "Harbor Beat", "Reel Garden", "Mile Marker Media", "Static and Snow", "Quiet Hour Studio", "Patch Notes Weekly"]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/object"
+leads_milli = 1400
+sizes = [{ hdd_gb = 500, port_mbps = 100 }, { hdd_gb = 2000, port_mbps = 100 }]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 700
+sizes = [{ cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, commit_mbps = 100 }]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 150
+sizes = [{ cores = 4, memory_gb = 16, hdd_gb = 8000, port_mbps = 1000, traffic_gb = 10000 }]
+
+[[segment]]
+id = "practices"
+name = "Clinics and practices"
+description = "Records they are bound to keep safe, on systems someone supports."
+price_percent = 70
+uptime_percent = 200
+speed_percent = 100
+patience = 520
+tickets_milli = 300
+late_milli = 15
+cpu_percent = 30
+memory_percent = 60
+disk_percent = 55
+peak_hour = 10
+term_weights = [10, 20, 70]
+supported_os = true
+min_reputation = 1000
+addons = [{ addon = "base:addon/backups", percent = 95 }, { addon = "base:addon/managed", percent = 35 }, { addon = "base:addon/snapshots", percent = 30 }]
+names = ["Larkfield Surgery", "Mill Road Dental", "Harbour Physio", "Oakwell Opticians", "Stonebridge Accountants", "Linden Veterinary", "Cresswell and Daughters", "Fairway Audiology", "Northside Chiropractic", "Beech Court Law", "Willowmere Care", "Quayside Pharmacy", "Ashgrove Pediatrics", "Copperfield Tax"]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/email"
+leads_milli = 1100
+sizes = [{ ssd_gb = 10, port_mbps = 100 }, { ssd_gb = 50, port_mbps = 100 }]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/backup"
+leads_milli = 800
+sizes = [{ hdd_gb = 500, port_mbps = 100 }, { hdd_gb = 2000, port_mbps = 100 }]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 500
+sizes = [{ cores = 2, memory_gb = 4, ssd_gb = 60, port_mbps = 100, traffic_gb = 1000 }, { cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, traffic_gb = 2000 }]
+
+[[segment]]
+id = "researchers"
+name = "Research groups"
+description = "Grant money, big jobs and long runs. They want every core they pay for."
+price_percent = 100
+uptime_percent = 110
+speed_percent = 180
+patience = 460
+tickets_milli = 220
+late_milli = 25
+cpu_percent = 80
+memory_percent = 70
+disk_percent = 55
+peak_hour = 14
+term_weights = [20, 30, 50]
+min_reputation = 2000
+addons = [{ addon = "base:addon/backups", percent = 40 }, { addon = "base:addon/priority", percent = 10 }]
+names = ["Tidal Systems Lab", "Soil Microbe Group", "Radio Astronomy Unit", "Glacier Survey Team", "Protein Folding Lab", "Urban Heat Study", "Seabird Tracking Project", "Materials Fatigue Lab", "Pollinator Genome Group", "River Model Consortium", "Dialect Archive", "Seismic Methods Group"]
+
+[[segment.wants]]
+product = "dedicated"
+leads_milli = 350
+sizes = [{ cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 }, { cores = 32, memory_gb = 128, ssd_gb = 3840, port_mbps = 1000, traffic_gb = 10000 }]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 800
+sizes = [{ cores = 8, memory_gb = 16, ssd_gb = 320, port_mbps = 1000, traffic_gb = 5000 }]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/backup"
+leads_milli = 400
+sizes = [{ hdd_gb = 2000, port_mbps = 100 }, { hdd_gb = 8000, port_mbps = 1000 }]

@@ -10,6 +10,7 @@ use opendc_ui::{Pass, Rect, WidgetId, theme};
 use super::{BUTTON, TALL_ROW};
 use crate::catalog::money;
 use crate::hud::column::Column;
+use crate::hud::finder;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{duration, fill, name_of};
 use crate::hud::{Action, Hud, World};
@@ -137,9 +138,53 @@ impl Hud {
         if column.toggle(pass, WidgetId("business.by_hand", 0), &label, by_hand) {
             actions.push(Action::Issue(Command::SetDeskByHand { on: !by_hand }));
         }
-        let list = column.rest(0);
+        let mut list = column.rest(0);
+        let cards: Vec<finder::Card> = queue
+            .iter()
+            .map(|ticket| {
+                let who = business
+                    .client(ticket.client)
+                    .map_or("?", |c| c.name.as_str());
+                let urgency = if ticket.late || ticket.due <= now {
+                    (0, "ui.business.late")
+                } else {
+                    (1, "ui.find.in_time")
+                };
+                finder::Card {
+                    name: name_of(registry, &ticket.kind).to_owned(),
+                    words: who.to_owned(),
+                    tags: vec![vec![(urgency.0, strings.get(urgency.1))]],
+                    keys: vec![i64::try_from(ticket.due).unwrap_or(i64::MAX)],
+                }
+            })
+            .collect();
+        let mut shown = Vec::new();
+        if !queue.is_empty() {
+            let bar = finder::Bar {
+                filters: &finder::names(strings, &["state"]),
+                sorts: &[
+                    finder::sort(strings, "listed", finder::By::Given),
+                    finder::sort(strings, "due_first", finder::By::Low(0)),
+                    finder::sort(strings, "name", finder::By::Name),
+                ],
+            };
+            let found = finder::find(
+                pass,
+                strings,
+                &mut self.finds,
+                "tickets",
+                "business.tickets.find",
+                list,
+                &bar,
+                &cards,
+            );
+            (shown, list) = (found.shown, found.rest);
+            if found.changed {
+                pass.scroll_to_top(TICKETS);
+            }
+        }
         let chosen = self.business.ticket;
-        let selected = queue.iter().position(|t| Some(t.number) == chosen);
+        let selected = shown.iter().position(|&i| Some(queue[i].number) == chosen);
         let mut picked = None;
         if queue.is_empty() {
             column.text(pass, &strings.get("ui.business.no_tickets"), theme::TEXT);
@@ -148,10 +193,10 @@ impl Hud {
                 TICKETS,
                 list,
                 TALL_ROW,
-                queue.len(),
+                shown.len(),
                 selected.or(Some(usize::MAX)),
                 |pass, i, row, _| {
-                    let ticket = queue[i];
+                    let ticket = queue[shown[i]];
                     let who = business
                         .client(ticket.client)
                         .map_or("?", |c| c.name.as_str());
@@ -183,7 +228,10 @@ impl Hud {
             );
         }
 
-        let picked = picked.map(|i| queue[i].number);
+        if shown.is_empty() && !queue.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        let picked = picked.map(|i| queue[shown[i]].number);
         let x = area.x + QUEUE + 4;
         let side = Rect::new(x, area.y, area.right() - x, area.h);
         // The chosen ticket, to be answered, or else how each kind is
@@ -206,14 +254,55 @@ impl Hud {
         );
         column.gap();
         let kinds: Vec<&Id> = registry.ticket.keys().collect();
+        let cards: Vec<finder::Card> = registry
+            .ticket
+            .values()
+            .map(|entry| {
+                let products = entry
+                    .spec
+                    .products
+                    .iter()
+                    .map(|&p| (p as i64, super::words::product(strings, p)))
+                    .collect();
+                finder::Card {
+                    name: entry.name.clone(),
+                    words: String::new(),
+                    tags: vec![products],
+                    keys: Vec::new(),
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["product"]),
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+            ],
+        };
+        let rest = column.rest(0);
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "ticket_kinds",
+            "business.kinds.find",
+            rest,
+            &bar,
+            &cards,
+        );
+        let (shown, rest) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(KINDS);
+        }
         let mut pressed = Vec::new();
         pass.list(
             KINDS,
-            column.rest(0),
+            rest,
             BUTTON + 2,
-            kinds.len(),
+            shown.len(),
             None,
             |pass, i, row, _| {
+                let i = shown[i];
                 let id = kinds[i];
                 let Some(entry) = registry.ticket.get(id) else {
                     return;

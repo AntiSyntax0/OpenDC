@@ -783,7 +783,8 @@ fn every_new_service_has_software_and_can_be_sold() {
 fn each_day_remembers_what_it_used_and_whether_clients_were_served() {
     let mut room = selling();
     let world = &mut room.world;
-    world.run(30 * 24 * 60);
+    // Short enough that no drive wears out in this world.
+    world.run(18 * 24 * 60);
     let used: Vec<_> = world.game().history().filter_map(|d| d.usage).collect();
     assert_eq!(used.len(), world.game().history().count());
     let last = used.last().unwrap();

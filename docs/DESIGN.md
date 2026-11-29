@@ -800,6 +800,25 @@ My own choices:
 - Shoppers and the job board grow mostly during level 1, as before, and a little
   more up to level 5.
 
+### More content, and finding it
+
+Asked for on 2026-11-29, before blueprints: at least 50 to 100 new items, and
+filter and search bars. Answers: network gear, racks and power, server parts and
+business content; competing made-up brands in budget, mainstream and premium
+lines that trade off price, power, delivery time and features the game already
+simulates; a used market of cheaper refurbished gear that arrives quickly but
+uses more power or is older; and search, filters and sorting on long lists
+everywhere.
+
+My own choices:
+
+- Used gear is ordinary content with a `used` mark and its own figures. It does
+  not wear out any faster.
+- A filter button steps through its choices. A filter with one choice is hidden.
+- Lists keep what was typed and picked until the game is closed. Short lists
+  (building, new games, breakers, staff) have no bar.
+- The server builder keeps its own sort buttons, which put usable parts first.
+
 ## Installers
 
 Answers from 2026-11-28:

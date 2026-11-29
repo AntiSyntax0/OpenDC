@@ -7,6 +7,7 @@ use opendc_sim::plant::{Kind, SMALL_PER_UNIT, Stock};
 use opendc_sim::server::{Goods, Order, report};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
+use super::finder;
 use super::servers::{self, TALL_ROW, action_button, row_colors, tall_row, words};
 use super::{Action, Hud, Screen, World, text_area, wrapped};
 use crate::catalog::money;
@@ -234,19 +235,76 @@ impl Hud {
         let top = y + 13;
         let list = Rect::new(area.x, top, LIST_WIDTH, area.bottom() - top - BUTTON - 3);
         let found = entries(world, self.inventory.filter);
-        let chosen = self
+        let cards: Vec<finder::Card> = found
+            .iter()
+            .map(|entry| {
+                let (name, words) = match entry {
+                    Entry::Gear(id) => plant.item(*id).map_or_else(Default::default, |item| {
+                        (label(strings, item), model(registry, item).to_owned())
+                    }),
+                    Entry::Spare(stock, _) => (
+                        stock_name(registry, &stock.part, stock.length_m),
+                        strings.get("ui.servers.spare"),
+                    ),
+                    Entry::Order(number) => game
+                        .shop()
+                        .orders()
+                        .iter()
+                        .find(|o| o.number == *number)
+                        .map_or_else(Default::default, |order| {
+                            let name = order_name(strings, registry, order);
+                            (name, order_lines(registry, order).join(" "))
+                        }),
+                };
+                finder::Card {
+                    name,
+                    words,
+                    ..finder::Card::default()
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &[],
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+            ],
+        };
+        let searched = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "inventory",
+            "inventory.find",
+            list,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (searched.shown, searched.rest);
+        let mut chosen = self
             .inventory
             .chosen
             .as_ref()
             .and_then(|c| found.iter().position(|e| e.same(c)))
             .unwrap_or(0);
+        if searched.changed {
+            pass.scroll_to_top(LIST);
+            let kept = finder::keep(chosen, shown.iter().copied());
+            if kept != chosen {
+                chosen = kept;
+                self.inventory.chosen = Some(found[kept].clone());
+                pass.scroll_to_top(DETAILS);
+            }
+        }
+        let marked = shown.iter().position(|&i| i == chosen);
         let clicked = pass.list(
             LIST,
             list,
             TALL_ROW,
-            found.len(),
-            Some(chosen),
+            shown.len(),
+            Some(marked.unwrap_or(usize::MAX)),
             |pass, i, row, _| {
+                let i = shown[i];
                 let colors = row_colors(i == chosen);
                 match &found[i] {
                     Entry::Gear(id) => {
@@ -274,6 +332,10 @@ impl Hud {
                 }
             },
         );
+        if shown.is_empty() && !found.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        let clicked = clicked.map(|i| shown[i]);
         let at = clicked.unwrap_or(chosen);
         if let Some(index) = clicked {
             self.inventory.chosen = Some(found[index].clone());

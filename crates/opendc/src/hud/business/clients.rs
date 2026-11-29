@@ -12,6 +12,7 @@ use super::{BUTTON, TALL_ROW, command_button, refusal, words};
 use crate::catalog::{bandwidth, money};
 use crate::gear::label_of;
 use crate::hud::column::Column;
+use crate::hud::finder;
 use crate::hud::servers::{action_button, row_colors, tall_row};
 use crate::hud::words::{duration, fill, name_of};
 use crate::hud::{Action, Hud, World, text_area, wrapped};
@@ -223,18 +224,76 @@ impl Hud {
         if state.client.is_none_or(|n| business.client(n).is_none()) {
             state.client = Some(clients[0].number);
         }
+        let column_of_clients = Rect::new(area.x, area.y, LIST, area.h);
+        let cards: Vec<finder::Card> = clients
+            .iter()
+            .map(|client| {
+                let (text, wants_a_look) = standing(world, strings, client);
+                let kind = world.registry.segment.get(&client.segment);
+                let kind = kind.map_or_else(String::new, |s| s.name.clone());
+                let product = client.terms.product;
+                let state = if client.state == ClientState::Requested {
+                    (0, "ui.find.state.asking")
+                } else if wants_a_look {
+                    (1, "ui.find.state.attention")
+                } else {
+                    (2, "ui.find.state.fine")
+                };
+                finder::Card {
+                    name: client.name.clone(),
+                    words: format!("{} {text}", client.terms.name),
+                    tags: vec![
+                        vec![(0, kind)],
+                        vec![(product as i64, words::product(strings, product))],
+                        vec![(state.0, strings.get(state.1))],
+                    ],
+                    keys: vec![client.price_today().cents(), client.satisfaction.into()],
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["client_kind", "product", "state"]),
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+                finder::sort(strings, "pays_most", finder::By::High(0)),
+                finder::sort(strings, "unhappiest", finder::By::Low(1)),
+            ],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "clients",
+            "business.clients.find",
+            column_of_clients,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(CLIENTS);
+            let numbers = shown.iter().map(|&i| Some(clients[i].number));
+            let kept = finder::keep(state.client, numbers);
+            if kept != state.client {
+                state.client = kept;
+                state.ending = None;
+                pass.scroll_to_top(ABOUT);
+            }
+        }
         let chosen = state.client;
-        let selected = clients.iter().position(|c| Some(c.number) == chosen);
-        let list = Rect::new(area.x, area.y, LIST, area.h);
+        let selected = shown
+            .iter()
+            .position(|&i| Some(clients[i].number) == chosen);
         let clicked = pass.list(
             CLIENTS,
             list,
             TALL_ROW,
-            clients.len(),
-            selected,
-            |pass, i, row, _| {
-                let client = clients[i];
-                let picked = selected == Some(i);
+            shown.len(),
+            selected.or(Some(usize::MAX)),
+            |pass, at, row, _| {
+                let client = clients[shown[at]];
+                let picked = selected == Some(at);
                 let mut colors: [Rgba; 2] = row_colors(picked);
                 let (state, warn) = standing(world, strings, client);
                 if warn && !picked {
@@ -245,7 +304,10 @@ impl Hud {
                 tall_row(pass, row, colors, [&client.name, &price], &under);
             },
         );
-        if let Some(i) = clicked {
+        if shown.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        if let Some(i) = clicked.map(|i| shown[i]) {
             state.client = Some(clients[i].number);
             state.ending = None;
             pass.scroll_to_top(ABOUT);
@@ -253,7 +315,7 @@ impl Hud {
         let Some(client) = state.client.and_then(|n| business.client(n)) else {
             return;
         };
-        let x = list.right() + 4;
+        let x = column_of_clients.right() + 4;
         let side = Rect::new(x, area.y, area.right() - x, area.h);
         let buttons = 2 * (BUTTON + 2);
         let text = Rect::new(side.x, side.y, side.w, side.h - buttons);

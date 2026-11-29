@@ -241,6 +241,22 @@ and cables it if a free power outlet, a free switch port, trays and cable money
 allow. For a private cage, close in floor with the cage fence and its door, put
 empty racks inside and rent them out.
 
+### Finding things
+
+Long lists have a search box, filter buttons and a sort button: the parts
+catalog, part orders, the server builder and designs, the inventory, your plans,
+ready-made plans, clients, offers and contracts, tickets, operating systems,
+utility plans and saved games. Type any words in the box to keep the lines that
+have all of them. Click a filter to step through its choices; click past the last
+to see everything again. The **x** button clears the search and filters.
+
+### Brands and used gear
+
+Hardware comes from makers with budget, mainstream and premium lines. They differ
+in price, power draw, delivery time and what they can do. Gear marked **used** is
+second hand and refurbished: it costs less and arrives within hours, and is
+mostly older and thirstier. Premium gear often needs a better reputation.
+
 Money settles every day, and electricity is billed by what your equipment draws.
 Better reputation brings larger clients and lets you buy high-end parts. It
 comes in levels of 1,000 points: fill one and you start the next. A level you

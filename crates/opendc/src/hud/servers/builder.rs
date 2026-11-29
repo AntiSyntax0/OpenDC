@@ -2,9 +2,10 @@
 //! then everything else.
 
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
-use opendc_data::Id;
 use opendc_data::defs::SlotKind;
+use opendc_data::{Id, Registry};
 use opendc_sim::Complexity;
 use opendc_sim::server::{
     Design, Report, Shop, Slot, board_fits, check, complete, delivery_minutes, fitting_order,
@@ -17,7 +18,8 @@ use super::words::{self, duration, fill, name_of, say, slot_name, summary};
 use super::{BUTTON, TALL_ROW, Tab, action_button, blocked, row_colors, tall_row, unused_name};
 use super::{Replace, board, not_sold, price_of};
 use crate::catalog::{Item, money};
-use crate::hud::{Action, Hud, World, text_area, wrapped};
+use crate::hud::{Action, Hud, World, finder, shelf, text_area, wrapped};
+use crate::strings::Strings;
 
 const CANDIDATES: WidgetId = WidgetId("builder.candidates", 0);
 const ABOUT: WidgetId = WidgetId("builder.about", 0);
@@ -173,6 +175,65 @@ impl Builder {
     }
 }
 
+/// What each offer is searched and filtered by. Offers of one kind have that
+/// kind's first filter. A card slot takes several kinds, which are one.
+fn offer_cards(
+    registry: &Registry,
+    strings: &Strings,
+    offers: &[Offer],
+) -> (Vec<String>, Vec<finder::Card>) {
+    let ids: Vec<Id> = offers.iter().map(|o| o.id.clone()).collect();
+    let kind_of = |id: &Id| {
+        let kinds = Registry::PART_KINDS.iter().copied();
+        let mut found = kinds.filter(|kind| id.as_str().contains(&format!(":{kind}/")));
+        found.next().unwrap_or_default()
+    };
+    let mut kinds: Vec<&str> = ids.iter().map(kind_of).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let mut cards: BTreeMap<Id, finder::Card> = BTreeMap::new();
+    for kind in &kinds {
+        let some: Vec<Id> = ids
+            .iter()
+            .filter(|id| kind_of(id) == *kind)
+            .cloned()
+            .collect();
+        let all = shelf::cards(registry, strings, kind, &some);
+        cards.extend(some.into_iter().zip(all));
+    }
+    let mixed = kinds.len() > 1;
+    let names = kinds
+        .first()
+        .map_or_else(Vec::new, |kind| shelf::filters(strings, kind));
+    let cards = ids
+        .iter()
+        .map(|id| {
+            let mut card = cards.remove(id).unwrap_or_default();
+            // The kind's first filter, then who made it and whether it is
+            // used, which come last.
+            let own = card.tags.len().saturating_sub(2);
+            let tail = card.tags.split_off(own);
+            if mixed {
+                let label = strings.get(&format!("ui.kind.{}", kind_of(id)));
+                card.tags = vec![vec![(0, label)]];
+            } else {
+                card.tags.truncate(1);
+            }
+            card.tags.extend(tail);
+            card
+        })
+        .collect();
+    let first = if mixed {
+        Some(strings.get("ui.find.by.card"))
+    } else {
+        (names.len() > 2).then(|| names[0].clone())
+    };
+    let tail = names[names.len().saturating_sub(2)..].to_vec();
+    let mut filters: Vec<String> = first.into_iter().collect();
+    filters.extend(tail);
+    (filters, cards)
+}
+
 /// A part that could go where the player is looking.
 struct Offer {
     id: Id,
@@ -235,11 +296,13 @@ impl Hud {
     fn offer_list(
         &mut self,
         pass: &mut Pass<'_>,
+        registry: &Registry,
         area: Rect,
         offers: &[Offer],
         candidate: Option<&Id>,
     ) {
         let strings = &self.strings;
+        let (filters, cards) = offer_cards(registry, strings, offers);
         let Some(builder) = &mut self.servers.builder else {
             return;
         };
@@ -265,18 +328,37 @@ impl Hud {
             pass.scroll_to_top(CANDIDATES);
         }
 
-        let list = Rect::new(area.x, area.y + SMALL + 2, area.w, area.h - SMALL - 2);
-        let chosen = candidate.and_then(|c| offers.iter().position(|o| o.id == *c));
+        let rest = Rect::new(area.x, area.y + SMALL + 2, area.w, area.h - SMALL - 2);
+        // The order is the buttons' to say, with what can be used first.
+        let bar = finder::Bar {
+            filters: &filters,
+            sorts: &[],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "builder",
+            "builder.find",
+            rest,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(CANDIDATES);
+        }
+        let chosen = candidate.and_then(|c| shown.iter().position(|&i| offers[i].id == *c));
         // A list highlights rows under the pointer only if one can be chosen.
         let marked = Some(chosen.unwrap_or(usize::MAX));
         let clicked = pass.list(
             CANDIDATES,
             list,
             TALL_ROW,
-            offers.len(),
+            shown.len(),
             marked,
             |pass, i, row, over| {
-                let offer = &offers[i];
+                let offer = &offers[shown[i]];
                 let selected = chosen == Some(i);
                 let mut colors = row_colors(selected);
                 let mut under = offer.summary.as_str();
@@ -293,8 +375,11 @@ impl Hud {
                 tall_row(pass, row, colors, [&offer.name, &cost], under);
             },
         );
+        if shown.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
         if let Some(index) = clicked {
-            builder.candidate = Some(offers[index].id.clone());
+            builder.candidate = Some(offers[shown[index]].id.clone());
             pass.scroll_to_top(ABOUT);
             pass.scroll_to_top(COMPARE);
         }
@@ -385,7 +470,7 @@ impl Hud {
         let heading = pass.font().fit(&heading, area.w - 6);
         pass.text(area.x + 3, area.y + 2, &heading, theme::HEADING);
         let left = Rect::new(area.x, area.y + 13, FRAME_LIST, area.h - 13 - BUTTON - 3);
-        self.offer_list(pass, left, &offers, candidate.as_ref());
+        self.offer_list(pass, registry, left, &offers, candidate.as_ref());
 
         let x = left.right() + 4;
         let right = Rect::new(x, left.y, area.right() - x, left.h);
@@ -636,8 +721,8 @@ impl Hud {
             return;
         };
         let candidate = builder.candidate.clone();
-        let list = Rect::new(area.x, area.y + 41, PANEL, SMALL + 2 + 5 * TALL_ROW + 2);
-        self.offer_list(pass, list, &offers, candidate.as_ref());
+        let list = Rect::new(area.x, area.y + 41, PANEL, SMALL + 2 + 6 * TALL_ROW + 2);
+        self.offer_list(pass, registry, list, &offers, candidate.as_ref());
 
         let Some(builder) = &mut self.servers.builder else {
             return;

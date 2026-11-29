@@ -13,6 +13,7 @@ use super::{BUTTON, TALL_ROW, command_button, words};
 use crate::catalog::money;
 use crate::gear::label;
 use crate::hud::column::Column;
+use crate::hud::finder;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{duration, fill, name_of};
 use crate::hud::{Action, Hud, World};
@@ -204,29 +205,72 @@ impl Hud {
         if systems.is_empty() {
             return;
         }
-        let chosen = systems
+        let mut chosen = systems
             .iter()
             .position(|(id, _)| Some(*id) == state.system.as_ref())
             .unwrap_or(0);
-        let list = Rect::new(area.x, area.y, SERVERS, area.h);
+        let column_of_systems = Rect::new(area.x, area.y, SERVERS, area.h);
+        let cards: Vec<finder::Card> = systems
+            .iter()
+            .map(|(_, os)| finder::Card {
+                name: os.name.clone(),
+                words: os.description.clone(),
+                tags: vec![vec![(
+                    os.spec.role as i64,
+                    words::role(strings, os.spec.role),
+                )]],
+                keys: Vec::new(),
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["role"]),
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+            ],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "systems",
+            "business.systems.find",
+            column_of_systems,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(SYSTEMS);
+            let kept = finder::keep(chosen, shown.iter().copied());
+            if kept != chosen {
+                chosen = kept;
+                state.system = Some(systems[kept].0.clone());
+            }
+        }
+        let at = shown.iter().position(|&i| i == chosen);
         let clicked = pass.list(
             SYSTEMS,
             list,
             TALL_ROW,
-            systems.len(),
-            Some(chosen),
+            shown.len(),
+            Some(at.unwrap_or(usize::MAX)),
             |pass, i, row, _| {
+                let i = shown[i];
                 let os = systems[i].1;
                 let fee = words::licence(strings, &os.spec);
                 let under = format!("{}  -  {fee}", words::role(strings, os.spec.role));
                 tall_row(pass, row, row_colors(i == chosen), [&os.name, ""], &under);
             },
         );
-        if let Some(i) = clicked {
+        if shown.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        if let Some(i) = clicked.map(|i| shown[i]) {
             state.system = Some(systems[i].0.clone());
         }
         let (id, os) = systems[chosen];
-        let x = list.right() + 6;
+        let x = column_of_systems.right() + 6;
         let mut column = Column::new(Rect::new(x, area.y, area.right() - x, area.h));
         column.text(pass, &os.name, theme::HEADING);
         column.text(pass, &os.description, theme::TEXT_SOFT);

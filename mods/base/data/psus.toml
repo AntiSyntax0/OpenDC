@@ -123,3 +123,92 @@ efficiency_50 = 960
 efficiency_100 = 915
 inlet = "c20"
 min_volts = 200
+
+[[psu]]
+id = "crps_550_used"
+name = "Dynamo Twin 550, used"
+description = "An older, less efficient revision."
+price = 34
+lead_hours = 4
+form_factor = "base:form_factor/crps"
+watts = 550
+efficiency_20 = 850
+efficiency_50 = 890
+efficiency_100 = 860
+used = true
+
+[[psu]]
+id = "crps_800_used"
+name = "Dynamo Twin 800, used"
+description = "An older, less efficient revision."
+price = 48
+lead_hours = 4
+form_factor = "base:form_factor/crps"
+watts = 800
+efficiency_20 = 850
+efficiency_50 = 890
+efficiency_100 = 860
+used = true
+
+[[psu]]
+id = "crps_1300_used"
+name = "Dynamo Twin 1300, used"
+description = "An older, less efficient revision."
+price = 90
+lead_hours = 4
+form_factor = "base:form_factor/crps"
+watts = 1300
+efficiency_20 = 870
+efficiency_50 = 910
+efficiency_100 = 880
+used = true
+
+[[psu]]
+id = "pennant_crps_800"
+name = "Pennant PS-800"
+description = "A budget hot-swap supply."
+price = 92
+lead_hours = 48
+form_factor = "base:form_factor/crps"
+watts = 800
+efficiency_20 = 870
+efficiency_50 = 910
+efficiency_100 = 880
+
+[[psu]]
+id = "crps_800_ti"
+name = "Dynamo Twin 800 Ti"
+description = "The standard supply in its best clothes."
+price = 275
+lead_hours = 24
+form_factor = "base:form_factor/crps"
+watts = 800
+efficiency_20 = 940
+efficiency_50 = 960
+efficiency_100 = 915
+
+[[psu]]
+id = "crps_1600"
+name = "Dynamo Twin 1600"
+description = "For two processors and a card."
+price = 330
+lead_hours = 4
+form_factor = "base:form_factor/crps"
+watts = 1600
+efficiency_20 = 920
+efficiency_50 = 950
+efficiency_100 = 920
+inlet = "c20"
+min_volts = 200
+
+[[psu]]
+id = "pennant_atx_550"
+name = "Pennant Tower 550"
+description = "A budget tower supply."
+price = 44
+lead_hours = 48
+form_factor = "base:form_factor/atx_psu"
+watts = 550
+efficiency_20 = 820
+efficiency_50 = 850
+efficiency_100 = 820

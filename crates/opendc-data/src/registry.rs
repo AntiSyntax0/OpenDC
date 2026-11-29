@@ -31,6 +31,9 @@ pub struct Listing {
     /// Hours until a supplier can have it here.
     #[serde(default = "usual_lead")]
     pub lead_hours: u16,
+    /// Sold second hand, refurbished.
+    #[serde(default)]
+    pub used: bool,
 }
 
 /// How long an ordinary part takes to arrive.
@@ -38,12 +41,13 @@ fn usual_lead() -> u16 {
     8
 }
 
-const LISTING_FIELDS: [&str; 5] = [
+const LISTING_FIELDS: [&str; 6] = [
     "price",
     "available_from",
     "available_until",
     "reputation",
     "lead_hours",
+    "used",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

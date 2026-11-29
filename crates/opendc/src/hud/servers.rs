@@ -16,6 +16,7 @@ use opendc_sim::server::{
 use opendc_sim::{Command, MAX_NAME_CHARS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
+use super::finder;
 use super::{Action, Hud, Screen, World, inventory, text_area, wrapped};
 use crate::catalog::money;
 use crate::strings::Strings;
@@ -347,22 +348,78 @@ impl Hud {
             self.replace_builder(world, Replace::New);
         }
 
-        let chosen = self
+        let strings = &self.strings;
+        let cards: Vec<finder::Card> = entries
+            .iter()
+            .map(|(entry, name, design)| {
+                let (place, from) = match entry {
+                    Entry::Saved(_) => (0, "ui.servers.own"),
+                    Entry::Preset(_) => (1, "ui.servers.ready_made"),
+                };
+                let case = registry.chassis.get(&design.chassis);
+                let height = case.map_or_else(Vec::new, |c| {
+                    let units = c.spec.item.rack_units;
+                    vec![(units.into(), format!("{units}U"))]
+                });
+                let listed = parts_list(registry, design);
+                let parts: Vec<&str> = listed.iter().map(|(id, _)| name_of(registry, id)).collect();
+                finder::Card {
+                    name: name.clone(),
+                    words: format!("{} {}", name_of(registry, &design.chassis), parts.join(" ")),
+                    tags: vec![vec![(place, strings.get(from))], height],
+                    keys: vec![shop.price(registry, design).map_or(0, Money::cents)],
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["source", "height"]),
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "cheapest", finder::By::Low(0)),
+                finder::sort(strings, "dearest", finder::By::High(0)),
+                finder::sort(strings, "name", finder::By::Name),
+            ],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "designs",
+            "servers.designs.find",
+            list,
+            &bar,
+            &cards,
+        );
+        let (shown, column) = (found.shown, list);
+        let list = found.rest;
+        let mut chosen = self
             .servers
             .chosen
             .as_ref()
             .and_then(|c| entries.iter().position(|e| e.0 == *c))
             .unwrap_or(0);
-        let strings = &self.strings;
+        if found.changed {
+            pass.scroll_to_top(DESIGNS);
+            let kept = finder::keep(chosen, shown.iter().copied());
+            if kept != chosen {
+                chosen = kept;
+                self.servers.chosen = Some(entries[kept].0.clone());
+                self.servers.extra = 0;
+                self.servers.armed = None;
+                pass.scroll_to_top(DETAILS);
+            }
+        }
+        let at = shown.iter().position(|&i| i == chosen);
         let ready_made = strings.get("ui.servers.ready_made");
         let own = strings.get("ui.servers.own");
         let clicked = pass.list(
             DESIGNS,
             list,
             TALL_ROW,
-            entries.len(),
-            Some(chosen),
+            shown.len(),
+            Some(at.unwrap_or(usize::MAX)),
             |pass, i, row, _| {
+                let i = shown[i];
                 let (entry, name, design) = &entries[i];
                 let kind = match entry {
                     Entry::Saved(_) => &own,
@@ -373,6 +430,10 @@ impl Hud {
                 tall_row(pass, row, row_colors(i == chosen), [name, &cost], &under);
             },
         );
+        if shown.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        let clicked = clicked.map(|i| shown[i]);
         if let Some(index) = clicked {
             self.servers.chosen = Some(entries[index].0.clone());
             self.servers.extra = 0;
@@ -383,7 +444,7 @@ impl Hud {
             return;
         };
 
-        let x = list.right() + 4;
+        let x = column.right() + 4;
         let details = Rect::new(x, area.y, area.right() - x, area.h - 2 * (BUTTON + 3));
         let found = report(registry, design);
         let strings = &self.strings;

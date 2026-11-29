@@ -875,3 +875,347 @@ idle_mw = 4500
 active_mw = 7400
 grade = "performance"
 yearly_failure_bp = 120
+
+[[drive]]
+id = "hdd_ent_4t_used"
+name = "Pallas Citadel 4 TB SATA, used"
+description = "Forty thousand hours on the clock. Keep a mirror."
+price = 52
+lead_hours = 4
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 4000
+read_mbs = 260
+write_mbs = 260
+iops = 210
+idle_mw = 6600
+active_mw = 9800
+grade = "enterprise"
+yearly_failure_bp = 420
+used = true
+
+[[drive]]
+id = "hdd_ent_12t_used"
+name = "Pallas Citadel 12 TB SATA, used"
+description = "Retired from a larger array. Keep a mirror."
+price = 130
+lead_hours = 4
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 12000
+read_mbs = 260
+write_mbs = 260
+iops = 210
+idle_mw = 6600
+active_mw = 9800
+grade = "enterprise"
+yearly_failure_bp = 400
+used = true
+
+[[drive]]
+id = "hdd_sas_8t_used"
+name = "Pallas Citadel 8 TB SAS, used"
+description = "Pulled in batches. Cheap enough to keep spares."
+price = 70
+lead_hours = 4
+interface = "sas"
+form = "lff"
+media = "hdd"
+capacity_gb = 8000
+read_mbs = 240
+write_mbs = 240
+iops = 200
+idle_mw = 6700
+active_mw = 10100
+grade = "enterprise"
+yearly_failure_bp = 420
+used = true
+
+[[drive]]
+id = "hdd_10k_1t2_used"
+name = "Pallas Sprint 1.2 TB 10K, used"
+description = "Fast in its day."
+price = 34
+lead_hours = 4
+interface = "sas"
+form = "sff"
+media = "hdd"
+capacity_gb = 1200
+read_mbs = 230
+write_mbs = 230
+iops = 450
+idle_mw = 4700
+active_mw = 7600
+grade = "performance"
+yearly_failure_bp = 480
+used = true
+
+[[drive]]
+id = "ssd_480_used"
+name = "Kestrel Steady 480 GB, used"
+description = "Some of its writes are spent."
+price = 32
+lead_hours = 4
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 480
+read_mbs = 540
+write_mbs = 490
+iops = 80000
+idle_mw = 1000
+active_mw = 2800
+endurance_tbw = 400
+grade = "enterprise"
+yearly_failure_bp = 160
+used = true
+
+[[drive]]
+id = "ssd_1t9_used"
+name = "Kestrel Steady 1.92 TB, used"
+description = "Some of its writes are spent."
+price = 95
+lead_hours = 4
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 1920
+read_mbs = 550
+write_mbs = 520
+iops = 90000
+idle_mw = 1100
+active_mw = 3400
+endurance_tbw = 1600
+grade = "enterprise"
+yearly_failure_bp = 160
+used = true
+
+[[drive]]
+id = "nvme_3t8_used"
+name = "Kestrel Swift 3.84 TB U.2, used"
+description = "An earlier model with a good part of its life behind it."
+price = 230
+lead_hours = 4
+interface = "nvme_u2"
+form = "sff"
+media = "ssd"
+capacity_gb = 3840
+read_mbs = 3500
+write_mbs = 2200
+iops = 500000
+idle_mw = 5000
+active_mw = 17000
+endurance_tbw = 3200
+grade = "enterprise"
+yearly_failure_bp = 170
+used = true
+
+[[drive]]
+id = "dunlin_hdd_8t"
+name = "Dunlin Hoard 8 TB"
+description = "A desktop disk in bulk packaging."
+price = 135
+lead_hours = 48
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 8000
+read_mbs = 190
+write_mbs = 190
+iops = 160
+idle_mw = 4800
+active_mw = 7400
+grade = "consumer"
+yearly_failure_bp = 320
+
+[[drive]]
+id = "dunlin_hdd_16t"
+name = "Dunlin Hoard 16 TB"
+description = "The most disk for the money, if it lasts."
+price = 230
+lead_hours = 48
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 16000
+read_mbs = 250
+write_mbs = 250
+iops = 180
+idle_mw = 5800
+active_mw = 8800
+grade = "consumer"
+yearly_failure_bp = 300
+
+[[drive]]
+id = "dunlin_ssd_960"
+name = "Dunlin Dash 960 GB"
+description = "A bargain with a short list of promises."
+price = 54
+lead_hours = 48
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 960
+read_mbs = 520
+write_mbs = 360
+iops = 35000
+idle_mw = 600
+active_mw = 2200
+endurance_tbw = 300
+grade = "consumer"
+yearly_failure_bp = 220
+
+[[drive]]
+id = "dunlin_ssd_3t8"
+name = "Dunlin Dash 3.84 TB"
+description = "Plenty of space, written to carefully."
+price = 200
+lead_hours = 48
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 3840
+read_mbs = 530
+write_mbs = 380
+iops = 40000
+idle_mw = 700
+active_mw = 2600
+endurance_tbw = 1200
+grade = "consumer"
+yearly_failure_bp = 220
+
+[[drive]]
+id = "ssd_sata_960"
+name = "Kestrel Steady 960 GB"
+description = "The size between."
+price = 128
+lead_hours = 6
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 960
+read_mbs = 540
+write_mbs = 490
+iops = 80000
+idle_mw = 1000
+active_mw = 2800
+endurance_tbw = 1800
+grade = "enterprise"
+yearly_failure_bp = 50
+
+[[drive]]
+id = "ssd_sata_3t8"
+name = "Kestrel Steady 3.84 TB"
+description = "A roomy server disk."
+price = 385
+lead_hours = 6
+interface = "sata"
+form = "sff"
+media = "ssd"
+capacity_gb = 3840
+read_mbs = 550
+write_mbs = 520
+iops = 90000
+idle_mw = 1100
+active_mw = 3400
+endurance_tbw = 7000
+grade = "enterprise"
+yearly_failure_bp = 50
+
+[[drive]]
+id = "hdd_sata_ent_16t"
+name = "Pallas Citadel 16 TB SATA"
+description = "Between the twelve and the twenty."
+price = 395
+lead_hours = 6
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 16000
+read_mbs = 260
+write_mbs = 260
+iops = 210
+idle_mw = 6000
+active_mw = 9000
+grade = "enterprise"
+yearly_failure_bp = 80
+
+[[drive]]
+id = "hdd_sata_ent_28t"
+name = "Pallas Citadel 28 TB SATA"
+description = "The largest disk on the shelf."
+price = 760
+lead_hours = 24
+interface = "sata"
+form = "lff"
+media = "hdd"
+capacity_gb = 28000
+read_mbs = 260
+write_mbs = 260
+iops = 210
+idle_mw = 6000
+active_mw = 9000
+grade = "enterprise"
+yearly_failure_bp = 80
+reputation = 2000
+available_from = "2027-03-01"
+
+[[drive]]
+id = "nvme_u2_30t"
+name = "Kestrel Swift 30.72 TB U.2"
+description = "A small array in one drive."
+price = 4300
+lead_hours = 48
+interface = "nvme_u2"
+form = "sff"
+media = "ssd"
+capacity_gb = 30720
+read_mbs = 7000
+write_mbs = 5400
+iops = 1100000
+idle_mw = 5500
+active_mw = 23000
+endurance_tbw = 56000
+grade = "enterprise"
+yearly_failure_bp = 50
+reputation = 3000
+
+[[drive]]
+id = "m2_ent_960"
+name = "Kestrel Chip DC 960 GB M.2"
+description = "A server boot drive with room to spare."
+price = 180
+lead_hours = 6
+interface = "nvme_m2"
+form = "m2"
+media = "ssd"
+capacity_gb = 960
+read_mbs = 3200
+write_mbs = 1500
+iops = 280000
+idle_mw = 900
+active_mw = 4800
+endurance_tbw = 3500
+grade = "enterprise"
+yearly_failure_bp = 50
+
+[[drive]]
+id = "dunlin_m2_960"
+name = "Dunlin Dash 960 GB M.2"
+description = "Cheap and small."
+price = 88
+lead_hours = 48
+interface = "nvme_m2"
+form = "m2"
+media = "ssd"
+capacity_gb = 960
+read_mbs = 3500
+write_mbs = 1800
+iops = 300000
+idle_mw = 600
+active_mw = 4500
+endurance_tbw = 500
+grade = "consumer"
+yearly_failure_bp = 220

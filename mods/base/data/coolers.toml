@@ -131,3 +131,51 @@ max_tdp_w = 350
 height_mm = 120
 passive = false
 power_mw = 7000
+
+[[cooler]]
+id = "quill_m36_low"
+name = "Quill L36"
+description = "A low cooler with a fan, for quiet 2U cases."
+price = 24
+lead_hours = 24
+sockets = ["base:socket/m36"]
+max_tdp_w = 150
+height_mm = 62
+passive = false
+power_mw = 4200
+
+[[cooler]]
+id = "quill_m47_low"
+name = "Quill L47"
+description = "A low cooler with a fan, for quiet 2U cases."
+price = 48
+lead_hours = 24
+sockets = ["base:socket/m47"]
+max_tdp_w = 225
+height_mm = 64
+passive = false
+power_mw = 5500
+
+[[cooler]]
+id = "quill_cv6_low"
+name = "Quill LCV6"
+description = "A low cooler with a fan, for quiet 2U cases."
+price = 66
+lead_hours = 24
+sockets = ["base:socket/cv6"]
+max_tdp_w = 280
+height_mm = 64
+passive = false
+power_mw = 6500
+
+[[cooler]]
+id = "quill_m17_stock"
+name = "Quill Basic 17"
+description = "It came in a box with a processor once."
+price = 12
+lead_hours = 24
+sockets = ["base:socket/m17"]
+max_tdp_w = 70
+height_mm = 47
+passive = false
+power_mw = 2000

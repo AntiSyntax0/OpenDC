@@ -8,7 +8,7 @@ use opendc_ui::{Pass, Rect, WidgetId, theme};
 use super::words::{duration, name_of};
 use super::{Tab, action_button, not_sold, row_colors};
 use crate::catalog::money;
-use crate::hud::{Action, Hud, World, text_area, wrapped};
+use crate::hud::{Action, Hud, World, finder, shelf, text_area, wrapped};
 
 /// The kinds that can be ordered here, in the order a rack gets filled.
 pub const KINDS: [&str; 8] = [
@@ -88,22 +88,52 @@ impl Hud {
         }
 
         let parts = offered(registry, world.game, KINDS[self.servers.parts.kind]);
-        let list = Rect::new(area.x + KIND_WIDTH + 4, area.y, LIST_WIDTH, area.h);
-        let chosen = self
+        let column = Rect::new(area.x + KIND_WIDTH + 4, area.y, LIST_WIDTH, area.h);
+        let kind = KINDS[self.servers.parts.kind];
+        let cards = shelf::cards(registry, &self.strings, kind, &parts);
+        let bar = finder::Bar {
+            filters: &shelf::filters(&self.strings, kind),
+            sorts: &shelf::sorts(&self.strings, kind),
+        };
+        let found = finder::find(
+            pass,
+            &self.strings,
+            &mut self.finds,
+            &format!("order.{kind}"),
+            "servers.parts.find",
+            column,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(LIST);
+        }
+        let mut chosen = self
             .servers
             .parts
             .chosen
             .as_ref()
             .and_then(|c| parts.iter().position(|p| p == c))
             .unwrap_or(0);
+        if found.changed
+            && !shown.contains(&chosen)
+            && let Some(&first) = shown.first()
+        {
+            chosen = first;
+            self.servers.parts.extra = 0;
+            self.servers.parts.length = 0;
+        }
+        let at = shown.iter().position(|&i| i == chosen);
         let reputation = world.game.business().unlock_reputation();
         let clicked = pass.list(
             LIST,
             list,
             12,
-            parts.len(),
-            Some(chosen),
+            shown.len(),
+            Some(at.unwrap_or(usize::MAX)),
             |pass, i, row, hovered| {
+                let i = shown[i];
                 let id = &parts[i];
                 if hovered && let Some(part) = self.parts.get(id) {
                     pass.hint(&part.from);
@@ -122,6 +152,10 @@ impl Hud {
                 pass.text(row.right() - w - 3, row.y + 3, &price, color);
             },
         );
+        if shown.is_empty() {
+            finder::nothing(pass, &self.strings, list);
+        }
+        let clicked = clicked.map(|i| shown[i]);
         if let Some(index) = clicked
             && index != chosen
         {
@@ -134,7 +168,7 @@ impl Hud {
         };
         self.servers.parts.chosen = Some(id.clone());
 
-        let x = list.right() + 4;
+        let x = column.right() + 4;
         let width = area.right() - x;
         let lengths = registry.cable.get(&id).map(|c| &c.spec.item.lengths_m);
         let controls = if lengths.is_some() { 4 } else { 3 };

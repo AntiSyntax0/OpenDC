@@ -55,3 +55,62 @@ raid_levels = ["raid0", "raid1", "raid5", "raid6", "raid10"]
 pcie_lanes = 16
 pcie_gen = 4
 power_w = 25
+
+[[controller]]
+id = "hba_8_used"
+name = "Brindle H8 HBA, used"
+description = "An old favourite, flashed back to plain mode."
+price = 48
+lead_hours = 4
+used = true
+mode = "hba"
+interfaces = ["sata", "sas"]
+drive_ports = 8
+raid_levels = []
+pcie_lanes = 8
+pcie_gen = 2
+power_w = 13
+
+[[controller]]
+id = "raid_8_used"
+name = "Brindle R8 RAID, used"
+description = "Older silicon. The cache battery is anyone's guess."
+price = 120
+lead_hours = 4
+used = true
+mode = "raid"
+interfaces = ["sata", "sas"]
+drive_ports = 8
+raid_levels = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+pcie_lanes = 8
+pcie_gen = 3
+power_w = 19
+
+[[controller]]
+id = "hba_24"
+name = "Brindle H24 HBA"
+description = "Twenty-four drives on one card."
+price = 540
+lead_hours = 24
+mode = "hba"
+interfaces = ["sata", "sas"]
+drive_ports = 24
+raid_levels = []
+pcie_lanes = 8
+pcie_gen = 4
+power_w = 17
+
+[[controller]]
+id = "raid_24t"
+name = "Brindle R24 Tri-mode"
+description = "Hardware RAID for a full front panel."
+price = 1500
+lead_hours = 48
+reputation = 1000
+mode = "raid"
+interfaces = ["sata", "sas", "nvme_u2"]
+drive_ports = 24
+raid_levels = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+pcie_lanes = 16
+pcie_gen = 4
+power_w = 32

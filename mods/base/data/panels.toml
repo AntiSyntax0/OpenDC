@@ -142,3 +142,185 @@ lead_hours = 4
 regions = ["base:region/eu"]
 amps = 32
 poles = 3
+
+[[panel]]
+id = "na_100_pennant"
+name = "Pennant 100 A load center"
+description = "A cheap panel with only eighteen spaces."
+price = 470
+lead_hours = 48
+regions = ["base:region/na"]
+main_amps = 100
+slots = 18
+store_units = 3
+
+[[panel]]
+id = "na_150"
+name = "Ironclad 150 A panelboard"
+description = "The middle size, with thirty pole spaces."
+price = 920
+lead_hours = 24
+regions = ["base:region/na"]
+main_amps = 150
+slots = 30
+store_units = 3
+
+[[panel]]
+id = "na_225_wide"
+name = "Ironclad 225 A panelboard, 84 spaces"
+description = "The same main as the 225 A, with twice the places for breakers."
+price = 2100
+lead_hours = 48
+reputation = 1000
+regions = ["base:region/na"]
+main_amps = 225
+slots = 84
+store_units = 5
+
+[[panel]]
+id = "na_400"
+name = "Ironclad 400 A panelboard"
+description = "For a room of dense racks."
+price = 3100
+lead_hours = 72
+reputation = 2000
+regions = ["base:region/na"]
+main_amps = 400
+slots = 84
+store_units = 6
+
+[[panel]]
+id = "eu_63_pennant"
+name = "Pennant 63 A consumer unit"
+description = "A cheap board with only eighteen spaces."
+price = 440
+lead_hours = 48
+regions = ["base:region/eu"]
+main_amps = 63
+slots = 18
+store_units = 3
+
+[[panel]]
+id = "eu_100"
+name = "Ironclad 100 A distribution board"
+description = "The middle size, with thirty pole spaces."
+price = 880
+lead_hours = 24
+regions = ["base:region/eu"]
+main_amps = 100
+slots = 30
+store_units = 3
+
+[[panel]]
+id = "eu_160"
+name = "Ironclad 160 A distribution board"
+description = "A bigger main and sixty spaces."
+price = 2000
+lead_hours = 48
+reputation = 1000
+regions = ["base:region/eu"]
+main_amps = 160
+slots = 60
+store_units = 5
+
+[[panel]]
+id = "eu_250"
+name = "Ironclad 250 A distribution board"
+description = "For a room of dense racks."
+price = 3000
+lead_hours = 72
+reputation = 2000
+regions = ["base:region/eu"]
+main_amps = 250
+slots = 72
+store_units = 6
+
+[[breaker]]
+id = "na_15a_2p"
+name = "Ironclad 15 A 2-pole"
+price = 26
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 15
+poles = 2
+
+[[breaker]]
+id = "na_30a_1p"
+name = "Ironclad 30 A 1-pole"
+price = 20
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 30
+poles = 1
+
+[[breaker]]
+id = "na_40a_2p"
+name = "Ironclad 40 A 2-pole"
+price = 48
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 40
+poles = 2
+
+[[breaker]]
+id = "na_15a_3p"
+name = "Ironclad 15 A 3-pole"
+price = 66
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 15
+poles = 3
+
+[[breaker]]
+id = "na_60a_3p"
+name = "Ironclad 60 A 3-pole"
+price = 180
+lead_hours = 4
+regions = ["base:region/na"]
+amps = 60
+poles = 3
+
+[[breaker]]
+id = "eu_10a_1p"
+name = "Ironclad 10 A 1-pole"
+price = 12
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 10
+poles = 1
+
+[[breaker]]
+id = "eu_20a_1p"
+name = "Ironclad 20 A 1-pole"
+price = 17
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 20
+poles = 1
+
+[[breaker]]
+id = "eu_63a_1p"
+name = "Ironclad 63 A 1-pole"
+price = 48
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 63
+poles = 1
+
+[[breaker]]
+id = "eu_20a_3p"
+name = "Ironclad 20 A 3-pole"
+price = 50
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 20
+poles = 3
+
+[[breaker]]
+id = "eu_63a_3p"
+name = "Ironclad 63 A 3-pole"
+price = 120
+lead_hours = 4
+regions = ["base:region/eu"]
+amps = 63
+poles = 3

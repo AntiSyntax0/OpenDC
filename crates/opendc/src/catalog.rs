@@ -11,6 +11,10 @@ use crate::strings::Strings;
 
 pub struct Category {
     pub label: String,
+    /// The kind of part, as data files name it.
+    pub kind: &'static str,
+    /// The ID of each part, in step with `parts`.
+    pub ids: Vec<Id>,
     /// Cheapest first.
     pub parts: Vec<Item>,
 }
@@ -231,6 +235,9 @@ fn item(part: PartInfo<'_>, registry: &Registry, strings: &Strings) -> Item {
             details.push((strings.get(key), date.to_string()));
         }
     }
+    if part.listing.used {
+        details.push((strings.get("ui.condition"), strings.get("ui.used")));
+    }
     details.push((
         strings.get("ui.lead_time"),
         strings.with("ui.hours", &part.listing.lead_hours.to_string()),
@@ -260,6 +267,8 @@ pub fn build(registry: &Registry, strings: &Strings) -> Vec<Category> {
             parts.sort_by_key(|p| (p.listing.price, p.name.to_owned()));
             Category {
                 label: strings.get(&format!("ui.kind.{kind}")),
+                kind,
+                ids: parts.iter().map(|p| p.id.clone()).collect(),
                 parts: parts
                     .into_iter()
                     .map(|p| item(p, registry, strings))

@@ -175,3 +175,264 @@ c13_outlets = 8
 c19_outlets = 2
 rack_units = 3
 battery_wh = 450
+
+[[pdu]]
+id = "na_pennant_15a"
+name = "Pennant 1U 120 V 15 A"
+description = "Six outlets and a plain metal box."
+price = 42
+lead_hours = 24
+regions = ["base:region/na"]
+amps = 15
+poles = 1
+c13_outlets = 6
+c19_outlets = 0
+rack_units = 1
+
+[[pdu]]
+id = "na_pennant_20a_2p"
+name = "Pennant strip 208 V 20 A"
+description = "A budget side strip with twelve outlets."
+price = 140
+lead_hours = 48
+regions = ["base:region/na"]
+amps = 20
+poles = 2
+c13_outlets = 12
+c19_outlets = 0
+rack_units = 0
+
+[[pdu]]
+id = "na_120v_30a"
+name = "Conduit 1U 120 V 30 A"
+description = "Twelve outlets on one heavy 120 V circuit."
+price = 150
+lead_hours = 8
+regions = ["base:region/na"]
+amps = 30
+poles = 1
+c13_outlets = 12
+c19_outlets = 0
+rack_units = 1
+
+[[pdu]]
+id = "na_208v_30a_c19"
+name = "Conduit 1U 208 V 30 A heavy"
+description = "Four of each outlet, for the biggest supplies."
+price = 230
+lead_hours = 24
+regions = ["base:region/na"]
+amps = 30
+poles = 2
+c13_outlets = 4
+c19_outlets = 4
+rack_units = 1
+
+[[pdu]]
+id = "na_208v_30a_dense"
+name = "Conduit strip 208 V 30 A dense"
+description = "More outlets on the same circuit."
+price = 370
+lead_hours = 24
+regions = ["base:region/na"]
+amps = 30
+poles = 2
+c13_outlets = 24
+c19_outlets = 6
+rack_units = 0
+
+[[pdu]]
+id = "na_keelson_50a_3p"
+name = "Keelson strip 208 V 50 A dense"
+description = "Forty-eight outlets over three phases."
+price = 1150
+lead_hours = 48
+reputation = 1000
+regions = ["base:region/na"]
+amps = 50
+poles = 3
+c13_outlets = 36
+c19_outlets = 12
+rack_units = 0
+
+[[pdu]]
+id = "na_208v_60a_3p"
+name = "Conduit strip 208 V 60 A three-phase"
+description = "For a rack that heats the room by itself."
+price = 1350
+lead_hours = 72
+reputation = 2000
+regions = ["base:region/na"]
+amps = 60
+poles = 3
+c13_outlets = 30
+c19_outlets = 18
+rack_units = 0
+
+[[pdu]]
+id = "eu_pennant_1u"
+name = "Pennant 1U 230 V 16 A"
+description = "Six outlets and little else."
+price = 46
+lead_hours = 24
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+c13_outlets = 6
+c19_outlets = 0
+rack_units = 1
+
+[[pdu]]
+id = "eu_pennant_16a"
+name = "Pennant strip 230 V 16 A"
+description = "A budget side strip with twelve outlets."
+price = 115
+lead_hours = 48
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+c13_outlets = 12
+c19_outlets = 0
+rack_units = 0
+
+[[pdu]]
+id = "eu_conduit_16a"
+name = "Conduit strip 230 V 16 A"
+description = "A side strip for an ordinary circuit."
+price = 175
+lead_hours = 8
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+c13_outlets = 16
+c19_outlets = 2
+rack_units = 0
+
+[[pdu]]
+id = "eu_1u_32a_c19"
+name = "Conduit 1U 230 V 32 A heavy"
+description = "Four C19 outlets and a few smaller ones."
+price = 235
+lead_hours = 24
+regions = ["base:region/eu"]
+amps = 32
+poles = 1
+c13_outlets = 6
+c19_outlets = 4
+rack_units = 1
+
+[[pdu]]
+id = "eu_keelson_32a_3p"
+name = "Keelson strip 400 V 32 A dense"
+description = "Forty-eight outlets over three phases."
+price = 980
+lead_hours = 48
+reputation = 1000
+regions = ["base:region/eu"]
+amps = 32
+poles = 3
+c13_outlets = 36
+c19_outlets = 12
+rack_units = 0
+
+[[pdu]]
+id = "eu_63a_3p"
+name = "Conduit strip 400 V 63 A three-phase"
+description = "More power than most single racks can use."
+price = 1400
+lead_hours = 72
+reputation = 2000
+regions = ["base:region/eu"]
+amps = 63
+poles = 3
+c13_outlets = 36
+c19_outlets = 18
+rack_units = 0
+
+[[pdu]]
+id = "na_ups_pennant"
+name = "Pennant 1U rack UPS 120 V"
+description = "A thin battery: a couple of minutes, enough to ride out a flicker."
+price = 360
+lead_hours = 48
+regions = ["base:region/na"]
+amps = 15
+poles = 1
+c13_outlets = 4
+c19_outlets = 0
+rack_units = 1
+battery_wh = 60
+
+[[pdu]]
+id = "eu_ups_pennant"
+name = "Pennant 1U rack UPS 230 V"
+description = "A thin battery: a couple of minutes, enough to ride out a flicker."
+price = 420
+lead_hours = 48
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+c13_outlets = 4
+c19_outlets = 0
+rack_units = 1
+battery_wh = 80
+
+[[pdu]]
+id = "na_ups_120v_used"
+name = "Holdfast 2U rack UPS 120 V, used"
+description = "The batteries have seen a few summers and hold about half."
+price = 290
+lead_hours = 4
+used = true
+regions = ["base:region/na"]
+amps = 20
+poles = 1
+c13_outlets = 8
+c19_outlets = 0
+rack_units = 2
+battery_wh = 70
+
+[[pdu]]
+id = "eu_ups_16a_used"
+name = "Holdfast 2U rack UPS 230 V, used"
+description = "The batteries have seen a few summers and hold about half."
+price = 400
+lead_hours = 4
+used = true
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+c13_outlets = 8
+c19_outlets = 0
+rack_units = 2
+battery_wh = 115
+
+[[pdu]]
+id = "na_ups_keelson"
+name = "Keelson 4U rack UPS 208 V"
+description = "Long run time in a single rack."
+price = 4200
+lead_hours = 48
+reputation = 1000
+regions = ["base:region/na"]
+amps = 30
+poles = 2
+c13_outlets = 12
+c19_outlets = 4
+rack_units = 4
+battery_wh = 1100
+
+[[pdu]]
+id = "eu_ups_keelson"
+name = "Keelson 4U rack UPS 230 V"
+description = "Long run time in a single rack."
+price = 4400
+lead_hours = 48
+reputation = 1000
+regions = ["base:region/eu"]
+amps = 32
+poles = 1
+c13_outlets = 12
+c19_outlets = 4
+rack_units = 4
+battery_wh = 1150

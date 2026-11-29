@@ -2,6 +2,7 @@
 
 [[memory]]
 id = "ddr3r_4"
+used = true
 name = "Lattice 4 GB DDR3-1600 RDIMM"
 description = "Pulled from retired servers and tested."
 price = 4
@@ -14,6 +15,7 @@ power_mw = 2600
 
 [[memory]]
 id = "ddr3r_8"
+used = true
 name = "Lattice 8 GB DDR3-1600 RDIMM"
 description = "Pulled from retired servers and tested."
 price = 8
@@ -26,6 +28,7 @@ power_mw = 3200
 
 [[memory]]
 id = "ddr3r_16"
+used = true
 name = "Lattice 16 GB DDR3-1600 RDIMM"
 description = "Pulled from retired servers and tested."
 price = 17
@@ -196,3 +199,107 @@ memory_type = "base:memory_type/ddr5_rdimm"
 capacity_gb = 256
 speed_mt = 6400
 power_mw = 12500
+
+[[memory]]
+id = "dunlin_ddr5u_16"
+name = "Dunlin 16 GB DDR5-4800 ECC UDIMM"
+description = "Slower, warmer and cheaper."
+price = 58
+lead_hours = 48
+memory_type = "base:memory_type/ddr5_udimm"
+capacity_gb = 16
+speed_mt = 4800
+power_mw = 3500
+
+[[memory]]
+id = "dunlin_ddr5u_32"
+name = "Dunlin 32 GB DDR5-4800 ECC UDIMM"
+description = "Slower, warmer and cheaper."
+price = 105
+lead_hours = 48
+memory_type = "base:memory_type/ddr5_udimm"
+capacity_gb = 32
+speed_mt = 4800
+power_mw = 4400
+
+[[memory]]
+id = "dunlin_ddr5r_32"
+name = "Dunlin 32 GB DDR5-4800 RDIMM"
+description = "Budget registered memory."
+price = 145
+lead_hours = 48
+memory_type = "base:memory_type/ddr5_rdimm"
+capacity_gb = 32
+speed_mt = 4800
+power_mw = 5600
+
+[[memory]]
+id = "dunlin_ddr5r_64"
+name = "Dunlin 64 GB DDR5-4800 RDIMM"
+description = "Budget registered memory."
+price = 285
+lead_hours = 48
+memory_type = "base:memory_type/ddr5_rdimm"
+capacity_gb = 64
+speed_mt = 4800
+power_mw = 7400
+
+[[memory]]
+id = "ddr4r_16_used"
+name = "Lattice 16 GB DDR4-2666 RDIMM, used"
+description = "Off-lease sticks, tested."
+price = 21
+lead_hours = 4
+used = true
+memory_type = "base:memory_type/ddr4_rdimm"
+capacity_gb = 16
+speed_mt = 2666
+power_mw = 3100
+
+[[memory]]
+id = "ddr4r_32_used"
+name = "Lattice 32 GB DDR4-2666 RDIMM, used"
+description = "Off-lease sticks, tested."
+price = 40
+lead_hours = 4
+used = true
+memory_type = "base:memory_type/ddr4_rdimm"
+capacity_gb = 32
+speed_mt = 2666
+power_mw = 3800
+
+[[memory]]
+id = "ddr4r_64_used"
+name = "Lattice 64 GB DDR4-2666 RDIMM, used"
+description = "Off-lease sticks, tested."
+price = 85
+lead_hours = 4
+used = true
+memory_type = "base:memory_type/ddr4_rdimm"
+capacity_gb = 64
+speed_mt = 2666
+power_mw = 5000
+
+[[memory]]
+id = "ddr5r_32_used"
+name = "Tidemark 32 GB DDR5-4800 RDIMM, used"
+description = "The first generation, back from someone's upgrade."
+price = 120
+lead_hours = 4
+used = true
+memory_type = "base:memory_type/ddr5_rdimm"
+capacity_gb = 32
+speed_mt = 4800
+power_mw = 5800
+
+[[memory]]
+id = "ddr5r_64_used"
+name = "Tidemark 64 GB DDR5-4800 RDIMM, used"
+description = "The first generation, back from someone's upgrade."
+price = 235
+lead_hours = 4
+used = true
+memory_type = "base:memory_type/ddr5_rdimm"
+capacity_gb = 64
+speed_mt = 4800
+power_mw = 7800

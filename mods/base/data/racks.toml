@@ -44,3 +44,120 @@ units = 42
 side_slots = 2
 store_units = 14
 sprite = "base:sprite/rack"
+
+[[rack]]
+id = "wall_6"
+name = "Gridiron 6U mini frame"
+description = "A stub of a rack for a switch and a server or two. No side mounts."
+price = 75
+lead_hours = 8
+units = 6
+side_slots = 0
+store_units = 2
+sprite = "base:sprite/rack_open_12"
+
+[[rack]]
+id = "open_24"
+name = "Gridiron 24U open frame"
+description = "Half height, all four sides open."
+price = 215
+lead_hours = 12
+units = 24
+side_slots = 1
+store_units = 4
+sprite = "base:sprite/rack_open_42"
+
+[[rack]]
+id = "open_48"
+name = "Gridiron 48U open frame"
+description = "Six more units on the same floor tile."
+price = 400
+lead_hours = 24
+reputation = 1000
+units = 48
+side_slots = 2
+store_units = 7
+sprite = "base:sprite/rack_open_42"
+
+[[rack]]
+id = "cabinet_12"
+name = "Holdfast 12U cabinet"
+description = "A small cabinet that can pass for office furniture."
+price = 330
+lead_hours = 24
+units = 12
+side_slots = 1
+store_units = 6
+sprite = "base:sprite/rack_cabinet_24"
+
+[[rack]]
+id = "cabinet_48"
+name = "Holdfast 48U cabinet"
+description = "The tall one. Measure the door first."
+price = 1150
+lead_hours = 48
+reputation = 1000
+units = 48
+side_slots = 2
+store_units = 16
+sprite = "base:sprite/rack"
+
+[[rack]]
+id = "keelson_24"
+name = "Keelson 24U wide cabinet"
+description = "A wide half cabinet with room for four side strips."
+price = 950
+lead_hours = 48
+reputation = 1000
+units = 24
+side_slots = 4
+store_units = 12
+sprite = "base:sprite/rack_cabinet_24"
+
+[[rack]]
+id = "keelson_42"
+name = "Keelson 42U wide cabinet"
+description = "Wide enough for four side strips: two circuits, twice over."
+price = 1550
+lead_hours = 48
+reputation = 1000
+units = 42
+side_slots = 4
+store_units = 18
+sprite = "base:sprite/rack"
+
+[[rack]]
+id = "keelson_48"
+name = "Keelson 48U wide cabinet"
+description = "The most a floor tile can hold."
+price = 1900
+lead_hours = 72
+reputation = 2000
+units = 48
+side_slots = 4
+store_units = 20
+sprite = "base:sprite/rack"
+
+[[rack]]
+id = "open_42_used"
+name = "Gridiron 42U open frame, used"
+description = "Straight enough. One side mount has been sawn off."
+price = 150
+lead_hours = 4
+used = true
+units = 42
+side_slots = 1
+store_units = 6
+sprite = "base:sprite/rack_open_42"
+
+[[rack]]
+id = "cabinet_42_used"
+name = "Holdfast 42U cabinet, used"
+description = "Scratched, a door short, and one side mount bent beyond use."
+price = 430
+lead_hours = 4
+used = true
+units = 42
+side_slots = 1
+store_units = 14
+sprite = "base:sprite/rack"

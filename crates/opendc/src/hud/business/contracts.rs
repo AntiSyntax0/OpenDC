@@ -13,6 +13,7 @@ use super::{BUTTON, TALL_ROW, command_button, words};
 use crate::catalog::money;
 use crate::gear::label_of;
 use crate::hud::column::Column;
+use crate::hud::finder;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{duration, fill, name_of};
 use crate::hud::{Action, Hud, World, text_area, wrapped};
@@ -66,13 +67,46 @@ fn pay(strings: &Strings, job: &Job) -> String {
     }
 }
 
-/// What a job is, on one line.
-fn shape(strings: &Strings, job: &Job) -> String {
-    let kind = strings.get(match job.kind {
+/// The name of a kind of job.
+fn kind_name(strings: &Strings, kind: ContractKind) -> String {
+    strings.get(match kind {
         ContractKind::Hosting => "ui.contracts.kind.hosting",
         ContractKind::Batch => "ui.contracts.kind.batch",
         ContractKind::Storage => "ui.contracts.kind.storage",
-    });
+    })
+}
+
+/// What a job is searched, filtered and sorted by. `from` is where it came
+/// from, for one that is on offer.
+fn card(world: &World<'_>, strings: &Strings, job: &Job, from: Option<Source>) -> finder::Card {
+    let mut tags = vec![vec![(job.kind as i64, kind_name(strings, job.kind))]];
+    if let Some(from) = from {
+        let (place, key) = if from == Source::Board {
+            (1, "ui.find.from.board")
+        } else {
+            (0, "ui.find.from.brought")
+        };
+        tags.push(vec![(place, strings.get(key))]);
+    }
+    finder::Card {
+        name: job_name(world, job).to_owned(),
+        words: format!("{} {}", job.client, shape(strings, job)),
+        tags,
+        keys: vec![job.pay.cents()],
+    }
+}
+
+fn job_orders(strings: &Strings) -> [(String, finder::By); 3] {
+    [
+        finder::sort(strings, "listed", finder::By::Given),
+        finder::sort(strings, "name", finder::By::Name),
+        finder::sort(strings, "best_pay", finder::By::High(0)),
+    ]
+}
+
+/// What a job is, on one line.
+fn shape(strings: &Strings, job: &Job) -> String {
+    let kind = kind_name(strings, job.kind);
     if job.kind == ContractKind::Batch {
         let due = duration(strings, u64::from(job.hours) * 60);
         fill(
@@ -484,17 +518,48 @@ impl Hud {
             state.pool = None;
             state.backup = false;
         }
+        let cards: Vec<finder::Card> = offers
+            .iter()
+            .map(|o| card(world, strings, &o.job, Some(o.source)))
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["job", "from"]),
+            sorts: &job_orders(strings),
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "offers",
+            "business.offers.find",
+            list,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(OFFERS);
+            let numbers = shown.iter().map(|&i| Some(offers[i].number));
+            let kept = finder::keep(state.offer, numbers);
+            if kept != state.offer {
+                state.offer = kept;
+                state.percent = 100;
+                state.pool = None;
+                state.backup = false;
+                pass.scroll_to_top(ABOUT);
+            }
+        }
         let chosen = state.offer;
-        let selected = offers.iter().position(|o| Some(o.number) == chosen);
+        let selected = shown.iter().position(|&i| Some(offers[i].number) == chosen);
         let clicked = pass.list(
             OFFERS,
             list,
             TALL_ROW,
-            offers.len(),
-            selected,
-            |pass, i, row, _| {
-                let offer = offers[i];
-                let picked = selected == Some(i);
+            shown.len(),
+            selected.or(Some(usize::MAX)),
+            |pass, at, row, _| {
+                let offer = offers[shown[at]];
+                let picked = selected == Some(at);
                 let colors = row_colors(picked);
                 let mut under = shape(strings, &offer.job);
                 if offer.bid.is_some() {
@@ -506,7 +571,10 @@ impl Hud {
                 tall_row(pass, row, colors, [name, &pay(strings, &offer.job)], &under);
             },
         );
-        if let Some(i) = clicked {
+        if shown.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        if let Some(i) = clicked.map(|i| shown[i]) {
             state.offer = Some(offers[i].number);
             state.percent = 100;
             state.pool = None;
@@ -775,17 +843,48 @@ impl Hud {
         {
             state.contract = Some(contracts[0].number);
         }
+        let cards: Vec<finder::Card> = contracts
+            .iter()
+            .map(|c| card(world, strings, &c.job, None))
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["job"]),
+            sorts: &job_orders(strings),
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "held",
+            "business.held.find",
+            list,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(HELD);
+            let numbers = shown.iter().map(|&i| Some(contracts[i].number));
+            let kept = finder::keep(state.contract, numbers);
+            if kept != state.contract {
+                state.contract = kept;
+                state.ending = None;
+                pass.scroll_to_top(ABOUT);
+            }
+        }
         let chosen = state.contract;
-        let selected = contracts.iter().position(|c| Some(c.number) == chosen);
+        let selected = shown
+            .iter()
+            .position(|&i| Some(contracts[i].number) == chosen);
         let clicked = pass.list(
             HELD,
             list,
             TALL_ROW,
-            contracts.len(),
-            selected,
-            |pass, i, row, _| {
-                let contract = contracts[i];
-                let picked = selected == Some(i);
+            shown.len(),
+            selected.or(Some(usize::MAX)),
+            |pass, at, row, _| {
+                let contract = contracts[shown[at]];
+                let picked = selected == Some(at);
                 let mut colors = row_colors(picked);
                 let (text, warn) = standing(world, strings, contract);
                 if warn && !picked {
@@ -797,7 +896,10 @@ impl Hud {
                 tall_row(pass, row, colors, [name, &pay], &under);
             },
         );
-        if let Some(i) = clicked {
+        if shown.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        if let Some(i) = clicked.map(|i| shown[i]) {
             state.contract = Some(contracts[i].number);
             state.ending = None;
             pass.scroll_to_top(ABOUT);

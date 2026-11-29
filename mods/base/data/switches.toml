@@ -49,3 +49,168 @@ ports = [{ count = 48, speed_mbps = 25000, port = "sfp28" }, { count = 8, speed_
 idle_w = 160
 max_w = 380
 inlets = 2
+
+[[switch]]
+id = "gig_48"
+name = "Tern 48G"
+description = "Forty-eight gigabit copper ports and four SFP+ uplinks. One switch for a full rack."
+price = 690
+lead_hours = 8
+rack_units = 1
+ports = [{ count = 48, speed_mbps = 1000, port = "rj45" }, { count = 4, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 35
+max_w = 70
+inlets = 2
+
+[[switch]]
+id = "plover_8g"
+name = "Plover Mini 8"
+description = "Eight gigabit ports and two SFP+. For a first rack, or a spare."
+price = 110
+lead_hours = 24
+rack_units = 1
+ports = [{ count = 8, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 9
+max_w = 16
+inlets = 1
+
+[[switch]]
+id = "plover_24g"
+name = "Plover 24G"
+description = "The budget twenty-four port. Cheaper, thirstier, slower to arrive, and one power socket."
+price = 250
+lead_hours = 48
+rack_units = 1
+ports = [{ count = 24, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 31
+max_w = 58
+inlets = 1
+
+[[switch]]
+id = "plover_48g"
+name = "Plover 48G"
+description = "Forty-eight gigabit ports on the cheap. Only two uplinks and one supply."
+price = 420
+lead_hours = 48
+rack_units = 1
+ports = [{ count = 48, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 52
+max_w = 104
+inlets = 1
+
+[[switch]]
+id = "plover_24x"
+name = "Plover 24X"
+description = "Ten gigabit on a budget. It hums, and it runs warm."
+price = 1450
+lead_hours = 48
+rack_units = 1
+ports = [{ count = 24, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 88
+max_w = 165
+inlets = 1
+
+[[switch]]
+id = "plover_48y"
+name = "Plover 48Y"
+description = "25 gigabit for less, with fewer uplinks and a bigger appetite."
+price = 6900
+lead_hours = 72
+reputation = 1000
+rack_units = 1
+ports = [{ count = 48, speed_mbps = 25000, port = "sfp28" }, { count = 4, speed_mbps = 100000, port = "qsfp28" }]
+idle_w = 225
+max_w = 500
+inlets = 1
+
+[[switch]]
+id = "aurelian_48g"
+name = "Aurelian Access 48"
+description = "A premium gigabit switch: sips power and has 25 gigabit uplinks."
+price = 1350
+lead_hours = 24
+reputation = 1000
+rack_units = 1
+ports = [{ count = 48, speed_mbps = 1000, port = "rj45" }, { count = 4, speed_mbps = 25000, port = "sfp28" }]
+idle_w = 26
+max_w = 52
+inlets = 2
+
+[[switch]]
+id = "aurelian_24x"
+name = "Aurelian Core 24X"
+description = "Twenty-four SFP+ ports with 100 gigabit uplinks, and very frugal."
+price = 3300
+lead_hours = 24
+reputation = 1000
+rack_units = 1
+ports = [{ count = 24, speed_mbps = 10000, port = "sfp_plus" }, { count = 4, speed_mbps = 100000, port = "qsfp28" }]
+idle_w = 62
+max_w = 140
+inlets = 2
+
+[[switch]]
+id = "tern_32c"
+name = "Tern 32C"
+description = "Thirty-two 100 gigabit ports. The middle of a serious network."
+price = 12500
+lead_hours = 48
+reputation = 2000
+rack_units = 1
+ports = [{ count = 32, speed_mbps = 100000, port = "qsfp28" }]
+idle_w = 190
+max_w = 450
+inlets = 2
+
+[[switch]]
+id = "aurelian_32q"
+name = "Aurelian Spine 32Q"
+description = "Thirty-two 400 gigabit ports. Check the circuit first."
+price = 32000
+lead_hours = 72
+reputation = 4000
+available_from = "2027-03-01"
+rack_units = 1
+ports = [{ count = 32, speed_mbps = 400000, port = "qsfp112" }]
+idle_w = 360
+max_w = 880
+inlets = 2
+
+[[switch]]
+id = "gig_24_used"
+name = "Tern 24G, used"
+description = "Pulled from an office refit. Works, draws more, and one power socket."
+price = 190
+lead_hours = 4
+used = true
+rack_units = 1
+ports = [{ count = 24, speed_mbps = 1000, port = "rj45" }, { count = 4, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 31
+max_w = 60
+inlets = 1
+
+[[switch]]
+id = "gig_48_used"
+name = "Tern 48G, used"
+description = "An older revision with a tired fan. Cheap, and here this afternoon."
+price = 300
+lead_hours = 4
+used = true
+rack_units = 1
+ports = [{ count = 48, speed_mbps = 1000, port = "rj45" }, { count = 4, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 52
+max_w = 98
+inlets = 1
+
+[[switch]]
+id = "ten_48_used"
+name = "Tern 48X, used"
+description = "Three years in someone else's core. The uplinks are 40 gigabit."
+price = 1700
+lead_hours = 4
+used = true
+rack_units = 1
+ports = [{ count = 48, speed_mbps = 10000, port = "sfp_plus" }, { count = 4, speed_mbps = 40000, port = "qsfp28" }]
+idle_w = 165
+max_w = 340
+inlets = 2

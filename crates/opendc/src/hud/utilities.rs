@@ -7,6 +7,7 @@ use opendc_sim::campus::Hookup;
 use opendc_sim::{Command, CommandError, GameState, Money, TICKS_PER_DAY};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
+use super::finder;
 use super::servers::action_button;
 use super::{Action, Hud, Screen, World, text_area, wrapped};
 use crate::catalog::{bandwidth, money};
@@ -191,22 +192,74 @@ impl Hud {
         let registry = world.registry;
         let slot = usize::from(service == Service::Internet);
         let ids = plans(registry, service);
-        let chosen = self.utilities.chosen[slot].min(ids.len().saturating_sub(1));
+        let mut chosen = self.utilities.chosen[slot].min(ids.len().saturating_sub(1));
         let id = WidgetId(PLANS.0, slot as u32);
+        let cards: Vec<finder::Card> = ids
+            .iter()
+            .map(|id| {
+                let named = names(registry, id);
+                let spec = &registry.utility_plan[id].spec;
+                finder::Card {
+                    name: format!("{} {}", named.provider, named.plan),
+                    words: capacity(service, u64::from(spec.capacity)),
+                    tags: vec![vec![(0, named.provider.to_owned())]],
+                    keys: vec![
+                        spec.monthly_fee,
+                        spec.capacity.into(),
+                        spec.uptime_bps.into(),
+                    ],
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(&self.strings, &["provider"]),
+            sorts: &[
+                finder::sort(&self.strings, "listed", finder::By::Given),
+                finder::sort(&self.strings, "cheapest", finder::By::Low(0)),
+                finder::sort(&self.strings, "biggest", finder::By::High(1)),
+                finder::sort(&self.strings, "dependable", finder::By::High(2)),
+            ],
+        };
+        let (name, widget) = if slot == 0 {
+            ("utilities.power", "utilities.find.power")
+        } else {
+            ("utilities.internet", "utilities.find.internet")
+        };
+        let found = finder::find(
+            pass,
+            &self.strings,
+            &mut self.finds,
+            name,
+            widget,
+            list,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(id);
+            chosen = finder::keep(chosen, shown.iter().copied());
+            self.utilities.chosen[slot] = chosen;
+        }
+        let at = shown.iter().position(|&i| i == chosen);
         let clicked = pass.list(
             id,
             list,
             TALL_ROW,
-            ids.len(),
-            Some(chosen),
+            shown.len(),
+            Some(at.unwrap_or(usize::MAX)),
             |pass, i, row, _| {
+                let i = shown[i];
                 let named = names(registry, &ids[i]);
                 let spec = &registry.utility_plan[&ids[i]].spec;
                 let size = capacity(service, u64::from(spec.capacity));
                 tall_row(pass, row, i == chosen, named.provider, named.plan, &size);
             },
         );
-        if let Some(index) = clicked {
+        if shown.is_empty() {
+            finder::nothing(pass, &self.strings, list);
+        }
+        if let Some(index) = clicked.map(|i| shown[i]) {
             self.utilities.chosen[slot] = index;
             pass.scroll_to_top(DETAILS);
         }

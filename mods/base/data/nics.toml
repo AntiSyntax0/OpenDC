@@ -106,3 +106,111 @@ pcie_gen = 5
 low_profile = true
 length_mm = 175
 power_w = 28
+
+[[nic]]
+id = "plover_g2"
+name = "Plover PN-G2"
+description = "Two gigabit ports from the bargain bin."
+price = 28
+lead_hours = 48
+ports = { count = 2, speed_mbps = 1000, port = "rj45" }
+pcie_lanes = 1
+pcie_gen = 2
+low_profile = true
+length_mm = 110
+power_w = 5
+
+[[nic]]
+id = "plover_x2"
+name = "Plover PN-X2"
+description = "Budget dual SFP+. An old chip that runs hot."
+price = 105
+lead_hours = 48
+ports = { count = 2, speed_mbps = 10000, port = "sfp_plus" }
+pcie_lanes = 8
+pcie_gen = 2
+low_profile = true
+length_mm = 160
+power_w = 15
+
+[[nic]]
+id = "aurelian_a2"
+name = "Aurelian NX 25-2"
+description = "Dual 25 gigabit that barely warms up."
+price = 540
+lead_hours = 12
+ports = { count = 2, speed_mbps = 25000, port = "sfp28" }
+pcie_lanes = 8
+pcie_gen = 4
+low_profile = true
+length_mm = 160
+power_w = 10
+
+[[nic]]
+id = "aurelian_a4"
+name = "Aurelian NX 25-4"
+description = "Four 25 gigabit ports on one card."
+price = 940
+lead_hours = 24
+reputation = 1000
+ports = { count = 4, speed_mbps = 25000, port = "sfp28" }
+pcie_lanes = 16
+pcie_gen = 4
+low_profile = true
+length_mm = 170
+power_w = 19
+
+[[nic]]
+id = "qsfp28_1"
+name = "Sablewire C1"
+description = "A single 100 gigabit port."
+price = 500
+lead_hours = 24
+reputation = 1000
+ports = { count = 1, speed_mbps = 100000, port = "qsfp28" }
+pcie_lanes = 16
+pcie_gen = 3
+low_profile = true
+length_mm = 167
+power_w = 16
+
+[[nic]]
+id = "tengbt_4"
+name = "Sablewire T4"
+description = "Four ten gigabit copper ports, and the heat of all four."
+price = 430
+lead_hours = 6
+ports = { count = 4, speed_mbps = 10000, port = "rj45" }
+pcie_lanes = 8
+pcie_gen = 3
+low_profile = true
+length_mm = 170
+power_w = 26
+
+[[nic]]
+id = "sfpp_2_used"
+name = "Sablewire X2, used"
+description = "An earlier revision, tested and wiped."
+price = 55
+lead_hours = 4
+used = true
+ports = { count = 2, speed_mbps = 10000, port = "sfp_plus" }
+pcie_lanes = 8
+pcie_gen = 2
+low_profile = true
+length_mm = 167
+power_w = 13
+
+[[nic]]
+id = "tengbt_2_used"
+name = "Sablewire T2, used"
+description = "The first generation of ten gigabit copper. Bring airflow."
+price = 80
+lead_hours = 4
+used = true
+ports = { count = 2, speed_mbps = 10000, port = "rj45" }
+pcie_lanes = 8
+pcie_gen = 2
+low_profile = true
+length_mm = 167
+power_w = 22

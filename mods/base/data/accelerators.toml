@@ -111,3 +111,78 @@ tdp_w = 600
 ai_score = 3200
 video_score = 300
 aux_power = true
+
+[[accelerator]]
+id = "spark_t4_used"
+name = "Nimbra Spark T4, used"
+description = "Last decade's inference card, off lease."
+price = 420
+lead_hours = 4
+used = true
+pcie_lanes = 8
+pcie_gen = 3
+slots = 1
+low_profile = true
+length_mm = 169
+memory_gb = 16
+idle_w = 10
+tdp_w = 70
+ai_score = 55
+video_score = 60
+aux_power = false
+
+[[accelerator]]
+id = "spark_v100_used"
+name = "Nimbra Spark V100, used"
+description = "Once the one to have. Now merely loud and hungry."
+price = 1350
+lead_hours = 4
+used = true
+pcie_lanes = 16
+pcie_gen = 3
+slots = 2
+low_profile = false
+length_mm = 267
+memory_gb = 32
+idle_w = 38
+tdp_w = 250
+ai_score = 270
+video_score = 90
+aux_power = true
+
+[[accelerator]]
+id = "reel_v2"
+name = "Nimbra Reel V2"
+description = "Twice the video of the first, on the same small card."
+price = 850
+lead_hours = 24
+pcie_lanes = 8
+pcie_gen = 4
+slots = 1
+low_profile = true
+length_mm = 167
+memory_gb = 12
+idle_w = 7
+tdp_w = 55
+ai_score = 25
+video_score = 420
+aux_power = false
+
+[[accelerator]]
+id = "ember_a6"
+name = "Nimbra Ember A6"
+description = "A quicker single-slot inference card."
+price = 3900
+lead_hours = 72
+reputation = 1000
+pcie_lanes = 16
+pcie_gen = 4
+slots = 1
+low_profile = false
+length_mm = 267
+memory_gb = 32
+idle_w = 18
+tdp_w = 165
+ai_score = 390
+video_score = 200
+aux_power = true

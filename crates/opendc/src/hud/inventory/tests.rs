@@ -34,7 +34,13 @@ fn the_inventory_follows_goods_from_order_to_store() {
     assert!(found(&h, Filter::All).is_empty());
 
     let rack: Id = h.registry.rack.keys().next().unwrap().clone();
-    let switch: Id = h.registry.switch.keys().next().unwrap().clone();
+    // One that a new company can buy.
+    let switch: Id = h
+        .registry
+        .switch
+        .iter()
+        .find_map(|(id, s)| (s.spec.listing.reputation == 0).then(|| id.clone()))
+        .unwrap();
     let (cable, length) = h
         .registry
         .cable

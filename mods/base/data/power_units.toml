@@ -192,3 +192,153 @@ regions = ["base:region/na", "base:region/eu"]
 role = "fuel_tank"
 tank_litres = 20000
 store_units = 4
+
+[[power_unit]]
+id = "transformer_300"
+name = "Ironclad 300 kVA pad transformer"
+price = 12800
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "transformer"
+store_units = 2
+kw = 300
+
+[[power_unit]]
+id = "transformer_2500"
+name = "Ironclad 2500 kVA pad transformer"
+price = 69000
+lead_hours = 672
+reputation = 1000
+regions = ["base:region/na", "base:region/eu"]
+role = "transformer"
+store_units = 5
+kw = 2500
+
+[[power_unit]]
+id = "ats_140"
+name = "Switchover 200 A transfer switch"
+price = 4600
+lead_hours = 48
+regions = ["base:region/na", "base:region/eu"]
+role = "transfer_switch"
+store_units = 3
+kw = 140
+
+[[power_unit]]
+id = "ats_560"
+name = "Switchover 800 A transfer switch"
+price = 12800
+lead_hours = 120
+regions = ["base:region/na", "base:region/eu"]
+role = "transfer_switch"
+store_units = 5
+kw = 560
+
+[[power_unit]]
+id = "ups_10"
+name = "Holdfast 10 kVA UPS"
+description = "A small floor UPS: about nine minutes at full load."
+price = 5600
+lead_hours = 48
+regions = ["base:region/na", "base:region/eu"]
+role = "ups"
+store_units = 3
+kw = 10
+battery_wh = 1700
+
+[[power_unit]]
+id = "ups_100"
+name = "Holdfast 100 kVA UPS"
+price = 33000
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "ups"
+store_units = 6
+kw = 100
+battery_wh = 13000
+
+[[power_unit]]
+id = "battery_30"
+name = "Holdfast large battery cabinet"
+description = "Three small cabinets of run time in one."
+price = 12800
+lead_hours = 120
+regions = ["base:region/na", "base:region/eu"]
+role = "battery_cabinet"
+store_units = 6
+battery_wh = 30000
+
+[[power_unit]]
+id = "generator_10"
+name = "Pennant 10 kW diesel generator"
+description = "A small budget set. Slow to be delivered and heavy on fuel."
+price = 5400
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+store_units = 2
+kw = 10
+tank_litres = 80
+idle_ml_per_hour = 800
+full_ml_per_hour = 3900
+
+[[power_unit]]
+id = "generator_100"
+name = "Redline 100 kW diesel generator"
+price = 27500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+store_units = 3
+kw = 100
+tank_litres = 600
+idle_ml_per_hour = 4300
+full_ml_per_hour = 29000
+
+[[power_unit]]
+id = "generator_250"
+name = "Redline 250 kW diesel generator"
+price = 55000
+lead_hours = 504
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+store_units = 5
+kw = 250
+tank_litres = 1200
+idle_ml_per_hour = 10200
+full_ml_per_hour = 69000
+
+[[power_unit]]
+id = "generator_60_used"
+name = "Redline 60 kW diesel generator, used"
+description = "From a closed supermarket. Starts, and drinks."
+price = 9800
+lead_hours = 48
+used = true
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+store_units = 3
+kw = 60
+tank_litres = 400
+idle_ml_per_hour = 3600
+full_ml_per_hour = 22500
+
+[[power_unit]]
+id = "tank_2500"
+name = "Fuel tank, 2,500 litres"
+price = 3600
+lead_hours = 120
+regions = ["base:region/na", "base:region/eu"]
+role = "fuel_tank"
+store_units = 3
+tank_litres = 2500
+
+[[power_unit]]
+id = "tank_10000"
+name = "Fuel tank, 10,000 litres"
+price = 10500
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "fuel_tank"
+store_units = 4
+tank_litres = 10000

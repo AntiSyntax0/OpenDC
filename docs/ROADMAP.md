@@ -80,7 +80,9 @@ Test builds, one after each stage:
        balancing at Expert; the 99.99% agreement; moving utility boxes
 3. [x] Sound effects (8-bit) and music (16-bit style): 18 tracks, a jukebox,
        and music of your own (moved ahead of blueprints)
-4. [ ] Rack blueprints, copy and paste, and bulk cabling
+4. [x] More hardware and business content, a used market, and search, filters
+       and sorting (asked for before blueprints)
+5. [ ] Rack blueprints, copy and paste, and bulk cabling
 
 ## Later milestones
 

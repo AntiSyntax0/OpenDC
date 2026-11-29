@@ -414,3 +414,111 @@ wrong = [
     "Remove the limit entirely",
     "Drop the oldest tables",
 ]
+
+[[ticket]]
+id = "firewall"
+name = "Firewall help"
+products = ["dedicated", "vps"]
+cause = "routine"
+minutes = 15
+due_hours = 8
+weight = 15
+late_penalty = 30
+automate_fee = 450
+automate_monthly = 10
+
+[[ticket.cases]]
+says = "I added a rule and now I cannot reach my own server."
+right = "Use the console to remove the new rule"
+wrong = ["Reinstall their system", "Switch the firewall off for good"]
+
+[[ticket.cases]]
+says = "Can you open a port for my new program?"
+right = "Open only that port, to where it is needed"
+wrong = ["Open every port to be safe", "Tell them ports cannot be changed"]
+
+[[ticket]]
+id = "domain"
+name = "A name that does not resolve"
+products = ["service"]
+roles = ["web", "mail"]
+cause = "routine"
+minutes = 15
+due_hours = 12
+weight = 15
+late_penalty = 25
+automate_fee = 350
+automate_monthly = 5
+
+[[ticket.cases]]
+says = "I moved my domain and the old site still shows."
+right = "Check the records and explain how long they take to spread"
+wrong = ["Copy the old site over the new one", "Restart their service again and again"]
+
+[[ticket.cases]]
+says = "Mail to my domain bounces since yesterday."
+right = "Check the mail records and correct them"
+wrong = ["Create them a new domain", "Raise their disk quota"]
+
+[[ticket]]
+id = "advice"
+name = "Which plan should I take"
+products = ["vps", "service"]
+cause = "routine"
+minutes = 15
+due_hours = 24
+weight = 12
+late_penalty = 15
+
+[[ticket.cases]]
+says = "My site is growing. What should I move to?"
+right = "Look at what they use now and suggest the size that fits"
+wrong = ["Sell them the largest plan", "Tell them to guess and see"]
+
+[[ticket.cases]]
+says = "Do I need backups if the disks are mirrored?"
+right = "Explain that a mirror copies mistakes too"
+wrong = ["Say a mirror is all anyone needs", "Delete the mirror and see"]
+
+[[ticket]]
+id = "swap_part"
+name = "Swap a part they posted"
+products = ["colo"]
+cause = "routine"
+hands_on = true
+minutes = 25
+due_hours = 24
+weight = 20
+late_penalty = 25
+
+[[ticket]]
+id = "visit"
+name = "A visit to their hardware"
+products = ["colo"]
+cause = "routine"
+hands_on = true
+minutes = 40
+due_hours = 48
+weight = 12
+late_penalty = 20
+
+[[ticket]]
+id = "database_copy"
+name = "A copy to test on"
+products = ["service"]
+roles = ["database"]
+cause = "routine"
+minutes = 25
+due_hours = 12
+weight = 15
+late_penalty = 25
+
+[[ticket.cases]]
+says = "Can I have a copy of my database to try an update on?"
+right = "Make a separate copy and give them its own login"
+wrong = ["Let them try it on the live one", "Send the copy to their old email"]
+
+[[ticket.cases]]
+says = "I deleted a table by mistake an hour ago."
+right = "Restore a copy alongside and move the table back"
+wrong = ["Overwrite everything with last month's copy", "Say deleted means deleted"]

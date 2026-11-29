@@ -320,8 +320,38 @@ fn catalog_clicks_change_what_is_shown() {
     // The third category button, then the second part.
     h.click((area.0 + 40, area.1 + 1 + 2 * 12 + 6));
     assert_eq!(h.hud.category, 2);
-    h.click((area.0 + 150, area.1 + 1 + 12 + 6));
+    // The list is under a search box and two rows of filters.
+    let bar = 3 * 16;
+    h.click((area.0 + 150, area.1 + bar + 1 + 12 + 6));
     assert_eq!(h.hud.chosen[2], 1);
+}
+
+#[test]
+fn the_catalog_can_be_searched() {
+    let mut h = Harness::new();
+    Screen::Catalog.open(&mut h.ui);
+    // Every kind of part has the words for its filters and orders.
+    for category in 0..h.hud.categories.len() {
+        h.hud.category = category;
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+
+    h.hud.category = 0;
+    let window = h.ui.window_rect(Screen::Catalog.id()).unwrap();
+    let wanted = h.hud.categories[0].parts.len() - 1;
+    let name = h.hud.categories[0].parts[wanted].name.clone();
+    // The search box is at the top of the list.
+    h.click((window.x + 4 + 130, window.y + 16 + 7));
+    h.pass(Event::Idle, 0);
+    assert!(h.ui.typing());
+    for c in name.chars() {
+        h.pass(Event::Type(c), 0);
+    }
+    h.pass(Event::Idle, 0);
+    // What is chosen follows what is still in the list.
+    let chosen = &h.hud.categories[0].parts[h.hud.chosen[0]].name;
+    assert!(chosen.contains(&name), "{chosen} for {name}");
 }
 
 #[test]

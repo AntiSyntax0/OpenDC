@@ -163,8 +163,11 @@ below.
 
 Parts for sale also have `price` (whole currency units) and may have
 `available_from` and `available_until` (`YYYY-MM-DD`), `reputation` (needed to
-buy it) and `lead_hours` (delivery time, 8 if left out; the slowest part of a
-server sets the date). Servers can only be ordered while their parts are on sale.
+buy it), `lead_hours` (delivery time, 8 if left out; the slowest part of a
+server sets the date) and `used` (`true` marks refurbished gear, which the lists
+can filter by; it changes nothing else, so give it its own price, delivery time
+and figures). The first word of a part's name is taken as its maker in the Maker
+filter, except for cables, breakers and power plant. Servers can only be ordered while their parts are on sale.
 Suppliers will not sell a part
 with a `reputation` to a company whose name is not that good yet. Every
 `reputation` and `min_reputation` counts the points of all levels, 1,000 to a

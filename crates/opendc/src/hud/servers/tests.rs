@@ -218,7 +218,9 @@ fn a_new_design_goes_case_then_board_then_parts() {
     assert_eq!(builder(&h).stage, Stage::Case);
     // The first case offered, then "Use this case".
     draw(&mut h);
-    let first_row = (x + 40, y + 19 + 13 + 15 + 8);
+    // Under the sort buttons, a search box and a row of filters.
+    let bar = 2 * 16;
+    let first_row = (x + 40, y + 19 + 13 + 15 + bar + 8);
     click(&mut h, first_row);
     let use_it = (window.right() - 60, foot);
     click(&mut h, use_it);
@@ -237,7 +239,7 @@ fn a_new_design_goes_case_then_board_then_parts() {
 
     // The cheapest processor that fits, then "Fit".
     draw(&mut h);
-    click(&mut h, (x + 40, y + 19 + 41 + 15 + 8));
+    click(&mut h, (x + 40, y + 19 + 41 + 15 + bar + 8));
     let fit = (x + 26, window.bottom() - 4 - BUTTON - 3 - BUTTON / 2);
     click(&mut h, fit);
     assert_eq!(design(&h).parts().len(), 1);
@@ -406,6 +408,8 @@ mod pictures {
         let layouts: Vec<_> = registry
             .motherboard
             .iter()
+            // A refurbished board is the same board.
+            .filter(|(_, b)| !(b.spec.listing.used && b.name.ends_with(", used")))
             .map(|(id, b)| {
                 let layout = b.spec.item.layout.as_ref();
                 let layout = layout.unwrap_or_else(|| panic!("{id} has no layout"));

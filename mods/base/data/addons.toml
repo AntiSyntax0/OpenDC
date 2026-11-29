@@ -45,3 +45,22 @@ products = ["colo"]
 market_cents = 2000
 cost_cents = 500
 ticket_percent = 200
+
+[[addon]]
+id = "snapshots"
+name = "Snapshots"
+description = "Quick copies of the client's system to roll back to. They take some room on a storage pool."
+products = ["dedicated", "vps"]
+market_cents = 300
+cost_cents = 60
+backup_percent = 30
+
+[[addon]]
+id = "priority"
+name = "Priority support"
+description = "Their tickets are owed twice as soon, and sour them twice as much when late."
+products = ["dedicated", "vps", "service"]
+market_cents = 1200
+cost_cents = 150
+due_percent = 50
+penalty_percent = 200

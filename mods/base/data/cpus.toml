@@ -2,6 +2,7 @@
 
 [[cpu]]
 id = "bedrock_2420"
+used = true
 name = "Meridian Bedrock 2420"
 description = "Six old cores for very little money."
 price = 24
@@ -23,6 +24,7 @@ compute_score = 62
 
 [[cpu]]
 id = "bedrock_2650"
+used = true
 name = "Meridian Bedrock 2650"
 description = "Eight cores that have already had one career."
 price = 38
@@ -44,6 +46,7 @@ compute_score = 84
 
 [[cpu]]
 id = "bedrock_2690"
+used = true
 name = "Meridian Bedrock 2690"
 description = "Ten cores from the top of an old range. It runs warm."
 price = 70
@@ -390,3 +393,256 @@ max_sockets = 2
 pcie_lanes = 128
 pcie_gen = 5
 compute_score = 2350
+
+[[cpu]]
+id = "bedrock_2630l"
+name = "Meridian Bedrock 2630L"
+description = "The low voltage one. Slower, and easier on the meter."
+price = 31
+lead_hours = 4
+available_from = "2013-09-01"
+socket = "base:socket/m20"
+cores = 8
+threads = 16
+base_mhz = 2000
+boost_mhz = 2500
+idle_w = 24
+tdp_w = 60
+memory_types = ["base:memory_type/ddr3_rdimm"]
+memory_channels = 4
+max_sockets = 2
+pcie_lanes = 40
+pcie_gen = 3
+compute_score = 66
+used = true
+
+[[cpu]]
+id = "bedrock_2697"
+name = "Meridian Bedrock 2697 v2"
+description = "The old flagship. Twelve cores of pure heat."
+price = 105
+lead_hours = 4
+available_from = "2013-09-01"
+socket = "base:socket/m20"
+cores = 12
+threads = 24
+base_mhz = 2700
+boost_mhz = 3500
+idle_w = 45
+tdp_w = 135
+memory_types = ["base:memory_type/ddr3_rdimm"]
+memory_channels = 4
+max_sockets = 2
+pcie_lanes = 40
+pcie_gen = 3
+compute_score = 122
+used = true
+
+[[cpu]]
+id = "foothill_3204"
+name = "Meridian Foothill 3204"
+description = "Six modest cores for a machine that mostly waits."
+price = 60
+lead_hours = 6
+available_from = "2019-04-01"
+socket = "base:socket/m36"
+cores = 6
+threads = 6
+base_mhz = 1900
+boost_mhz = 1900
+idle_w = 20
+tdp_w = 85
+memory_types = ["base:memory_type/ddr4_rdimm"]
+memory_channels = 6
+max_sockets = 2
+pcie_lanes = 48
+pcie_gen = 3
+compute_score = 54
+
+[[cpu]]
+id = "foothill_5220t"
+name = "Meridian Foothill 5220T"
+description = "Eighteen cores held to a tight power limit."
+price = 270
+lead_hours = 6
+available_from = "2019-04-01"
+socket = "base:socket/m36"
+cores = 18
+threads = 36
+base_mhz = 1900
+boost_mhz = 3900
+idle_w = 26
+tdp_w = 105
+memory_types = ["base:memory_type/ddr4_rdimm"]
+memory_channels = 6
+max_sockets = 2
+pcie_lanes = 48
+pcie_gen = 3
+compute_score = 232
+
+[[cpu]]
+id = "foothill_8260_used"
+name = "Meridian Foothill 8260, used"
+description = "Twenty-four cores off lease."
+price = 360
+lead_hours = 4
+available_from = "2019-04-01"
+socket = "base:socket/m36"
+cores = 24
+threads = 48
+base_mhz = 2400
+boost_mhz = 3900
+idle_w = 44
+tdp_w = 165
+memory_types = ["base:memory_type/ddr4_rdimm"]
+memory_channels = 6
+max_sockets = 2
+pcie_lanes = 48
+pcie_gen = 3
+compute_score = 345
+used = true
+
+[[cpu]]
+id = "sprig_480t"
+name = "Meridian Sprig 480T"
+description = "Eight cores that stay cool, at some cost in speed."
+price = 365
+lead_hours = 6
+socket = "base:socket/m17"
+cores = 8
+threads = 16
+base_mhz = 2800
+boost_mhz = 5200
+idle_w = 8
+tdp_w = 65
+memory_types = ["base:memory_type/ddr5_udimm"]
+memory_channels = 2
+max_sockets = 1
+pcie_lanes = 24
+pcie_gen = 5
+compute_score = 198
+
+[[cpu]]
+id = "sprig_4160"
+name = "Meridian Sprig 4160"
+description = "Sixteen cores on the entry platform."
+price = 720
+lead_hours = 6
+socket = "base:socket/m17"
+cores = 16
+threads = 32
+base_mhz = 3400
+boost_mhz = 5400
+idle_w = 17
+tdp_w = 170
+memory_types = ["base:memory_type/ddr5_udimm"]
+memory_channels = 2
+max_sockets = 1
+pcie_lanes = 24
+pcie_gen = 5
+compute_score = 415
+reputation = 1000
+
+[[cpu]]
+id = "ridgeline_4410"
+name = "Meridian Ridgeline 4410"
+description = "The entry to the mainstream platform."
+price = 420
+lead_hours = 6
+socket = "base:socket/m47"
+cores = 12
+threads = 24
+base_mhz = 2000
+boost_mhz = 3700
+idle_w = 36
+tdp_w = 135
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 232
+
+[[cpu]]
+id = "ridgeline_6542"
+name = "Meridian Ridgeline 6542Y"
+description = "Twenty-four fast cores."
+price = 2100
+lead_hours = 6
+socket = "base:socket/m47"
+cores = 24
+threads = 48
+base_mhz = 2900
+boost_mhz = 4100
+idle_w = 55
+tdp_w = 250
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 655
+reputation = 1000
+
+[[cpu]]
+id = "rook_9124"
+name = "Corvid Rook 9124"
+description = "Sixteen cores and all the memory channels, on a budget."
+price = 850
+lead_hours = 6
+socket = "base:socket/cv6"
+cores = 16
+threads = 32
+base_mhz = 3000
+boost_mhz = 3700
+idle_w = 50
+tdp_w = 200
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 440
+
+[[cpu]]
+id = "rook_9354"
+name = "Corvid Rook 9354"
+description = "Thirty-two quick cores."
+price = 2300
+lead_hours = 6
+socket = "base:socket/cv6"
+cores = 32
+threads = 64
+base_mhz = 3250
+boost_mhz = 3800
+idle_w = 62
+tdp_w = 280
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 920
+reputation = 1000
+
+[[cpu]]
+id = "rook_9754"
+name = "Corvid Rook 9754"
+description = "One hundred and twenty-eight small cores for a great many tenants."
+price = 8900
+reputation = 3000
+lead_hours = 24
+socket = "base:socket/cv6"
+cores = 128
+threads = 256
+base_mhz = 2250
+boost_mhz = 3100
+idle_w = 95
+tdp_w = 360
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 2200
+available_from = "2027-01-01"

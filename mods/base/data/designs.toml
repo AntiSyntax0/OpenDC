@@ -77,3 +77,64 @@ parts = [
     { slot = "m2_slot", part = "base:drive/m2_480" },
     { slot = "psu", part = "base:psu/crps_800", count = 2 },
 ]
+
+[[server_design]]
+id = "used_host"
+name = "Refurbished virtual host"
+description = "Second hand parts that arrive the same day. Plenty of memory for the money, and a bigger power bill."
+chassis = "base:chassis/r104_used"
+board = "base:motherboard/tern_m36s_used"
+parts = [
+    { slot = "cpu", part = "base:cpu/foothill_6248" },
+    { slot = "cooler", part = "base:cooler/m36_1u" },
+    { slot = "memory", part = "base:memory/ddr4r_32_used", count = 6 },
+    { slot = "m2_slot", part = "base:drive/m2_480" },
+    { slot = "lff_bay", part = "base:drive/hdd_ent_4t_used", count = 4 },
+    { slot = "psu", part = "base:psu/crps_800_used", count = 2 },
+]
+
+[[server_design]]
+id = "entry"
+name = "Entry dedicated server"
+description = "A modern single-socket machine for renting out whole. Frugal and quick."
+chassis = "base:chassis/r104"
+board = "base:motherboard/tern_m17a"
+parts = [
+    { slot = "cpu", part = "base:cpu/sprig_360" },
+    { slot = "cooler", part = "base:cooler/m17_1u" },
+    { slot = "memory", part = "base:memory/ddr5u_16", count = 2 },
+    { slot = "m2_slot", part = "base:drive/m2_ent_480", count = 2 },
+    { slot = "psu", part = "base:psu/crps_550", count = 2 },
+]
+
+[[server_design]]
+id = "inference"
+name = "Inference server"
+description = "Two accelerator cards in a 2U case, for the AI work that pays."
+chassis = "base:chassis/r212"
+board = "base:motherboard/ostrel_m47s"
+parts = [
+    { slot = "cpu", part = "base:cpu/ridgeline_5412" },
+    { slot = "cooler", part = "base:cooler/m47_2u" },
+    { slot = "memory", part = "base:memory/ddr5r_32", count = 8 },
+    { slot = "card", part = "base:accelerator/ember_a4", count = 2 },
+    { slot = "m2_slot", part = "base:drive/m2_ent_1t9", count = 2 },
+    { slot = "psu", part = "base:psu/crps_1300", count = 2 },
+]
+
+[[server_design]]
+id = "bulk"
+name = "Bulk storage server"
+description = "Twenty-four large disks, with twelve bays left to grow into."
+chassis = "base:chassis/s436"
+board = "base:motherboard/tern_m36s"
+parts = [
+    { slot = "cpu", part = "base:cpu/foothill_4210" },
+    { slot = "cooler", part = "base:cooler/m36_1u" },
+    { slot = "memory", part = "base:memory/ddr4r_16", count = 6 },
+    { slot = "card", part = "base:controller/hba_24" },
+    { slot = "card", part = "base:nic/sfpp_2" },
+    { slot = "lff_bay", part = "base:drive/hdd_sata_ent_12t", count = 24 },
+    { slot = "m2_slot", part = "base:drive/m2_480" },
+    { slot = "psu", part = "base:psu/crps_800", count = 2 },
+]

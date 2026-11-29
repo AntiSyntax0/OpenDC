@@ -11,6 +11,7 @@ use opendc_ui::{Pass, Rect, WidgetId, theme};
 use super::{BUTTON, TALL_ROW, command_button, words};
 use crate::catalog::{bandwidth, money, parse_money, quantity};
 use crate::hud::column::Column;
+use crate::hud::finder;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{fill, name_of};
 use crate::hud::{Action, Hud, World};
@@ -691,18 +692,71 @@ impl Hud {
 
         let list = Rect::new(area.x, area.y, LIST, area.h - BUTTON - 2);
         let plans = business.plans();
+        let cards: Vec<finder::Card> = plans
+            .iter()
+            .map(|plan| {
+                let terms = &plan.terms;
+                let on = if terms.on_sale {
+                    (0, "ui.find.on_sale")
+                } else {
+                    (1, "ui.find.off_sale")
+                };
+                finder::Card {
+                    name: terms.name.clone(),
+                    words: words::kind(
+                        world.registry,
+                        strings,
+                        terms.product,
+                        terms.service.as_ref(),
+                    ),
+                    tags: vec![
+                        vec![(terms.product as i64, words::product(strings, terms.product))],
+                        vec![(on.0, strings.get(on.1))],
+                    ],
+                    keys: vec![
+                        terms.price.cents(),
+                        business.subscribers(plan.number) as i64,
+                    ],
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["product", "state"]),
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+                finder::sort(strings, "cheapest", finder::By::Low(0)),
+                finder::sort(strings, "dearest", finder::By::High(0)),
+                finder::sort(strings, "clients", finder::By::High(1)),
+            ],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "plans",
+            "business.plans.find",
+            list,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(PLANS);
+        }
         let selected = state
             .draft
             .as_ref()
             .filter(|_| !adding)
-            .and_then(|d| plans.iter().position(|p| p.number == d.number));
+            .and_then(|d| shown.iter().position(|&i| plans[i].number == d.number));
         let clicked = pass.list(
             PLANS,
             list,
             TALL_ROW,
-            plans.len(),
+            shown.len(),
             Some(selected.unwrap_or(usize::MAX)),
-            |pass, i, row, _| {
+            |pass, at, row, _| {
+                let i = shown[at];
                 let terms = &plans[i].terms;
                 let count = business.subscribers(plans[i].number).to_string();
                 let what = words::kind(
@@ -718,11 +772,14 @@ impl Hud {
                 };
                 let under = fill(strings, key, &[&what, &count]);
                 let price = money(terms.price);
-                let colors = row_colors(selected == Some(i));
+                let colors = row_colors(selected == Some(at));
                 tall_row(pass, row, colors, [&terms.name, &price], &under);
             },
         );
-        if let Some(i) = clicked {
+        if shown.is_empty() && !plans.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        if let Some(i) = clicked.map(|i| shown[i]) {
             state.open(plans[i].number);
             pass.scroll_to_top(FIELDS);
         }
@@ -759,15 +816,60 @@ impl Hud {
         if templates.is_empty() {
             return;
         }
-        let chosen = state.template.min(templates.len() - 1);
-        let list = Rect::new(area.x, area.y, area.w - SIDE - 4, area.h);
+        let mut chosen = state.template.min(templates.len() - 1);
+        let column_of_plans = Rect::new(area.x, area.y, area.w - SIDE - 4, area.h);
+        let cards: Vec<finder::Card> = templates
+            .iter()
+            .map(|&(id, product, price)| {
+                let Some(terms) = template_terms(world, id) else {
+                    return finder::Card::default();
+                };
+                finder::Card {
+                    name: terms.name.clone(),
+                    words: format!(
+                        "{} {}",
+                        words::kind(world.registry, strings, product, terms.service.as_ref()),
+                        words::size(strings, product, &terms.size),
+                    ),
+                    tags: vec![vec![(product as i64, words::product(strings, product))]],
+                    keys: vec![price],
+                }
+            })
+            .collect();
+        let bar = finder::Bar {
+            filters: &finder::names(strings, &["product"]),
+            sorts: &[
+                finder::sort(strings, "listed", finder::By::Given),
+                finder::sort(strings, "name", finder::By::Name),
+                finder::sort(strings, "cheapest", finder::By::Low(0)),
+                finder::sort(strings, "dearest", finder::By::High(0)),
+            ],
+        };
+        let found = finder::find(
+            pass,
+            strings,
+            &mut self.finds,
+            "templates",
+            "business.templates.find",
+            column_of_plans,
+            &bar,
+            &cards,
+        );
+        let (shown, list) = (found.shown, found.rest);
+        if found.changed {
+            pass.scroll_to_top(TEMPLATES);
+            chosen = finder::keep(chosen, shown.iter().copied());
+            state.template = chosen;
+        }
+        let at = shown.iter().position(|&i| i == chosen);
         let clicked = pass.list(
             TEMPLATES,
             list,
             TALL_ROW,
-            templates.len(),
-            Some(chosen),
+            shown.len(),
+            Some(at.unwrap_or(usize::MAX)),
             |pass, i, row, _| {
+                let i = shown[i];
                 let Some(terms) = template_terms(world, templates[i].0) else {
                     return;
                 };
@@ -777,7 +879,10 @@ impl Hud {
                 tall_row(pass, row, colors, [&terms.name, &price], &under);
             },
         );
-        if let Some(i) = clicked {
+        if shown.is_empty() {
+            finder::nothing(pass, strings, list);
+        }
+        if let Some(i) = clicked.map(|i| shown[i]) {
             state.template = i;
         }
         let Some(mut terms) = template_terms(world, templates[chosen].0) else {
@@ -785,7 +890,7 @@ impl Hud {
         };
         terms.pool = suitable_pools(world, &terms).first().copied();
         terms.name = unused_name(world, &terms.name);
-        let x = list.right() + 4;
+        let x = column_of_plans.right() + 4;
         let mut column = Column::new(Rect::new(x, area.y, area.right() - x, area.h));
         column.text(pass, &terms.name, theme::HEADING);
         let what = words::kind(

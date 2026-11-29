@@ -70,7 +70,7 @@ fn has_every_sort_of_cable_tray() {
 #[test]
 fn has_a_broad_catalog() {
     let count = registry().part_count();
-    assert!((95..=260).contains(&count), "{count} parts");
+    assert!((95..=500).contains(&count), "{count} parts");
 }
 
 /// Every CPU must be usable in at least one complete, compatible server.
