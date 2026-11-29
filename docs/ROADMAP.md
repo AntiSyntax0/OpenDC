@@ -78,8 +78,9 @@ Test builds, one after each stage:
 2. [x] Upkeep by your technician or by service contract, with failures when it
        is skipped and test runs that find them early; cable faults; manual phase
        balancing at Expert; the 99.99% agreement; moving utility boxes
-3. [ ] Rack blueprints, copy and paste, and bulk cabling
-4. [ ] Sound effects (8-bit) and music (16-bit style)
+3. [x] Sound effects (8-bit) and music (16-bit style): 18 tracks, a jukebox,
+       and music of your own (moved ahead of blueprints)
+4. [ ] Rack blueprints, copy and paste, and bulk cabling
 
 ## Later milestones
 

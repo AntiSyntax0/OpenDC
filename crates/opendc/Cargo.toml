@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 anyhow.workspace = true
 log.workspace = true
+opendc-audio.workspace = true
 opendc-data.workspace = true
 opendc-render.workspace = true
 opendc-sim.workspace = true

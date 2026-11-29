@@ -2,6 +2,7 @@
 //! outlasts updates. The game that wrote a file may be newer or older than the
 //! one that reads it, so anything not understood is passed over.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -58,6 +59,7 @@ pub struct Settings {
     /// A folder of the player's choosing for saves, such as one that is kept
     /// in step between computers.
     pub saves_folder: Option<String>,
+    pub sound: SoundSettings,
     /// Which mods are wanted.
     pub mods: Choice,
     pub updates: UpdateSettings,
@@ -74,9 +76,103 @@ impl Default for Settings {
             currency: None,
             units: None,
             saves_folder: None,
+            sound: SoundSettings::default(),
             mods: Choice::default(),
             updates: UpdateSettings::default(),
         }
+    }
+}
+
+/// How loud the game is, and what is heard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoundSettings {
+    /// Volumes from 0 to 100.
+    pub music: u8,
+    pub effects: u8,
+    /// Everything is silent.
+    pub muted: bool,
+    pub music_on: bool,
+    pub effects_on: bool,
+    pub shuffle: bool,
+    /// Kinds of music that are left out, by name.
+    pub moods_off: BTreeSet<String>,
+    /// Tracks that are left out, by key.
+    pub tracks_off: BTreeSet<String>,
+    /// Kinds of effects that are left out, by name.
+    pub effects_off: BTreeSet<String>,
+}
+
+impl Default for SoundSettings {
+    /// Everything on, and quietly.
+    fn default() -> Self {
+        Self {
+            music: 40,
+            effects: 40,
+            muted: false,
+            music_on: true,
+            effects_on: true,
+            shuffle: true,
+            moods_off: BTreeSet::new(),
+            tracks_off: BTreeSet::new(),
+            effects_off: BTreeSet::new(),
+        }
+    }
+}
+
+impl SoundSettings {
+    fn read(table: &toml::Table) -> Self {
+        let mut sound = Self::default();
+        let volume = |key: &str, usual: u8| {
+            let found = table.get(key).and_then(toml::Value::as_integer);
+            found.map_or(usual, |v| v.clamp(0, 100) as u8)
+        };
+        sound.music = volume("music", sound.music);
+        sound.effects = volume("effects", sound.effects);
+        let switch = |key: &str, usual: bool| {
+            let found = table.get(key).and_then(toml::Value::as_bool);
+            found.unwrap_or(usual)
+        };
+        sound.muted = switch("muted", sound.muted);
+        sound.music_on = switch("music_on", sound.music_on);
+        sound.effects_on = switch("effects_on", sound.effects_on);
+        sound.shuffle = switch("shuffle", sound.shuffle);
+        let list = |key: &str| {
+            let found = table.get(key).and_then(toml::Value::as_array);
+            let texts = found.into_iter().flatten().filter_map(toml::Value::as_str);
+            texts.map(str::to_owned).collect()
+        };
+        sound.moods_off = list("moods_off");
+        sound.tracks_off = list("tracks_off");
+        sound.effects_off = list("effects_off");
+        sound
+    }
+
+    fn write(&self) -> toml::Table {
+        let mut table = toml::Table::new();
+        table.insert("music".into(), i64::from(self.music).into());
+        table.insert("effects".into(), i64::from(self.effects).into());
+        table.insert("muted".into(), self.muted.into());
+        table.insert("music_on".into(), self.music_on.into());
+        table.insert("effects_on".into(), self.effects_on.into());
+        table.insert("shuffle".into(), self.shuffle.into());
+        for (key, set) in [
+            ("moods_off", &self.moods_off),
+            ("tracks_off", &self.tracks_off),
+            ("effects_off", &self.effects_off),
+        ] {
+            let texts = set.iter().map(|t| t.as_str().into()).collect();
+            table.insert(key.into(), toml::Value::Array(texts));
+        }
+        table
+    }
+
+    /// The volumes in force, music then effects.
+    pub fn volumes(&self) -> (u8, u8) {
+        let heard = |on: bool, volume: u8| if on && !self.muted { volume } else { 0 };
+        (
+            heard(self.music_on, self.music),
+            heard(self.effects_on, self.effects),
+        )
     }
 }
 
@@ -128,6 +224,9 @@ impl Settings {
         {
             settings.saves_folder = Some(path.to_owned());
         }
+        if let Some(sound) = table.get("sound").and_then(toml::Value::as_table) {
+            settings.sound = SoundSettings::read(sound);
+        }
         if let Some(mods) = table.get("mods").and_then(toml::Value::as_table) {
             let list = |key: &str| {
                 let found = mods.get(key).and_then(toml::Value::as_array);
@@ -173,6 +272,9 @@ impl Settings {
         }
         if let Some(path) = &self.saves_folder {
             table.insert("saves_folder".into(), path.as_str().into());
+        }
+        if self.sound != SoundSettings::default() {
+            table.insert("sound".into(), self.sound.write().into());
         }
         if self.mods != Choice::default() {
             let list = |ids: &mut dyn Iterator<Item = &String>| {
@@ -228,6 +330,17 @@ mod tests {
             currency: Some("base:currency/eur".into()),
             units: Some(Units::Imperial),
             saves_folder: Some(r"G:\My Drive\OpenDC saves".into()),
+            sound: SoundSettings {
+                music: 70,
+                effects: 10,
+                muted: true,
+                music_on: false,
+                effects_on: false,
+                shuffle: false,
+                moods_off: ["funk".to_owned()].into(),
+                tracks_off: ["Load Test".to_owned()].into(),
+                effects_off: ["alerts".to_owned()].into(),
+            },
             mods: Choice {
                 on: ["painted-walls".to_owned()].into(),
                 off: ["mine".to_owned()].into(),

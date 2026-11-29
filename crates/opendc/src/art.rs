@@ -36,6 +36,7 @@ pub struct TrayLook {
 /// Toolbar icons.
 #[derive(Clone, Copy)]
 pub struct Icons {
+    pub music: SpriteId,
     pub pause: SpriteId,
     pub speeds: [SpriteId; 3],
     pub catalog: SpriteId,
@@ -60,7 +61,7 @@ pub struct Icons {
     pub problems: SpriteId,
 }
 
-const ICON_NAMES: [&str; 24] = [
+const ICON_NAMES: [&str; 25] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -85,6 +86,7 @@ const ICON_NAMES: [&str; 24] = [
     "help",
     "inventory",
     "problems",
+    "music",
 ];
 
 /// The roles of the power chain, in the order they are numbered.
@@ -434,7 +436,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         })
         .collect();
 
-    let icons: [usize; 24] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    let icons: [usize; 25] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -570,6 +572,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         help,
         inventory,
         problems,
+        music,
     ] = rest;
     let glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
@@ -610,6 +613,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             help,
             inventory,
             problems,
+            music,
         },
     };
     Ok(Art {

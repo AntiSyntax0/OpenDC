@@ -13,6 +13,7 @@ pub(super) struct Harness {
     pub registry: Registry,
     pub clock: Clock,
     tool: Option<Tool>,
+    jukebox: crate::audio::Jukebox,
 }
 
 impl Harness {
@@ -33,11 +34,17 @@ impl Harness {
             registry,
             clock,
             tool: None,
+            jukebox: Default::default(),
         }
+    }
+
+    fn sound(&self) -> crate::settings::SoundSettings {
+        Default::default()
     }
 
     pub fn pass(&mut self, event: Event, now: u64) -> Vec<Action> {
         let info = Info {
+            jukebox: self.jukebox.clone(),
             date: "2027-01-01   08:00".into(),
             cash: "$40,000".into(),
             complexity: Default::default(),
@@ -155,6 +162,45 @@ fn every_window_has_all_of_its_text() {
         h.tool = Some(tool);
         h.pass(Event::Idle, 0);
     }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_jukebox_has_all_of_its_text_and_changes_the_sound() {
+    let mut h = Harness::new();
+    h.jukebox = crate::audio::Desk::open(Vec::new(), Some("/music".as_ref()), &h.sound(), true)
+        .view(&h.sound());
+    Screen::Music.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    let window = h.ui.window_rect(Screen::Music.id()).unwrap();
+    let area = (window.x + 4, window.y + 16);
+    // Shuffle is at the right of the deck, and it is on to begin with.
+    let actions = h.click((window.right() - 40, area.1 + 19 + 13 + 7));
+    let [Action::SetSound(sound)] = &actions[..] else {
+        panic!("{actions:?}");
+    };
+    assert!(!sound.shuffle);
+    // The first kind of music.
+    let actions = h.click((area.0 + 30, area.1 + 19 + 13 + 18 + 7));
+    let [Action::SetSound(sound)] = &actions[..] else {
+        panic!("{actions:?}");
+    };
+    assert!(sound.moods_off.contains("jazz"));
+    // The first track, and then playing it.
+    h.click((area.0 + 40, area.1 + 19 + 13 + 36 + 6));
+    let bottom = window.bottom() - 4 - (15 + 3 + 2 * 9 + 2) + 3 + 7;
+    assert_eq!(
+        h.click((area.0 + 40, bottom)),
+        [Action::Jukebox(crate::audio::Deck::Play(0))]
+    );
+    // The other tab turns all sound off.
+    h.click((area.0 + 102 + 40, area.1 + 7));
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    let actions = h.click((area.0 + 110 + 46 + 20, area.1 + 19 + 2 + 7));
+    let [Action::SetSound(sound)] = &actions[..] else {
+        panic!("{actions:?}");
+    };
+    assert!(sound.muted);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 

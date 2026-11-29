@@ -7,6 +7,7 @@ mod column;
 pub mod inventory;
 mod mods;
 mod monitor;
+mod music;
 mod new_game;
 mod pointing;
 mod power;
@@ -33,11 +34,13 @@ use opendc_sim::{Command, CommandError, GameState, Money, Quote};
 use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
 
 use crate::art::Interface;
+use crate::audio::{Deck, Jukebox};
 use crate::catalog::{self, Category};
 use crate::clock::Speed;
 use crate::locale::Units;
 use crate::mods::Choice;
 use crate::scene::WallMode;
+use crate::settings::SoundSettings;
 use crate::settings::{SCALE_STEP, TurnWith, nearest_scale};
 use crate::strings::Strings;
 use crate::tools::Tool;
@@ -111,10 +114,12 @@ pub enum Screen {
     Why,
     /// How a server's drives are set up.
     Arrays,
+    /// The jukebox, and how loud things are.
+    Music,
 }
 
 impl Screen {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -134,6 +139,7 @@ impl Screen {
         Self::Problems,
         Self::Why,
         Self::Arrays,
+        Self::Music,
     ];
 
     pub fn id(self) -> WindowId {
@@ -162,6 +168,7 @@ impl Screen {
             Self::Problems => (470, 270),
             Self::Why => (420, 290),
             Self::Arrays => (470, 268),
+            Self::Music => (340, 276),
         }
     }
 
@@ -186,6 +193,7 @@ impl Screen {
             Self::Problems => "problems",
             Self::Why => "why",
             Self::Arrays => "arrays",
+            Self::Music => "music",
         }
     }
 
@@ -269,11 +277,15 @@ pub enum Action {
     KeepScale,
     RevertScale,
     Update(UpdateAction),
+    /// Changes how the game sounds.
+    SetSound(SoundSettings),
+    Jukebox(Deck),
     Quit,
 }
 
 /// The state of the game that the interface shows.
 pub struct Info {
+    pub jukebox: Jukebox,
     pub date: String,
     pub cash: String,
     pub complexity: Complexity,
@@ -340,6 +352,7 @@ pub struct Hud {
     arrays: arrays::ArraysState,
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
+    music: music::MusicState,
     tutorial: tutorial::TutorialState,
     pub updates: updates::UpdatesState,
     /// What is in the box for the size of the interface, and whether it was
@@ -422,6 +435,7 @@ impl Hud {
             business: business::BusinessState::default(),
             saves: saves::SavesState::playing(registry.fingerprint(), &outcome.report),
             tutorial: tutorial::TutorialState::default(),
+            music: music::MusicState::default(),
             updates: updates::UpdatesState::default(),
             scale_text: String::new(),
             scale_typed: false,
@@ -496,6 +510,7 @@ impl Hud {
                 Screen::Saves => self.saves_window(pass, &mut actions),
                 Screen::Tutorial => self.tutorial_window(pass, &mut actions),
                 Screen::Arrays => self.arrays_window(pass, world, &mut actions),
+                Screen::Music => self.music_window(pass, info, &mut actions),
             }
         }
         self.show_arrays(&mut actions);
@@ -637,6 +652,11 @@ impl Hud {
                     (Action::Toggle(Screen::Settings), false),
                 ),
                 (
+                    icons.music,
+                    "ui.tool.music",
+                    (Action::Toggle(Screen::Music), false),
+                ),
+                (
                     icons.saves,
                     "ui.tool.saves",
                     (Action::Toggle(Screen::Saves), false),
@@ -677,7 +697,9 @@ impl Hud {
         let mut number = 0;
         for group in groups {
             for (icon, tip, (action, on)) in group {
-                if self.demo && *action == Action::Toggle(Screen::Saves) {
+                // The demo has nowhere to save to, and no sound.
+                let left_out = [Screen::Saves, Screen::Music].map(Action::Toggle);
+                if self.demo && left_out.contains(action) {
                     continue;
                 }
                 let rect = Rect::new(x, 2, 18, 18);
@@ -932,6 +954,11 @@ impl Hud {
         let label = strings.get("ui.settings.updates");
         if pass.button(WidgetId("settings.updates", 0), updates, &label, false, "") {
             actions.push(Action::Open(Screen::Updates));
+        }
+        let sound = Rect::new(area.x + 112, area.bottom() - 18, 118, 16);
+        let label = strings.get("ui.settings.sound");
+        if pass.button(WidgetId("settings.sound", 0), sound, &label, false, "") {
+            actions.push(Action::Open(Screen::Music));
         }
         let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
         let label = strings.get("ui.settings.quit");

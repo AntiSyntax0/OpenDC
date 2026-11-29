@@ -291,6 +291,25 @@ hard to use goes back after ten seconds unless you keep it.
 Settings are saved in `settings.toml` in the folder above `saves` (for example
 `%APPDATA%\OpenDC`), or beside the program in a portable copy.
 
+## Music and sound
+
+OpenDC has 18 tracks of its own (jazz, ambient and synth-funk, in a 16-bit
+style) and 8-bit effects. All of it is made by the game's code as it plays; no
+recordings or music by others are used. Press `F`, or the note on the toolbar:
+
+- **Jukebox:** play, pause, skip, shuffle, switch each kind of music on or off,
+  and play or leave out single tracks.
+- **Sound:** volumes for music and effects, switches to turn them off, and
+  which effects are heard: interface, building and money, alerts, and the
+  world (server fans, generators, trucks and crews, louder when in view).
+
+To add music of your own, put OGG Vorbis files in the `music` folder that the
+jukebox names, beside `settings.toml`, and start the game again. Files in
+folders called `jazz`, `ambient` or `funk` join that kind; the others are
+listed as **Added**. Mods can bring music too. The browser demo is silent.
+
+`opendc --export-music <folder>` writes the built-in tracks as WAV files.
+
 ## Controls
 
 The toolbar along the top does most of this too; rest the pointer on a button to
@@ -317,6 +336,7 @@ see what it does. Drag a window by its title bar.
 | `M` | Mods |
 | `Y` | Problems: everything that is wrong, with a way to each |
 | `O` | Settings |
+| `F` | Music and sound |
 | `Ctrl`+`0` (`Cmd`+`0` on macOS) | Interface size back to automatic |
 | Right or middle drag, `WASD`, arrow keys | Pan; a right click during a tool drag cancels it |
 | Mouse wheel, trackpad scroll, `+` / `-` | Zoom; over a list, the wheel scrolls it |
@@ -427,7 +447,7 @@ command line tools. On Ubuntu or Debian:
 ```sh
 sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-0 \
     libx11-dev libxcursor-dev libxrandr-dev libxi-dev libwayland-dev libvulkan1 \
-    mesa-vulkan-drivers
+    mesa-vulkan-drivers libasound2-dev
 ```
 
 Then:

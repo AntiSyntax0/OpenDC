@@ -27,6 +27,7 @@ use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 use crate::art::{Interface, Sprites};
+use crate::audio;
 use crate::cli::Options;
 use crate::clock::{Clock, Speed};
 use crate::daylight;
@@ -40,6 +41,7 @@ use crate::scripting::Scripts;
 use crate::settings::TurnWith;
 use crate::site_life::{self, Look};
 use crate::tools::{self, Drag, Preview, Tool};
+use opendc_audio::Sfx;
 use opendc_data::ModScripts;
 
 /// How often blinking lights are redrawn.
@@ -205,6 +207,11 @@ struct App {
     updates: prefs::Updates,
     modifiers: ModifiersState,
     registry: Registry,
+    /// Music and effects.
+    sound: audio::Desk,
+    /// Whether an order has been heard since the interface was last used, in
+    /// which case its button's click is not.
+    ordered: bool,
     clock: Clock,
     /// Whether there is a game worth saving: one the player began or loaded.
     playing: bool,
@@ -302,8 +309,15 @@ impl App {
             Command::SaveDesign { .. } | Command::DeleteDesign { .. }
         );
         let before = designs.then(|| self.clock.game().shop().designs().to_vec());
+        let cost = self.clock.game().quote(&self.registry, command).cost;
         match self.clock.apply(&self.registry, command) {
             Ok(()) => {
+                if let Some(sound) = audio::command_sound(command, cost) {
+                    self.sound.effect(sound);
+                    self.ordered = true;
+                }
+                // What a command changes has had its sound.
+                self.listen(false);
                 if let Some(before) = before {
                     let written = self
                         .library
@@ -315,9 +329,23 @@ impl App {
                 true
             }
             Err(error) => {
+                self.sound.effect(Sfx::Refused);
+                self.ordered = true;
                 self.refused = Some((error, Instant::now()));
                 false
             }
+        }
+    }
+
+    /// Sounds whatever has happened in the game since it was last listened
+    /// to. `time_ran` is for what happened by itself.
+    fn listen(&mut self, time_ran: bool) {
+        if !self.playing {
+            return;
+        }
+        let now = Instant::now();
+        for sound in self.sound.watch.hear(self.clock.game(), time_ran, now) {
+            self.sound.effect(sound);
         }
     }
 
@@ -415,6 +443,7 @@ impl App {
                 self.camera = camera;
                 self.drop_tool();
                 self.hud.forget_game();
+                self.sound.watch.forget();
                 self.share_designs();
                 self.start_scripts();
                 self.ui.close(Screen::NewGame.id());
@@ -520,6 +549,7 @@ impl App {
                 self.camera = camera;
                 self.drop_tool();
                 self.hud.forget_game();
+                self.sound.watch.forget();
                 self.share_designs();
                 self.ui.close(Screen::NewGame.id());
                 self.ui.close(Screen::Saves.id());
@@ -627,6 +657,7 @@ impl App {
             tile: self.hover(),
             tool: self.tool.clone(),
             remove: self.remove,
+            jukebox: self.sound.view(&self.prefs.kept.sound),
             shown: self.hud.shown_text(&World {
                 registry: &self.registry,
                 game: self.clock.game(),
@@ -658,14 +689,32 @@ impl App {
         self.sync_ui();
         let mut unused = Frame::new(crate::art::BACKGROUND, 1);
         let build_was_open = self.ui.is_open(Screen::Build.id());
+        let windows = self.ui.windows().len();
+        self.ordered = false;
         for action in self.run_ui(event, None, &mut unused) {
             self.apply(action);
         }
+        self.hear_interface(windows);
         self.after_windows_change(build_was_open);
         if self.quitting {
             event_loop.exit();
         }
         self.redraw_soon();
+    }
+
+    /// A window that came or went is heard, or else a click. `windows` is
+    /// how many were open before.
+    fn hear_interface(&mut self, windows: usize) {
+        let clicked = self.ui.take_clicked() && !self.ordered;
+        let now = self.ui.windows().len();
+        let sound = match now.cmp(&windows) {
+            std::cmp::Ordering::Greater => Some(Sfx::Open),
+            std::cmp::Ordering::Less => Some(Sfx::Close),
+            std::cmp::Ordering::Equal => clicked.then_some(Sfx::Click),
+        };
+        if let Some(sound) = sound {
+            self.sound.effect(sound);
+        }
     }
 
     /// A key pressed while a text field has the keyboard.
@@ -815,6 +864,12 @@ impl App {
             Action::KeepScale => self.keep_scale(),
             Action::RevertScale => self.revert_scale(),
             Action::Update(action) => self.update(action),
+            Action::SetSound(sound) => {
+                self.sound.apply(&sound);
+                self.prefs.kept.sound = sound;
+                self.keep_settings();
+            }
+            Action::Jukebox(asked) => self.sound.deck(asked),
             Action::Quit => self.quitting = true,
         }
         self.redraw_soon();
@@ -828,6 +883,13 @@ impl App {
         let hover = self.hover().filter(|_| preview.is_none());
         let game = self.clock.game();
         let life = site_life::observe(&self.registry, game, self.clock.fraction());
+        // Nothing on the site makes a sound while time stands still.
+        let heard = if self.playing && self.clock.speed() != Speed::Paused {
+            audio::ambient(game, &life, self.camera.center, self.camera.zoom)
+        } else {
+            Default::default()
+        };
+        self.sound.ambient(heard);
         // Survey stakes stand still, sometimes for days.
         self.crews_moving = self.clock.speed() != Speed::Paused
             && life.actors.iter().any(|a| a.look != Look::Stake);
@@ -936,6 +998,7 @@ impl App {
             KeyCode::KeyL | KeyCode::F5 | KeyCode::F9 if self.options.demo => None,
             KeyCode::KeyL => Some(Action::Toggle(Screen::Saves)),
             KeyCode::KeyH => Some(Action::Toggle(Screen::Tutorial)),
+            KeyCode::KeyF if !self.options.demo => Some(Action::Toggle(Screen::Music)),
             KeyCode::F5 => {
                 self.playing = true;
                 self.save(saves::QUICKSAVE);
@@ -983,7 +1046,9 @@ impl App {
             _ => None,
         };
         if let Some(action) = action {
+            let windows = self.ui.windows().len();
             self.apply(action);
+            self.hear_interface(windows);
         }
         if self.quitting {
             event_loop.exit();
@@ -1273,6 +1338,7 @@ impl ApplicationHandler<Opened> for App {
         if now >= self.next_animation {
             self.clock.advance(&self.registry, now);
             self.hear_scripts();
+            self.listen(true);
             let step = if self.crews_moving {
                 CREW_STEP
             } else {
@@ -1300,6 +1366,7 @@ pub fn run(mut options: Options) -> Result<()> {
         unreadable,
         installed,
         art,
+        music,
     } = crate::load_chosen(&kept.mods, &folders)?;
     let clock = crate::new_clock(&outcome.registry, &options, options.time.unwrap_or(8 * 60))?;
     let tool = crate::chosen_tool(&outcome.registry, &options)?;
@@ -1332,6 +1399,17 @@ pub fn run(mut options: Options) -> Result<()> {
     let event_loop = EventLoop::<Opened>::with_user_event()
         .build()
         .context("could not start the window system")?;
+    // The demo has no sound. Opened after the window system, which on
+    // Windows sets up what the two share.
+    let own = saves::music_folder();
+    if !demo && let Err(error) = std::fs::create_dir_all(&own) {
+        log::warn!("could not make the music folder: {error}");
+    }
+    let mut tracks = music;
+    if !demo {
+        tracks.extend(audio::tracks_in(&own, "file"));
+    }
+    let sound = audio::Desk::open(tracks, (!demo).then_some(own.as_path()), &kept.sound, demo);
     let mut camera = scene::default_camera(clock.game().campus(), options.zoom.unwrap_or(2));
     camera.rotation = options.rotation;
     camera.center = options.center.unwrap_or(camera.center);
@@ -1345,6 +1423,8 @@ pub fn run(mut options: Options) -> Result<()> {
         ui: Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT),
         hud,
         registry: outcome.registry,
+        sound,
+        ordered: false,
         updates: prefs::Updates::new(),
         modifiers: ModifiersState::empty(),
         clock,

@@ -20,6 +20,7 @@ Requires:   libXcursor
 Requires:   libXi
 Requires:   libXrandr
 Requires:   libglvnd-egl
+Requires:   alsa-lib
 
 %description
 Design servers part by part, build a campus, rack and cable your hardware,

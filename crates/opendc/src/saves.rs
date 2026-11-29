@@ -187,6 +187,11 @@ pub fn mods_folder() -> PathBuf {
     settings_file().with_file_name("mods")
 }
 
+/// Where the player puts music of their own.
+pub fn music_folder() -> PathBuf {
+    settings_file().with_file_name("music")
+}
+
 /// The file that server designs are shared through, beside the settings.
 pub fn designs_file() -> PathBuf {
     settings_file().with_file_name("designs.toml")

@@ -57,6 +57,7 @@ Usage: opendc [OPTIONS]
   --check-update          say whether a newer build can be had
   --update                install it
   --rollback              go back to the build that an update replaced
+  --export-music <DIR>    write the game's own music to WAV files in a folder
   --update-manifest       print what a release says about this build
   --check-mods            load all mods, print a report and exit; fails if any
                           mod could not be loaded
@@ -81,6 +82,7 @@ pub enum Action {
     Update,
     RollBack,
     UpdateManifest,
+    ExportMusic(PathBuf),
 }
 
 #[derive(Debug, PartialEq)]
@@ -221,6 +223,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             "--update" => updating = Some(Action::Update),
             "--rollback" => updating = Some(Action::RollBack),
             "--update-manifest" => updating = Some(Action::UpdateManifest),
+            "--export-music" => {
+                updating = Some(Action::ExportMusic(PathBuf::from(value()?)));
+            }
             "--mods-dir" => {
                 let directory = PathBuf::from(value()?);
                 options.mod_dirs.push(directory);

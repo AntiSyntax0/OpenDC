@@ -7,6 +7,7 @@
 
 mod app;
 mod art;
+mod audio;
 #[cfg(any(target_arch = "wasm32", test))]
 mod bundled;
 mod catalog;
@@ -63,6 +64,7 @@ pub struct Loaded {
     /// Why any mod files could not be read.
     pub unreadable: Vec<String>,
     pub installed: Vec<mods::Installed>,
+    pub music: Vec<opendc_audio::Track>,
     pub art: art::Art,
 }
 
@@ -78,6 +80,7 @@ pub fn load_chosen(choice: &mods::Choice, folders: &[std::path::PathBuf]) -> Res
         outcome: playing.outcome,
         unreadable: playing.unreadable,
         installed: playing.installed,
+        music: playing.music,
         art,
     })
 }
@@ -262,6 +265,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         interface_point(((x as i32 + ox) * zoom, (y as i32 + oy) * zoom))
     });
     let info = hud::Info {
+        jukebox: audio::Desk::open(Vec::new(), None, &Default::default(), true)
+            .view(&Default::default()),
         date: clock.label(),
         cash: hud.cash_text(clock.game().company()),
         complexity: clock.game().complexity(),
@@ -348,6 +353,7 @@ fn main() -> Result<()> {
         Action::Update => update::command::update()?,
         Action::RollBack => update::command::roll_back()?,
         Action::UpdateManifest => update::command::manifest()?,
+        Action::ExportMusic(folder) => audio::export(folder)?,
         Action::Window => {
             if let Err(error) = app::run(options) {
                 // Where there is no terminal, the log is all there is.

@@ -50,6 +50,7 @@ my_mod/
   lang/       en.toml and other languages
   sprites/    .png images
   scripts/    .luau or .lua files
+  music/      .ogg files for the jukebox
 ```
 
 Check it like this, where `path/to/mods` contains `my_mod`. This loads your mod
@@ -564,6 +565,15 @@ buttons, so a mod that removes those may want to change it.
 Entry names and descriptions are written in English inside the entries.
 Translating them, and choosing a language, will come later.
 
+## Music
+
+OGG Vorbis files in `music/` join the jukebox while the mod is on, named after
+their files. Those in `music/jazz/`, `music/ambient/` or `music/funk/` are of
+that kind; the rest are listed as **Added**. Music is read from folder mods only,
+not from zips. A file may be up to 64 MiB. Nothing needs to be declared in
+`data/`. Include only music that you have the right to share, and name its
+author and license in the mod.
+
 ## Saves
 
 A save records a fingerprint of the game data it was made with, the mods that
@@ -584,6 +594,7 @@ So that players keep their games when your mod changes:
 
 Mods are treated as untrusted. Only `mod.toml`, `.toml` files under `data/` and
 `lang/`, `.png` files under `sprites/` and `.luau` or `.lua` files under
-`scripts/` are read. One mod may have at most 4096 files and folders,
+`scripts/` are read, and `.ogg` files under `music/` of a folder mod when they
+are played. One mod may have at most 4096 files and folders,
 4 MiB per file read and 32 MiB read in total. Folder mods may not contain
 symbolic links. Zip files with paths that point outside the mod are rejected.

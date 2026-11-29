@@ -73,6 +73,8 @@ pub struct Ui {
     typing: Option<Key>,
     /// The widget under the pointer and since when.
     resting: Option<(Key, u64)>,
+    /// Whether anything has been clicked since this was last asked.
+    clicked: bool,
 }
 
 fn title_bar(window: Rect) -> Rect {
@@ -207,6 +209,12 @@ impl Ui {
             (rect.x, rect.y) = (at.0 - grip.0, at.1 - grip.1);
             self.windows[index].rect = self.keep_on_screen(rect);
         }
+    }
+
+    /// Whether a button or a row was clicked since this was last asked, so
+    /// that it can be heard.
+    pub fn take_clicked(&mut self) -> bool {
+        std::mem::take(&mut self.clicked)
     }
 
     /// Whether a text field has the keyboard, so that keys are letters and
@@ -432,6 +440,7 @@ impl Pass<'_> {
         tooltip: &str,
     ) -> bool {
         let (clicked, shift) = self.button_frame(id, rect, on, tooltip);
+        self.ui.clicked |= clicked;
         let label = self.skin.font.fit(label, rect.w - 4);
         let x = rect.x + (rect.w - self.skin.font.width(&label)) / 2 + shift;
         let y = rect.y + (rect.h - 7) / 2 + shift;
@@ -448,6 +457,7 @@ impl Pass<'_> {
         tooltip: &str,
     ) -> bool {
         let (clicked, shift) = self.button_frame(id, rect, on, tooltip);
+        self.ui.clicked |= clicked;
         self.icon(
             Rect::new(rect.x + shift, rect.y + shift, rect.w, rect.h),
             icon,
@@ -660,6 +670,7 @@ impl Pass<'_> {
             let (hovered, _, pressed) = self.interact(WidgetId(id.0, index as u32), row);
             if pressed {
                 clicked = Some(index);
+                self.ui.clicked = true;
             }
             if selected == Some(index) {
                 self.fill(row, theme::SELECTED);

@@ -1,5 +1,7 @@
 //! Finding the mods that ship with the game, and the mod check report.
 
+use crate::audio;
+use opendc_audio::Track;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -135,6 +137,8 @@ pub struct Playing {
     /// Why any mod files could not be read.
     pub unreadable: Vec<String>,
     pub installed: Vec<Installed>,
+    /// The music of the mods that were loaded.
+    pub music: Vec<Track>,
 }
 
 /// Mod files come from strangers, so their text must not control the terminal.
@@ -239,7 +243,19 @@ pub fn load_chosen(choice: &Choice, folders: &[PathBuf]) -> Result<Playing> {
     let ids: Vec<String> = sources.iter().filter_map(ModSource::id).collect();
     let mut wanted = choice.arrange(ids.iter().map(String::as_str));
     wanted.retain(|id| choice.is_on(id));
+    // Music is read from folder mods only, and as it is played.
+    let places: Vec<(String, PathBuf)> = sources
+        .iter()
+        .filter_map(|s| Some((s.id()?, PathBuf::from(&s.origin).join("music"))))
+        .collect();
     let outcome = load(sources, Some(&wanted))?;
+    let music = outcome
+        .report
+        .loaded
+        .iter()
+        .filter_map(|m| places.iter().find(|(id, _)| *id == m.id))
+        .flat_map(|(id, folder)| audio::tracks_in(folder, id))
+        .collect();
     for disabled in &outcome.report.disabled {
         let message = format!("mod {} not loaded: {}", disabled.id, disabled.reason);
         log::warn!("{}", printable(&message));
@@ -248,6 +264,7 @@ pub fn load_chosen(choice: &Choice, folders: &[PathBuf]) -> Result<Playing> {
         outcome,
         unreadable,
         installed,
+        music,
     })
 }
 
