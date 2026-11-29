@@ -256,24 +256,41 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $app = "$env:LOCALAPPDATA\Programs\OpenDC"
           $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          # Each program is given its own time limit, so that one that hangs
+          # is named in the log. A step that GitHub has to stop may leave none.
+          function Invoke-Bounded($what, $file, $arguments, $output) {
+            Write-Host "$(Get-Date -Format HH:mm:ss) $what"
+            $start = @{ FilePath = $file; ArgumentList = $arguments; PassThru = $true }
+            if ($output) { $start.RedirectStandardOutput = $output }
+            $run = Start-Process @start
+            $null = $run.Handle
+            if (!$run.WaitForExit(120000)) {
+              Get-CimInstance Win32_Process |
+                Where-Object { $_.Name -match 'opendc|setup|unins|_iu|WerFault' } |
+                Format-List ProcessId, ParentProcessId, Name, CommandLine | Out-Host
+              if (Test-Path setup.log) { Get-Content setup.log -Tail 80 }
+              $run.Kill($true)
+              throw "$what did not finish in two minutes"
+            }
+            if ($run.ExitCode) {
+              if (Test-Path setup.log) { Get-Content setup.log -Tail 80 }
+              throw "$what failed: $($run.ExitCode)"
+            }
+          }
           function Install-Game {
-            $setup = Start-Process installers\OpenDC-windows-x86_64-setup.exe `
-              -ArgumentList ($quiet + '/LOG=setup.log') -Wait -PassThru
-            if ($setup.ExitCode) { Get-Content setup.log; throw "setup failed: $($setup.ExitCode)" }
+            Invoke-Bounded 'setup' installers\OpenDC-windows-x86_64-setup.exe ($quiet + '/LOG=setup.log')
           }
           Install-Game
-          # Piped, so that the shell waits for a program without a console.
-          $said = & "$app\opendc.exe" --update-manifest | Out-String
-          if ($LASTEXITCODE) { throw 'the installed game does not run' }
-          $said | ConvertFrom-Json
-          & "$app\opendc.exe" --check-mods | Out-Host
-          if ($LASTEXITCODE) { throw 'the installed mods do not load' }
+          Invoke-Bounded 'the installed game' "$app\opendc.exe" '--update-manifest' said.json
+          Get-Content said.json -Raw | ConvertFrom-Json
+          Invoke-Bounded 'the installed mods' "$app\opendc.exe" '--check-mods' mods.txt
+          Get-Content mods.txt
           $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\OpenDC.lnk"
           if (!(Test-Path $shortcut)) { throw 'no Start menu entry' }
           New-Item -ItemType Directory "$app\mods\mine" | Out-Null
           Set-Content "$app\mods\mine\note.txt" mine
           Install-Game
-          Start-Process "$app\unins000.exe" -ArgumentList $quiet -Wait
+          Invoke-Bounded 'the uninstaller' "$app\unins000.exe" $quiet
           # The uninstaller goes on in a copy of itself.
           for ($i = 0; $i -lt 60 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$app\opendc.exe") { throw 'the game was left behind' }
