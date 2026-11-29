@@ -10,11 +10,9 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
+opendc-data.workspace = true
 opendc-render.workspace = true
 png.workspace = true
-
-[dev-dependencies]
-opendc-data.workspace = true
 
 [lints]
 workspace = true

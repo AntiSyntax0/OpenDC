@@ -23,7 +23,7 @@ fn a_cabled_rack_is_powered_and_online_in_both_regions() {
         // Watts over volts, at least in rough size.
         assert!(circuit.watts > 50);
         assert!(circuit.peak_ma() < circuit.watts * 1000 / volts_floor + 1);
-        let panel = power.panel.unwrap();
+        let panel = power.panels[0];
         assert_eq!(panel.panel, room.panel);
         assert_eq!(panel.watts, circuit.watts);
 

@@ -97,7 +97,11 @@ impl Plant {
             let class = registry.cable.get(&link.cable).map(|c| c.spec.item.medium);
             let power = matches!(
                 class,
-                Some(opendc_data::defs::Medium::Feed | opendc_data::defs::Medium::Cord)
+                Some(
+                    opendc_data::defs::Medium::Feed
+                        | opendc_data::defs::Medium::Feeder
+                        | opendc_data::defs::Medium::Cord
+                )
             );
             if link.mount == Some(mount) && power == (carries == TrayCarries::Power) {
                 for &tile in &link.route {

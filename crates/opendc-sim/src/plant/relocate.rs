@@ -4,7 +4,7 @@
 use opendc_data::{Date, Registry};
 
 use super::edit::{LinkSpec, Placement};
-use super::{Kind, Link, Place, Plant, Task, Trip};
+use super::{Energy, Kind, Link, Place, Plant, Task, Trip};
 use crate::campus::Campus;
 use crate::server::Shop;
 use crate::{CommandError as E, Money};
@@ -91,6 +91,7 @@ impl Plant {
             gear.place = place;
             gear.installed = false;
             gear.main = Trip::default();
+            gear.energy = Energy::default();
         }
 
         let mut tasks = vec![Task::Install(id)];

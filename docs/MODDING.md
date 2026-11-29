@@ -191,7 +191,7 @@ basis points (hundredths of a percent).
 | `psu` | `form_factor`, `watts`, `efficiency_20`, `efficiency_50`, `efficiency_100` (tenths of a percent) |
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
 | `server_design` | `chassis`, `board`, `parts` (each a `slot`, a `part` and a `count?`) |
-| `region` | `phase_volts`, `line_volts`, `hertz`, `continuous_percent`, `hold_percent` |
+| `region` | `phase_volts`, `line_volts`, `hertz`, `continuous_percent`, `hold_percent`, `diesel_cents?` (a litre; 100 if left out) |
 | `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?` |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `pull_overs?` (one-tile-wide rectangles beside a road, where trucks stop), `plot` (a rectangle), `building?` |
 | `flooring` | `price`, `raised`, `build_minutes`, `sprite` |
@@ -200,13 +200,14 @@ basis points (hundredths of a percent).
 | `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
 | `rack` | `units`, `side_slots?`, `store_units`, `sprite` (a name prefix) |
 | `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`) |
-| `pdu` | `regions`, `amps`, `poles`, `c13_outlets?`, `c19_outlets?`, `rack_units` (0 hangs in a side slot) |
+| `pdu` | `regions`, `amps`, `poles`, `c13_outlets?`, `c19_outlets?`, `rack_units` (0 hangs in a side slot), `battery_wh?` (makes it a rack UPS) |
 | `panel` | `regions`, `main_amps`, `slots` (pole spaces), `store_units` |
 | `breaker` | `regions`, `amps`, `poles` |
-| `cable` | `medium` (`copper`, `dac`, `multimode`, `singlemode`, `cord`, `feed`), `lengths_m` (shortest first), `price_per_m`, `reach?` (copper: `speed_mbps` and `metres`), `port?` and `speed_mbps?` (DAC), `inlet?` (cords) |
+| `power_unit` | `regions`, `role` (`transformer`, `transfer_switch`, `ups`, `battery_cabinet`, `generator`, `fuel_tank`), `store_units`, and by role: `kw?`, `battery_wh?`, `tank_litres?`, `idle_ml_per_hour?`, `full_ml_per_hour?` |
+| `cable` | `medium` (`copper`, `dac`, `multimode`, `singlemode`, `cord`, `feed`, `feeder`), `lengths_m` (shortest first), `price_per_m`, `reach?` (copper: `speed_mbps` and `metres`), `port?` and `speed_mbps?` (DAC), `inlet?` (cords) |
 | `transceiver` | `port`, `speed_mbps`, `fiber` (`multimode`, `singlemode`, or `copper` for a module that takes a copper cable), `reach_m` |
 | `provider` | none |
-| `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `handoff?` (a port group; internet only, copper gigabit if left out), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit) |
+| `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `handoff?` (a port group; internet only, copper gigabit if left out), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit), `needs_transformer?` (power only: a medium voltage supply) |
 
 `build_minutes` is how long the builders take over one tile or tile edge, in game
 minutes up to a week (10080). With 0 it is built at once.
@@ -422,6 +423,8 @@ Notes:
   front faces down right, down left, up left and up right as seen. `shelving`'s
   is a prefix for two, ending in `_x` and `_y`.
 - Panels use `panel_x` and `panel_y`.
+- The pieces of the power chain use `plant_<role>_0` to `_3`, one for each way
+  they face. A new unit takes the picture of its role.
 - Equipment in a rack is drawn with fixed names, one for the left face and one
   (`_l` or `_r`) for the right: `unit_front_<kind>_<height>` and
   `unit_rear_<kind>_<height>`.

@@ -39,6 +39,7 @@ const LIT: opendc_render::Rgba = [90, 240, 90, 255];
 const PICKED: opendc_render::Rgba = [250, 220, 70, 255];
 const LED_GOOD: opendc_render::Rgba = [70, 220, 90, 255];
 const LED_BAD: opendc_render::Rgba = [230, 60, 40, 255];
+const LED_WAIT: opendc_render::Rgba = [230, 170, 40, 255];
 const LED_OFF: opendc_render::Rgba = [90, 90, 90, 255];
 const EMPTY_UNIT: opendc_render::Rgba = [150, 142, 124, 255];
 const RENTED: opendc_render::Rgba = [128, 108, 84, 255];
@@ -639,6 +640,7 @@ fn led_color(live: &Live, id: u32, gear: &Gear) -> opendc_render::Rgba {
     if let Some(device) = live.power.devices.get(&id) {
         return match device.state {
             DeviceState::Running => LED_GOOD,
+            DeviceState::Booting => LED_WAIT,
             DeviceState::SupplyOverload => LED_BAD,
             DeviceState::NoPower | DeviceState::Shed => LED_OFF,
         };
@@ -686,7 +688,11 @@ fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> 
                 .map(|o| format!("{} {} V", outlet_name(o.takes), o.volts)),
             _ => None,
         },
-        End::Input { .. } | End::Breaker { .. } => None,
+        End::Input { .. }
+        | End::Breaker { .. }
+        | End::Utility { .. }
+        | End::PowerOut { .. }
+        | End::PowerIn { .. } => None,
     };
     if let Some(what) = what {
         text = format!("{text}: {what}");
@@ -775,7 +781,7 @@ fn ports_of(
                 ports.push(("rack.outlet", end, look(end, face)));
             }
         }
-        Kind::Rack(_) | Kind::Panel(_) => {}
+        Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => {}
     }
     let gap = if gap_after > 0 { 6 } else { 0 };
     let count = (ports.len() as i32).max(1);
@@ -832,6 +838,6 @@ fn index_of(end: End) -> u16 {
         End::Outlet { outlet, .. } => outlet,
         End::Inlet { inlet, .. } => inlet.into(),
         End::Breaker { slot, .. } => slot.into(),
-        End::Input { .. } => 0,
+        End::Input { .. } | End::Utility { .. } | End::PowerOut { .. } | End::PowerIn { .. } => 0,
     }
 }

@@ -117,3 +117,61 @@ poles = 3
 c13_outlets = 24
 c19_outlets = 12
 rack_units = 0
+
+# Rack UPS units: power strips with batteries.
+
+[[pdu]]
+id = "na_ups_120v"
+name = "Holdfast 2U rack UPS 120 V"
+description = "A power strip with a battery: about six minutes at 1,200 watts."
+price = 780
+lead_hours = 8
+regions = ["base:region/na"]
+amps = 20
+poles = 1
+c13_outlets = 8
+c19_outlets = 0
+rack_units = 2
+battery_wh = 130
+
+[[pdu]]
+id = "na_ups_208v"
+name = "Holdfast 3U rack UPS 208 V"
+description = "A bigger battery on a 208 V circuit."
+price = 1900
+lead_hours = 24
+regions = ["base:region/na"]
+amps = 30
+poles = 2
+c13_outlets = 8
+c19_outlets = 2
+rack_units = 3
+battery_wh = 420
+
+[[pdu]]
+id = "eu_ups_16a"
+name = "Holdfast 2U rack UPS 230 V"
+description = "A power strip with a battery: about six minutes at 2,000 watts."
+price = 1100
+lead_hours = 8
+regions = ["base:region/eu"]
+amps = 16
+poles = 1
+c13_outlets = 8
+c19_outlets = 0
+rack_units = 2
+battery_wh = 220
+
+[[pdu]]
+id = "eu_ups_32a"
+name = "Holdfast 3U rack UPS 230 V"
+description = "A bigger battery on a 32 A circuit."
+price = 2100
+lead_hours = 24
+regions = ["base:region/eu"]
+amps = 32
+poles = 1
+c13_outlets = 8
+c19_outlets = 2
+rack_units = 3
+battery_wh = 450

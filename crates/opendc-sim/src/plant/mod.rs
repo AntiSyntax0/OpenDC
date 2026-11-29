@@ -3,7 +3,9 @@
 //! network traffic flow through it.
 
 mod auto;
+mod chain;
 mod edit;
+mod fuel;
 mod net;
 mod plan;
 mod power;
@@ -21,7 +23,12 @@ use serde::{Deserialize, Serialize};
 use crate::campus::Campus;
 use crate::server::{Design, Goods, Order, Shop};
 
+pub use chain::{
+    BOOT_MINUTES, COOLDOWN_MINUTES, Energy, Engine, GENERATOR_START_MINUTES, RECHARGE_MINUTES,
+    RETRANSFER_MINUTES, Supply, UnitLoad,
+};
 pub use edit::{LinkSpec, Placement, link_goods};
+pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};
 pub use net::{Fault, Network, Offline};
 pub use power::{
     CircuitLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow, RESET_MINUTES,
@@ -104,6 +111,11 @@ pub enum Place {
         tile: Tile,
         facing: Facing,
     },
+    /// Standing in the open, as transformers, generators and tanks do.
+    Yard {
+        tile: Tile,
+        facing: Facing,
+    },
     /// A panel hung on the wall on one side of a tile.
     Wall {
         tile: Tile,
@@ -135,6 +147,9 @@ pub enum Kind {
     Switch(Id),
     Pdu(Id),
     Panel(Id),
+    /// A transformer, transfer switch, UPS, battery cabinet, generator or
+    /// fuel tank.
+    Unit(Id),
 }
 
 impl Kind {
@@ -150,7 +165,11 @@ impl Kind {
     pub fn part(&self) -> Option<&Id> {
         match self {
             Self::Server { .. } | Self::Client(_) => None,
-            Self::Rack(id) | Self::Switch(id) | Self::Pdu(id) | Self::Panel(id) => Some(id),
+            Self::Rack(id)
+            | Self::Switch(id)
+            | Self::Pdu(id)
+            | Self::Panel(id)
+            | Self::Unit(id) => Some(id),
         }
     }
 }
@@ -188,6 +207,8 @@ pub struct Gear {
     /// level, until there is room again.
     #[serde(default)]
     pub shed: bool,
+    #[serde(default)]
+    pub energy: Energy,
 }
 
 /// One end of a cable.
@@ -205,16 +226,25 @@ pub enum End {
     Breaker { panel: u32, slot: u8 },
     /// Where a PDU's circuit comes in.
     Input { pdu: u32 },
+    /// A utility line, as the source of a feeder.
+    Utility { hookup: u32 },
+    /// What a unit of the power chain puts out. Several feeders can leave it.
+    PowerOut { gear: u32 },
+    /// An input of a unit or a panel, counted from zero.
+    PowerIn { gear: u32, input: u8 },
 }
 
 impl End {
     /// The equipment this end is on, unless it is an internet line.
     pub fn gear(self) -> Option<u32> {
         match self {
-            Self::Net { gear, .. } | Self::Inlet { gear, .. } => Some(gear),
+            Self::Net { gear, .. }
+            | Self::Inlet { gear, .. }
+            | Self::PowerOut { gear }
+            | Self::PowerIn { gear, .. } => Some(gear),
             Self::Outlet { pdu, .. } | Self::Input { pdu } => Some(pdu),
             Self::Breaker { panel, .. } => Some(panel),
-            Self::Uplink { .. } => None,
+            Self::Uplink { .. } | Self::Utility { .. } => None,
         }
     }
 }
@@ -265,6 +295,11 @@ pub struct Plant {
     /// At the technician level, equipment still waiting for its cables.
     #[serde(default)]
     to_cable: BTreeSet<u32>,
+    #[serde(default)]
+    pub(crate) fuel: Fuel,
+    /// At the expert level, feeders between things indoors go along trays.
+    #[serde(default)]
+    pub(crate) feeders_on_trays: bool,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -300,6 +335,8 @@ fn bulk_of(registry: &Registry, goods: &Goods) -> Bulk {
                 units(1)
             } else if let Some(panel) = registry.panel.get(part) {
                 units(panel.spec.item.store_units.into())
+            } else if let Some(unit) = registry.power_unit.get(part) {
+                units(unit.spec.item.store_units.into())
             } else {
                 Bulk { units: 0, small: 1 }
             }
@@ -318,12 +355,14 @@ fn goods_of(gear: &Gear) -> Goods {
     match &gear.kind {
         Kind::Server { design, .. } => Goods::Server(Box::new(design.clone())),
         Kind::Client(box_) => Goods::Client(*box_),
-        Kind::Rack(part) | Kind::Switch(part) | Kind::Pdu(part) | Kind::Panel(part) => {
-            Goods::Part {
-                part: part.clone(),
-                length_m: 0,
-            }
-        }
+        Kind::Rack(part)
+        | Kind::Switch(part)
+        | Kind::Pdu(part)
+        | Kind::Panel(part)
+        | Kind::Unit(part) => Goods::Part {
+            part: part.clone(),
+            length_m: 0,
+        },
     }
 }
 
@@ -339,6 +378,8 @@ impl Plant {
             tech: None,
             numbered: 0,
             to_cable: BTreeSet::new(),
+            fuel: Fuel::default(),
+            feeders_on_trays: false,
         }
     }
 
@@ -380,7 +421,9 @@ impl Plant {
     /// The rack or panel standing on or hung beside a tile.
     pub fn standing_at(&self, tile: Tile) -> impl Iterator<Item = (u32, &Gear)> {
         self.gear().filter(move |(_, g)| match g.place {
-            Place::Floor { tile: at, .. } | Place::Wall { tile: at, .. } => at == tile,
+            Place::Floor { tile: at, .. }
+            | Place::Yard { tile: at, .. }
+            | Place::Wall { tile: at, .. } => at == tile,
             _ => false,
         })
     }
@@ -406,7 +449,9 @@ impl Plant {
     pub fn tile_of(&self, id: u32) -> Option<Tile> {
         match self.item(id)?.place {
             Place::Store => None,
-            Place::Floor { tile, .. } | Place::Wall { tile, .. } => Some(tile),
+            Place::Floor { tile, .. } | Place::Yard { tile, .. } | Place::Wall { tile, .. } => {
+                Some(tile)
+            }
             Place::Rack { rack, .. } | Place::Side { rack, .. } => match self.item(rack)?.place {
                 Place::Floor { tile, .. } => Some(tile),
                 _ => None,
@@ -427,7 +472,7 @@ impl Plant {
                 .map_or(1, |s| s.spec.item.rack_units),
             Kind::Pdu(part) => registry.pdu.get(part).map_or(1, |p| p.spec.item.rack_units),
             Kind::Client(gear) => gear.units,
-            Kind::Rack(_) | Kind::Panel(_) => 0,
+            Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => 0,
         }
     }
 
@@ -483,12 +528,14 @@ impl Plant {
     }
 
     /// The next number for gear of a kind, for its name.
-    fn next_of_kind(&self, kind: &Kind) -> u32 {
+    fn next_of_kind(&self, kind: &Kind, name: &str) -> u32 {
         let same = std::mem::discriminant(kind);
         let highest = self
             .gear
             .values()
             .filter(|g| std::mem::discriminant(&g.kind) == same)
+            // Each role in the power chain is numbered by itself.
+            .filter(|g| !matches!(g.kind, Kind::Unit(_)) || g.name == name)
             .map(|g| g.number)
             .max();
         highest.unwrap_or(0) + 1
@@ -519,6 +566,8 @@ impl Plant {
                             Kind::Pdu(part.clone())
                         } else if registry.panel.contains_key(part) {
                             Kind::Panel(part.clone())
+                        } else if registry.power_unit.contains_key(part) {
+                            Kind::Unit(part.clone())
                         } else {
                             let stock = Stock {
                                 part: part.clone(),
@@ -527,10 +576,15 @@ impl Plant {
                             *self.spares.entry(stock).or_default() += 1;
                             continue;
                         };
-                        (kind, String::new())
+                        // A unit of the power chain is known by what it does.
+                        let name = registry
+                            .power_unit
+                            .get(part)
+                            .map_or_else(String::new, |u| u.spec.item.role.name().to_owned());
+                        (kind, name)
                     }
                 };
-                let number = self.next_of_kind(&kind);
+                let number = self.next_of_kind(&kind, &name);
                 let id = self.next_number();
                 self.gear.insert(
                     id,
@@ -544,6 +598,7 @@ impl Plant {
                         work: 0,
                         main: Trip::default(),
                         shed: false,
+                        energy: Energy::default(),
                     },
                 );
             }

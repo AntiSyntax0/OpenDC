@@ -121,6 +121,17 @@ Click a tray to light up the cables in it, and use **Choose way** when a cable
 should take a particular route. See [the electrical notes](docs/ELECTRICAL.md);
 the values are a game's, not an installation guide.
 
+**Backup power:** utility lines fail now and then. A rack UPS (a power strip
+with a battery) rides through short cuts. For longer ones, order from **Power
+plant** on the Parts tab: a transfer switch with a diesel generator, a floor UPS
+with battery cabinets, fuel tanks, and a transformer for the large medium
+voltage plans. Put them down from the Inventory (switches, UPS and batteries
+indoors; the rest in the yard), then open the Power window's **Chain & fuel** tab
+(or click one) to see what feeds what. At the Engineer and Expert levels you
+choose each feeder there; at Expert the indoor ones need power trays. A
+Technician's feeders are run for them. Order diesel by hand or let it top up.
+Two panels with chains of their own make A and B sides.
+
 **Naming racks:** type a name in the box at the top of the rack window. Empty
 the box to go back to its number.
 
@@ -142,6 +153,8 @@ To see two racks already cabled, run:
 ```sh
 opendc --start base:start/starter_room --commands docs/examples/racks.toml
 ```
+
+Add `--commands docs/examples/power.toml` for backup power in front of them.
 
 ### Selling
 

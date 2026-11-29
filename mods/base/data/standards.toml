@@ -9,6 +9,7 @@ description = "120/208 V at 60 Hz. Continuous loads should stay under 80% of a b
 phase_volts = 120
 line_volts = 208
 hertz = 60
+diesel_cents = 105
 continuous_percent = 80
 hold_percent = 100
 
@@ -19,6 +20,7 @@ description = "230/400 V at 50 Hz. Breakers hold a little over their rating befo
 phase_volts = 230
 line_volts = 400
 hertz = 50
+diesel_cents = 160
 continuous_percent = 100
 hold_percent = 113
 

@@ -3,15 +3,16 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 
-use opendc_data::defs::StaffJob;
+use opendc_data::defs::{Service, StaffJob};
 use opendc_data::{Date, Id, Registry, fnv1a64};
 use serde::{Deserialize, Serialize};
 
 use crate::business::DayUsage;
-use crate::business::{Business, Ground, Ledger};
+use crate::business::{Business, Event, Ground, Ledger};
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
-use crate::plant::{Done, Network, Plant, PowerFlow};
+use crate::grid::{Grid, NEW_QUIET_DAYS};
+use crate::plant::{Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Complexity, Difficulty, Money, Rng, Terms};
 
@@ -123,6 +124,9 @@ pub struct GameState {
     /// What each mod's script has asked to be remembered, by the mod's ID.
     #[serde(default)]
     pub(crate) script_state: BTreeMap<String, String>,
+    /// The utility lines' failures.
+    #[serde(default)]
+    pub(crate) grid: Grid,
 }
 
 impl GameState {
@@ -170,13 +174,22 @@ impl GameState {
             },
             campus,
             shop,
-            plant: Plant::new(options.region.clone(), start.free_store_units),
+            plant: {
+                let mut plant = Plant::new(options.region.clone(), start.free_store_units);
+                plant.feeders_on_trays = options.complexity == Complexity::Expert;
+                plant
+            },
             business,
             street: Street::default(),
             rng: Rng::new(options.seed, 0),
             history: VecDeque::new(),
             difficulty: terms.difficulty,
             script_state: BTreeMap::new(),
+            grid: Grid::new(
+                options.seed,
+                terms.outage_percent,
+                NEW_QUIET_DAYS * u64::from(TICKS_PER_DAY),
+            ),
         })
     }
 
@@ -235,6 +248,73 @@ impl GameState {
         self.plant.network(registry, &self.campus, &power)
     }
 
+    /// The utility lines' outages.
+    pub fn grid(&self) -> &Grid {
+        &self.grid
+    }
+
+    /// For tests: the outages, to bring one about.
+    #[doc(hidden)]
+    pub fn grid_mut(&mut self) -> &mut Grid {
+        &mut self.grid
+    }
+
+    /// Sets up the outages of a game saved before there were any.
+    pub(crate) fn prepare_for_outages(&mut self) {
+        let percent = self.difficulty.terms().outage_percent;
+        let seed = self.tick ^ self.company.cash.cents() as u64;
+        self.grid = Grid::for_old_save(seed, percent, self.tick);
+        self.plant.feeders_on_trays = self.complexity() == Complexity::Expert;
+    }
+
+    /// When fuel ordered now would be delivered.
+    pub fn fuel_arrives(&self) -> u64 {
+        let lead = if self.grid.wide_outage(self.tick) {
+            FUEL_RUSH_MINUTES
+        } else {
+            FUEL_LEAD_MINUTES
+        };
+        self.tick + lead
+    }
+
+    /// One minute of the utility lines and the fuel for the generators.
+    fn step_supplies(&mut self, registry: &Registry) {
+        if self.grid.take_warning() {
+            self.business.tell(self.date, "", "", Event::OutagesComing);
+        }
+        for news in self.grid.step(registry, &mut self.campus, self.tick) {
+            let name = registry
+                .provider
+                .get(&news.provider)
+                .map_or("", |p| p.name.as_str());
+            let event = match (news.service, news.down) {
+                (Service::Power, true) => Event::PowerFailed,
+                (Service::Power, false) => Event::PowerBack,
+                (Service::Internet, true) => Event::LineFailed,
+                (Service::Internet, false) => Event::LineBack,
+            };
+            self.business.tell(self.date, name, "", event);
+        }
+        self.plant.spill_over(registry);
+        if let Some(litres) = self.plant.receive_fuel(registry, self.tick) {
+            let litres = litres.to_string();
+            self.business
+                .tell(self.date, "", &litres, Event::FuelArrived);
+        }
+        if self.tick.is_multiple_of(60)
+            && let Some(litres) = self.plant.top_up_due(registry)
+            && self
+                .company
+                .can_pay(self.plant.fuel_price(registry, litres))
+        {
+            let arrives = self.fuel_arrives();
+            if let Ok(cost) = self.plant.order_fuel(registry, arrives, litres) {
+                self.company.cash = self.company.cash.minus(cost);
+                self.business.record_fuel(cost);
+            }
+        }
+    }
+
     /// The trucks calling at the site.
     pub fn street(&self) -> &Street {
         &self.street
@@ -268,6 +348,7 @@ impl GameState {
         self.plant.call_truck(&self.campus, now, &mut self.street);
         self.street.step(now);
         self.campus.step(now, &mut self.street);
+        self.step_supplies(registry);
         let delivered = self.shop.step(now, &mut self.street);
         for order in &delivered {
             self.plant.receive(registry, order);
@@ -280,6 +361,7 @@ impl GameState {
             .plant
             .step_tech(&self.campus, (now, helpers), &mut self.street);
         let complexity = self.complexity();
+        self.plant.step_switches(registry, &self.campus);
         self.plant.step_power(registry, &self.campus, complexity);
         if complexity == Complexity::Technician && self.tick.is_multiple_of(60) {
             self.auto_cable(registry);
@@ -343,6 +425,8 @@ impl GameState {
             clients: self.business.in_service(),
             usage: Some(self.business.close_usage()),
         });
+        let roll = self.grid.roll(7);
+        self.plant.fuel.drift(roll);
         self.date = self.date.next();
     }
 

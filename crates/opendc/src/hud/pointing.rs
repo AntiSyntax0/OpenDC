@@ -14,6 +14,8 @@ use crate::tools::nearest_edge;
 const OVERHEAD: f32 = 47.0;
 /// A rack is its units, its plinth and its cap.
 const RACK_EXTRA: u8 = 6;
+/// How tall the units of the power chain are drawn, about.
+const UNIT_HEIGHT: u8 = 24;
 const PANEL: std::ops::RangeInclusive<u8> = 8..=36;
 
 const SHOWN: [u8; 4] = [250, 220, 70, 255];
@@ -41,6 +43,11 @@ impl Hud {
             self.shown_link = None;
             self.show_rack(rack);
             return vec![Action::Open(Screen::Rack)];
+        }
+        if let Some(unit) = unit_under(world, below) {
+            self.shown_link = None;
+            self.power.show_unit(unit);
+            return vec![Action::Open(Screen::Power)];
         }
         if panel_under(world, at, below) {
             self.shown_link = None;
@@ -191,6 +198,19 @@ fn rack_under(world: &World<'_>, below: impl Fn(f32) -> (f32, f32)) -> Option<u3
             .iter()
             .find(|r| r.1 == tile && height <= r.2)
             .map(|r| r.0)
+    })
+}
+
+/// The transformer, generator or other unit drawn at the pointer.
+fn unit_under(world: &World<'_>, below: impl Fn(f32) -> (f32, f32)) -> Option<u32> {
+    (0..=UNIT_HEIGHT).rev().find_map(|height| {
+        let tile = tile_at(below(f32::from(height)));
+        world
+            .game
+            .plant()
+            .standing_at(tile)
+            .find(|(_, g)| matches!(g.kind, Kind::Unit(_)))
+            .map(|(id, _)| id)
     })
 }
 

@@ -1,0 +1,61 @@
+# A power chain in front of the panel of racks.toml: a transfer switch with a
+# generator on its second input, a UPS with a battery cabinet, and fuel. Draw
+# it after the racks:
+#
+#   opendc --start base:start/starter_room --commands docs/examples/racks.toml \
+#       --commands docs/examples/power.toml
+
+[[command]]
+TakeLoan = { amount = 4000000 }
+
+[[command]]
+OrderParts = { part = "base:power_unit/ats_70", length_m = 0, count = 1 }
+
+[[command]]
+OrderParts = { part = "base:power_unit/ups_20", length_m = 0, count = 1 }
+
+[[command]]
+OrderParts = { part = "base:power_unit/battery_10", length_m = 0, count = 1 }
+
+[[command]]
+OrderParts = { part = "base:power_unit/generator_60", length_m = 0, count = 1 }
+
+[[command]]
+OrderParts = { part = "base:power_unit/tank_1000", length_m = 0, count = 1 }
+
+[[command]]
+wait = 20160
+
+# They arrive as 34 to 38: the switch, the UPS, its batteries, the tank and
+# the generator.
+[[command]]
+Install = { items = [
+    { gear = 34, place = { Floor = { tile = [20, 31], facing = "PosX" } } },
+    { gear = 35, place = { Floor = { tile = [20, 33], facing = "PosX" } } },
+    { gear = 36, place = { Floor = { tile = [20, 34], facing = "PosX" } } },
+    { gear = 38, place = { Yard = { tile = [17, 32], facing = "PosY" } } },
+    { gear = 37, place = { Yard = { tile = [17, 35], facing = "PosY" } } },
+] }
+
+[[command]]
+wait = 2880
+
+[[command]]
+Connect = { links = [
+    { a = { PowerOut = { gear = 38 } }, b = { PowerIn = { gear = 34, input = 1 } }, cable = "base:cable/feeder", modules = [], via = [] },
+    { a = { PowerOut = { gear = 34 } }, b = { PowerIn = { gear = 35, input = 0 } }, cable = "base:cable/feeder", modules = [], via = [] },
+    { a = { PowerOut = { gear = 36 } }, b = { PowerIn = { gear = 35, input = 1 } }, cable = "base:cable/feeder", modules = [], via = [] },
+    { a = { PowerOut = { gear = 35 } }, b = { PowerIn = { gear = 3, input = 0 } }, cable = "base:cable/feeder", modules = [], via = [] },
+] }
+
+[[command]]
+wait = 2880
+
+[[command]]
+OrderFuel = { litres = 900 }
+
+[[command]]
+SetFuelTopUp = { below = 50 }
+
+[[command]]
+wait = 2880

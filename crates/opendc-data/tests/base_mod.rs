@@ -47,7 +47,8 @@ fn offers_a_choice_of_utilities() {
         assert!(providers.len() >= 2, "{service:?}");
     }
     for plan in r.utility_plan.values().map(|p| &p.spec) {
-        assert!((2..=14).contains(&plan.install_days));
+        // A medium voltage line, with its switchgear, takes weeks.
+        assert!((2..=30).contains(&plan.install_days));
         assert!(plan.express_days.is_none_or(|days| days >= 2));
     }
 }
@@ -69,7 +70,7 @@ fn has_every_sort_of_cable_tray() {
 #[test]
 fn has_a_broad_catalog() {
     let count = registry().part_count();
-    assert!((95..=220).contains(&count), "{count} parts");
+    assert!((95..=260).contains(&count), "{count} parts");
 }
 
 /// Every CPU must be usable in at least one complete, compatible server.

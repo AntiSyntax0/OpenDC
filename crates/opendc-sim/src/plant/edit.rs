@@ -2,15 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use opendc_data::defs::{Medium, PortType, Transceiver, TrayCarries};
+use opendc_data::defs::{Medium, PortType, Service, Transceiver, TrayCarries, UnitRole};
 use opendc_data::geom::Tile;
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::route::MAX_VIA;
 use super::{
-    End, Gear, Kind, Link, LinkClass, MAX_LINKS, Place, Plant, Stock, Task, Trip, cage_fits,
-    device_inlets, device_outlets,
+    End, Energy, Gear, Kind, Link, LinkClass, MAX_LINKS, Place, Plant, Stock, Task, Trip,
+    cage_fits, device_inlets, device_outlets,
 };
 use crate::campus::{Campus, TraySlot};
 use crate::command::valid_name;
@@ -21,6 +21,8 @@ use crate::{CommandError as E, Money};
 /// what is left over at the ends.
 const UNIT_MM: u32 = 45;
 const RACK_SLACK_MM: u32 = 600;
+/// What a feeder needs beyond the distance, in tenths of a metre.
+const FEEDER_SLACK_DM: u32 = 25;
 
 /// Where to put one piece of equipment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,12 +123,42 @@ impl Plant {
                     panel.spec.item.regions.contains(&self.region),
                     E::WrongRegion,
                 )?;
-                let one = others().any(|(_, g)| matches!(g.place, Place::Wall { .. }));
-                require(!one, E::OnePanel)?;
+                let hung = others().any(|(_, g)| g.place == place);
+                require(!hung, E::SpaceTaken)?;
                 require(campus.floor(tile).is_some(), E::NeedsFloor)?;
                 let edge = side.edge_of(tile);
                 require(campus.wall(edge).is_some_and(|w| !w.door), E::NeedsWall)?;
                 require(campus.hookup_at(edge).is_none(), E::HookupHere)
+            }
+            (Kind::Unit(part), Place::Floor { tile, .. } | Place::Yard { tile, .. }) => {
+                let unit = &registry
+                    .power_unit
+                    .get(part)
+                    .ok_or(E::UnknownItem)?
+                    .spec
+                    .item;
+                require(unit.regions.contains(&self.region), E::WrongRegion)?;
+                let outdoors = matches!(place, Place::Yard { .. });
+                require(
+                    unit.role.outdoors() == outdoors,
+                    if outdoors {
+                        E::NeedsFloor
+                    } else {
+                        E::NeedsYard
+                    },
+                )?;
+                if outdoors {
+                    require(campus.floor(tile).is_none(), E::NeedsYard)?;
+                    require(campus.owns(tile), E::NeedsYard)?;
+                    require(campus.tree(tile).is_none(), E::NeedsYard)?;
+                } else {
+                    require(campus.floor(tile).is_some(), E::NeedsFloor)?;
+                }
+                let taken = others().any(|(_, g)| {
+                    matches!(g.place, Place::Floor { tile: t, .. } | Place::Yard { tile: t, .. }
+                        if t == tile)
+                });
+                require(!taken && campus.shelf(tile).is_none(), E::SpaceTaken)
             }
             (Kind::Pdu(part), _) => {
                 let pdu = registry.pdu.get(part).ok_or(E::UnknownItem)?;
@@ -247,6 +279,7 @@ impl Plant {
             gear.work = 0;
             gear.main = Trip::default();
             gear.shed = false;
+            gear.energy = Energy::default();
         }
     }
 
@@ -410,6 +443,10 @@ impl Plant {
             (End::Uplink { .. }, End::Net { .. })
                 | (End::Inlet { .. }, End::Outlet { .. })
                 | (End::Input { .. }, End::Breaker { .. })
+                | (
+                    End::PowerIn { .. },
+                    End::Utility { .. } | End::PowerOut { .. }
+                )
         );
         if backwards {
             std::mem::swap(&mut spec.a, &mut spec.b);
@@ -489,6 +526,10 @@ impl Plant {
                 )?;
                 free(b)?;
                 breaker = Some(id.clone());
+            }
+            (LinkClass::Feeder, a, b @ End::PowerIn { gear, input }) => {
+                self.check_feeder(registry, campus, a, gear, input)?;
+                free(b)?;
             }
             _ => return Err(E::PortsDoNotMatch),
         }
@@ -572,7 +613,7 @@ impl Plant {
                 });
                 require(reaches, E::TooFar)?;
             }
-            Medium::Dac | Medium::Cord | Medium::Feed => {}
+            Medium::Dac | Medium::Cord | Medium::Feed | Medium::Feeder => {}
         }
         Ok(Link {
             a: spec.a,
@@ -588,6 +629,78 @@ impl Plant {
             on: true,
             trip: Trip::default(),
         })
+    }
+
+    /// Whether a feeder may join a source to an input. Each kind of thing
+    /// feeds only what comes after it, so no loop can form.
+    fn check_feeder(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        source: End,
+        gear: u32,
+        input: u8,
+    ) -> Result<(), E> {
+        // What a place in the chain is, and how far along it comes.
+        let role = |id: u32| {
+            let item = self.item(id).ok_or(E::NoSuchGear)?;
+            require(item.place != Place::Store, E::NotMounted)?;
+            match &item.kind {
+                Kind::Panel(_) => Ok(None),
+                _ => Self::unit_of(registry, item)
+                    .map(|u| Some(u.role))
+                    .ok_or(E::NoSuchPort),
+            }
+        };
+        let target = role(gear)?;
+        let inputs = match target {
+            None | Some(UnitRole::Transformer) => 1,
+            Some(UnitRole::TransferSwitch | UnitRole::Ups) => 2,
+            _ => 0,
+        };
+        require(input < inputs, E::NoSuchPort)?;
+        let rank = |role: Option<UnitRole>| match role {
+            Some(UnitRole::Transformer) => 0,
+            Some(UnitRole::TransferSwitch) => 1,
+            Some(UnitRole::Ups) => 2,
+            _ => 3,
+        };
+        let batteries = target == Some(UnitRole::Ups) && input == 1;
+        match source {
+            End::Utility { hookup } => {
+                let line = campus.hookup(hookup).ok_or(E::NoSuchPort)?;
+                require(line.service() == Service::Power, E::PortsDoNotMatch)?;
+                require(!batteries, E::PortsDoNotMatch)?;
+                let medium_voltage = registry
+                    .utility_plan
+                    .get(&line.subscription().plan)
+                    .is_some_and(|p| p.spec.needs_transformer);
+                require(
+                    !medium_voltage || target == Some(UnitRole::Transformer),
+                    E::NeedsTransformer,
+                )
+            }
+            End::PowerOut { gear: from } => {
+                require(from != gear, E::PortsDoNotMatch)?;
+                match role(from)? {
+                    Some(UnitRole::BatteryCabinet) => {
+                        require(batteries, E::PortsDoNotMatch)?;
+                        require(self.link_at(source).is_none(), E::PortTaken)
+                    }
+                    Some(UnitRole::Generator) => {
+                        require(target == Some(UnitRole::TransferSwitch), E::PortsDoNotMatch)
+                    }
+                    Some(
+                        from @ (UnitRole::Transformer | UnitRole::TransferSwitch | UnitRole::Ups),
+                    ) => require(
+                        !batteries && rank(Some(from)) < rank(target),
+                        E::PortsDoNotMatch,
+                    ),
+                    _ => Err(E::PortsDoNotMatch),
+                }
+            }
+            _ => Err(E::PortsDoNotMatch),
+        }
     }
 
     /// The pole spaces of a panel that have a breaker in them, and whose.
@@ -638,11 +751,20 @@ impl Plant {
             return Ok((mm.div_ceil(100), Vec::new(), None));
         }
         let tile = |end: End| match end {
-            End::Uplink { hookup, .. } => campus.indoor_end(hookup),
+            End::Uplink { hookup, .. } | End::Utility { hookup } => campus.indoor_end(hookup),
             _ => end.gear().and_then(|g| self.tile_of(g)),
         };
         let from = tile(spec.a).ok_or(E::NoSuchPort)?;
         let to = tile(spec.b).ok_or(E::NoSuchPort)?;
+        if class == LinkClass::Feeder {
+            // To or from the yard, and below the expert level indoors too, a
+            // feeder goes whatever way is shortest, in buried conduit.
+            let indoors = [from, to].iter().all(|&t| campus.floor(t).is_some());
+            if !(indoors && self.feeders_on_trays) {
+                let tiles = from.0.abs_diff(to.0) + from.1.abs_diff(to.1);
+                return Ok((tiles * 10 + FEEDER_SLACK_DM, Vec::new(), None));
+            }
+        }
         let carries = if class == LinkClass::Data {
             TrayCarries::Data
         } else {
@@ -702,7 +824,7 @@ impl Plant {
             Kind::Rack(_) => self.mounted(id).map(|(id, _)| id).collect(),
             Kind::Server { .. } | Kind::Switch(_) => vec![id],
             Kind::Client(_) => return Err(E::ClientEquipment),
-            Kind::Pdu(_) | Kind::Panel(_) => return Err(E::NothingToDo),
+            Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) => return Err(E::NothingToDo),
         };
         let mut changed = false;
         for target in targets {
@@ -735,17 +857,25 @@ impl Plant {
                     )?;
                     require(campus.hookup_at(edge).is_none(), E::EquipmentThere)?;
                 }
+                Place::Yard { tile, .. } => {
+                    require(campus.floor(tile).is_none(), E::EquipmentThere)?;
+                    require(campus.owns(tile), E::EquipmentThere)?;
+                }
                 _ => {}
             }
         }
         for link in self.links.values() {
             for end in [link.a, link.b] {
-                if let End::Uplink { hookup, .. } = end {
+                if let End::Uplink { hookup, .. } | End::Utility { hookup } = end {
                     require(campus.hookup(hookup).is_some(), E::CablesThere)?;
                 }
             }
             if let Some(mount) = link.mount {
-                let carries = if link.breaker.is_some() {
+                let power = matches!(
+                    link.b,
+                    End::Inlet { .. } | End::Input { .. } | End::PowerIn { .. }
+                );
+                let carries = if power {
                     TrayCarries::Power
                 } else {
                     TrayCarries::Data

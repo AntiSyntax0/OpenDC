@@ -8,7 +8,7 @@ use opendc_data::geom::Tile;
 use opendc_data::{Id, Limits, Registry, discover, load};
 use opendc_sim::plant::{End, Facing, Kind, LinkSpec, Place, Placement};
 use opendc_sim::server::Design;
-use opendc_sim::{Command, CommandError as E, GameState, NewGame, Session, TICKS_PER_DAY};
+use opendc_sim::{Command, CommandError as E, GameState, NewGame, Session, TICKS_PER_DAY, Terms};
 
 pub const DAY: u64 = TICKS_PER_DAY as u64;
 /// Tiles of the starting room, which spans (19, 29) to (28, 36).
@@ -37,7 +37,11 @@ pub fn options(region: &str) -> NewGame {
         company_name: "Test".into(),
         failure_percent: 100,
         late_percent: 0,
-        terms: Default::default(),
+        // Tests bring about the outages they want.
+        terms: Terms {
+            outage_percent: 0,
+            ..Terms::default()
+        },
         complexity: Default::default(),
         seed: 3,
     }
@@ -193,14 +197,18 @@ pub fn room(region: &str) -> Room {
 }
 
 pub fn room_with(options: NewGame) -> Room {
+    let strip = match options.region.name() {
+        "na" => "pdu/na_120v_20a",
+        _ => "pdu/eu_1u_16a",
+    };
+    room_using(options, strip)
+}
+
+/// The same room with another power strip, on the same breaker.
+pub fn room_using(options: NewGame, pdu_part: &str) -> Room {
     let region = options.region.name().to_owned();
     let region = region.as_str();
     let mut world = World::with(options);
-    let pdu_part = if region == "na" {
-        "pdu/na_120v_20a"
-    } else {
-        "pdu/eu_1u_16a"
-    };
     let panel_part = if region == "na" {
         "panel/na_100"
     } else {

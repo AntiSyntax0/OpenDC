@@ -262,12 +262,7 @@ fn batch_work_runs_on_idle_servers_draws_power_and_pays_a_bonus_for_haste() {
     let world = &mut room.world;
     let offer = only(world, "render");
     assert_eq!(offer.job.kind, ContractKind::Batch);
-    let idle = world
-        .game()
-        .power_flow(&world.registry)
-        .panel
-        .unwrap()
-        .watts;
+    let idle = world.game().power_flow(&world.registry).panel_watts();
     let network = world.game().network(&world.registry);
     let rate = world.game().business().idle_compute(
         &world.registry,
@@ -284,12 +279,7 @@ fn batch_work_runs_on_idle_servers_draws_power_and_pays_a_bonus_for_haste() {
         backup: false,
     });
     world.run(61);
-    let busy = world
-        .game()
-        .power_flow(&world.registry)
-        .panel
-        .unwrap()
-        .watts;
+    let busy = world.game().power_flow(&world.registry).panel_watts();
     assert!(busy > idle + 50, "{idle} then {busy}");
     let contract = world.game().business().contracts().next().unwrap();
     assert!(contract.done > 0);
@@ -304,12 +294,7 @@ fn batch_work_runs_on_idle_servers_draws_power_and_pays_a_bonus_for_haste() {
         .history()
         .fold(Money::ZERO, |sum, d| sum.plus(d.ledger.contracts));
     assert!(paid >= offer.job.pay, "{paid:?} of {:?}", offer.job.pay);
-    let rested = world
-        .game()
-        .power_flow(&world.registry)
-        .panel
-        .unwrap()
-        .watts;
+    let rested = world.game().power_flow(&world.registry).panel_watts();
     assert_eq!(rested, idle);
 }
 

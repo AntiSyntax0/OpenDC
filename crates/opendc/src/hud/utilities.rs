@@ -255,6 +255,9 @@ impl Hud {
             ));
         }
         facts.push(line("ui.utilities.uptime", percent(plan.uptime_bps)));
+        if plan.needs_transformer {
+            facts.push(strings.get("ui.utilities.needs_transformer"));
+        }
         if express.is_none() {
             facts.push(strings.get("ui.utilities.no_express"));
         }
@@ -328,7 +331,13 @@ impl Hud {
             pass.list(CONNECTIONS, list, TALL_ROW, 0, None, |_, _, _, _| {});
             return;
         }
-        let status = |hookup: &Hookup| match (&hookup.active, &hookup.pending) {
+        let down: Vec<u32> = hookups
+            .iter()
+            .map(|h| h.0)
+            .filter(|&n| game.campus().line_down(n))
+            .collect();
+        let status = |number: u32, hookup: &Hookup| match (&hookup.active, &hookup.pending) {
+            (_, None) if down.contains(&number) => strings.get("ui.utilities.down"),
             (_, None) => strings.get("ui.utilities.in_service"),
             (active, Some(order)) => {
                 let key = if active.is_some() {
@@ -360,7 +369,7 @@ impl Hud {
                     row,
                     i == chosen,
                     named.provider,
-                    &status(hookup),
+                    &status(hookups[i].0, hookup),
                     &size,
                 );
             },
@@ -404,7 +413,7 @@ impl Hud {
         wrapped(pass, text, &heading, theme::HEADING, &mut rows);
         let line = |key: &str, value: String| format!("{}: {value}", strings.get(key));
         let mut facts = vec![
-            status(hookup),
+            status(number, hookup),
             line(
                 "ui.utilities.capacity",
                 capacity(current.service, u64::from(current.capacity)),

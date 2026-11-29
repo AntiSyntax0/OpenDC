@@ -10,6 +10,7 @@
 pub mod business;
 pub mod campus;
 mod command;
+pub mod grid;
 mod money;
 pub mod plant;
 mod replay;

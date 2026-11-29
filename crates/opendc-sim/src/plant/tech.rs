@@ -16,6 +16,8 @@ use crate::server::Slot;
 
 pub const INSTALL_MINUTES_RACK: u16 = 45;
 pub const INSTALL_MINUTES_PANEL: u16 = 3 * 60;
+/// Setting down and connecting something heavy in the yard.
+pub const INSTALL_MINUTES_YARD: u16 = 8 * 60;
 const INSTALL_MINUTES_DEVICE: u16 = 10;
 const SWAP_MINUTES: u16 = 20;
 const CABLE_MINUTES: u16 = 4;
@@ -89,6 +91,18 @@ impl Plant {
             Task::Install(id) => match self.item(id).map(|g| &g.kind) {
                 Some(Kind::Rack(_)) => INSTALL_MINUTES_RACK,
                 Some(Kind::Panel(_)) => INSTALL_MINUTES_PANEL,
+                Some(Kind::Unit(part)) => {
+                    registry
+                        .power_unit
+                        .get(part)
+                        .map_or(INSTALL_MINUTES_PANEL, |u| {
+                            if u.spec.item.role.outdoors() {
+                                INSTALL_MINUTES_YARD
+                            } else {
+                                INSTALL_MINUTES_PANEL
+                            }
+                        })
+                }
                 _ => INSTALL_MINUTES_DEVICE,
             },
             Task::Cable(id) => {
@@ -97,7 +111,7 @@ impl Plant {
                     .and_then(|l| registry.cable.get(&l.cable))
                     .map(|c| super::LinkClass::of(c.spec.item.medium));
                 match medium {
-                    Some(super::LinkClass::Feed) => FEED_MINUTES,
+                    Some(super::LinkClass::Feed | super::LinkClass::Feeder) => FEED_MINUTES,
                     Some(super::LinkClass::Cord) => CORD_MINUTES,
                     _ => CABLE_MINUTES,
                 }
@@ -183,7 +197,7 @@ impl Plant {
                 Place::Rack { rack, .. } | Place::Side { rack, .. } => {
                     (!installed(rack)).then_some(Wait::Equipment)
                 }
-                Place::Store => None,
+                Place::Yard { .. } | Place::Store => None,
             },
             Task::Cable(id) => {
                 let link = self.link(id)?;

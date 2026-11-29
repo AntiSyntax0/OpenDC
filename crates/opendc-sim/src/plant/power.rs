@@ -1,12 +1,14 @@
 //! Where the electricity goes, and the breakers that stop it. The values are
 //! simplified: see docs/ELECTRICAL.md.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use opendc_data::Registry;
-use opendc_data::defs::{Service, SlotKind};
+use opendc_data::defs::SlotKind;
 
-use super::{End, Kind, Plant, Trip, device_inlets, device_outlets};
+use super::{
+    BOOT_MINUTES, End, Kind, Plant, Supply, Trip, UnitLoad, device_inlets, device_outlets,
+};
 use crate::Complexity;
 use crate::campus::Campus;
 use crate::server::from_the_wall;
@@ -28,6 +30,8 @@ pub const RESET_MINUTES: u16 = 10;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceState {
     Running,
+    /// It has power again and is starting up.
+    Booting,
     /// No cord to a live outlet.
     NoPower,
     /// The supplies that have power cannot deliver what it needs.
@@ -59,6 +63,11 @@ pub struct CircuitLoad {
     pub rating_ma: u32,
     /// What the strip itself is rated for.
     pub strip_ma: u32,
+    /// A rack UPS: whether its battery is carrying the load,
+    pub on_battery: bool,
+    /// what is left in it and what it holds, in watt minutes.
+    pub battery_charge: u64,
+    pub battery_capacity: u64,
 }
 
 impl CircuitLoad {
@@ -85,7 +94,14 @@ pub struct PowerFlow {
     pub devices: BTreeMap<u32, DeviceLoad>,
     /// Installed PDUs.
     pub circuits: BTreeMap<u32, CircuitLoad>,
-    pub panel: Option<PanelLoad>,
+    /// Installed panels, in the order they were delivered.
+    pub panels: Vec<PanelLoad>,
+    /// Installed transformers, transfer switches, UPS units, generators and
+    /// the rest of the chain.
+    pub units: BTreeMap<u32, UnitLoad>,
+    /// What is being drawn from the utility lines, which is what the meter
+    /// counts.
+    pub utility_watts: u32,
 }
 
 impl PowerFlow {
@@ -93,6 +109,30 @@ impl PowerFlow {
         self.devices
             .get(&gear)
             .is_some_and(|d| d.state == DeviceState::Running)
+    }
+
+    pub fn panel(&self, gear: u32) -> Option<&PanelLoad> {
+        self.panels.iter().find(|p| p.panel == gear)
+    }
+
+    /// What all the panels draw between them.
+    pub fn panel_watts(&self) -> u32 {
+        self.panels
+            .iter()
+            .fold(0, |sum, p| sum.saturating_add(p.watts))
+    }
+
+    /// The busiest phase of any panel, as a percentage of what it may carry.
+    pub fn panel_percent(&self) -> u32 {
+        self.panels
+            .iter()
+            .map(|p| {
+                let busiest = p.phase_ma.into_iter().max().unwrap_or(0);
+                let percent = u64::from(busiest) * 100 / u64::from(p.rating_ma.max(1));
+                u32::try_from(percent).unwrap_or(u32::MAX)
+            })
+            .max()
+            .unwrap_or(0)
     }
 }
 
@@ -151,27 +191,43 @@ impl Plant {
             return flow;
         };
         let phase_volts = region.spec.phase_volts;
-        let utility_w = campus.capacity(Service::Power) * 1000;
 
-        // The panel and what its circuits could carry.
-        let panel = self.gear.iter().find_map(|(&id, g)| match &g.kind {
-            Kind::Panel(part) if g.installed => Some((id, g, registry.panel.get(part)?)),
-            _ => None,
-        });
-        let panel_live = panel
-            .as_ref()
-            .is_some_and(|(_, g, _)| !g.main.tripped && utility_w > 0);
+        // The panels, where each takes its power from, and the circuits.
+        let panels: Vec<(u32, &super::Gear, u16, Supply)> = self
+            .gear
+            .iter()
+            .filter(|(_, g)| g.installed)
+            .filter_map(|(&id, g)| {
+                let Kind::Panel(part) = &g.kind else {
+                    return None;
+                };
+                let main = registry.panel.get(part)?.spec.item.main_amps;
+                Some((id, g, main, self.supply_in(registry, campus, id, 0)))
+            })
+            .collect();
+        let panel_live = |panel: u32| {
+            panels
+                .iter()
+                .any(|(id, g, _, supply)| *id == panel && !g.main.tripped && supply.live)
+        };
+        // Circuits that draw from their panel, and not from a battery of
+        // their own.
+        let mut mains_fed: BTreeMap<u32, u32> = BTreeMap::new();
         for (&id, gear) in &self.gear {
-            if !gear.installed || !matches!(gear.kind, Kind::Pdu(_)) {
+            let Kind::Pdu(part) = &gear.kind else {
+                continue;
+            };
+            if !gear.installed {
                 continue;
             }
-            let mut circuit = CircuitLoad::default();
-            if let Kind::Pdu(part) = &gear.kind {
-                circuit.strip_ma = registry
-                    .pdu
-                    .get(part)
-                    .map_or(0, |p| u32::from(p.spec.item.amps) * 1000);
-            }
+            let strip = registry.pdu.get(part).map(|p| &p.spec.item);
+            let mut circuit = CircuitLoad {
+                strip_ma: strip.map_or(0, |p| u32::from(p.amps) * 1000),
+                battery_capacity: strip.map_or(0, |p| u64::from(p.battery_wh) * 60),
+                ..CircuitLoad::default()
+            };
+            circuit.battery_charge = circuit.battery_capacity.saturating_sub(gear.energy.drained);
+            let mut fed = false;
             if let Some((link_id, link)) = self.link_at(End::Input { pdu: id }) {
                 circuit.feed = Some(link_id);
                 circuit.rating_ma = link
@@ -179,11 +235,22 @@ impl Plant {
                     .as_ref()
                     .and_then(|b| registry.breaker.get(b))
                     .map_or(0, |b| u32::from(b.spec.item.amps) * 1000);
-                circuit.live = panel_live
+                if let End::Breaker { panel, .. } = link.a
+                    && panel_live(panel)
                     && link.installed
                     && link.on
                     && !link.trip.tripped
-                    && !gear.main.tripped;
+                    && !gear.main.tripped
+                {
+                    fed = true;
+                    mains_fed.insert(id, panel);
+                }
+            }
+            // A UPS with no circuit to speak of still has what is in it.
+            circuit.on_battery = !fed && !gear.main.tripped && circuit.battery_charge > 0;
+            circuit.live = fed || circuit.on_battery;
+            if circuit.on_battery && circuit.rating_ma == 0 {
+                circuit.rating_ma = circuit.strip_ma;
             }
             flow.circuits.insert(id, circuit);
         }
@@ -212,7 +279,11 @@ impl Plant {
             if !live.is_empty() && gear.shed {
                 load.state = DeviceState::Shed;
             } else if !live.is_empty() {
-                load.state = DeviceState::Running;
+                load.state = if gear.energy.boot > 0 {
+                    DeviceState::Booting
+                } else {
+                    DeviceState::Running
+                };
                 load.watts = match &gear.kind {
                     Kind::Client(theirs) => theirs.watts,
                     Kind::Switch(part) => registry.switch.get(part).map_or(0, |s| {
@@ -274,8 +345,8 @@ impl Plant {
             flow.devices.insert(id, load);
         }
 
-        // Add it up by circuit and by the panel's phases.
-        let mut panel_watts = [0u32; 3];
+        // Add it up by circuit and by each panel's phases.
+        let mut panel_watts: BTreeMap<u32, [u32; 3]> = BTreeMap::new();
         for (&pdu, circuit) in &mut flow.circuits {
             let watts = phase_watts.get(&pdu).copied().unwrap_or_default();
             circuit.watts = watts.iter().sum();
@@ -291,6 +362,9 @@ impl Plant {
             } else {
                 [milliamps(circuit.watts, volts), 0, 0]
             };
+            let Some(&panel) = mains_fed.get(&pdu) else {
+                continue;
+            };
             let slot = circuit.feed.and_then(|f| match self.links.get(&f)?.a {
                 End::Breaker { slot, .. } => Some(usize::from(slot)),
                 _ => None,
@@ -298,36 +372,69 @@ impl Plant {
             let Some(slot) = slot else {
                 continue;
             };
+            let phases = panel_watts.entry(panel).or_default();
             // Pole spaces take the three phases in turn.
             match poles {
                 3 => {
                     for (i, w) in watts.into_iter().enumerate() {
-                        panel_watts[(slot + i) % 3] += w;
+                        phases[(slot + i) % 3] += w;
                     }
                 }
                 2 => {
-                    panel_watts[slot % 3] += circuit.watts / 2;
-                    panel_watts[(slot + 1) % 3] += circuit.watts - circuit.watts / 2;
+                    phases[slot % 3] += circuit.watts / 2;
+                    phases[(slot + 1) % 3] += circuit.watts - circuit.watts / 2;
                 }
-                _ => panel_watts[slot % 3] += circuit.watts,
+                _ => phases[slot % 3] += circuit.watts,
             }
         }
-        flow.panel = panel.map(|(id, _, part)| {
-            let main = u64::from(part.spec.item.main_amps) * 1000;
-            let from_utility = utility_w * 1000 / (3 * u64::from(phase_volts.max(1)));
-            let rating = if utility_w > 0 {
-                main.min(from_utility)
+
+        let drawn = |panel: u32| -> u64 {
+            panel_watts
+                .get(&panel)
+                .map_or(0, |p| p.iter().map(|&w| u64::from(w)).sum())
+        };
+        let mut through: BTreeMap<u32, u64> = BTreeMap::new();
+        let mut on_battery: BTreeSet<u32> = BTreeSet::new();
+        for (id, gear, main_amps, supply) in &panels {
+            let watts = drawn(*id);
+            let live = !gear.main.tripped && supply.live;
+            if live {
+                for &unit in &supply.through {
+                    *through.entry(unit).or_default() += watts;
+                }
+                on_battery.extend(supply.battery);
+                if !supply.lines.is_empty() {
+                    flow.utility_watts = flow.utility_watts.saturating_add(watts as u32);
+                }
+            }
+            let main = u64::from(*main_amps) * 1000;
+            let rating = if supply.live {
+                // Panels straight on the same lines share what they bring.
+                let others: u64 = panels
+                    .iter()
+                    .filter(|(other, _, _, theirs)| {
+                        other != id
+                            && supply.through.is_empty()
+                            && theirs.through.is_empty()
+                            && theirs.lines == supply.lines
+                    })
+                    .map(|(other, ..)| drawn(*other))
+                    .sum();
+                let left = supply.limit_w.saturating_sub(others);
+                main.min(left * 1000 / (3 * u64::from(phase_volts.max(1))))
             } else {
                 main
             };
-            PanelLoad {
-                panel: id,
-                live: panel_live,
-                watts: panel_watts.iter().sum(),
-                phase_ma: panel_watts.map(|w| milliamps(w, phase_volts)),
-                rating_ma: rating as u32,
-            }
-        });
+            let phases = panel_watts.get(id).copied().unwrap_or_default();
+            flow.panels.push(PanelLoad {
+                panel: *id,
+                live,
+                watts: watts as u32,
+                phase_ma: phases.map(|w| milliamps(w, phase_volts)),
+                rating_ma: u32::try_from(rating).unwrap_or(u32::MAX),
+            });
+        }
+        flow.units = self.unit_loads(registry, campus, &through, &on_battery);
         flow
     }
 
@@ -361,13 +468,39 @@ impl Plant {
                 strain(&mut gear.main, current, circuit.strip_ma, expert);
             }
         }
-        if let Some(panel) = flow.panel
-            && let Some(gear) = self.gear.get_mut(&panel.panel)
-        {
-            let current = panel.phase_ma.into_iter().max().unwrap_or(0);
-            let current = if panel.live { current } else { 0 };
-            warm(&mut gear.main, current, panel.rating_ma, hold);
-            strain(&mut gear.main, current, panel.rating_ma, expert);
+        for panel in &flow.panels {
+            if let Some(gear) = self.gear.get_mut(&panel.panel) {
+                let current = panel.phase_ma.into_iter().max().unwrap_or(0);
+                let current = if panel.live { current } else { 0 };
+                warm(&mut gear.main, current, panel.rating_ma, hold);
+                strain(&mut gear.main, current, panel.rating_ma, expert);
+            }
+        }
+        for (&id, unit) in &flow.units {
+            if unit.rating_w > 0
+                && let Some(gear) = self.gear.get_mut(&id)
+            {
+                let watts = if unit.live { unit.watts } else { 0 };
+                warm(&mut gear.main, watts, unit.rating_w, hold);
+                strain(&mut gear.main, watts, unit.rating_w, expert);
+            }
+        }
+        self.step_stores(registry, campus, &flow);
+        for (&id, load) in &flow.devices {
+            let Some(gear) = self.gear.get_mut(&id) else {
+                continue;
+            };
+            let energy = &mut gear.energy;
+            match load.state {
+                DeviceState::Running => energy.up = true,
+                DeviceState::Booting => energy.boot = energy.boot.saturating_sub(1),
+                DeviceState::NoPower => {
+                    if std::mem::take(&mut energy.up) || energy.boot > 0 {
+                        energy.boot = BOOT_MINUTES;
+                    }
+                }
+                DeviceState::SupplyOverload | DeviceState::Shed => {}
+            }
         }
         if complexity == Complexity::Technician {
             self.recover(registry, campus, hold);
@@ -380,9 +513,14 @@ impl Plant {
         flow.circuits
             .values()
             .any(|c| c.live && (over(c.peak_ma(), c.rating_ma) || over(c.peak_ma(), c.strip_ma)))
-            || flow.panel.is_some_and(|p| {
-                p.live && over(p.phase_ma.into_iter().max().unwrap_or(0), p.rating_ma)
-            })
+            || flow
+                .panels
+                .iter()
+                .any(|p| p.live && over(p.phase_ma.into_iter().max().unwrap_or(0), p.rating_ma))
+            || flow
+                .units
+                .values()
+                .any(|u| u.live && u.rating_w > 0 && over(u.watts, u.rating_w))
     }
 
     /// Undoes what a complexity level did, on leaving it.
@@ -469,9 +607,15 @@ impl Plant {
         if let Some((&pdu, _)) = strip {
             return Some(Some(pdu));
         }
-        flow.panel
-            .filter(|p| p.live && over(p.phase_ma.into_iter().max().unwrap_or(0), p.rating_ma))
-            .map(|_| None)
+        let panel = flow
+            .panels
+            .iter()
+            .any(|p| p.live && over(p.phase_ma.into_iter().max().unwrap_or(0), p.rating_ma));
+        let unit = flow
+            .units
+            .values()
+            .any(|u| u.live && u.rating_w > 0 && over(u.watts, u.rating_w));
+        (panel || unit).then_some(None)
     }
 
     /// Switches off the running device that draws the most from a strip, or

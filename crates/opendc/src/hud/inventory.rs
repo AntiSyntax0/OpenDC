@@ -145,7 +145,10 @@ pub fn entries(world: &World<'_>, filter: Filter) -> Vec<Entry> {
     let plant = world.game.plant();
     let mut gear: Vec<(u32, bool)> = plant
         .stored()
-        .map(|(id, g)| (id, matches!(g.kind, Kind::Rack(_) | Kind::Panel(_))))
+        .map(|(id, g)| {
+            let stands = matches!(g.kind, Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_));
+            (id, stands)
+        })
         .collect();
     gear.reverse();
     let gear = gear
@@ -393,7 +396,7 @@ impl Hud {
                     return;
                 };
                 let wall = match item.kind {
-                    Kind::Rack(_) => Some(false),
+                    Kind::Rack(_) | Kind::Unit(_) => Some(false),
                     Kind::Panel(_) => Some(true),
                     _ => None,
                 };

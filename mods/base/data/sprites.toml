@@ -855,10 +855,226 @@ height = 9
 anchor = [-2, -14]
 
 [[sprite]]
-id = "led"
+id = "plant_transformer_0"
 image = "base:image/equipment"
 x = 54
 y = 155
+width = 38
+height = 38
+anchor = [19, 12]
+
+[[sprite]]
+id = "plant_transformer_1"
+image = "base:image/equipment"
+x = 93
+y = 155
+width = 38
+height = 38
+anchor = [19, 12]
+
+[[sprite]]
+id = "plant_transformer_2"
+image = "base:image/equipment"
+x = 132
+y = 155
+width = 38
+height = 38
+anchor = [19, 12]
+
+[[sprite]]
+id = "plant_transformer_3"
+image = "base:image/equipment"
+x = 171
+y = 155
+width = 38
+height = 38
+anchor = [19, 12]
+
+[[sprite]]
+id = "plant_transfer_switch_0"
+image = "base:image/equipment"
+x = 210
+y = 155
+width = 26
+height = 42
+anchor = [13, 19]
+
+[[sprite]]
+id = "plant_transfer_switch_1"
+image = "base:image/equipment"
+x = 237
+y = 155
+width = 26
+height = 42
+anchor = [13, 19]
+
+[[sprite]]
+id = "plant_transfer_switch_2"
+image = "base:image/equipment"
+x = 264
+y = 155
+width = 26
+height = 42
+anchor = [13, 19]
+
+[[sprite]]
+id = "plant_transfer_switch_3"
+image = "base:image/equipment"
+x = 291
+y = 155
+width = 26
+height = 42
+anchor = [13, 19]
+
+[[sprite]]
+id = "plant_ups_0"
+image = "base:image/equipment"
+x = 318
+y = 155
+width = 40
+height = 54
+anchor = [20, 28]
+
+[[sprite]]
+id = "plant_ups_1"
+image = "base:image/equipment"
+x = 359
+y = 155
+width = 40
+height = 54
+anchor = [20, 28]
+
+[[sprite]]
+id = "plant_ups_2"
+image = "base:image/equipment"
+x = 400
+y = 155
+width = 40
+height = 54
+anchor = [20, 28]
+
+[[sprite]]
+id = "plant_ups_3"
+image = "base:image/equipment"
+x = 441
+y = 155
+width = 40
+height = 54
+anchor = [20, 28]
+
+[[sprite]]
+id = "plant_battery_cabinet_0"
+image = "base:image/equipment"
+x = 0
+y = 210
+width = 40
+height = 52
+anchor = [20, 26]
+
+[[sprite]]
+id = "plant_battery_cabinet_1"
+image = "base:image/equipment"
+x = 41
+y = 210
+width = 40
+height = 52
+anchor = [20, 26]
+
+[[sprite]]
+id = "plant_battery_cabinet_2"
+image = "base:image/equipment"
+x = 82
+y = 210
+width = 40
+height = 52
+anchor = [20, 26]
+
+[[sprite]]
+id = "plant_battery_cabinet_3"
+image = "base:image/equipment"
+x = 123
+y = 210
+width = 40
+height = 52
+anchor = [20, 26]
+
+[[sprite]]
+id = "plant_generator_0"
+image = "base:image/equipment"
+x = 164
+y = 210
+width = 44
+height = 42
+anchor = [22, 15]
+
+[[sprite]]
+id = "plant_generator_1"
+image = "base:image/equipment"
+x = 209
+y = 210
+width = 44
+height = 42
+anchor = [22, 15]
+
+[[sprite]]
+id = "plant_generator_2"
+image = "base:image/equipment"
+x = 254
+y = 210
+width = 44
+height = 42
+anchor = [22, 15]
+
+[[sprite]]
+id = "plant_generator_3"
+image = "base:image/equipment"
+x = 299
+y = 210
+width = 44
+height = 42
+anchor = [22, 15]
+
+[[sprite]]
+id = "plant_fuel_tank_0"
+image = "base:image/equipment"
+x = 344
+y = 210
+width = 42
+height = 37
+anchor = [21, 10]
+
+[[sprite]]
+id = "plant_fuel_tank_1"
+image = "base:image/equipment"
+x = 387
+y = 210
+width = 42
+height = 37
+anchor = [21, 10]
+
+[[sprite]]
+id = "plant_fuel_tank_2"
+image = "base:image/equipment"
+x = 430
+y = 210
+width = 42
+height = 37
+anchor = [21, 10]
+
+[[sprite]]
+id = "plant_fuel_tank_3"
+image = "base:image/equipment"
+x = 0
+y = 263
+width = 42
+height = 37
+anchor = [21, 10]
+
+[[sprite]]
+id = "led"
+image = "base:image/equipment"
+x = 43
+y = 263
 width = 1
 height = 1
 anchor = [0, 0]

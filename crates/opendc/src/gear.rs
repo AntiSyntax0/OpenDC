@@ -23,6 +23,7 @@ pub fn cable_color(medium: Medium) -> Rgba {
         Medium::Singlemode => rgb(0xf0d030),
         Medium::Cord => rgb(0x808890),
         Medium::Feed => rgb(0x3c3844),
+        Medium::Feeder => rgb(0x2c2830),
     }
 }
 
@@ -52,7 +53,10 @@ pub fn label(strings: &Strings, gear: &Gear) -> String {
         Kind::Rack(_) => "ui.gear.rack",
         Kind::Switch(_) => "ui.gear.switch",
         Kind::Pdu(_) => "ui.gear.pdu",
-        Kind::Panel(_) => return strings.get("ui.gear.panel"),
+        Kind::Panel(_) if number == "1" => return strings.get("ui.gear.panel"),
+        Kind::Panel(_) => "ui.gear.panel_numbered",
+        // Named by its role.
+        Kind::Unit(_) => return strings.with(&format!("ui.gear.{}", gear.name), &number),
     };
     strings.with(key, &number)
 }
@@ -63,9 +67,11 @@ pub fn model<'a>(registry: &'a Registry, gear: &'a Gear) -> &'a str {
         Kind::Server { design, .. } => name_of(registry, &design.chassis),
         // Whose it is says more than what it is.
         Kind::Client(_) => &gear.name,
-        Kind::Rack(part) | Kind::Switch(part) | Kind::Pdu(part) | Kind::Panel(part) => {
-            name_of(registry, part)
-        }
+        Kind::Rack(part)
+        | Kind::Switch(part)
+        | Kind::Pdu(part)
+        | Kind::Panel(part)
+        | Kind::Unit(part) => name_of(registry, part),
     }
 }
 
@@ -92,6 +98,14 @@ pub fn end_label(strings: &Strings, game: &GameState, end: End) -> String {
         ),
         End::Breaker { slot, .. } => strings.with("ui.end.breaker", &counted(slot.into())),
         End::Input { pdu } => strings.with("ui.end.input", &name(pdu)),
+        End::Utility { hookup } => strings.with("ui.end.utility", &hookup.to_string()),
+        End::PowerOut { gear } => name(gear),
+        End::PowerIn { gear, input: 0 } => name(gear),
+        End::PowerIn { gear, input } => fill(
+            strings,
+            "ui.end.second_input",
+            &[&name(gear), &counted(input.into())],
+        ),
     }
 }
 

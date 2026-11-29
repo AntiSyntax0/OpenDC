@@ -232,6 +232,36 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         let text = fill(strings, "ui.spec.panel", &values.map(String::as_str));
         return (text, u64::from(p.main_amps));
     }
+    if let Some(e) = registry.power_unit.get(id) {
+        use opendc_data::defs::UnitRole as Role;
+        let u = &e.spec.item;
+        let energy = |wh: u32| {
+            let tenths = (wh + 50) / 100;
+            format!("{}.{}", tenths / 10, tenths % 10)
+        };
+        let (key, values) = match u.role {
+            Role::Transformer => ("ui.spec.transformer", vec![number(u.kw.into())]),
+            Role::TransferSwitch => ("ui.spec.transfer_switch", vec![number(u.kw.into())]),
+            Role::Ups => (
+                "ui.spec.ups",
+                vec![number(u.kw.into()), energy(u.battery_wh)],
+            ),
+            Role::BatteryCabinet => ("ui.spec.battery_cabinet", vec![energy(u.battery_wh)]),
+            Role::Generator => (
+                "ui.spec.generator",
+                vec![
+                    number(u.kw.into()),
+                    number((u.full_ml_per_hour / 1000).into()),
+                    number(u.tank_litres.into()),
+                ],
+            ),
+            Role::FuelTank => ("ui.spec.fuel_tank", vec![number(u.tank_litres.into())]),
+        };
+        let values: Vec<&str> = values.iter().map(String::as_str).collect();
+        let text = fill(strings, key, &values);
+        let order = u64::from(u.kw) + u64::from(u.battery_wh) + u64::from(u.tank_litres);
+        return (text, order);
+    }
     if let Some(e) = registry.breaker.get(id) {
         let b = &e.spec.item;
         let values = [&number(b.amps.into()), &number(b.poles.into())];

@@ -66,7 +66,7 @@ choice! {
     /// What a cable is made for. `Copper`, `Dac`, `Multimode` and
     /// `Singlemode` carry data, a `Cord` joins a device to a PDU outlet and a
     /// `Feed` joins a breaker to a PDU.
-    pub enum Medium { Copper, Dac, Multimode, Singlemode, Cord, Feed, }
+    pub enum Medium { Copper, Dac, Multimode, Singlemode, Cord, Feed, Feeder, }
 }
 
 spec! {
@@ -359,6 +359,10 @@ spec! {
     }
 }
 
+fn usual_diesel() -> u32 {
+    100
+}
+
 fn usual_inlet() -> Inlet {
     Inlet::C14
 }
@@ -411,6 +415,64 @@ spec! {
         pub c19_outlets: u8,
         /// Rack units taken. Zero hangs in a side slot.
         pub rack_units: u8,
+        /// With a battery the strip is a UPS: what it feeds stays on while
+        /// the battery lasts.
+        #[serde(default)]
+        pub battery_wh: u32,
+    }
+}
+
+choice! {
+    /// What a piece of the power chain does. The transformer, generator and
+    /// fuel tank stand in the yard; the rest indoors.
+    pub enum UnitRole {
+        Transformer,
+        TransferSwitch,
+        Ups,
+        BatteryCabinet,
+        Generator,
+        FuelTank,
+    }
+}
+
+impl UnitRole {
+    /// What it is called in data files.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Transformer => "transformer",
+            Self::TransferSwitch => "transfer_switch",
+            Self::Ups => "ups",
+            Self::BatteryCabinet => "battery_cabinet",
+            Self::Generator => "generator",
+            Self::FuelTank => "fuel_tank",
+        }
+    }
+
+    pub const fn outdoors(self) -> bool {
+        matches!(self, Self::Transformer | Self::Generator | Self::FuelTank)
+    }
+}
+
+spec! {
+    /// A piece of the power chain that stands on the floor or in the yard.
+    pub struct PowerUnit {
+        pub regions: Vec<Id>,
+        pub role: UnitRole,
+        /// The most it carries, in kilowatts. Batteries and tanks carry none.
+        #[serde(default)]
+        pub kw: u32,
+        /// UPS and battery cabinet: usable energy.
+        #[serde(default)]
+        pub battery_wh: u32,
+        /// Fuel tank, or a generator's own base tank.
+        #[serde(default)]
+        pub tank_litres: u32,
+        /// Generator: diesel burnt at no load and at full load.
+        #[serde(default)]
+        pub idle_ml_per_hour: u32,
+        #[serde(default)]
+        pub full_ml_per_hour: u32,
+        pub store_units: u16,
     }
 }
 
@@ -484,6 +546,9 @@ spec! {
         pub phase_volts: u16,
         /// From one phase to another.
         pub line_volts: u16,
+        /// What a litre of diesel usually costs, in cents.
+        #[serde(default = "usual_diesel")]
+        pub diesel_cents: u32,
         pub hertz: u8,
         /// Load above this share of a breaker's rating draws a warning.
         pub continuous_percent: u16,
@@ -605,6 +670,10 @@ spec! {
         pub express_days: Option<u16>,
         /// Promised availability in hundredths of a percent.
         pub uptime_bps: u16,
+        /// A medium voltage supply, usable only through the company's own
+        /// transformer.
+        #[serde(default)]
+        pub needs_transformer: bool,
         /// The port an internet line is handed over on. Without one it is a
         /// copper gigabit port.
         #[serde(default)]

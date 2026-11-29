@@ -253,7 +253,8 @@ impl App {
             from: self.drag.unwrap_or(to),
             to,
         };
-        tools::command(&self.registry, tool, self.remove, drag, self.turned())
+        let game = self.clock.game();
+        tools::command(game, &self.registry, tool, self.remove, drag, self.turned())
     }
 
     /// The way a rack will face, when keys turn it.
@@ -331,9 +332,14 @@ impl App {
                 // A connection is ordered once, and a thing moved once.
                 self.tool = None;
             }
-            if let Some(Tool::Place { wall, .. }) = self.tool {
-                // Carry on with the next one in the store.
-                self.tool = tools::next_to_place(self.clock.game(), wall);
+            if let Some(Tool::Place { gear, wall }) = self.tool {
+                // Carry on with the next rack or panel in the store. Pieces
+                // of the power chain are placed one at a time.
+                let role = tools::unit_role(&self.registry, self.clock.game(), gear);
+                self.tool = role
+                    .is_none()
+                    .then(|| tools::next_to_place(self.clock.game(), wall))
+                    .flatten();
             }
         }
         self.redraw_soon();

@@ -393,6 +393,7 @@ impl Hud {
         if let Some(device) = live.power.devices.get(&id) {
             return strings.get(match device.state {
                 DeviceState::Running => "ui.state.running",
+                DeviceState::Booting => "ui.state.booting",
                 DeviceState::NoPower => "ui.state.no_power",
                 DeviceState::SupplyOverload => "ui.state.supply_overload",
                 DeviceState::Shed => "ui.state.shed",
@@ -409,11 +410,21 @@ impl Hud {
                     "ui.state.no_feed"
                 });
             }
-            return fill(
+            let load = fill(
                 strings,
                 "ui.state.amps",
                 &[&amps(circuit.peak_ma()), &amps(circuit.rating_ma)],
             );
+            if circuit.battery_capacity == 0 {
+                return load;
+            }
+            let charge = circuit.battery_charge * 100 / circuit.battery_capacity;
+            let key = if circuit.on_battery {
+                "ui.state.on_battery"
+            } else {
+                "ui.state.battery"
+            };
+            return fill(strings, key, &[&load, &charge.to_string()]);
         }
         strings.get("ui.state.installed")
     }
@@ -844,7 +855,9 @@ fn short_port(strings: &crate::strings::Strings, end: End) -> String {
         End::Outlet { outlet, .. } => ("ui.port.outlet", outlet.into()),
         End::Inlet { inlet, .. } => ("ui.port.power", inlet.into()),
         End::Breaker { slot, .. } => ("ui.port.net", slot.into()),
-        End::Input { .. } => return strings.get("ui.port.feed"),
+        End::Input { .. } | End::Utility { .. } | End::PowerOut { .. } | End::PowerIn { .. } => {
+            return strings.get("ui.port.feed");
+        }
     };
     strings.with(key, &(number + 1).to_string())
 }
@@ -864,7 +877,11 @@ fn column_from(
 ) {
     let id = match &gear.kind {
         Kind::Server { design, .. } => &design.chassis,
-        Kind::Rack(part) | Kind::Switch(part) | Kind::Pdu(part) | Kind::Panel(part) => part,
+        Kind::Rack(part)
+        | Kind::Switch(part)
+        | Kind::Pdu(part)
+        | Kind::Panel(part)
+        | Kind::Unit(part) => part,
         Kind::Client(_) => return,
     };
     let from = strings.with("ui.from_mod", registry.mod_of(id));

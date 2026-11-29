@@ -274,6 +274,14 @@ pub enum Command {
     SetAutoSuspend {
         months: Option<u8>,
     },
+    /// Orders diesel for the tanks.
+    OrderFuel {
+        litres: u32,
+    },
+    /// Has the tanks filled whenever they are below a percentage, or not.
+    SetFuelTopUp {
+        below: Option<u8>,
+    },
     /// Changes how much is looked after by hand.
     SetComplexity {
         complexity: Complexity,
@@ -330,7 +338,11 @@ pub enum CommandError {
     RackNotEmpty,
     NeedsRack,
     NeedsWall,
-    OnePanel,
+    NeedsYard,
+    NeedsTransformer,
+    FuelOnTheWay,
+    TooLittleFuel,
+    NoTankRoom,
     WrongRegion,
     PortTaken,
     NoSuchPort,
@@ -434,7 +446,11 @@ impl CommandError {
             Self::RackNotEmpty => "error.rack_not_empty",
             Self::NeedsRack => "error.needs_rack",
             Self::NeedsWall => "error.needs_wall",
-            Self::OnePanel => "error.one_panel",
+            Self::NeedsYard => "error.needs_yard",
+            Self::NeedsTransformer => "error.needs_transformer",
+            Self::FuelOnTheWay => "error.fuel_on_the_way",
+            Self::TooLittleFuel => "error.too_little_fuel",
+            Self::NoTankRoom => "error.no_tank_room",
             Self::WrongRegion => "error.wrong_region",
             Self::PortTaken => "error.port_taken",
             Self::NoSuchPort => "error.no_such_port",
@@ -594,6 +610,7 @@ impl GameState {
     /// Runs what cables can be run for equipment still waiting for them, as
     /// far as there is money for them.
     pub(crate) fn auto_cable(&mut self, registry: &Registry) {
+        self.auto_chain(registry);
         for gear in self.plant.wanting_cables() {
             self.plant.drop_satisfied(registry, gear);
             for spec in self
@@ -614,6 +631,34 @@ impl GameState {
         }
     }
 
+    /// Joins the power chain up as the technician level would.
+    fn auto_chain(&mut self, registry: &Registry) {
+        let (out, run) = self.plant.plan_chain(registry);
+        if out.is_empty() && run.is_empty() {
+            return;
+        }
+        let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
+        if !out.is_empty() && plant.disconnect(&out).is_err() {
+            return;
+        }
+        let mut cost = Money::ZERO;
+        for spec in run {
+            let when = (self.date(), self.tick());
+            let mut trial = (plant.clone(), shop.clone());
+            if let Ok(more) = trial
+                .0
+                .connect(registry, &self.campus, &mut trial.1, when, &[spec])
+            {
+                (plant, shop) = trial;
+                cost = cost.plus(more);
+            }
+        }
+        if self.company.can_pay(cost) {
+            (self.plant, self.shop) = (plant, shop);
+            self.company.cash = self.company.cash.minus(cost);
+        }
+    }
+
     /// Whether the complexity can be changed, and if so changes it.
     fn set_complexity(&mut self, registry: &Registry, to: Complexity) -> Result<(), CommandError> {
         use CommandError as E;
@@ -628,6 +673,7 @@ impl GameState {
         let (business, mut ground) = self.ground(registry);
         business.change_complexity(&mut ground, to);
         self.plant.leave_complexity(from);
+        self.plant.feeders_on_trays = to == Complexity::Expert;
         Ok(())
     }
 
@@ -736,7 +782,9 @@ impl GameState {
             | Command::ResetMain { .. }
             | Command::SetLoadTest { .. }
             | Command::RenameRack { .. }
-            | Command::Move { .. } => unreachable!("handled by the plant"),
+            | Command::Move { .. }
+            | Command::OrderFuel { .. }
+            | Command::SetFuelTopUp { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
             | Command::DeletePool { .. }
@@ -968,7 +1016,8 @@ impl GameState {
             .get(part)
             .map(|p| &p.spec.item.regions)
             .or_else(|| registry.panel.get(part).map(|p| &p.spec.item.regions))
-            .or_else(|| registry.breaker.get(part).map(|p| &p.spec.item.regions));
+            .or_else(|| registry.breaker.get(part).map(|p| &p.spec.item.regions))
+            .or_else(|| registry.power_unit.get(part).map(|p| &p.spec.item.regions));
         require(
             regions.is_none_or(|r| r.contains(self.plant.region())),
             CommandError::WrongRegion,
@@ -1014,7 +1063,9 @@ impl GameState {
             | Command::ResetMain { .. }
             | Command::SetLoadTest { .. }
             | Command::RenameRack { .. }
-            | Command::Move { .. } => self.plant.clone(),
+            | Command::Move { .. }
+            | Command::OrderFuel { .. }
+            | Command::SetFuelTopUp { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
         let mut shop = self.shop.clone();
@@ -1048,6 +1099,11 @@ impl GameState {
             &Command::ResetMain { panel } => plant.reset_main(panel)?,
             &Command::SetLoadTest { gear, on } => plant.set_load_test(gear, on)?,
             Command::RenameRack { rack, name } => plant.rename_rack(*rack, name)?,
+            &Command::OrderFuel { litres } => {
+                cost = plant.order_fuel(registry, self.fuel_arrives(), litres)?;
+                business.record_fuel(cost);
+            }
+            &Command::SetFuelTopUp { below } => plant.set_top_up(below)?,
             _ => unreachable!("matched above"),
         }
         business.check_tickets(&plant);

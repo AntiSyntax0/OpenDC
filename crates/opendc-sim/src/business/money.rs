@@ -52,6 +52,9 @@ pub struct Ledger {
     /// What mods' scripts paid in, less what they took.
     #[serde(default)]
     pub mods: Money,
+    /// Diesel delivered to the tanks.
+    #[serde(default)]
+    pub fuel: Money,
 }
 
 impl Ledger {
@@ -79,6 +82,7 @@ impl Ledger {
             self.interest,
             self.credits,
             self.bounced,
+            self.fuel,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
@@ -105,6 +109,7 @@ impl Ledger {
         sum(&mut self.mods, other.mods);
         sum(&mut self.wages, other.wages);
         sum(&mut self.interest, other.interest);
+        sum(&mut self.fuel, other.fuel);
     }
 }
 
@@ -186,7 +191,7 @@ impl Business {
 
     /// Reads the electricity meter.
     pub(super) fn meter(&mut self, power: &PowerFlow) {
-        let watts = power.panel.map_or(0, |p| p.watts);
+        let watts = power.utility_watts;
         self.books.watt_minutes += u64::from(watts) * u64::from(super::SAMPLE_MINUTES);
     }
 
@@ -263,6 +268,10 @@ impl Business {
     }
 
     /// Notes charges that were taken elsewhere.
+    pub(crate) fn record_fuel(&mut self, cost: Money) {
+        self.books.today.fuel = self.books.today.fuel.plus(cost);
+    }
+
     pub(crate) fn record_charges(&mut self, interest: Money, utilities: Money) {
         let today = &mut self.books.today;
         today.interest = today.interest.plus(interest);

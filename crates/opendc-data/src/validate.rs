@@ -2,7 +2,7 @@
 
 use crate::defs::{
     BoardLayout, ContractKind, FormFactorUse, Media, Medium, Motherboard, NetPorts, PortType,
-    ProductKind, Role, Service, Site, Sizing, board_size,
+    ProductKind, Role, Service, Site, Sizing, UnitRole, board_size,
 };
 use crate::geom::{Edge, Tile};
 use crate::{Id, Registry};
@@ -551,6 +551,39 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         check.require(p.rack_units <= 4, "'rack_units' is above 4");
         check.regions(&p.regions);
     });
+    each!(power_unit, |check, u| {
+        use UnitRole::*;
+        check.positive(&[("store_units", u.store_units.into())]);
+        check.require(
+            (u.kw > 0) == !matches!(u.role, BatteryCabinet | FuelTank),
+            "everything but batteries and tanks, and only that, has 'kw'",
+        );
+        check.require(u.kw <= 100_000, "'kw' is above 100000");
+        check.require(
+            (u.battery_wh > 0) == matches!(u.role, Ups | BatteryCabinet),
+            "a UPS or battery cabinet, and only those, has 'battery_wh'",
+        );
+        check.require(u.battery_wh <= 100_000_000, "'battery_wh' is too large");
+        check.require(
+            match u.role {
+                FuelTank => u.tank_litres > 0,
+                Generator => true,
+                _ => u.tank_litres == 0,
+            },
+            "only a fuel tank or a generator holds fuel, and a tank must",
+        );
+        check.require(u.tank_litres <= 10_000_000, "'tank_litres' is too large");
+        check.require(
+            (u.full_ml_per_hour > 0) == (u.role == Generator)
+                && u.idle_ml_per_hour <= u.full_ml_per_hour,
+            "a generator, and only a generator, burns fuel, most at full load",
+        );
+        check.require(
+            u.full_ml_per_hour <= 100_000_000,
+            "'full_ml_per_hour' is too large",
+        );
+        check.regions(&u.regions);
+    });
     each!(panel, |check, p| {
         check.positive(&[
             ("main_amps", p.main_amps.into()),
@@ -697,6 +730,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.ports(handoff);
         }
         check.require(p.uptime_bps <= 10_000, "'uptime_bps' is above 100%");
+        check.require(
+            p.service == Service::Power || !p.needs_transformer,
+            "only power plans need a transformer",
+        );
         check.require(
             p.kwh_price_mills <= MAX_KWH_PRICE_MILLS,
             "'kwh_price_mills' is out of range",

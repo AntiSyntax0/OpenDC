@@ -147,7 +147,7 @@ impl Screen {
             Self::Servers => (632, 322),
             Self::Rack => (632, 322),
             Self::Inventory => (568, 300),
-            Self::Power => (632, 300),
+            Self::Power => (632, 322),
             Self::Business => (632, 322),
             Self::Monitor => (632, 322),
             Self::NewGame => (330, 264),

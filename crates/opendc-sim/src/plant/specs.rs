@@ -37,6 +37,7 @@ pub enum LinkClass {
     Data,
     Cord,
     Feed,
+    Feeder,
 }
 
 impl LinkClass {
@@ -46,6 +47,7 @@ impl LinkClass {
             Medium::Copper | Medium::Dac | Medium::Multimode | Medium::Singlemode => Self::Data,
             Medium::Cord => Self::Cord,
             Medium::Feed => Self::Feed,
+            Medium::Feeder => Self::Feeder,
         }
     }
 }
@@ -118,7 +120,7 @@ pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
             };
             ports.extend([PortType::Rj45, cage].map(|port| DevicePort { speed_mbps, port }));
         }
-        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) => {}
+        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) => {}
     }
     ports
 }
@@ -148,7 +150,7 @@ pub fn device_inlets(registry: &Registry, kind: &Kind) -> Vec<InletInfo> {
             inlet: Inlet::C14,
             min_volts: 100,
         }],
-        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) => Vec::new(),
+        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) => Vec::new(),
     }
 }
 

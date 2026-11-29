@@ -14,8 +14,8 @@ and a downloadable build to play-test.
 - [x] Updating from inside the game, from testing or stable releases
 
 Versions: 0.1.1 adds typed plan prices, the inventory window, placement
-previews and moving equipment, as test builds. 0.2.0 is the finished M1, released as stable on 2026-11-28. 0.2.1 builds on it
-as test builds.
+previews and moving equipment, as test builds. 0.2.0 is the finished M1, released as stable on 2026-11-28. 0.2.1 and 0.3.0 build on
+it as test builds.
 
 ## M1: Playable vertical slice
 
@@ -65,13 +65,24 @@ Asked for after playing 0.2.0, built in this order:
 7. [x] Monitor graphs for power and internet, and an uptime (SLA) panel
 8. [x] More than one RAID array in a server, and drives set aside for backups
 9. [ ] Hot-swap bays, management controllers (IPMI), consumer and server cases
-10. [ ] More providers, and cable faults, to make redundancy matter
+10. [ ] More providers, and cable faults, to make redundancy matter (now part
+    of M2)
+
+## 0.3.0 (M2)
+
+Test builds, one after each stage:
+
+1. [x] The power chain: transformers, transfer switches, floor and rack UPS,
+       generators, fuel and deliveries, several panels (A and B sides), outages
+       of power and internet lines, and more providers
+2. [ ] Upkeep by your technician or by service contract, with failures when it
+       is skipped and test runs that find them early; cable faults; manual phase
+       balancing at Expert
+3. [ ] Rack blueprints, copy and paste, and bulk cabling
+4. [ ] Sound effects (8-bit) and music (16-bit style)
 
 ## Later milestones
 
-- **M2:** Full power chain (transformer, transfer switch, UPS batteries, phase
-  balancing, A/B feeds, outages, generators, fuel and deliveries, testing), first
-  sound effects and music, rack blueprints, copy and paste, bulk cabling.
 - **M3:** Cooling: heat, airflow, aisles and containment, CRAC units, chillers,
   raised floor, humidity, PUE.
 - **M4:** Networking and software depth: VLANs, trunks, link aggregation,

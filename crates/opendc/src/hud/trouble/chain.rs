@@ -94,30 +94,40 @@ impl Chain<'_> {
         false
     }
 
-    /// The power lines and the panel.
-    fn supply(&mut self) {
+    /// The power lines, whatever stands between them and a panel, and the
+    /// panel.
+    fn supply(&mut self, panel: Option<u32>) {
         let (registry, campus) = (self.world.registry, self.world.game.campus());
-        let lines: Vec<&Subscription> = campus
+        let lines: Vec<(u32, &Subscription)> = campus
             .hookups()
-            .filter_map(|(_, h)| h.active.as_ref())
-            .filter(|s| s.service == Service::Power)
+            .filter_map(|(number, h)| Some((number, h.active.as_ref()?)))
+            .filter(|(_, s)| s.service == Service::Power)
             .collect();
         let capacity = campus.capacity(Service::Power);
+        let outage = lines.iter().any(|&(line, _)| campus.line_down(line));
         if campus.suspended() {
             self.said(Mark::Bad, "ui.status.cut_off");
+        } else if outage {
+            let mark = if capacity == 0 { Mark::Bad } else { Mark::Note };
+            self.said(mark, "ui.why.outage");
         } else if capacity == 0 {
             self.said(Mark::Bad, "ui.why.no_utility");
         } else {
             let plan = lines
                 .first()
-                .and_then(|s| registry.utility_plan.get(&s.plan));
+                .and_then(|(_, s)| registry.utility_plan.get(&s.plan));
             let name = plan.map_or("?", |p| p.name.as_str());
             self.with(Mark::Good, "ui.why.utility", &[name, &capacity.to_string()]);
         }
-        let Some(panel) = self.power.panel else {
+        let panel = panel
+            .and_then(|id| self.power.panel(id))
+            .or_else(|| self.power.panels.first())
+            .copied();
+        let Some(panel) = panel else {
             self.said(Mark::Bad, "ui.why.no_panel");
             return;
         };
+        self.feeders(panel.panel);
         let name = self.name(panel.panel);
         let tripped = self
             .world
@@ -137,6 +147,75 @@ impl Chain<'_> {
         };
         let load = [amps(peak), amps(panel.rating_ma)];
         self.with(mark, "ui.why.panel", &[&name, &load[0], &load[1]]);
+    }
+
+    /// The units that feed a panel or a unit, from the source towards it.
+    fn feeders(&mut self, to: u32) {
+        let plant = self.world.game.plant();
+        let mut found = Vec::new();
+        let mut at = (to, 0);
+        while found.len() < 8 {
+            let end = End::PowerIn {
+                gear: at.0,
+                input: at.1,
+            };
+            let Some((_, link)) = plant.link_at(end).filter(|(_, l)| l.installed) else {
+                break;
+            };
+            let End::PowerOut { gear } = link.a else {
+                break;
+            };
+            let standby = plant.item(gear).is_some_and(|g| g.energy.standby);
+            found.push(gear);
+            at = (gear, u8::from(standby));
+        }
+        for id in found.into_iter().rev() {
+            self.unit(id);
+        }
+    }
+
+    /// How one piece of the power chain stands.
+    fn unit(&mut self, id: u32) {
+        let name = self.name(id);
+        let Some(load) = self.power.units.get(&id).copied() else {
+            self.with(Mark::Bad, "ui.why.unit_waiting", &[&name]);
+            return;
+        };
+        let tripped = self
+            .world
+            .game
+            .plant()
+            .item(id)
+            .is_some_and(|g| g.main.tripped);
+        let state = crate::hud::power::unit_state(self.strings, self.world, id, &load);
+        let mark = if tripped {
+            Mark::Bad
+        } else if load.live {
+            Mark::Good
+        } else {
+            Mark::Note
+        };
+        self.with(mark, "ui.why.unit", &[&name, &state]);
+    }
+
+    /// The panel a strip is fed from.
+    fn panel_feeding(&self, pdu: u32) -> Option<u32> {
+        let (_, link) = self.world.game.plant().link_at(End::Input { pdu })?;
+        match link.a {
+            End::Breaker { panel, .. } => Some(panel),
+            _ => None,
+        }
+    }
+
+    /// The panel behind the first strip a device has a cord to.
+    fn panel_of(&self, device: u32) -> Option<u32> {
+        let plant = self.world.game.plant();
+        plant.links().find_map(|(_, l)| match (l.a, l.b) {
+            (End::Outlet { pdu, .. }, End::Inlet { gear, .. }) if gear == device => {
+                self.panel_feeding(pdu)
+            }
+            _ => None,
+        })
     }
 
     /// A power strip, from its feed to its own breaker.
@@ -184,7 +263,8 @@ impl Chain<'_> {
     /// Everything between the utility and a server or switch.
     fn power_of(&mut self, id: u32, gear: &Gear) {
         self.heading("ui.why.power");
-        self.supply();
+        let panel = self.panel_of(id);
+        self.supply(panel);
         let plant = self.world.game.plant();
         let inlets = device_inlets(self.world.registry, &gear.kind);
         let cords: Vec<(u8, &Link)> = plant
@@ -238,6 +318,7 @@ impl Chain<'_> {
                     self.said(Mark::Bad, "ui.state.supply_overload");
                 }
                 DeviceState::Shed => self.said(Mark::Bad, "ui.state.shed"),
+                DeviceState::Booting => self.said(Mark::Note, "ui.state.booting"),
             }
         }
     }
@@ -407,7 +488,7 @@ impl Chain<'_> {
 
     fn panel(&mut self, id: u32) {
         self.heading("ui.why.power");
-        self.supply();
+        self.supply(Some(id));
         self.heading("ui.why.circuits");
         let feeds: Vec<u32> = self
             .world
@@ -458,8 +539,14 @@ pub fn chain(world: &World<'_>, strings: &Strings, id: u32) -> Vec<Step> {
         }
         Kind::Pdu(_) => {
             chain.heading("ui.why.power");
-            chain.supply();
+            let panel = chain.panel_feeding(id);
+            chain.supply(panel);
             chain.strip(id);
+        }
+        Kind::Unit(_) => {
+            chain.heading("ui.why.power");
+            chain.feeders(id);
+            chain.unit(id);
         }
         Kind::Panel(_) => chain.panel(id),
         Kind::Rack(_) => chain.rack(id),

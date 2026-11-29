@@ -1,5 +1,6 @@
 //! Finding everything that wants attention.
 
+use opendc_data::defs::UnitRole;
 use opendc_sim::Money;
 use opendc_sim::business::{ClientState, DEBT_DAYS};
 use opendc_sim::plant::{DeviceState, Kind, LONG_PERCENT, Task};
@@ -133,20 +134,56 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
     // Power, from the panel outwards.
     for (id, gear) in plant.gear() {
         if gear.installed && gear.main.tripped {
-            let key = if matches!(gear.kind, Kind::Panel(_)) {
-                "ui.power.main_tripped"
-            } else {
-                "ui.state.strip_tripped"
+            let key = match gear.kind {
+                Kind::Panel(_) => "ui.power.main_tripped",
+                Kind::Unit(_) => "ui.power.unit_tripped",
+                _ => "ui.state.strip_tripped",
             };
             list.gear(Level::Broken, id, say(key));
         }
     }
-    if let Some(panel) = power.panel
-        && !panel.live
-        && !campus.suspended()
-        && plant.item(panel.panel).is_some_and(|g| !g.main.tripped)
-    {
-        list.gear(Level::Broken, panel.panel, say("ui.power.no_utility"));
+    if campus.hookups().any(|(line, _)| campus.line_down(line)) {
+        let text = say("ui.problems.outage");
+        list.company(Level::Warning, Goto::Window(Screen::Utilities), text);
+    }
+    for panel in &power.panels {
+        if !panel.live
+            && !campus.suspended()
+            && plant.item(panel.panel).is_some_and(|g| !g.main.tripped)
+        {
+            list.gear(Level::Broken, panel.panel, say("ui.power.no_utility"));
+        }
+    }
+    for (&id, load) in &power.units {
+        if load.on_battery {
+            let percent = load.charge * 100 / load.capacity.max(1);
+            let text = strings.with("ui.problems.on_battery", &percent.to_string());
+            list.gear(Level::Warning, id, text);
+        }
+    }
+    for (&id, circuit) in &power.circuits {
+        if circuit.on_battery && circuit.watts > 0 {
+            let percent = circuit.battery_charge * 100 / circuit.battery_capacity.max(1);
+            let text = strings.with("ui.problems.on_battery", &percent.to_string());
+            list.gear(Level::Warning, id, text);
+        }
+    }
+    // Fuel, once there is anything to burn it.
+    let generators = plant.gear().find(|(_, g)| {
+        g.installed
+            && opendc_sim::plant::Plant::unit_of(registry, g)
+                .is_some_and(|u| u.role == UnitRole::Generator)
+    });
+    if let Some((id, _)) = generators {
+        let capacity = u64::from(plant.fuel_capacity(registry)) * 1000;
+        let level = plant.fuel().level_ml;
+        if level == 0 {
+            list.gear(Level::Warning, id, say("ui.problems.no_fuel"));
+        } else if level < capacity / 5 {
+            let percent = level * 100 / capacity.max(1);
+            let text = strings.with("ui.problems.low_fuel", &percent.to_string());
+            list.gear(Level::Warning, id, text);
+        }
     }
     for (&pdu, circuit) in &power.circuits {
         let feed = circuit.feed.and_then(|f| Some((f, plant.link(f)?)));
@@ -182,6 +219,7 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
             DeviceState::NoPower => "ui.state.no_power",
             DeviceState::SupplyOverload => "ui.state.supply_overload",
             DeviceState::Shed => "ui.state.shed",
+            DeviceState::Booting => "ui.state.booting",
         };
         list.gear(Level::Broken, id, say(key));
     }

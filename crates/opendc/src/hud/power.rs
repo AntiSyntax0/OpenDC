@@ -1,4 +1,9 @@
-//! The power window: the electrical panel, its circuits and their loads.
+//! The power window: the electrical panels with their circuits and loads, and
+//! the chain that feeds them.
+
+mod chain;
+
+pub use chain::unit_state;
 
 use opendc_data::Id;
 use opendc_sim::Command;
@@ -38,12 +43,43 @@ pub struct PowerState {
     /// What is picked for a new circuit.
     breaker: Option<Id>,
     strip: Option<u32>,
+    /// Whether the chain is showing, and not a panel.
+    chain: bool,
+    /// The panel showing.
+    panel: Option<u32>,
+    /// What is chosen in the diagram of the chain, a panel or a unit,
+    unit: Option<u32>,
+    /// the input a source is being picked for, and the source picked.
+    picking: Option<u8>,
+    source: Option<End>,
+    /// Which pair of panels the diagram shows.
+    page: usize,
 }
 
 impl PowerState {
     /// Shows one circuit, by its cable.
     pub fn show_circuit(&mut self, link: u32) {
         self.circuit = Some(link);
+        self.panel = None;
+        self.chain = false;
+    }
+
+    pub fn show_panel(&mut self, panel: u32) {
+        self.panel = Some(panel);
+        self.chain = false;
+    }
+
+    #[cfg(test)]
+    pub fn pick_input(&mut self, input: u8) {
+        self.picking = Some(input);
+        self.source = Some(End::Utility { hookup: 1 });
+    }
+
+    /// Shows a panel or a unit in the diagram of the chain.
+    pub fn show_unit(&mut self, gear: u32) {
+        self.unit = Some(gear);
+        self.picking = None;
+        self.chain = true;
     }
 }
 
@@ -84,17 +120,61 @@ impl Hud {
         let title = self.strings.get("ui.window.power");
         let area = pass.window(Screen::Power.id(), &title, theme::TITLE_GREEN);
         let plant = world.game.plant();
-        let panel = plant
+        let panels: Vec<u32> = plant
             .gear()
-            .find(|(_, g)| {
+            .filter(|(_, g)| {
                 matches!(g.kind, Kind::Panel(_)) && matches!(g.place, Place::Wall { .. })
             })
-            .map(|(id, _)| id);
+            .map(|(id, _)| id)
+            .collect();
+        let tabs = ["ui.power.tab.panels", "ui.power.tab.chain"];
+        for (i, key) in tabs.into_iter().enumerate() {
+            let rect = Rect::new(area.x + i as i32 * 98, area.y, 96, BUTTON);
+            let text = self.strings.get(key);
+            let on = self.power.chain == (i == 1);
+            let id = WidgetId("power.tab", i as u32);
+            if pass.button(id, rect, &text, on, "") {
+                self.power.chain = i == 1;
+            }
+        }
+        let tab_row = area.y;
+        let area = Rect::new(area.x, area.y + BUTTON + 3, area.w, area.h - BUTTON - 3);
+        if self.power.chain {
+            self.chain_view(pass, world, area, actions);
+            return;
+        }
+        // The circuit asked for decides the panel, if none is chosen.
+        let of_circuit = self
+            .power
+            .circuit
+            .and_then(|c| plant.link(c))
+            .and_then(|l| match l.a {
+                End::Breaker { panel, .. } => Some(panel),
+                _ => None,
+            });
+        let panel = self
+            .power
+            .panel
+            .or(of_circuit)
+            .filter(|p| panels.contains(p))
+            .or_else(|| panels.first().copied());
         let Some(panel) = panel else {
             let mut column = Column::new(Rect::new(area.x + 2, area.y + 2, area.w - 4, area.h - 4));
             column.text(pass, &self.strings.get("ui.power.no_panel"), theme::TEXT);
             return;
         };
+        self.power.panel = Some(panel);
+        if panels.len() > 1 {
+            for (i, &other) in panels.iter().take(5).enumerate() {
+                let rect = Rect::new(area.x + 206 + i as i32 * 66, tab_row, 64, BUTTON);
+                let text = label_of(&self.strings, world.game, other);
+                let id = WidgetId("power.panel", other);
+                if pass.button(id, rect, &text, other == panel, "") {
+                    self.power.panel = Some(other);
+                    self.power.circuit = None;
+                }
+            }
+        }
         let flow = world.game.power_flow(world.registry);
         let left = Rect::new(area.x, area.y, LEFT, area.h);
         self.panel_side(pass, world, left, panel, &flow, actions);
@@ -159,7 +239,7 @@ impl Hud {
         }
         let strings = &self.strings;
 
-        let load = flow.panel.filter(|p| p.panel == panel);
+        let load = flow.panel(panel).copied();
         let state = if !gear.installed {
             match plant.waits_for(world.game.campus(), Task::Install(panel)) {
                 Some(wait) => wait_label(strings, wait),

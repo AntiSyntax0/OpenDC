@@ -673,6 +673,43 @@ How they were built (numbers are first guesses, not yet play-tested):
   it is lost along with the original. The game cannot yet destroy a whole
   server, so this stands in for that risk.
 
+## M2: the power chain (0.3.0)
+
+Answers from 2026-11-28: all of M2 (power, then blueprints and bulk cabling,
+then sound), with item 10 of 0.2.1 (more providers, cable faults). Outages are
+paced for play. New gear scales with complexity. Small UPS units go in racks,
+cabinets indoors, generators, tanks and transformers in the yard. Wiring is
+automatic at Technician, a one-line diagram at Engineer, and along power trays
+by hand at Expert. Upkeep is by your technician or by service contract. Fuel is
+ordered by hand or topped up automatically. Older companies get 60 game days
+without outages. Sound effects are 8-bit and the music is in a 16-bit style.
+
+The model (numbers are first guesses):
+
+- **The chain:** utility line > transformer > transfer switch (with a
+  generator on its second input) > UPS > panel > strips. Every piece is
+  optional. A piece with nothing chosen to feed it takes the utility lines
+  directly, as the single panel always has, so older games work unchanged.
+- **Feeders** join two pieces. Their length and price come from the distance.
+  At Expert a feeder between two indoor pieces needs a way along power trays;
+  runs to the yard are buried.
+- **A and B sides** are two or more panels with chains of their own. A server
+  with two supplies, one on each, outlives the loss of either.
+- **A rack UPS** is a power strip with a battery.
+- **Outages** come to each line by its promised uptime and the difficulty.
+  Lines of one provider tend to fail together; different providers do not.
+  Most last minutes, some hours, a few a day or two. Internet lines fail too.
+- **UPS** batteries carry the load until empty and recharge afterwards.
+- **Generators** start when a transfer switch loses its first input, take about
+  a minute, and burn diesel by their size and load. All tanks on the site are
+  one store of fuel.
+
+Stage 1 is built. The rules and numbers as they stand are in
+[ELECTRICAL.md](ELECTRICAL.md). In the interface, the Power window has two tabs:
+the panels as before, and a one-line diagram with a column for each panel, the
+source at the top, with the fuel beside it. Units are clicked in the diagram or
+in the world.
+
 ## Installers
 
 Answers from 2026-11-28:

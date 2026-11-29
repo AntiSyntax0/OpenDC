@@ -1,11 +1,11 @@
 //! Building with the mouse: what is selected, and the command that a click or
 //! drag in the world stands for.
 
-use opendc_data::defs::TrayMount;
+use opendc_data::defs::{TrayMount, UnitRole};
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use opendc_sim::campus::{MAX_PIECES, TraySlot};
-use opendc_sim::plant::{Facing, Kind, MoveReport, Place, Placement};
+use opendc_sim::plant::{Facing, Kind, MoveReport, Place, Placement, Plant};
 use opendc_sim::{Command, CommandError, GameState, Quote};
 
 use crate::scene::{Ghost, Mark, Shape};
@@ -169,8 +169,27 @@ fn standing_place(wall: bool, at: (f32, f32), turned: Option<Facing>) -> Place {
     }
 }
 
+/// What a piece of gear does in the power chain, if it has a part in it.
+pub fn unit_role(registry: &Registry, game: &GameState, gear: u32) -> Option<UnitRole> {
+    let item = game.plant().item(gear)?;
+    Plant::unit_of(registry, item).map(|u| u.role)
+}
+
+/// Transformers, generators and tanks stand in the yard and not on a floor.
+fn in_the_yard(registry: &Registry, game: &GameState, gear: u32, place: Place) -> Place {
+    match place {
+        Place::Floor { tile, facing }
+            if unit_role(registry, game, gear).is_some_and(UnitRole::outdoors) =>
+        {
+            Place::Yard { tile, facing }
+        }
+        other => other,
+    }
+}
+
 /// What releasing the button would ask the simulation to do.
 pub fn command(
+    game: &GameState,
     registry: &Registry,
     tool: &Tool,
     remove: bool,
@@ -232,12 +251,22 @@ pub fn command(
         Tool::Place { gear, wall } => Command::Install {
             items: vec![Placement {
                 gear: *gear,
-                place: standing_place(*wall, drag.to, turned),
+                place: in_the_yard(
+                    registry,
+                    game,
+                    *gear,
+                    standing_place(*wall, drag.to, turned),
+                ),
             }],
         },
         Tool::Move { gear, wall } => Command::Move {
             gear: *gear,
-            place: standing_place(*wall, drag.to, turned),
+            place: in_the_yard(
+                registry,
+                game,
+                *gear,
+                standing_place(*wall, drag.to, turned),
+            ),
         },
         Tool::Via => return None,
         Tool::Hookup { plan, express } => Command::OrderHookup {
@@ -339,11 +368,13 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command, pointer
             .flat_map(|item| match item.place {
                 // When the pointer turns the rack, the side its front would
                 // go to is marked.
-                Place::Floor { tile, facing } if pointer => vec![
+                Place::Floor { tile, facing } | Place::Yard { tile, facing } if pointer => vec![
                     Mark::Tile(tile, color),
                     Mark::Edge(facing.edge_of(tile), color),
                 ],
-                Place::Floor { tile, .. } => vec![Mark::Tile(tile, color)],
+                Place::Floor { tile, .. } | Place::Yard { tile, .. } => {
+                    vec![Mark::Tile(tile, color)]
+                }
                 // The panel itself shows which wall it would hang on.
                 Place::Wall { tile, .. } => vec![Mark::Tile(tile, color)],
                 Place::Store | Place::Rack { .. } | Place::Side { .. } => Vec::new(),
@@ -372,7 +403,7 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command, pointer
 }
 
 /// A rack or panel where it would be.
-fn standing_ghost(game: &GameState, item: Placement) -> Option<Ghost> {
+fn standing_ghost(registry: &Registry, game: &GameState, item: Placement) -> Option<Ghost> {
     let gear = game.plant().item(item.gear)?;
     let shape = match (&gear.kind, item.place) {
         (Kind::Rack(part), Place::Floor { tile, facing }) => Shape::Rack {
@@ -383,6 +414,13 @@ fn standing_ghost(game: &GameState, item: Placement) -> Option<Ghost> {
         (Kind::Panel(_), Place::Wall { tile, side }) => Shape::Panel {
             edge: side.edge_of(tile),
         },
+        (Kind::Unit(_), Place::Floor { tile, facing } | Place::Yard { tile, facing }) => {
+            Shape::Unit {
+                tile,
+                facing,
+                role: unit_role(registry, game, item.gear)?,
+            }
+        }
         _ => return None,
     };
     Some(Ghost {
@@ -467,9 +505,9 @@ fn ghosts(game: &GameState, registry: &Registry, command: &Command) -> Vec<Ghost
         }
         Command::Install { items } => items
             .iter()
-            .filter_map(|item| standing_ghost(game, *item))
+            .filter_map(|item| standing_ghost(registry, game, *item))
             .collect(),
-        &Command::Move { gear, place } => standing_ghost(game, Placement { gear, place })
+        &Command::Move { gear, place } => standing_ghost(registry, game, Placement { gear, place })
             .into_iter()
             .collect(),
         Command::OrderHookup { plan, edge, .. } => registry

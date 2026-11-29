@@ -273,6 +273,7 @@ registry! {
         pdu: Pdu,
         panel: Panel,
         breaker: Breaker,
+        power_unit: PowerUnit,
         cable: Cable,
         transceiver: Transceiver,
     }

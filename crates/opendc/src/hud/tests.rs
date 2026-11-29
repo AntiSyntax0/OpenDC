@@ -460,6 +460,88 @@ fn racks_and_the_panel_have_all_of_their_text() {
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
+/// The chain view, with each of its parts chosen and each input being fed.
+#[test]
+fn the_power_chain_has_all_of_its_text() {
+    use opendc_sim::plant::Kind;
+
+    let mut h = Harness::new();
+    for script in [
+        include_str!("../../../../docs/examples/racks.toml"),
+        include_str!("../../../../docs/examples/power.toml"),
+    ] {
+        let steps = crate::script::parse(script).unwrap();
+        crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+    }
+    let chain: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .gear()
+        .filter(|(_, g)| matches!(g.kind, Kind::Unit(_) | Kind::Panel(_)))
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(chain.len(), 6);
+    // Clicking the UPS where it stands looks at it.
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+    };
+    assert_eq!(
+        h.hud.world_click(&world, (20.5, 33.5), DOWN),
+        [Action::Open(Screen::Power)]
+    );
+    Screen::Power.open(&mut h.ui);
+    for &gear in &chain {
+        h.hud.power.show_unit(gear);
+        h.pass(Event::Idle, 0);
+        for input in 0..2 {
+            h.hud.power.pick_input(input);
+            h.pass(Event::Idle, 0);
+        }
+    }
+    // The map's units lead to the window, and each can say why.
+    Screen::Why.open(&mut h.ui);
+    for &gear in &chain {
+        h.hud.trouble.why = Some(gear);
+        h.pass(Event::Idle, 0);
+    }
+    Screen::Problems.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    // What only shows while something is wrong.
+    for key in [
+        "ui.chain.outage",
+        "ui.unit.on_battery",
+        "ui.unit.on_standby",
+        "ui.unit.starting",
+        "ui.unit.running",
+        "ui.unit.cooling",
+        "ui.unit.no_fuel",
+        "ui.unit.tripped",
+        "ui.why.outage",
+        "ui.why.unit_waiting",
+        "ui.problems.outage",
+        "ui.problems.on_battery",
+        "ui.problems.no_fuel",
+        "ui.problems.low_fuel",
+        "ui.power.unit_tripped",
+        "ui.fuel.no_tank",
+        "ui.fuel.coming",
+        "ui.fuel.order",
+        "ui.chain.technician",
+        "ui.chain.empty",
+        "ui.chain.no_sources",
+        "ui.utilities.down",
+        "ui.utilities.needs_transformer",
+        "ui.state.booting",
+        "ui.state.on_battery",
+        "ui.business.news.outages_coming",
+    ] {
+        assert_ne!(h.hud.strings.get(key), key, "{key}");
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
 /// One art pixel down the screen, with the view not turned.
 const DOWN: (f32, f32) = (1.0 / 32.0, 1.0 / 32.0);
 

@@ -1,0 +1,194 @@
+# The power chain: what stands between the utility line and the panels. The
+# transformer, generators and tanks go in the yard, the rest indoors. See
+# docs/ELECTRICAL.md.
+
+[[power_unit]]
+id = "transformer_112"
+name = "Ironclad 112 kVA pad transformer"
+description = "Takes a medium voltage supply down to what the building runs on. Stands in the yard."
+price = 6500
+lead_hours = 120
+regions = ["base:region/na", "base:region/eu"]
+role = "transformer"
+kw = 112
+store_units = 2
+
+[[power_unit]]
+id = "transformer_500"
+name = "Ironclad 500 kVA pad transformer"
+price = 18000
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "transformer"
+kw = 500
+store_units = 3
+
+[[power_unit]]
+id = "transformer_1500"
+name = "Ironclad 1500 kVA pad transformer"
+price = 46000
+lead_hours = 480
+regions = ["base:region/na", "base:region/eu"]
+role = "transformer"
+kw = 1500
+store_units = 4
+
+[[power_unit]]
+id = "ats_70"
+name = "Switchover 100 A transfer switch"
+description = "Moves the load to a generator when the supply fails, and back again afterwards."
+price = 2600
+lead_hours = 48
+regions = ["base:region/na", "base:region/eu"]
+role = "transfer_switch"
+kw = 70
+store_units = 3
+
+[[power_unit]]
+id = "ats_280"
+name = "Switchover 400 A transfer switch"
+price = 7200
+lead_hours = 72
+regions = ["base:region/na", "base:region/eu"]
+role = "transfer_switch"
+kw = 280
+store_units = 4
+
+[[power_unit]]
+id = "ats_1000"
+name = "Switchover 1600 A transfer switch"
+price = 21000
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "transfer_switch"
+kw = 1000
+store_units = 6
+
+[[power_unit]]
+id = "ups_20"
+name = "Holdfast 20 kVA UPS"
+description = "A floor UPS with its own batteries: about eight minutes at full load, and longer at less."
+price = 9000
+lead_hours = 72
+regions = ["base:region/na", "base:region/eu"]
+role = "ups"
+kw = 20
+battery_wh = 3000
+store_units = 4
+
+[[power_unit]]
+id = "ups_60"
+name = "Holdfast 60 kVA UPS"
+price = 21000
+lead_hours = 120
+regions = ["base:region/na", "base:region/eu"]
+role = "ups"
+kw = 60
+battery_wh = 8000
+store_units = 6
+
+[[power_unit]]
+id = "ups_200"
+name = "Holdfast 200 kVA UPS"
+price = 58000
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "ups"
+kw = 200
+battery_wh = 27000
+store_units = 8
+
+[[power_unit]]
+id = "battery_10"
+name = "Holdfast battery cabinet"
+description = "More run time for a floor UPS. Feed it into the UPS it should back."
+price = 4800
+lead_hours = 72
+regions = ["base:region/na", "base:region/eu"]
+role = "battery_cabinet"
+battery_wh = 10000
+store_units = 4
+
+[[power_unit]]
+id = "generator_20"
+name = "Redline 20 kW diesel generator"
+description = "Starts by itself when a transfer switch calls for it, and takes about a minute to pick up the load."
+price = 9500
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+kw = 20
+tank_litres = 150
+idle_ml_per_hour = 900
+full_ml_per_hour = 6100
+store_units = 2
+
+[[power_unit]]
+id = "generator_60"
+name = "Redline 60 kW diesel generator"
+price = 19000
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+kw = 60
+tank_litres = 400
+idle_ml_per_hour = 2700
+full_ml_per_hour = 18000
+store_units = 3
+
+[[power_unit]]
+id = "generator_150"
+name = "Redline 150 kW diesel generator"
+price = 36000
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+kw = 150
+tank_litres = 800
+idle_ml_per_hour = 6300
+full_ml_per_hour = 42000
+store_units = 4
+
+[[power_unit]]
+id = "generator_500"
+name = "Redline 500 kW diesel generator"
+price = 98000
+lead_hours = 672
+regions = ["base:region/na", "base:region/eu"]
+role = "generator"
+kw = 500
+tank_litres = 2000
+idle_ml_per_hour = 20000
+full_ml_per_hour = 134000
+store_units = 6
+
+[[power_unit]]
+id = "tank_1000"
+name = "Fuel tank, 1,000 litres"
+description = "A double walled diesel tank for the yard."
+price = 1900
+lead_hours = 72
+regions = ["base:region/na", "base:region/eu"]
+role = "fuel_tank"
+tank_litres = 1000
+store_units = 2
+
+[[power_unit]]
+id = "tank_5000"
+name = "Fuel tank, 5,000 litres"
+price = 5800
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "fuel_tank"
+tank_litres = 5000
+store_units = 3
+
+[[power_unit]]
+id = "tank_20000"
+name = "Fuel tank, 20,000 litres"
+price = 18500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "fuel_tank"
+tank_litres = 20000
+store_units = 4

@@ -286,13 +286,14 @@ impl Hud {
         rows.push((String::new(), theme::TEXT));
         let heading = strings.get("ui.monitor.site");
         wrapped(pass, side, &heading, theme::HEADING, &mut rows);
-        if let Some(panel) = power.panel {
-            let peak = panel.phase_ma.into_iter().max().unwrap_or(0);
-            let percent = u64::from(peak) * 100 / u64::from(panel.rating_ma.max(1));
+        if !power.panels.is_empty() {
             let text = fill(
                 strings,
                 "ui.monitor.power",
-                &[&panel.watts.to_string(), &percent.to_string()],
+                &[
+                    &power.panel_watts().to_string(),
+                    &power.panel_percent().to_string(),
+                ],
             );
             wrapped(pass, side, &text, theme::TEXT, &mut rows);
         }

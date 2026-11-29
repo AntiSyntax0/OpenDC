@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use opendc_data::defs::Service;
+use opendc_data::defs::{Service, UnitRole};
 use opendc_data::geom::Axis;
 use opendc_data::{Id, RACK_SPRITES, Registry, SHELF_SPRITES, TRAY_SPRITES, WALL_SPRITES};
 use opendc_render::{Atlas, AtlasBuilder, Frame, Image, Rgba, SpriteId};
@@ -85,6 +85,16 @@ const ICON_NAMES: [&str; 24] = [
     "help",
     "inventory",
     "problems",
+];
+
+/// The roles of the power chain, in the order they are numbered.
+const UNIT_ROLES: [UnitRole; 6] = [
+    UnitRole::Transformer,
+    UnitRole::TransferSwitch,
+    UnitRole::Ups,
+    UnitRole::BatteryCabinet,
+    UnitRole::Generator,
+    UnitRole::FuelTank,
 ];
 
 /// The names of the pictures of equipment in a rack, without the side.
@@ -181,6 +191,8 @@ pub struct Sprites {
     racks: BTreeMap<Id, [Placed; 4]>,
     shelves: BTreeMap<Id, [Placed; 2]>,
     panels: [Placed; 2],
+    /// The floor and yard units, by role and by the way each faces.
+    plant: Vec<[Placed; 4]>,
     /// By name, as seen on the left and right faces.
     units: BTreeMap<&'static str, [Placed; 2]>,
     /// A single white pixel, for status lights.
@@ -231,6 +243,12 @@ impl Sprites {
         self.shelves
             .get(kind)
             .map_or(self.unknown, |s| s[usize::from(along_y)])
+    }
+
+    pub fn plant(&self, role: UnitRole, facing: usize) -> Placed {
+        self.plant
+            .get(role as usize)
+            .map_or(self.unknown, |r| r[facing % 4])
     }
 
     pub fn panel(&self, axis: Axis) -> Placed {
@@ -359,6 +377,10 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let trees = [get("tree_broadleaf"), get("tree_conifer")];
     let [lamp_post, lamp_light, lamp_glow] = ["lamp_post", "lamp_light", "lamp_glow"].map(&mut get);
     let panels = ["panel_x", "panel_y"].map(&mut get);
+    let plant: Vec<[usize; 4]> = UNIT_ROLES
+        .iter()
+        .map(|role| [0, 1, 2, 3].map(|way| get(&format!("plant_{}_{way}", role.name()))))
+        .collect();
     let units = UNIT_SPRITES.map(|name| ["l", "r"].map(|side| get(&format!("unit_{name}_{side}"))));
     let led = get("led");
     let bundles = ["data", "power"].map(|carries| {
@@ -453,6 +475,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         anchor: loader.anchors[index],
     };
     let sprites = Sprites {
+        plant: plant.into_iter().map(|i| i.map(placed)).collect(),
         grass: grass.map(placed),
         asphalt: placed(asphalt),
         pull_over: placed(pull_over),

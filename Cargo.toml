@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/AntiSyntax0/OpenDC"
@@ -20,11 +20,11 @@ rust-version = "1.100"
 [workspace.dependencies]
 # The region the computer is set to.
 sys-locale = "0.3.2"
-opendc-data = { path = "crates/opendc-data", version = "0.2.1" }
+opendc-data = { path = "crates/opendc-data", version = "0.3.0" }
 opendc-sim = { path = "crates/opendc-sim" }
 opendc-script = { path = "crates/opendc-script" }
 opendc-ui = { path = "crates/opendc-ui" }
-opendc-render = { path = "crates/opendc-render", version = "0.2.1" }
+opendc-render = { path = "crates/opendc-render", version = "0.3.0" }
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }
 env_logger = "0.11"

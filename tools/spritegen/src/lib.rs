@@ -7,6 +7,7 @@ mod font;
 mod icons;
 pub mod installer;
 mod paint;
+mod plant;
 mod props;
 mod site;
 mod terrain;
@@ -109,6 +110,11 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
                     equipment::unit(unit, height, side),
                 ));
             }
+        }
+    }
+    for (role, name) in plant::ROLES {
+        for facing in 0..4 {
+            list.push((format!("plant_{name}_{facing}"), plant::unit(role, facing)));
         }
     }
     list.push(("led".into(), equipment::led()));

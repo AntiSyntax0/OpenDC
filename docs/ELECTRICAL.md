@@ -57,8 +57,55 @@ temperature.
   neighboring phases and a three-pole circuit all three.
 - Each phase may carry the main breaker's rating, or the share of the utility
   supply if that is less: supply watts / (3 x phase volts).
-- One panel per game for now. Transformers, sub-panels, transfer switches, UPS
-  and generators come in M2.
+- There can be several panels, one to a wall spot. Each has its own chain
+  back to the utility. Sub-panels are not modeled.
+- Panels fed by the same lines share the lines' capacity between them.
+
+## The power chain
+
+Utility line, transformer, transfer switch (a generator on its second input),
+UPS, panel. Every piece is optional, and a first input with nothing chosen takes
+whatever the utility lines bring. The catalog is in
+[`power_units.toml`](../mods/base/data/power_units.toml); its prices, ratings
+and delivery times are made up for play.
+
+| What | In the game | In reality |
+|---|---|---|
+| Transformer | Needed only for medium voltage plans. No losses, no impedance. | It also loses a few percent and has to be sized for harmonics and inrush. |
+| Generator start | Picks up the load about 1 game minute after being called. | Emergency systems of NFPA 110 "Type 10" must have power at the transfer switch within 10 seconds ([Cummins](https://www.cummins.com/sites/default/files/2019-04/FAQ_NFPA%20110%20Time%20to%20Readiness.pdf)). A game minute is the shortest step there is. |
+| Going back | The transfer switch returns after the first input has been good for 5 minutes; the engine then cools for 5. | Both delays are adjustable settings. A 5 minute minimum cool down is commonly quoted; the return delay was not checked against a reference. |
+| UPS | Takes over with no gap. Batteries empty by the energy drawn, and fill again in 4 hours. | Run time falls faster than energy alone says at high load, batteries age, and conversion loses some. |
+| Battery run time | The 20 kVA unit holds 3 kWh: about 9 minutes at 20 kW. | Not checked against a particular product. |
+| Rack UPS | A power strip with a battery. | |
+| Fuel use | A straight line from the no-load to the full-load figure. | At full load the 20 and 60 kW sets burn about 1.6 and 4.8 US gallons an hour, as a [fuel consumption chart](https://hartfueling.com/wp-content/uploads/2025/10/Hart-Diesel-Generator-Fuel-Consumption-Chart.pdf) has it. The larger sets and the no-load figures are estimates. |
+| Tanks | All tanks, with the generators' own, are one store. No pipes, no day tanks, and fuel does not go stale. | |
+| Delivery | A day, or three while an outage of 4 hours or more is under way. | |
+
+Not modeled: bypasses, paralleling generators, load banks, transfer switch
+closed transitions, earthing, selective coordination, and arc or fault current.
+Overloading a unit trips its own breaker by the same curve as any other.
+
+## Outages
+
+Each provider's power lines fail together, and so do its internet lines.
+Different providers fail separately. How often depends on the lowest uptime the
+provider's plans in use promise: `10 + min(s, 20) x 2 + (s - 20) / 4` outages
+in ten game years, where `s` is how far the promise is below 100% in hundredths
+of a percent (none of the last term below 20). Difficulty scales this: Easy
+half, Hard 1.6 times, Sandbox none.
+
+| Length | Share |
+|---|---|
+| 1 minute | 50% |
+| 2 to 30 minutes | 30% |
+| 31 minutes to 4 hours | 15% |
+| 4 to 12 hours | 4.5% |
+| 1 to 3 days | 0.5% |
+
+These are paced for play and are not real reliability figures; a real promise
+of 99.9% says little about how often or how long. A new game has 30 quiet days,
+and a company saved before there were outages has 60. A server or switch takes
+5 minutes to come back after losing power.
 
 ## Loads
 

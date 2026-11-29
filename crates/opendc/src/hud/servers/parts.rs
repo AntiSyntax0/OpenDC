@@ -11,11 +11,12 @@ use crate::catalog::money;
 use crate::hud::{Action, Hud, World, text_area, wrapped};
 
 /// The kinds that can be ordered here, in the order a rack gets filled.
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 8] = [
     "rack",
     "switch",
     "pdu",
     "panel",
+    "power_unit",
     "breaker",
     "cable",
     "transceiver",
@@ -43,6 +44,7 @@ fn offered(registry: &Registry, game: &GameState, kind: &str) -> Vec<Id> {
         let regions = match kind {
             "pdu" => registry.pdu.get(id).map(|e| &e.spec.item.regions),
             "panel" => registry.panel.get(id).map(|e| &e.spec.item.regions),
+            "power_unit" => registry.power_unit.get(id).map(|e| &e.spec.item.regions),
             "breaker" => registry.breaker.get(id).map(|e| &e.spec.item.regions),
             _ => None,
         };

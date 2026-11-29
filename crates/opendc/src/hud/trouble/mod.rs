@@ -13,7 +13,7 @@ use opendc_ui::{Pass, Rect, WidgetId, theme};
 use super::servers::{row_colors, tall_row};
 use super::{Action, Hud, Screen, World, text_area, wrapped};
 use crate::gear::{label, model};
-use opendc_sim::plant::Place;
+use opendc_sim::plant::{Kind, Place};
 
 const LIST: WidgetId = WidgetId("problems.list", 0);
 const CHAIN: WidgetId = WidgetId("why.chain", 0);
@@ -54,8 +54,17 @@ impl Hud {
                 }
                 match gear.place {
                     Place::Store => actions.push(Action::Open(Screen::Inventory)),
-                    Place::Wall { .. } => actions.push(Action::Open(Screen::Power)),
-                    Place::Floor { .. } => {
+                    Place::Wall { .. } => {
+                        self.power.show_panel(id);
+                        actions.push(Action::Open(Screen::Power));
+                    }
+                    Place::Floor { .. } | Place::Yard { .. }
+                        if matches!(gear.kind, Kind::Unit(_)) =>
+                    {
+                        self.power.show_unit(id);
+                        actions.push(Action::Open(Screen::Power));
+                    }
+                    Place::Floor { .. } | Place::Yard { .. } => {
                         self.show_rack(id);
                         actions.push(Action::Open(Screen::Rack));
                     }

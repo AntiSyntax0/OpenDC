@@ -161,6 +161,9 @@ pub struct Campus {
     crew: Option<Crew>,
     /// Whether the providers have cut everything off over unpaid bills.
     suspended: bool,
+    /// Connections out of order just now.
+    #[serde(default)]
+    down: BTreeSet<u32>,
 }
 
 fn require(ok: bool, error: E) -> Result<(), E> {
@@ -246,6 +249,7 @@ impl Campus {
             shelves: BTreeMap::new(),
             hookups: BTreeMap::new(),
             suspended: false,
+            down: BTreeSet::new(),
             next_hookup: 1,
             queue: VecDeque::new(),
             crew: None,
@@ -491,14 +495,47 @@ impl Campus {
         self.suspended = suspended;
     }
 
-    /// The total capacity in service: kilowatts or megabits per second.
+    /// Whether a connection is out of order just now.
+    pub fn line_down(&self, hookup: u32) -> bool {
+        self.down.contains(&hookup)
+    }
+
+    pub(crate) fn set_down(&mut self, down: BTreeSet<u32>) {
+        self.down = down;
+    }
+
+    /// The power lines delivering at the moment: each one's number, its
+    /// kilowatts and whether it needs a transformer.
+    pub(crate) fn live_power_lines<'a>(
+        &'a self,
+        registry: &'a Registry,
+    ) -> impl Iterator<Item = (u32, u64, bool)> + 'a {
+        let cut_off = self.suspended;
+        self.hookups()
+            .filter(move |&(number, _)| !cut_off && !self.line_down(number))
+            .filter_map(move |(number, hookup)| {
+                let active = hookup.active.as_ref()?;
+                if active.service != Service::Power {
+                    return None;
+                }
+                let medium_voltage = registry
+                    .utility_plan
+                    .get(&active.plan)
+                    .is_some_and(|p| p.spec.needs_transformer);
+                Some((number, u64::from(active.capacity), medium_voltage))
+            })
+    }
+
+    /// The total capacity delivering at the moment: kilowatts or megabits per
+    /// second.
     pub fn capacity(&self, service: Service) -> u64 {
         if self.suspended {
             return 0;
         }
         self.hookups
-            .values()
-            .filter_map(|h| h.active.as_ref())
+            .iter()
+            .filter(|(number, _)| !self.line_down(**number))
+            .filter_map(|(_, h)| h.active.as_ref())
             .filter(|s| s.service == service)
             .map(|s| u64::from(s.capacity))
             .sum()

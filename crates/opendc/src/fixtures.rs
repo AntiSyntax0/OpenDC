@@ -5,12 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use opendc_data::defs::{SlotKind, TrayMount};
+use opendc_data::defs::{SlotKind, TrayMount, UnitRole};
 use opendc_data::geom::{Edge, Tile};
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
 use opendc_sim::GameState;
-use opendc_sim::plant::{DeviceState, Facing, Kind, LinkClass, Place};
+use opendc_sim::plant::{DeviceState, Facing, Kind, LinkClass, Place, Plant};
 use opendc_sim::server::Design;
 
 use crate::gear::{cable_color, medium_of};
@@ -26,6 +26,8 @@ pub const MAX_LAYERS: usize = 6;
 pub enum Light {
     Good,
     Bad,
+    /// Starting up.
+    Waiting,
 }
 
 /// A piece of equipment in a rack.
@@ -68,10 +70,20 @@ pub struct Bundle {
     pub joined: BTreeSet<Heading>,
 }
 
+/// A transformer, switch, UPS, battery cabinet, generator or tank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unit {
+    pub role: UnitRole,
+    pub facing: Facing,
+    pub installed: bool,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Fixtures {
     pub racks: BTreeMap<Tile, Rack>,
     pub shelves: BTreeMap<Tile, Shelving>,
+    /// What stands on a floor or in the yard as part of the power chain.
+    pub units: BTreeMap<Tile, Unit>,
     /// Panels, by the wall they hang on, and whether they are wired in.
     pub panels: BTreeMap<Edge, bool>,
     /// By tile, whether the tray is overhead, and whether it carries power.
@@ -140,6 +152,7 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                         let light = power.devices.get(&inside).and_then(|d| match d.state {
                             DeviceState::Running => Some(Light::Good),
                             DeviceState::SupplyOverload => Some(Light::Bad),
+                            DeviceState::Booting => Some(Light::Waiting),
                             DeviceState::NoPower | DeviceState::Shed => None,
                         });
                         Some(Device {
@@ -162,6 +175,16 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                         devices,
                     },
                 );
+            }
+            (Kind::Unit(_), Place::Floor { tile, facing } | Place::Yard { tile, facing }) => {
+                if let Some(unit) = Plant::unit_of(registry, gear) {
+                    let unit = Unit {
+                        role: unit.role,
+                        facing,
+                        installed: gear.installed,
+                    };
+                    found.units.insert(tile, unit);
+                }
             }
             (Kind::Panel(_), Place::Wall { tile, side }) => {
                 found.panels.insert(side.edge_of(tile), gear.installed);

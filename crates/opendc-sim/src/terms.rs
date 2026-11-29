@@ -33,6 +33,12 @@ impl Difficulty {
             parts_percent: parts,
             unlimited_money: sandbox,
             all_unlocked: sandbox,
+            outage_percent: match self {
+                Self::Easy => 50,
+                Self::Normal => 100,
+                Self::Hard => 160,
+                Self::Sandbox => 0,
+            },
         }
     }
 
@@ -71,6 +77,13 @@ pub struct Terms {
     pub unlimited_money: bool,
     /// Nothing waits for reputation.
     pub all_unlocked: bool,
+    /// How often utility lines fail, in percent of usual. Zero for never.
+    #[serde(default = "usual_outages")]
+    pub outage_percent: u16,
+}
+
+const fn usual_outages() -> u16 {
+    100
 }
 
 impl Default for Terms {

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use opendc_data::Id;
-use opendc_data::defs::Service;
+use opendc_data::defs::{Service, UnitRole};
 use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_render::iso::{self, Camera, MapSize, Rotation, TILE_H, TILE_W, project};
 use opendc_render::rack::{self as pixels, Side};
@@ -86,6 +86,11 @@ impl Ghost {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shape {
+    Unit {
+        tile: Tile,
+        facing: Facing,
+        role: UnitRole,
+    },
     Floor {
         tile: Tile,
         kind: Id,
@@ -127,7 +132,8 @@ impl Shape {
             Self::Floor { tile, .. }
             | Self::Tray { tile, .. }
             | Self::Shelving { tile, .. }
-            | Self::Rack { tile, .. } => Some(tile),
+            | Self::Rack { tile, .. }
+            | Self::Unit { tile, .. } => Some(tile),
             Self::Wall { .. } | Self::Panel { .. } | Self::Hookup { .. } => None,
         }
     }
@@ -388,6 +394,7 @@ impl Painter<'_> {
                 let color = match light {
                     fixtures::Light::Good => [90, 255, 110, 255],
                     fixtures::Light::Bad => [255, 80, 50, 255],
+                    fixtures::Light::Waiting => [255, 190, 50, 255],
                 };
                 // Lights shine whatever the time of day.
                 sprites
@@ -459,6 +466,10 @@ impl Painter<'_> {
                     sprites
                         .shelving(kind, *along_x == turned)
                         .draw(&mut self.frame, at, tint);
+                }
+                Shape::Unit { facing, role, .. } if !overhead => {
+                    let facing = steps.iter().position(|&s| s == facing.step()).unwrap_or(0);
+                    sprites.plant(*role, facing).draw(&mut self.frame, at, tint);
                 }
                 Shape::Rack { facing, part, .. } if !overhead => {
                     let facing = steps.iter().position(|&s| s == facing.step()).unwrap_or(0);
@@ -760,6 +771,21 @@ pub fn build_frame(
             let along_y = shelf.along_x == (rotation.quarter_turns() % 2 == 1);
             sprites
                 .shelving(&shelf.kind, along_y)
+                .draw(&mut painter.frame, at, tint);
+        }
+        if let Some(unit) = view.life.fixtures.units.get(&tile) {
+            let tint = if unit.installed {
+                view.light.ambient
+            } else {
+                painter.faded(PENDING_ALPHA)
+            };
+            let steps = arm_steps(rotation);
+            let facing = steps
+                .iter()
+                .position(|&s| s == unit.facing.step())
+                .unwrap_or(0);
+            sprites
+                .plant(unit.role, facing)
                 .draw(&mut painter.frame, at, tint);
         }
         if let Some(rack) = view.life.fixtures.racks.get(&tile) {

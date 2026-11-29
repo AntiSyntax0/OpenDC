@@ -99,3 +99,15 @@ price_per_m = 6
 lead_hours = 4
 medium = "feed"
 lengths_m = [3, 5, 7, 10, 15, 20, 30, 50, 75, 100]
+
+# Between the pieces of the power chain. One run stands for all the
+# conductors, and takes any current.
+[[cable]]
+id = "feeder"
+name = "Power feeder"
+description = "Heavy cable in conduit, from one piece of the power chain to the next."
+price = 120
+price_per_m = 28
+lead_hours = 8
+medium = "feeder"
+lengths_m = [3, 5, 7, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300]

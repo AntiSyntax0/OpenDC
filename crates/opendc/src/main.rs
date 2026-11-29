@@ -188,7 +188,14 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         to: (c, d),
     });
     let preview = tool.as_ref().zip(dragged).and_then(|(tool, drag)| {
-        let command = tools::command(registry, tool, options.remove, drag, options.facing)?;
+        let command = tools::command(
+            clock.game(),
+            registry,
+            tool,
+            options.remove,
+            drag,
+            options.facing,
+        )?;
         let pointer = options.facing.is_none();
         Some(tools::preview(clock.game(), registry, &command, pointer))
     });

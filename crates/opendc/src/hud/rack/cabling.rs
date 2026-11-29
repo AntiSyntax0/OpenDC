@@ -34,6 +34,8 @@ pub fn class_of(a: End, b: End) -> LinkClass {
     let has = |wanted: fn(End) -> bool| wanted(a) || wanted(b);
     if has(|e| matches!(e, End::Inlet { .. } | End::Outlet { .. })) {
         LinkClass::Cord
+    } else if has(|e| matches!(e, End::PowerIn { .. })) {
+        LinkClass::Feeder
     } else if has(|e| matches!(e, End::Input { .. } | End::Breaker { .. })) {
         LinkClass::Feed
     } else {
@@ -229,10 +231,24 @@ pub fn route_trouble(
     let carries = match class_of(a, b) {
         LinkClass::Data => TrayCarries::Data,
         LinkClass::Feed => TrayCarries::Power,
+        LinkClass::Feeder => {
+            // Only a run from one indoor place to another uses trays.
+            let indoors = [a, b].into_iter().all(|e| match e {
+                End::Utility { .. } => true,
+                _ => e
+                    .gear()
+                    .and_then(|g| plant.tile_of(g))
+                    .is_some_and(|t| game.campus().floor(t).is_some()),
+            });
+            if !indoors || game.complexity() != opendc_sim::Complexity::Expert {
+                return None;
+            }
+            TrayCarries::Power
+        }
         LinkClass::Cord => return None,
     };
     let tile = |end: End| match end {
-        End::Uplink { hookup, .. } => game.campus().indoor_end(hookup),
+        End::Uplink { hookup, .. } | End::Utility { hookup } => game.campus().indoor_end(hookup),
         _ => end.gear().and_then(|g| plant.tile_of(g)),
     };
     let (from, to) = (tile(a)?, tile(b)?);

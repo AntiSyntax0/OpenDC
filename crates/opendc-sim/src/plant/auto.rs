@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use opendc_data::defs::{Medium, PortType};
+use opendc_data::defs::{Medium, PortType, UnitRole};
 use opendc_data::{Date, Id, Registry};
 
 use super::{End, Kind, LinkClass, LinkSpec, Place, Plant, device_inlets, device_ports};
@@ -52,7 +52,7 @@ impl Plant {
         };
         let done = gear.place == Place::Store
             || match &gear.kind {
-                Kind::Rack(_) | Kind::Panel(_) => true,
+                Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => true,
                 Kind::Pdu(_) => self.link_at(End::Input { pdu: id }).is_some(),
                 kind => {
                     let powered = (0..device_inlets(registry, kind).len()).all(|inlet| {
@@ -131,6 +131,66 @@ impl Plant {
         false
     }
 
+    /// The feeders that the technician level would have: each side of the
+    /// chain as transformer, transfer switch, UPS and panel, as far as each
+    /// is there, with several of a kind shared out between the sides. Gives
+    /// the feeders to take out and those to run.
+    pub(crate) fn plan_chain(&self, registry: &Registry) -> (Vec<u32>, Vec<LinkSpec>) {
+        let none = (Vec::new(), Vec::new());
+        let Some((feeder, _)) = registry
+            .cable
+            .iter()
+            .find(|(_, c)| c.spec.item.medium == Medium::Feeder)
+        else {
+            return none;
+        };
+        let transformers = self.units_of(registry, UnitRole::Transformer);
+        let switches = self.units_of(registry, UnitRole::TransferSwitch);
+        let units = self.units_of(registry, UnitRole::Ups);
+        let generators = self.units_of(registry, UnitRole::Generator);
+        let cabinets = self.units_of(registry, UnitRole::BatteryCabinet);
+        let panels: Vec<u32> = self
+            .gear()
+            .filter(|(_, g)| g.installed && matches!(g.kind, Kind::Panel(_)))
+            .map(|(id, _)| id)
+            .collect();
+        // The one of a list that serves the side numbered `i`.
+        let pick = |list: &[u32], i: usize| {
+            (!list.is_empty()).then(|| End::PowerOut {
+                gear: list[i % list.len()],
+            })
+        };
+        let mut wanted: Vec<(u32, u8, Option<End>)> = Vec::new();
+        for (i, &id) in switches.iter().enumerate() {
+            wanted.push((id, 0, pick(&transformers, i)));
+            wanted.push((id, 1, pick(&generators, i)));
+        }
+        for (i, &id) in units.iter().enumerate() {
+            let from = pick(&switches, i).or_else(|| pick(&transformers, i));
+            wanted.push((id, 0, from));
+            // Each cabinet backs one UPS.
+            let cabinet = cabinets.get(i).map(|&gear| End::PowerOut { gear });
+            wanted.push((id, 1, cabinet));
+        }
+        for (i, &id) in panels.iter().enumerate() {
+            let from = pick(&units, i)
+                .or_else(|| pick(&switches, i))
+                .or_else(|| pick(&transformers, i));
+            wanted.push((id, 0, from));
+        }
+        let (mut out, mut run) = none;
+        for (gear, input, source) in wanted {
+            let end = End::PowerIn { gear, input };
+            let now = self.link_at(end);
+            if now.map(|(_, l)| l.a) == source {
+                continue;
+            }
+            out.extend(now.map(|(id, _)| id));
+            run.extend(source.map(|from| LinkSpec::new(from, end, feeder.clone())));
+        }
+        (out, run)
+    }
+
     /// The cables a piece of equipment is short of that can be run now.
     pub(crate) fn plan_gear(
         &self,
@@ -143,7 +203,7 @@ impl Plant {
             return Vec::new();
         };
         match &gear.kind {
-            Kind::Rack(_) | Kind::Panel(_) => Vec::new(),
+            Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => Vec::new(),
             Kind::Pdu(_) => self
                 .plan_circuit(registry, campus, id, date)
                 .into_iter()
@@ -206,13 +266,20 @@ impl Plant {
             .collect();
         breakers.sort_by_key(|&(amps, price, id, _)| (std::cmp::Reverse(amps), price, id));
         let (_, _, breaker, poles) = breakers.into_iter().next()?;
-        let panels = self
+        let mut panels: Vec<(usize, u32)> = self
             .gear()
-            .filter(|(_, g)| matches!(g.kind, Kind::Panel(_)) && g.place != Place::Store);
-        for (panel, _) in panels {
+            .filter(|(_, g)| matches!(g.kind, Kind::Panel(_)) && g.place != Place::Store)
+            .map(|(id, _)| (self.pole_spaces(registry, id).len(), id))
+            .collect();
+        // The emptiest first, which shares strips between two sides.
+        panels.sort_unstable();
+        for (_, panel) in panels {
             let taken = self.pole_spaces(registry, panel);
-            let slot = (0..=u8::MAX - poles)
-                .find(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))?;
+            let Some(slot) = (0..=u8::MAX - poles)
+                .find(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))
+            else {
+                continue;
+            };
             let mut spec = LinkSpec::new(
                 End::Breaker { panel, slot },
                 End::Input { pdu },

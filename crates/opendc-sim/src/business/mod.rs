@@ -119,6 +119,15 @@ pub enum Event {
     Suspended,
     Resumed,
     PaidUp,
+    // About utility lines and fuel. The client's name is the provider's.
+    PowerFailed,
+    PowerBack,
+    LineFailed,
+    LineBack,
+    /// Diesel has been delivered. The plan's name is the litres.
+    FuelArrived,
+    /// An older company is told that lines can now fail.
+    OutagesComing,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -151,14 +160,8 @@ pub struct DayUsage {
 
 impl DayUsage {
     fn meter_power(&mut self, power: &PowerFlow) {
-        if let Some(panel) = &power.panel {
-            let busiest = panel.phase_ma.into_iter().max().unwrap_or(0);
-            let percent = u64::from(busiest) * 100 / u64::from(panel.rating_ma.max(1));
-            self.watts = self.watts.max(panel.watts);
-            self.power_percent = self
-                .power_percent
-                .max(u32::try_from(percent).unwrap_or(u32::MAX));
-        }
+        self.watts = self.watts.max(power.panel_watts());
+        self.power_percent = self.power_percent.max(power.panel_percent());
     }
 
     fn meter_internet(&mut self, line: traffic::LinkLoad) {
@@ -327,7 +330,7 @@ impl Business {
         self.numbered
     }
 
-    fn tell(&mut self, date: Date, client: &str, plan: &str, event: Event) {
+    pub(crate) fn tell(&mut self, date: Date, client: &str, plan: &str, event: Event) {
         if self.news.len() == NEWS_KEPT {
             self.news.pop_front();
         }
