@@ -5,8 +5,8 @@
 # idle. Its pay is `base_cents` plus `work_cents` for each 100 of work. Money is
 # in hundredths. These numbers are placeholders until the balance pass.
 #
-# A stricter tier than these needs the second feeds and backup power that come
-# later, so there is none yet.
+# The strictest tier realistically needs a UPS and a generator, and is offered
+# only to a company with a name.
 
 [[sla]]
 id = "standard"
@@ -31,6 +31,15 @@ description = "About three quarters of an hour of downtime a month is forgiven."
 uptime_bp = 9990
 pay_percent = 130
 credits = [{ over = 1, percent = 20 }, { over = 4, percent = 50 }, { over = 10, percent = 100 }]
+
+[[sla]]
+id = "critical"
+name = "Critical, 99.99%"
+description = "About four minutes of downtime a month are forgiven."
+uptime_bp = 9999
+pay_percent = 160
+min_reputation = 500
+credits = [{ over = 1, percent = 30 }, { over = 4, percent = 75 }, { over = 10, percent = 100 }]
 
 # Hosting.
 
@@ -141,7 +150,7 @@ units = [10, 20]
 size = { cores = 4, memory_gb = 16, ssd_gb = 200, port_mbps = 1000 }
 rate_percent = 95
 months = [12, 24]
-slas = ["base:sla/business", "base:sla/high"]
+slas = ["base:sla/business", "base:sla/high", "base:sla/critical"]
 start_days = 14
 cpu_percent = 40
 memory_percent = 60

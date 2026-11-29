@@ -126,6 +126,16 @@ fn task_label(strings: &Strings, game: &GameState, task: Task) -> Option<String>
             strings.with("ui.tech.helping", &label_of(strings, game, gear))
         }
         Task::Swap { gear, .. } => strings.with("ui.tech.swapping", &label_of(strings, game, gear)),
+        Task::Upkeep { gear, .. } => strings.with("ui.tech.upkeep", &label_of(strings, game, gear)),
+        Task::Replace(id) | Task::TestCable(id) => {
+            let link = game.plant().link(id)?;
+            let key = if matches!(task, Task::Replace(_)) {
+                "ui.tech.replacing"
+            } else {
+                "ui.tech.testing"
+            };
+            strings.with(key, &end_label(strings, game, link.b))
+        }
         Task::Cable(id) => {
             let link = game.plant().link(id)?;
             // The far end says most about which cable it is.

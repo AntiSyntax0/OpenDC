@@ -4,7 +4,7 @@
 use opendc_data::{Date, Registry};
 
 use super::edit::{LinkSpec, Placement};
-use super::{Energy, Kind, Link, Place, Plant, Task, Trip};
+use super::{End, Energy, Kind, Link, Place, Plant, Task, Trip};
 use crate::campus::Campus;
 use crate::server::Shop;
 use crate::{CommandError as E, Money};
@@ -94,7 +94,52 @@ impl Plant {
             gear.energy = Energy::default();
         }
 
-        let mut tasks = vec![Task::Install(id)];
+        self.rerun(
+            registry,
+            campus,
+            shop,
+            when,
+            vec![Task::Install(id)],
+            leaving,
+        )
+    }
+
+    /// Runs the cables to a connection again after it has moved, as when
+    /// equipment moves.
+    pub(crate) fn follow_hookup(
+        &mut self,
+        registry: &Registry,
+        campus: &Campus,
+        shop: &mut Shop,
+        when: (Date, u64),
+        hookup: u32,
+    ) -> Result<(Money, MoveReport), E> {
+        let there = |end: End| matches!(end, End::Uplink { hookup: h, .. } | End::Utility { hookup: h } if h == hookup);
+        let leaving: Vec<(u32, Link)> = self
+            .links()
+            .filter(|(_, l)| there(l.a) || there(l.b))
+            .map(|(number, l)| (number, l.clone()))
+            .collect();
+        if leaving.is_empty() {
+            return Ok((Money::ZERO, MoveReport::default()));
+        }
+        for &(number, _) in &leaving {
+            self.unplug(number);
+        }
+        self.rerun(registry, campus, shop, when, Vec::new(), leaving)
+    }
+
+    /// Plans again the cables that were taken out for a move, each as it was
+    /// at whatever length is needed now, as one job after `tasks`.
+    fn rerun(
+        &mut self,
+        registry: &Registry,
+        campus: &Campus,
+        shop: &mut Shop,
+        when: (Date, u64),
+        mut tasks: Vec<Task>,
+        leaving: Vec<(u32, Link)>,
+    ) -> Result<(Money, MoveReport), E> {
         let mut report = MoveReport::default();
         for (number, old) in leaving {
             let spec = LinkSpec {
@@ -118,7 +163,9 @@ impl Plant {
         // Cables of the same length are the ones that just came out.
         self.claim();
         let cost = self.order_missing(registry, campus, shop, when)?;
-        self.add_work(registry, tasks);
+        if !tasks.is_empty() {
+            self.add_work(registry, tasks);
+        }
         self.claim();
         Ok((cost, report))
     }

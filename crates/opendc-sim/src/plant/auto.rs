@@ -274,10 +274,7 @@ impl Plant {
         // The emptiest first, which shares strips between two sides.
         panels.sort_unstable();
         for (_, panel) in panels {
-            let taken = self.pole_spaces(registry, panel);
-            let Some(slot) = (0..=u8::MAX - poles)
-                .find(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))
-            else {
+            let Some(slot) = self.balanced_slot(registry, panel, poles) else {
                 continue;
             };
             let mut spec = LinkSpec::new(

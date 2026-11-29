@@ -1111,6 +1111,9 @@ spec! {
         pub uptime_bp: u16,
         /// What it pays, in percent of the plain rate.
         pub pay_percent: u16,
+        /// The reputation a company needs before it is offered.
+        #[serde(default)]
+        pub min_reputation: u32,
         pub credits: Vec<CreditStep>,
     }
 }

@@ -561,6 +561,13 @@ impl Hud {
                 None => strings.get("ui.state.queued"),
             };
         }
+        let expert = world.game.complexity() == opendc_sim::Complexity::Expert;
+        if world.game.plant().replacing_cable(id) {
+            return strings.get("ui.cables.replacing");
+        }
+        if !expert && link.fault.is_some() {
+            return crate::hud::power::cable_state(strings, world, id, link).0;
+        }
         if link.breaker.is_some() {
             return strings.get(if link.trip.tripped {
                 "ui.state.tripped"
@@ -569,6 +576,18 @@ impl Hud {
             } else {
                 "ui.state.off"
             });
+        }
+        // At the expert level nothing may give away which cable is the dead
+        // one, so beside a failed cable none says how its link is.
+        let suspect = expert
+            && world.game.plant().failed_cables().any(|(_, l)| {
+                [l.a.gear(), l.b.gear()]
+                    .into_iter()
+                    .flatten()
+                    .any(|g| link.a.gear() == Some(g) || link.b.gear() == Some(g))
+            });
+        if suspect {
+            return strings.get("ui.state.plugged_in");
         }
         if let Some(&speed) = live.network.links.get(&id) {
             return strings.with("ui.state.link_up", &bandwidth(speed.into()));
@@ -614,6 +633,17 @@ impl Hud {
                 self.shown_link = Some(id);
                 actions.push(Action::Close(Screen::Rack));
             }
+        }
+        let text = self.strings.get("ui.rack.test_replace");
+        if column.button(
+            pass,
+            WidgetId("rack.cable_care", 0),
+            &text,
+            link.installed,
+            "",
+        ) {
+            self.power.show_cables(link.a.gear(), Some(id));
+            actions.push(Action::Open(crate::hud::Screen::Power));
         }
         let strings = &self.strings;
         let command = Command::Disconnect { links: vec![id] };

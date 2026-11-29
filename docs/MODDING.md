@@ -346,6 +346,8 @@ An `sla` has `uptime_bp` (uptime promised, in hundredths of a percent: 9950 is
 99.5%), `pay_percent` (what it does to the pay) and `credits`: steps of `over`
 and `percent`. Downtime of more than `over` times what the agreement forgives
 returns `percent` of the month's pay. Its `description` is shown to the player.
+`min_reputation`, if given, offers it only once the company's reputation is that
+high.
 
 A `contract` has these fields. Those marked `?` may be left out.
 

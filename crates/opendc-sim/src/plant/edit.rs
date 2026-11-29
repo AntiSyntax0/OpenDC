@@ -7,6 +7,7 @@ use opendc_data::geom::Tile;
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
 
+use super::replacement;
 use super::route::MAX_VIA;
 use super::{
     End, Energy, Gear, Kind, Link, LinkClass, MAX_LINKS, Place, Plant, Stock, Task, Trip,
@@ -287,10 +288,15 @@ impl Plant {
         if let Some(link) = self.links.remove(&id) {
             if link.has_parts {
                 for stock in link_goods(&link) {
-                    *self.spares.entry(stock).or_default() += 1;
+                    // A cable that has failed is thrown away.
+                    if link.fault.is_none() || stock.part != link.cable {
+                        *self.spares.entry(stock).or_default() += 1;
+                    }
                 }
             }
             self.drop_task(Task::Cable(id));
+            self.drop_task(Task::Replace(id));
+            self.drop_task(Task::TestCable(id));
         }
     }
 
@@ -369,6 +375,9 @@ impl Plant {
             for stock in link_goods(link) {
                 *wanted.entry(stock).or_default() += 1;
             }
+        }
+        for link in self.replacements() {
+            *wanted.entry(replacement(link)).or_default() += 1;
         }
         let mut coming: BTreeMap<Stock, u32> = self.spares.clone();
         for line in shop.orders().iter().flat_map(|o| &o.lines) {
@@ -628,6 +637,9 @@ impl Plant {
             installed: false,
             on: true,
             trip: Trip::default(),
+            fault: None,
+            checked: None,
+            pause: 0,
         })
     }
 
@@ -701,6 +713,78 @@ impl Plant {
             }
             _ => Err(E::PortsDoNotMatch),
         }
+    }
+
+    /// The free pole spaces for a breaker that leave a panel's phases most
+    /// even, going by what the breakers on each are rated for.
+    pub fn balanced_slot(&self, registry: &Registry, panel: u32, poles: u8) -> Option<u8> {
+        let Kind::Panel(part) = &self.item(panel)?.kind else {
+            return None;
+        };
+        let slots = registry.panel.get(part)?.spec.item.slots;
+        let mut rated = [0u32; 3];
+        for link in self.links.values() {
+            let End::Breaker { panel: p, slot } = link.a else {
+                continue;
+            };
+            let breaker = link.breaker.as_ref().and_then(|b| registry.breaker.get(b));
+            if let Some(b) = breaker.filter(|_| p == panel) {
+                for pole in 0..b.spec.item.poles {
+                    let phase = (usize::from(slot) + usize::from(pole)) % 3;
+                    rated[phase] += u32::from(b.spec.item.amps);
+                }
+            }
+        }
+        let taken = self.pole_spaces(registry, panel);
+        (0..slots)
+            .filter(|&s| u16::from(s) + u16::from(poles) <= u16::from(slots))
+            .filter(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))
+            .min_by_key(|&s| {
+                let mut after = rated;
+                for pole in 0..poles {
+                    after[usize::from(s + pole) % 3] += 1000;
+                }
+                // The least laden phases take it, and the first such places.
+                let most = (0..poles)
+                    .map(|pole| rated[usize::from(s + pole) % 3])
+                    .max();
+                (most, after.into_iter().max(), s)
+            })
+    }
+
+    /// Moves a circuit's breaker to other pole spaces of its panel, which
+    /// interrupts it briefly.
+    pub(crate) fn move_circuit(&mut self, registry: &Registry, id: u32, slot: u8) -> Result<(), E> {
+        let link = self.links.get(&id).ok_or(E::UnknownLink)?;
+        let End::Breaker { panel, slot: from } = link.a else {
+            return Err(E::UnknownLink);
+        };
+        require(slot != from, E::NothingToDo)?;
+        let poles = link
+            .breaker
+            .as_ref()
+            .and_then(|b| registry.breaker.get(b))
+            .map_or(1, |b| b.spec.item.poles);
+        let slots = match self.item(panel).map(|g| &g.kind) {
+            Some(Kind::Panel(part)) => registry.panel.get(part).map_or(0, |p| p.spec.item.slots),
+            _ => return Err(E::NoSuchGear),
+        };
+        let end = u16::from(slot) + u16::from(poles);
+        require(end <= u16::from(slots), E::NoSlot)?;
+        let taken = self.pole_spaces(registry, panel);
+        require(
+            taken
+                .range(slot..slot.saturating_add(poles))
+                .all(|(_, &by)| by == id),
+            E::NoSlot,
+        )?;
+        if let Some(link) = self.links.get_mut(&id) {
+            link.a = End::Breaker { panel, slot };
+            if link.installed {
+                link.pause = super::SWAP_PAUSE_MINUTES;
+            }
+        }
+        Ok(())
     }
 
     /// The pole spaces of a panel that have a breaker in them, and whose.

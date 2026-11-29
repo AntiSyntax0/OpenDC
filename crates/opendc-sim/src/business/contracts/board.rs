@@ -167,6 +167,7 @@ impl Business {
                 }
             }
         };
+        let standing = self.unlock_reputation();
         let rng = &mut self.jobs.rng;
         let mut job = Job {
             template: template.clone(),
@@ -189,10 +190,20 @@ impl Business {
             job.months = *spec
                 .months
                 .get(rng.below(spec.months.len() as u32) as usize)?;
-            job.sla = spec
+            // The strictest tiers are offered only to those with a name.
+            let open: Vec<&Id> = spec
                 .slas
-                .get(rng.below(spec.slas.len().max(1) as u32) as usize)
-                .cloned();
+                .iter()
+                .filter(|&id| {
+                    registry
+                        .sla
+                        .get(id)
+                        .is_some_and(|s| s.spec.min_reputation <= standing)
+                })
+                .collect();
+            job.sla = open
+                .get(rng.below(open.len().max(1) as u32) as usize)
+                .map(|&id| id.clone());
         }
         let pay = self.market_worth(price(registry, spec, &job));
         job.pay = Money::from_cents((pay.cents() / 100) * 100);

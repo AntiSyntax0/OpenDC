@@ -75,9 +75,9 @@ Test builds, one after each stage:
 1. [x] The power chain: transformers, transfer switches, floor and rack UPS,
        generators, fuel and deliveries, several panels (A and B sides), outages
        of power and internet lines, and more providers
-2. [ ] Upkeep by your technician or by service contract, with failures when it
+2. [x] Upkeep by your technician or by service contract, with failures when it
        is skipped and test runs that find them early; cable faults; manual phase
-       balancing at Expert
+       balancing at Expert; the 99.99% agreement; moving utility boxes
 3. [ ] Rack blueprints, copy and paste, and bulk cabling
 4. [ ] Sound effects (8-bit) and music (16-bit style)
 

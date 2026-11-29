@@ -707,6 +707,8 @@ impl Hud {
             Some((text, color))
         } else if let Some(error) = info.refused {
             Some((self.strings.get(error.key()), theme::WARNING))
+        } else if matches!(info.tool, Some(Tool::MoveHookup { .. })) {
+            Some((self.strings.get("ui.status.move_hookup"), theme::HEADING))
         } else if matches!(info.tool, Some(Tool::Hookup { .. })) {
             Some((self.strings.get("ui.status.place_hookup"), theme::HEADING))
         } else if matches!(

@@ -54,7 +54,9 @@ sale. `H` shows or hides it.
 - **Utilities** (`U`): compare providers, choose a plan, then click a plain
   outside wall where the line should come in. A trench is dug to the road.
   Installation takes game days, and express costs more where it is offered. The
-  Connections tab changes plans, cancels orders and disconnects.
+  Connections tab changes plans, cancels orders, disconnects and moves a box to
+  another wall (a line in service gets a new trench and is out for a day).
+  Click a box in the world to open its connection there.
 
 Building takes game time. Your builders drive up and work through the jobs one
 by one, so a big extension takes a while; unfinished work looks see-through and
@@ -131,6 +133,13 @@ indoors; the rest in the yard), then open the Power window's **Chain & fuel** ta
 choose each feeder there; at Expert the indoor ones need power trays. A
 Technician's feeders are run for them. Order diesel by hand or let it top up.
 Two panels with chains of their own make A and B sides.
+
+**Upkeep and failing cables:** power gear needs servicing. Neglect it and it may
+fail just when the lines do. The Power window's **Upkeep** tab sets how often
+your technician looks after each piece, or buys a service contract, and orders
+test runs. Cables fail now and then too, and a digger can cut a line. A
+Technician's are replaced for them; an Engineer is told which one to replace on
+the **Cables** tab; an Expert sees only the symptom, and tests or swaps.
 
 **Naming racks:** type a name in the box at the top of the rack window. Empty
 the box to go back to its number.

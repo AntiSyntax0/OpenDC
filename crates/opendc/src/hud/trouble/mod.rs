@@ -79,6 +79,14 @@ impl Hud {
                 self.power.show_circuit(link);
                 actions.push(Action::Open(Screen::Power));
             }
+            Goto::Care(gear) => {
+                self.power.show_care(gear);
+                actions.push(Action::Open(Screen::Power));
+            }
+            Goto::Cables(gear, cable) => {
+                self.power.show_cables(Some(gear), cable);
+                actions.push(Action::Open(Screen::Power));
+            }
             Goto::Business(tab) => {
                 self.business.tab = tab;
                 actions.push(Action::Open(Screen::Business));

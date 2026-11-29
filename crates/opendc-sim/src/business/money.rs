@@ -55,6 +55,9 @@ pub struct Ledger {
     /// Diesel delivered to the tanks.
     #[serde(default)]
     pub fuel: Money,
+    /// Servicing and repairs of the power gear, and service contracts.
+    #[serde(default)]
+    pub upkeep: Money,
 }
 
 impl Ledger {
@@ -270,6 +273,10 @@ impl Business {
     /// Notes charges that were taken elsewhere.
     pub(crate) fn record_fuel(&mut self, cost: Money) {
         self.books.today.fuel = self.books.today.fuel.plus(cost);
+    }
+
+    pub(crate) fn record_upkeep(&mut self, cost: Money) {
+        self.books.today.upkeep = self.books.today.upkeep.plus(cost);
     }
 
     pub(crate) fn record_charges(&mut self, interest: Money, utilities: Money) {

@@ -19,7 +19,7 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 16] = [
+const LINES: [Line; 17] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
@@ -37,6 +37,7 @@ const LINES: [Line; 16] = [
     ("credits", |l| l.credits, false),
     ("bounced", |l| l.bounced, false),
     ("fuel", |l| l.fuel, false),
+    ("upkeep", |l| l.upkeep, false),
 ];
 
 fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
@@ -81,6 +82,9 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::LineBack => ("line_back", theme::MONEY),
         Event::FuelArrived => ("fuel_arrived", theme::TEXT),
         Event::OutagesComing => ("outages_coming", theme::WARNING),
+        Event::GearFault => ("gear_fault", theme::WARNING),
+        Event::VendorFixed => ("vendor_fixed", theme::MONEY),
+        Event::LineCut => ("line_cut", theme::WARNING),
     };
     let key = format!("ui.business.news.{key}");
     let text = fill(strings, &key, &[&news.client, &news.plan]);

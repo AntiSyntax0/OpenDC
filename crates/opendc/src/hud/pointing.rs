@@ -16,6 +16,8 @@ const OVERHEAD: f32 = 47.0;
 const RACK_EXTRA: u8 = 6;
 /// How tall the units of the power chain are drawn, about.
 const UNIT_HEIGHT: u8 = 24;
+/// How tall a utility box is drawn, about.
+const BOX_HEIGHT: u8 = 20;
 const PANEL: std::ops::RangeInclusive<u8> = 8..=36;
 
 const SHOWN: [u8; 4] = [250, 220, 70, 255];
@@ -48,6 +50,11 @@ impl Hud {
             self.shown_link = None;
             self.power.show_unit(unit);
             return vec![Action::Open(Screen::Power)];
+        }
+        if let Some(hookup) = box_under(world, below) {
+            self.shown_link = None;
+            self.utilities.select(hookup);
+            return vec![Action::Open(Screen::Utilities)];
         }
         if panel_under(world, at, below) {
             self.shown_link = None;
@@ -149,6 +156,21 @@ impl Hud {
             &[&cable, &a, &b],
         ))
     }
+}
+
+/// The utility box drawn at the pointer.
+fn box_under(world: &World<'_>, below: impl Fn(f32) -> (f32, f32)) -> Option<u32> {
+    let campus = world.game.campus();
+    (0..=BOX_HEIGHT).rev().find_map(|height| {
+        let tile = tile_at(below(f32::from(height)));
+        campus.hookups().map(|(number, _)| number).find(|&number| {
+            // The box stands against the wall, so only that side of
+            // the tile counts.
+            let edge = campus.hookup(number).map(|h| h.edge);
+            campus.box_tile(number) == Some(tile)
+                && edge == Some(nearest_edge(below(f32::from(height))))
+        })
+    })
 }
 
 fn tile_at(point: (f32, f32)) -> Tile {

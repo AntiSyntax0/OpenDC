@@ -107,6 +107,38 @@ of 99.9% says little about how often or how long. A new game has 30 quiet days,
 and a company saved before there were outages has 60. A server or switch takes
 5 minutes to come back after losing power.
 
+## Upkeep
+
+Transformers, transfer switches, UPS units, battery cabinets, generators and
+rack UPS strips need servicing. Gear starts on a quarterly schedule.
+
+| What | In the game | In reality |
+|---|---|---|
+| Chance of a new fault, each day | By days since servicing: up to 35, 0.005%; to 100, 0.008%; to 200, 0.02%; to 400, 0.06%; later 0.15%. Batteries over 4 years old add 0.15%. A transformer has an eighth of it. | Made up for play. Makers set their own service intervals, and valve-regulated batteries are usually replaced after 3 to 5 years; neither was checked against a particular product. |
+| Hidden faults | A faulty generator does not start, a faulty transfer switch does not change over, and faulty batteries hold 20%. An outage or a test finds the fault. Each day there is a 1% chance it shows by itself, and one in five of those drops the load. A faulty transformer is dead at once. | Faults take many forms, and many give warning signs. |
+| Test run | 20 minutes (10 for a rack UPS), free. A generator burns 3 litres. | Real generator tests often run half an hour or more under load. |
+| Test risk | At Engineer and Expert, a test that finds a fault in anything but a generator cuts what it feeds for 2 minutes. | |
+| Servicing | 0.5% of the list price, at least 20. | Made up. |
+| Repair or new batteries | A share of the list price: rack UPS 40%, UPS 20%, battery cabinet 70%, others 8%; at least 60. | Made up. |
+| Service contract | 1% of the list price a month, at least 10. A visit every 91 days; faults are fixed 4 hours after they are found. | Made up. |
+
+## Failing cables
+
+Each installed cable has a chance of failing each day: copper patch cables
+0.01%, fiber 0.007%, direct attach 0.005%, power cords 0.0035%, circuits and
+supply cables 0.0008%, feeders 0.0003%. One network fault in three flaps (down
+5 minutes in every 30) instead of going dead. Each utility line has a 0.008%
+chance a day of being cut by a digger, scaled with outages by difficulty, for 4
+to 20 hours. These rates are made up for play. A test takes 15 minutes, and a
+cable swapped or a circuit moved is off for 2.
+
+## Phase balance (Expert)
+
+A panel counts as unbalanced when its busiest phase is more than 25% above the
+average of the three and at least 40% of the rating. At Expert its main breaker
+then holds only 90% before the trip timer runs. Real breakers do not work this
+way: it stands for the extra heat and neutral current of an unbalanced board.
+
 ## Loads
 
 - Power factor is taken as 1, so watts and volt-amperes are the same.

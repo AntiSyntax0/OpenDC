@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::business::{Business, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
-use crate::plant::{LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
+use crate::plant::{Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant};
 use crate::server::{self, ArraySetup, Design, Shop};
 use crate::{Complexity, GameState, Money, ScriptAction};
 
@@ -142,6 +142,11 @@ pub enum Command {
         tiles: Vec<Tile>,
     },
     /// Removes a connection, or cancels one that is still being installed.
+    /// Moves where a connection enters the building.
+    MoveHookup {
+        hookup: u32,
+        edge: Edge,
+    },
     RemoveHookup {
         hookup: u32,
     },
@@ -282,6 +287,35 @@ pub enum Command {
     SetFuelTopUp {
         below: Option<u8>,
     },
+    /// Sends the technician to service, test or repair a piece of the power
+    /// gear.
+    OrderUpkeep {
+        gear: u32,
+        job: Job,
+    },
+    /// How often our own technician services it.
+    SetUpkeep {
+        gear: u32,
+        every: Every,
+    },
+    /// Takes out or ends a service contract on it.
+    SetServiceContract {
+        gear: u32,
+        on: bool,
+    },
+    /// Has a new cable put in where one is.
+    ReplaceCable {
+        link: u32,
+    },
+    /// Has the technician test a cable.
+    TestCable {
+        link: u32,
+    },
+    /// Moves a circuit's breaker to other pole spaces.
+    MoveCircuit {
+        link: u32,
+        slot: u8,
+    },
     /// Changes how much is looked after by hand.
     SetComplexity {
         complexity: Complexity,
@@ -397,6 +431,8 @@ pub enum CommandError {
     NeedsSupportedSystem,
     BackupRequired,
     NoBackupPool,
+    /// That job is already waiting for the technician.
+    UpkeepWaiting,
 }
 
 impl CommandError {
@@ -503,6 +539,7 @@ impl CommandError {
             Self::NeedsSupportedSystem => "error.needs_supported_system",
             Self::BackupRequired => "error.backup_required",
             Self::NoBackupPool => "error.no_backup_pool",
+            Self::UpkeepWaiting => "error.upkeep_waiting",
         }
     }
 }
@@ -601,7 +638,9 @@ impl GameState {
                 self.plant.want_cables(items.iter().map(|p| p.gear));
             }
             Command::Move { gear, .. } => self.plant.want_cables([*gear]),
-            Command::SetComplexity { .. } => self.plant.want_cables_for_all(),
+            Command::SetComplexity { .. } | Command::MoveHookup { .. } => {
+                self.plant.want_cables_for_all();
+            }
             _ => return,
         }
         self.auto_cable(registry);
@@ -726,6 +765,9 @@ impl GameState {
                 cost: Money::ZERO,
             });
         }
+        if let Some(work) = self.prepare_move_hookup(registry, command)? {
+            return Ok(work);
+        }
         if let Some(work) = self.prepare_business(registry, command)? {
             return Ok(work);
         }
@@ -766,6 +808,7 @@ impl GameState {
             } => campus.change_hookup(registry, now, *hookup, plan, *express)?,
             &Command::CancelHookupChange { hookup } => campus.cancel_change(hookup)?,
             &Command::RemoveHookup { hookup } => campus.remove_hookup(hookup)?,
+            Command::MoveHookup { .. } => unreachable!("handled above"),
             Command::LayShelving { tiles, kind } => campus.lay_shelving(registry, tiles, kind)?,
             Command::RemoveShelving { tiles } => campus.remove_shelving(tiles)?,
             Command::SaveDesign { .. }
@@ -784,7 +827,13 @@ impl GameState {
             | Command::RenameRack { .. }
             | Command::Move { .. }
             | Command::OrderFuel { .. }
-            | Command::SetFuelTopUp { .. } => unreachable!("handled by the plant"),
+            | Command::SetFuelTopUp { .. }
+            | Command::OrderUpkeep { .. }
+            | Command::SetUpkeep { .. }
+            | Command::SetServiceContract { .. }
+            | Command::ReplaceCable { .. }
+            | Command::TestCable { .. }
+            | Command::MoveCircuit { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
             | Command::DeletePool { .. }
@@ -817,6 +866,57 @@ impl GameState {
             change: Change::Campus(Box::new(campus)),
             cost,
         })
+    }
+
+    /// The game after a connection has moved, what that costs, and what it
+    /// does to the cables on it.
+    fn hookup_moved(
+        &self,
+        registry: &Registry,
+        hookup: u32,
+        edge: Edge,
+    ) -> Result<(GameState, Money, MoveReport), CommandError> {
+        let mut state = self.clone();
+        let now = state.tick();
+        let cost = state.campus.move_hookup(registry, now, hookup, edge)?;
+        let when = (state.date(), now);
+        let (cables, report) =
+            state
+                .plant
+                .follow_hookup(registry, &state.campus, &mut state.shop, when, hookup)?;
+        state.plant.check_campus(&state.campus)?;
+        state.business.check_tickets(&state.plant);
+        Ok((state, cost.plus(cables), report))
+    }
+
+    /// What moving a connection would do to its cables, if it can be done at
+    /// all.
+    pub fn hookup_move_report(
+        &self,
+        registry: &Registry,
+        hookup: u32,
+        edge: Edge,
+    ) -> Option<MoveReport> {
+        self.hookup_moved(registry, hookup, edge)
+            .ok()
+            .map(|(.., report)| report)
+    }
+
+    /// [`GameState::prepare`] for moving a connection, which takes the cables
+    /// on it along.
+    fn prepare_move_hookup(
+        &self,
+        registry: &Registry,
+        command: &Command,
+    ) -> Result<Option<Work>, CommandError> {
+        let &Command::MoveHookup { hookup, edge } = command else {
+            return Ok(None);
+        };
+        let (state, cost, _) = self.hookup_moved(registry, hookup, edge)?;
+        Ok(Some(Work {
+            change: Change::Whole(Box::new(state)),
+            cost,
+        }))
     }
 
     /// [`GameState::prepare`] for commands about selling. Returns nothing for
@@ -1065,7 +1165,13 @@ impl GameState {
             | Command::RenameRack { .. }
             | Command::Move { .. }
             | Command::OrderFuel { .. }
-            | Command::SetFuelTopUp { .. } => self.plant.clone(),
+            | Command::SetFuelTopUp { .. }
+            | Command::OrderUpkeep { .. }
+            | Command::SetUpkeep { .. }
+            | Command::SetServiceContract { .. }
+            | Command::ReplaceCable { .. }
+            | Command::TestCable { .. }
+            | Command::MoveCircuit { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
         let mut shop = self.shop.clone();
@@ -1104,6 +1210,22 @@ impl GameState {
                 business.record_fuel(cost);
             }
             &Command::SetFuelTopUp { below } => plant.set_top_up(below)?,
+            &Command::OrderUpkeep { gear, job } => {
+                plant.order_upkeep(registry, gear, job)?;
+                cost = self.upkeep_cost(registry, gear, job);
+                business.record_upkeep(cost);
+            }
+            &Command::SetUpkeep { gear, every } => plant.set_upkeep(registry, gear, every)?,
+            &Command::SetServiceContract { gear, on } => {
+                plant.set_contract(registry, gear, on)?;
+            }
+            &Command::ReplaceCable { link } => {
+                let when = (self.date(), self.tick());
+                cost = plant.replace_cable(registry, &self.campus, &mut shop, when, link)?;
+                plant.claim();
+            }
+            &Command::TestCable { link } => plant.test_cable(link)?,
+            &Command::MoveCircuit { link, slot } => plant.move_circuit(registry, link, slot)?,
             _ => unreachable!("matched above"),
         }
         business.check_tickets(&plant);

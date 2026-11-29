@@ -328,7 +328,10 @@ impl App {
         if let Some(command) = command
             && self.issue(&command)
         {
-            if matches!(command, Command::OrderHookup { .. } | Command::Move { .. }) {
+            if matches!(
+                command,
+                Command::OrderHookup { .. } | Command::MoveHookup { .. } | Command::Move { .. }
+            ) {
                 // A connection is ordered once, and a thing moved once.
                 self.tool = None;
             }

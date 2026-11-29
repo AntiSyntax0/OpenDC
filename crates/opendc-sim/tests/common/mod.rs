@@ -77,6 +77,11 @@ impl World {
         assert_eq!(cash.minus(self.game().company().cash), quote.cost);
     }
 
+    /// Does what may have a cost that is not the quote's to the cent.
+    pub fn apply_any(&mut self, command: Command) {
+        self.session.issue(&self.registry, command).unwrap();
+    }
+
     pub fn refused(&mut self, command: Command) -> E {
         let before = self.game().hash();
         let error = self

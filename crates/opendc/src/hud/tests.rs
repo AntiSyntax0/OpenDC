@@ -196,6 +196,60 @@ fn ordering_a_plan_hands_over_to_the_map() {
 }
 
 #[test]
+fn a_utility_box_leads_to_its_connection_which_can_be_moved() {
+    let mut h = Harness::new();
+    let game = h.clock.game();
+    let (number, edge) = game
+        .campus()
+        .hookups()
+        .map(|(n, hookup)| (n, hookup.edge))
+        .next()
+        .unwrap();
+    let tile = game.campus().box_tile(number).unwrap();
+    // A point on the box's tile, towards its wall.
+    let middle = (tile.0 as f32 + 0.5, tile.1 as f32 + 0.5);
+    let ends = edge.tiles();
+    let other = if ends[0] == tile { ends[1] } else { ends[0] };
+    let at = (
+        middle.0 + (other.0 - tile.0) as f32 * 0.3,
+        middle.1 + (other.1 - tile.1) as f32 * 0.3,
+    );
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+    };
+    assert_eq!(
+        h.hud.world_click(&world, at, (0.0, 0.0)),
+        [Action::Open(Screen::Utilities)]
+    );
+    Screen::Utilities.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    let window = h.ui.window_rect(Screen::Utilities.id()).unwrap();
+    // The row above the buttons that end the connection.
+    let mut found = false;
+    for y in (window.bottom() - 70..window.bottom() - 10).step_by(4) {
+        let actions = h.click((window.right() - 60, y));
+        if let [Action::PickTool(Some(Tool::MoveHookup { hookup })), ..] = actions[..] {
+            assert_eq!(hookup, number);
+            found = true;
+            break;
+        }
+    }
+    assert!(found);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    for key in [
+        "ui.utilities.move",
+        "ui.utilities.move_tip",
+        "ui.utilities.move_live_tip",
+        "ui.utilities.unplug_first",
+        "ui.status.move_hookup",
+        "error.hookup_busy",
+    ] {
+        assert_ne!(h.hud.strings.get(key), key, "{key}");
+    }
+}
+
+#[test]
 fn choosing_a_start_asks_for_a_new_game() {
     let mut h = Harness::new();
     Screen::NewGame.open(&mut h.ui);
@@ -536,6 +590,127 @@ fn the_power_chain_has_all_of_its_text() {
         "ui.state.booting",
         "ui.state.on_battery",
         "ui.business.news.outages_coming",
+    ] {
+        assert_ne!(h.hud.strings.get(key), key, "{key}");
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+/// The upkeep and cable views, at each complexity, with things broken.
+#[test]
+fn upkeep_and_cables_have_all_of_their_text() {
+    use opendc_sim::plant::{Job, Plant};
+    use opendc_sim::{Command, Complexity};
+
+    let mut h = Harness::new();
+    for script in [
+        include_str!("../../../../docs/examples/racks.toml"),
+        include_str!("../../../../docs/examples/power.toml"),
+    ] {
+        let steps = crate::script::parse(script).unwrap();
+        crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+    }
+    // A day, so that the gear has a service date.
+    for _ in 0..1500 {
+        let registry = &h.registry;
+        h.clock.game_mut().step(registry);
+    }
+    let game = h.clock.game();
+    let cared: Vec<u32> = game
+        .plant()
+        .gear()
+        .filter(|(_, g)| Plant::care_sort(&h.registry, g).is_some())
+        .map(|(n, _)| n)
+        .collect();
+    assert!(cared.len() >= 3);
+    let links: Vec<u32> = game.plant().links().map(|(n, _)| n).collect();
+    let now = game.tick();
+    for (i, &link) in links.iter().take(6).enumerate() {
+        h.clock
+            .game_mut()
+            .plant_mut()
+            .break_cable(link, i % 2 == 0, now);
+    }
+    for &gear in &cared {
+        h.clock.game_mut().plant_mut().spoil(gear);
+    }
+    h.clock.game_mut().plant_mut().reveal_for_test(cared[0]);
+    Screen::Power.open(&mut h.ui);
+    for complexity in [
+        Complexity::Engineer,
+        Complexity::Expert,
+        Complexity::Technician,
+    ] {
+        let command = Command::SetComplexity { complexity };
+        let registry = &h.registry;
+        // The expert level refuses what is loaded too hard, which this is
+        // not.
+        let changed = h.clock.game_mut().apply(registry, &command);
+        assert!(
+            changed.is_ok() || complexity == Complexity::Engineer,
+            "{changed:?}"
+        );
+        for &gear in &cared {
+            h.hud.power.show_care(gear);
+            h.pass(Event::Idle, 0);
+        }
+        for &link in &links {
+            h.hud.power.show_cables(None, Some(link));
+            h.pass(Event::Idle, 0);
+        }
+        h.hud.power.show_cables(Some(cared[0]), None);
+        h.pass(Event::Idle, 0);
+        Screen::Problems.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+        for &link in &links {
+            h.hud.power.show_circuit(link);
+            h.pass(Event::Idle, 0);
+        }
+        for &gear in &cared {
+            h.hud.trouble.why = Some(gear);
+            Screen::Why.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+        }
+    }
+    // With jobs waiting.
+    let registry = &h.registry;
+    for job in [Job::Service, Job::Test] {
+        let command = Command::OrderUpkeep {
+            gear: cared[job as usize],
+            job,
+        };
+        h.clock.game_mut().apply(registry, &command).unwrap();
+    }
+    h.hud.power.show_care(cared[0]);
+    h.pass(Event::Idle, 0);
+    for key in [
+        "ui.upkeep.state.contract",
+        "ui.upkeep.state.vendor",
+        "ui.upkeep.state.overdue",
+        "ui.upkeep.state.repairing",
+        "ui.upkeep.vendor_in",
+        "ui.upkeep.end_contract",
+        "ui.upkeep.job.repair",
+        "ui.cables.replacing",
+        "ui.cables.testing",
+        "ui.cables.tested_good",
+        "ui.cables.tested_bad",
+        "ui.power.unbalanced",
+        "ui.tech.upkeep",
+        "ui.tech.replacing",
+        "ui.tech.testing",
+        "ui.utilities.cut",
+        "ui.why.feed_dead",
+        "ui.why.cord_dead",
+        "ui.problems.link_dead",
+        "ui.problems.link_drops",
+        "ui.problems.power_dead",
+        "ui.business.news.gear_fault",
+        "ui.business.news.vendor_fixed",
+        "ui.business.news.line_cut",
+        "ui.business.fault.dead_cable",
+        "ui.business.fault_at.dead_cable",
+        "error.upkeep_waiting",
     ] {
         assert_ne!(h.hud.strings.get(key), key, "{key}");
     }

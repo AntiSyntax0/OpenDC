@@ -3,6 +3,7 @@
 //! network traffic flow through it.
 
 mod auto;
+mod care;
 mod chain;
 mod edit;
 mod fuel;
@@ -13,6 +14,7 @@ mod relocate;
 mod route;
 mod specs;
 mod tech;
+mod wear;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -23,6 +25,10 @@ use serde::{Deserialize, Serialize};
 use crate::campus::Campus;
 use crate::server::{Design, Goods, Order, Shop};
 
+pub use care::{
+    BATTERY_LIFE_DAYS, CHANCE_OF, Care, CareNews, Every, Job, Sort, TEST_DROP_MINUTES,
+    VENDOR_EVERY_DAYS, VENDOR_FIX_MINUTES, WEAK_BATTERY_PERCENT,
+};
 pub use chain::{
     BOOT_MINUTES, COOLDOWN_MINUTES, Energy, Engine, GENERATOR_START_MINUTES, RECHARGE_MINUTES,
     RETRANSFER_MINUTES, Supply, UnitLoad,
@@ -32,7 +38,7 @@ pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_L
 pub use net::{Fault, Network, Offline};
 pub use power::{
     CircuitLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow, RESET_MINUTES,
-    STRAIN_MINUTES, TRIP_HEAT, heat_per_minute,
+    STRAIN_MINUTES, TRIP_HEAT, UNBALANCED_FROM, UNBALANCED_PERCENT, heat_per_minute,
 };
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
@@ -42,6 +48,8 @@ pub use specs::{
     device_ports,
 };
 pub use tech::{Done, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
+use wear::replacement;
+pub use wear::{CableFault, Checked, SWAP_PAUSE_MINUTES, WEAR_OF, wear_chance};
 
 /// A piece of a colocation client's own hardware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +217,8 @@ pub struct Gear {
     pub shed: bool,
     #[serde(default)]
     pub energy: Energy,
+    #[serde(default)]
+    pub care: Care,
 }
 
 /// One end of a cable.
@@ -268,6 +278,15 @@ pub struct Link {
     /// Whether a circuit's breaker is switched on.
     pub on: bool,
     pub trip: Trip,
+    /// What has gone wrong with it.
+    #[serde(default)]
+    pub fault: Option<CableFault>,
+    /// What the last test of it showed.
+    #[serde(default)]
+    pub checked: Option<Checked>,
+    /// Minutes it is out of use, as after being moved to another breaker.
+    #[serde(default)]
+    pub pause: u8,
 }
 
 /// A kind of spare: a part and, for cables, a length.
@@ -589,6 +608,7 @@ impl Plant {
                 self.gear.insert(
                     id,
                     Gear {
+                        care: Care::default(),
                         kind,
                         name,
                         number,

@@ -193,6 +193,9 @@ fn plan_of<'a>(registry: &'a Registry, id: &Id) -> Result<&'a UtilityPlan, E> {
 }
 
 /// What a plan charges to connect, apart from any hurry.
+/// Days a line is out while its provider joins it up somewhere else.
+pub const MOVE_DAYS: u16 = 1;
+
 fn connection_fee(plan: &UtilityPlan, trench: u32) -> Money {
     units(plan.install_fee).plus(times(units(plan.trench_fee), trench))
 }
@@ -1016,6 +1019,60 @@ impl Campus {
         let order = hookup.pending.take().ok_or(E::NothingToDo)?;
         hookup.paid = hookup.paid.minus(order.charge);
         Ok(Money::ZERO.minus(order.charge))
+    }
+
+    /// Moves where a connection enters the building. The provider digs a new
+    /// trench. One in service goes dead until they have joined it up again;
+    /// one still being installed only changes where it is going.
+    pub(crate) fn move_hookup(
+        &mut self,
+        registry: &Registry,
+        now: u64,
+        number: u32,
+        edge: Edge,
+    ) -> Result<Money, E> {
+        let hookup = self.hookups.get(&number).ok_or(E::UnknownHookup)?;
+        require(hookup.edge != edge, E::NothingToDo)?;
+        require(
+            hookup.active.is_none() || hookup.pending.is_none(),
+            E::HookupBusy,
+        )?;
+        require(self.hookup_at(edge).is_none(), E::HookupHere)?;
+        require(self.outer_side(edge).is_some(), E::NeedsOuterWall)?;
+        let route = self.trench_route(edge).ok_or(E::NoRouteToStreet)?;
+        let plan = plan_of(registry, &hookup.subscription().plan)?;
+        let trench = route.len() as u32;
+        let before = hookup.trench();
+        for tile in &route {
+            self.trees.remove(tile);
+        }
+        let hookup = self.hookups.get_mut(&number).ok_or(E::UnknownHookup)?;
+        hookup.edge = edge;
+        hookup.route = route;
+        if let Some(subscription) = hookup.active.take() {
+            // The digging is paid for outright, and is not given back.
+            let cost = times(units(plan.trench_fee), trench.max(1));
+            hookup.pending = Some(Order {
+                subscription,
+                ready_tick: ready_tick(now, MOVE_DAYS),
+                charge: Money::ZERO,
+            });
+            return Ok(cost);
+        }
+        // Not yet in, so only the length of trench changes.
+        let difference = connection_fee(plan, trench).minus(connection_fee(plan, before));
+        let paid = hookup.paid.plus(difference).max(Money::ZERO);
+        let cost = paid.minus(hookup.paid);
+        hookup.paid = paid;
+        if let Some(order) = &mut hookup.pending {
+            order.charge = order.charge.plus(cost);
+        }
+        Ok(cost)
+    }
+
+    /// The tile just outside the wall where a connection's box stands.
+    pub fn box_tile(&self, hookup: u32) -> Option<Tile> {
+        self.outer_side(self.hookups.get(&hookup)?.edge)
     }
 
     pub(crate) fn remove_hookup(&mut self, number: u32) -> Result<Money, E> {

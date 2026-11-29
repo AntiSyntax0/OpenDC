@@ -308,8 +308,8 @@ individual clients, and contracts are a small to medium part.
   bonus, late loses pay by the hour, and very late is cancelled.
 - Service level agreements come in tiers of promised uptime. Missing one costs
   credits and reputation, a long outage can lose the client, and higher tiers pay
-  more. The strictest tier waits for M2, when there are generators and UPS to
-  meet it with.
+  more. The strictest tier, 99.99%, came in M2, once there were generators and
+  UPS to meet it with.
 - Drives fail, brought forward from M4. Failure follows real rates with ageing:
   more on brand new and old drives, wear on written SSDs, and cheaper drives
   fail more.
@@ -709,6 +709,45 @@ Stage 1 is built. The rules and numbers as they stand are in
 the panels as before, and a one-line diagram with a column for each panel, the
 source at the top, with the fuel beside it. Units are clicked in the diagram or
 in the world.
+
+### Upkeep and failing cables (stage 2)
+
+Answers from 2026-11-29:
+
+- Every cable can fail, rarely: patch and power cords most, feeders almost
+  never, and a digger can cut a utility line.
+- Technician: failed cables are found and replaced by themselves. Engineer:
+  Problems names the cable and the player orders a new one. Expert: only the
+  symptom shows (a dead or flapping link), and the player tests or swaps.
+- Neglected power gear fails mostly when it is needed. The fault stays hidden
+  until an outage or a test finds it, and rarely shows in normal use.
+- A 99.99% agreement: about four minutes a month forgiven, about 160% pay,
+  large credits, offered only to a company with a high reputation.
+- At Expert the player picks each breaker's place and can move a circuit, which
+  switches it off briefly. A bad imbalance warns and trips sooner. The other
+  levels balance by themselves.
+- A service contract is hands-off: the vendor does all scheduled upkeep and
+  fixes failures within hours, parts included. It costs more and takes none of
+  the technician's time.
+- Otherwise each piece has its own interval (off, monthly, quarterly, yearly)
+  and a button to do the job now. A test run is its own job.
+- At Engineer and Expert, testing neglected gear can briefly drop the load,
+  unless the servers have a B supply. Technician tests are safe.
+
+My own choices: every number (see [ELECTRICAL.md](ELECTRICAL.md)); quarterly as
+the starting interval; the fuel tank needs no upkeep; a Technician's upkeep and
+repairs are charged as they are done; a cable that fails stays in until its
+replacement is fitted.
+
+### Moving a utility box
+
+Asked for on 2026-11-29. **Move box** in the Utilities window's Connections tab
+picks another outside wall; clicking a box in the world opens that tab. My own
+choices: a line in service needs a new trench, paid at the plan's price for each
+tile and not refunded, and is out for a day. One still on order keeps its date
+and only pays, or gets back, the difference in trench. Its cables are run again
+as when equipment moves. Disconnect stays as it was: the cables come off first,
+and what was paid for the connection is returned.
 
 ## Installers
 

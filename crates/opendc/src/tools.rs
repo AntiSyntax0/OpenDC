@@ -39,6 +39,10 @@ pub enum Tool {
     },
     /// Picks the tiles a cable must run through. It gives no command.
     Via,
+    /// Chooses another wall for a connection to come in at.
+    MoveHookup {
+        hookup: u32,
+    },
     /// Chooses the wall where a connection that is being ordered enters.
     Hookup {
         plan: Id,
@@ -269,6 +273,10 @@ pub fn command(
             ),
         },
         Tool::Via => return None,
+        Tool::MoveHookup { hookup } => Command::MoveHookup {
+            hookup: *hookup,
+            edge: nearest_edge(drag.to),
+        },
         Tool::Hookup { plan, express } => Command::OrderHookup {
             plan: plan.clone(),
             edge: nearest_edge(drag.to),
@@ -326,9 +334,12 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command, pointer
     } else {
         ghosts(game, registry, command)
     };
-    let moving = match command {
-        &Command::Move { gear, place } if quote.error.is_none() => {
+    let moving = match *command {
+        Command::Move { gear, place } if quote.error.is_none() => {
             game.move_report(registry, Placement { gear, place })
+        }
+        Command::MoveHookup { hookup, edge } if quote.error.is_none() => {
+            game.hookup_move_report(registry, hookup, edge)
         }
         _ => None,
     };
@@ -380,7 +391,7 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command, pointer
                 Place::Store | Place::Rack { .. } | Place::Side { .. } => Vec::new(),
             })
             .collect(),
-        Command::OrderHookup { edge, .. } => {
+        Command::OrderHookup { edge, .. } | Command::MoveHookup { edge, .. } => {
             let mut marks = vec![Mark::Edge(*edge, color)];
             if let Some(route) = game.campus().trench_route(*edge) {
                 trench = Some(route.len());
@@ -517,6 +528,17 @@ fn ghosts(game: &GameState, registry: &Registry, command: &Command) -> Vec<Ghost
                 shape(Shape::Hookup {
                     edge: *edge,
                     service: p.spec.service,
+                })
+            })
+            .into_iter()
+            .collect(),
+        &Command::MoveHookup { hookup, edge } => game
+            .campus()
+            .hookup(hookup)
+            .map(|h| {
+                shape(Shape::Hookup {
+                    edge,
+                    service: h.service(),
                 })
             })
             .into_iter()

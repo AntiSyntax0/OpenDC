@@ -12,7 +12,9 @@ use crate::business::{Business, Event, Ground, Ledger};
 use crate::campus::{Campus, Street};
 use crate::command::valid_name;
 use crate::grid::{Grid, NEW_QUIET_DAYS};
-use crate::plant::{Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Network, Plant, PowerFlow};
+use crate::plant::{
+    CareNews, Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Job, Network, Plant, PowerFlow,
+};
 use crate::server::Shop;
 use crate::{Complexity, Difficulty, Money, Rng, Terms};
 
@@ -40,6 +42,8 @@ pub struct Company {
     interest_remainder: u32,
     /// Utility fees owed that are still less than one cent.
     fee_remainder: u32,
+    #[serde(default)]
+    upkeep_remainder: u32,
 }
 
 impl Company {
@@ -171,6 +175,7 @@ impl GameState {
                 unlimited: terms.unlimited_money,
                 interest_remainder: 0,
                 fee_remainder: 0,
+                upkeep_remainder: 0,
             },
             campus,
             shop,
@@ -228,6 +233,12 @@ impl GameState {
     }
 
     /// The company's equipment and cables.
+    /// For tests, which bring about faults when they want them.
+    #[doc(hidden)]
+    pub fn plant_mut(&mut self) -> &mut Plant {
+        &mut self.plant
+    }
+
     pub fn plant(&self) -> &Plant {
         &self.plant
     }
@@ -283,6 +294,14 @@ impl GameState {
             self.business.tell(self.date, "", "", Event::OutagesComing);
         }
         for news in self.grid.step(registry, &mut self.campus, self.tick) {
+            if news.cut {
+                let name = registry
+                    .provider
+                    .get(&news.provider)
+                    .map_or("", |p| p.name.as_str());
+                self.business.tell(self.date, name, "", Event::LineCut);
+                continue;
+            }
             let name = registry
                 .provider
                 .get(&news.provider)
@@ -311,6 +330,87 @@ impl GameState {
             if let Ok(cost) = self.plant.order_fuel(registry, arrives, litres) {
                 self.company.cash = self.company.cash.minus(cost);
                 self.business.record_fuel(cost);
+            }
+        }
+    }
+
+    /// What the service contracts cost a month.
+    pub fn contract_fees(&self, registry: &Registry) -> Money {
+        let fees = self
+            .plant
+            .contract_fees(registry, |part| list_price(registry, part));
+        Money::from_units(fees)
+    }
+
+    /// What a job of upkeep on a piece of gear costs in materials.
+    pub fn upkeep_cost(&self, registry: &Registry, gear: u32, job: Job) -> Money {
+        let item = self.plant.item(gear);
+        let sort = item.and_then(|g| Plant::care_sort(registry, g));
+        let part = item.and_then(|g| g.kind.part());
+        match (sort, part) {
+            (Some(sort), Some(part)) => {
+                Money::from_units(Plant::upkeep_price(sort, job, list_price(registry, part)))
+            }
+            _ => Money::ZERO,
+        }
+    }
+
+    /// A day's wear on the cables and the power gear, and where diggers will
+    /// be at work.
+    fn age_equipment(&mut self, registry: &Registry) {
+        let now = self.tick;
+        let percent = self.grid.wear_percent(now);
+        let grid = &mut self.grid;
+        let news = self
+            .plant
+            .age_gear(registry, (now, percent), |bound| grid.roll(bound));
+        self.plant
+            .wear_cables(registry, (now, percent), |bound| grid.roll(bound));
+        self.grid.dig(&self.campus, now);
+        self.tell_care(registry, news);
+    }
+
+    fn tell_care(&mut self, registry: &Registry, news: Vec<CareNews>) {
+        for news in news {
+            let (part, event) = match news {
+                CareNews::Found(part) => (part, Event::GearFault),
+                CareNews::VendorFixed(part) => (part, Event::VendorFixed),
+            };
+            let unit = registry.power_unit.get(&part).map(|e| e.name.as_str());
+            let strip = || registry.pdu.get(&part).map(|e| e.name.as_str());
+            let name = unit.or_else(strip).unwrap_or("");
+            self.business.tell(self.date, "", name, event);
+        }
+    }
+
+    /// Orders the upkeep that is due, and at the technician level new cables
+    /// for those that have failed.
+    fn order_upkeep_due(&mut self, registry: &Registry) {
+        let complexity = self.complexity();
+        for (gear, job) in self.plant.upkeep_due(registry, self.tick, complexity) {
+            let cost = self.upkeep_cost(registry, gear, job);
+            if self.company.can_pay(cost) && self.plant.order_upkeep(registry, gear, job).is_ok() {
+                self.company.cash = self.company.cash.minus(cost);
+                self.business.record_upkeep(cost);
+            }
+        }
+        if complexity != Complexity::Technician {
+            return;
+        }
+        let failed: Vec<u32> = self
+            .plant
+            .failed_cables()
+            .map(|(id, _)| id)
+            .filter(|&id| !self.plant.replacing_cable(id))
+            .collect();
+        for id in failed {
+            let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
+            let when = (self.date, self.tick);
+            if let Ok(cost) = plant.replace_cable(registry, &self.campus, &mut shop, when, id)
+                && self.company.can_pay(cost)
+            {
+                (self.plant, self.shop) = (plant, shop);
+                self.company.cash = self.company.cash.minus(cost);
             }
         }
     }
@@ -349,6 +449,9 @@ impl GameState {
         self.street.step(now);
         self.campus.step(now, &mut self.street);
         self.step_supplies(registry);
+        let vendors = self.plant.step_vendors(registry, now);
+        self.tell_care(registry, vendors);
+        self.plant.step_cables(now);
         let delivered = self.shop.step(now, &mut self.street);
         for order in &delivered {
             self.plant.receive(registry, order);
@@ -361,16 +464,34 @@ impl GameState {
             .plant
             .step_tech(&self.campus, (now, helpers), &mut self.street);
         let complexity = self.complexity();
-        self.plant.step_switches(registry, &self.campus);
-        self.plant.step_power(registry, &self.campus, complexity);
-        if complexity == Complexity::Technician && self.tick.is_multiple_of(60) {
-            self.auto_cable(registry);
+        let mut failed = self.plant.step_switches(registry, &self.campus);
+        failed.extend(self.plant.step_power(registry, &self.campus, complexity));
+        self.tell_care(registry, failed);
+        if self.tick.is_multiple_of(60) {
+            if complexity == Complexity::Technician {
+                self.auto_cable(registry);
+            }
+            self.order_upkeep_due(registry);
         }
+        let done = match done {
+            Some(Done::Upkeep { gear, job }) => {
+                let news = self
+                    .plant
+                    .upkeep_done(registry, gear, job, (now, complexity));
+                self.tell_care(registry, news.into_iter().collect());
+                None
+            }
+            Some(Done::Tested(link)) => {
+                self.plant.cable_tested(link, now);
+                None
+            }
+            other => other,
+        };
         let (business, mut ground) = self.ground(registry);
         match done {
             Some(Done::Ticket(number)) => business.resolve(&mut ground, number),
             Some(Done::Swap { gear, slot }) => business.swap_done(&mut ground, gear, slot),
-            None => {}
+            Some(Done::Upkeep { .. } | Done::Tested(_)) | None => {}
         }
         business.step(&mut ground);
     }
@@ -411,6 +532,13 @@ impl GameState {
         company.cash = company.cash.minus(utilities);
 
         self.business.record_charges(interest, utilities);
+        let contracts = self.contract_fees(registry);
+        let company = &mut self.company;
+        let accrued = i128::from(contracts.cents()) * 12 + i128::from(company.upkeep_remainder);
+        let due = Money::from_cents(i64::try_from(accrued / DAYS_PER_YEAR).unwrap_or(i64::MAX));
+        company.upkeep_remainder = (accrued % DAYS_PER_YEAR) as u32;
+        company.cash = company.cash.minus(due);
+        self.business.record_upkeep(due);
         let (business, mut ground) = self.ground(registry);
         business.end_day(&mut ground);
         let ledger = self.business.close_day();
@@ -427,6 +555,7 @@ impl GameState {
         });
         let roll = self.grid.roll(7);
         self.plant.fuel.drift(roll);
+        self.age_equipment(registry);
         self.date = self.date.next();
     }
 
@@ -435,4 +564,11 @@ impl GameState {
         let bytes = postcard::to_stdvec(self).expect("game state is always serializable");
         fnv1a64(&bytes)
     }
+}
+
+/// What a part of the power gear lists at, in whole units.
+fn list_price(registry: &Registry, part: &Id) -> i64 {
+    let unit = registry.power_unit.get(part).map(|e| e.spec.listing.price);
+    let strip = || registry.pdu.get(part).map(|e| e.spec.listing.price);
+    unit.or_else(strip).unwrap_or(0)
 }

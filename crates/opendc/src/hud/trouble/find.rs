@@ -1,12 +1,13 @@
 //! Finding everything that wants attention.
 
 use opendc_data::defs::UnitRole;
-use opendc_sim::Money;
 use opendc_sim::business::{ClientState, DEBT_DAYS};
-use opendc_sim::plant::{DeviceState, Kind, LONG_PERCENT, Task};
+use opendc_sim::plant::{DeviceState, End, Kind, LONG_PERCENT, Task};
+use opendc_sim::{Complexity, Money};
 
 use super::super::business::contracts::standing;
 use super::super::business::{Tab, offline_reason};
+use super::super::power::{cable_state, care_state};
 use super::super::words::fill;
 use super::super::{Screen, World};
 use crate::catalog::money;
@@ -39,6 +40,11 @@ pub enum Goto {
     Gear(u32),
     /// A circuit in the power window, by its cable.
     Circuit(u32),
+    /// The upkeep of a piece of power gear.
+    Care(u32),
+    /// The cables of a piece of equipment, with one of them chosen if it is
+    /// known which.
+    Cables(u32, Option<u32>),
     Business(Tab),
     Window(Screen),
 }
@@ -78,6 +84,95 @@ impl List<'_> {
             text,
             gear: None,
             goto,
+        });
+    }
+}
+
+/// The cables that have failed. At the expert level only what can be seen of
+/// it is told: where something does not get through.
+fn cables(list: &mut List<'_>) {
+    let (world, strings) = (list.world, list.strings);
+    let (game, plant) = (world.game, world.game.plant());
+    // The technician sees to these without being asked.
+    if game.complexity() == Complexity::Technician {
+        return;
+    }
+    let expert = game.complexity() == Complexity::Expert;
+    let mut told: Vec<(u32, &str)> = Vec::new();
+    for (number, link) in plant.failed_cables() {
+        let flapping = link.fault.is_some_and(|f| f.flapping);
+        let level = if flapping {
+            Level::Warning
+        } else {
+            Level::Broken
+        };
+        let data = matches!(link.a, End::Net { .. }) || matches!(link.b, End::Net { .. });
+        // Data is looked for at the near end, and power where it should
+        // arrive.
+        let gear = if data {
+            link.a.gear().or_else(|| link.b.gear())
+        } else {
+            link.b.gear().or_else(|| link.a.gear())
+        };
+        let Some(gear) = gear else {
+            continue;
+        };
+        let (text, goto) = if expert {
+            let key = match (data, flapping) {
+                (true, true) => "ui.problems.link_drops",
+                (true, false) => "ui.problems.link_dead",
+                (false, _) => "ui.problems.power_dead",
+            };
+            if told.contains(&(gear, key)) {
+                continue;
+            }
+            told.push((gear, key));
+            (strings.get(key), Goto::Cables(gear, None))
+        } else {
+            let ends = fill(
+                strings,
+                "ui.problems.cable",
+                &[
+                    &end_label(strings, game, link.a),
+                    &end_label(strings, game, link.b),
+                ],
+            );
+            let (state, _) = cable_state(strings, world, number, link);
+            (format!("{ends}: {state}"), Goto::Cables(gear, Some(number)))
+        };
+        list.found.push(Problem {
+            level,
+            subject: label_of(strings, game, gear),
+            text,
+            gear: Some(gear),
+            goto,
+        });
+    }
+}
+
+/// Power gear with a known fault, or overdue for its upkeep.
+fn upkeep(list: &mut List<'_>) {
+    let (world, strings) = (list.world, list.strings);
+    let plant = world.game.plant();
+    for (id, gear) in plant.gear() {
+        if !gear.installed || opendc_sim::plant::Plant::care_sort(world.registry, gear).is_none() {
+            continue;
+        }
+        let faulty = gear.care.faulty && gear.care.known;
+        if !faulty && !plant.upkeep_overdue(id, world.game.tick()) {
+            continue;
+        }
+        let (text, _) = care_state(strings, world, id);
+        list.found.push(Problem {
+            level: if faulty {
+                Level::Broken
+            } else {
+                Level::Warning
+            },
+            subject: label_of(strings, world.game, id),
+            text,
+            gear: Some(id),
+            goto: Goto::Care(id),
         });
     }
 }
@@ -131,6 +226,9 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
         }
     }
 
+    cables(&mut list);
+    upkeep(&mut list);
+
     // Power, from the panel outwards.
     for (id, gear) in plant.gear() {
         if gear.installed && gear.main.tripped {
@@ -145,6 +243,13 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
     if campus.hookups().any(|(line, _)| campus.line_down(line)) {
         let text = say("ui.problems.outage");
         list.company(Level::Warning, Goto::Window(Screen::Utilities), text);
+    }
+    if game.complexity() == Complexity::Expert {
+        for panel in power.panels.iter().filter(|p| p.live && p.unbalanced()) {
+            let percent = panel.imbalance_percent().to_string();
+            let text = strings.with("ui.power.unbalanced", &percent);
+            list.gear(Level::Warning, panel.panel, text);
+        }
     }
     for panel in &power.panels {
         if !panel.live

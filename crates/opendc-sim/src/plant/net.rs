@@ -30,6 +30,8 @@ pub enum Fault {
     NoCable,
     /// A cable has been asked for and is not in yet.
     CableWaiting,
+    /// A cable is in, but nothing gets through it.
+    DeadCable,
     /// The cable or its modules no longer fit the port at one end.
     WrongCable,
     /// Its cables only lead to servers, which pass nothing on.
@@ -172,6 +174,8 @@ impl Plant {
                 }
                 if !link.installed {
                     wrong(Fault::CableWaiting);
+                } else if !link.works() {
+                    wrong(Fault::DeadCable);
                 } else if self.link_speed(registry, campus, link).is_none() {
                     wrong(Fault::WrongCable);
                 } else {
@@ -210,7 +214,7 @@ impl Plant {
         let mut beside: BTreeMap<u32, Vec<(u32, u32, u32)>> = BTreeMap::new();
         let mut reached: BinaryHeap<(u32, u32, u32, Option<u32>)> = BinaryHeap::new();
         let internet_in = campus.capacity(Service::Internet) > 0;
-        for (&id, link) in self.links.iter().filter(|(_, l)| l.installed) {
+        for (&id, link) in self.links.iter().filter(|(_, l)| l.works()) {
             let up = |end: End| match end {
                 End::Uplink { hookup, .. } => {
                     internet_in && campus.hookup(hookup).is_some_and(|h| h.active.is_some())

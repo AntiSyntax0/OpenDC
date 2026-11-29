@@ -4,9 +4,10 @@ use opendc_data::defs::{Service, UtilityPlan};
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
 use opendc_sim::campus::Hookup;
-use opendc_sim::{Command, GameState, Money, TICKS_PER_DAY};
+use opendc_sim::{Command, CommandError, GameState, Money, TICKS_PER_DAY};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
+use super::servers::action_button;
 use super::{Action, Hud, Screen, World, text_area, wrapped};
 use crate::catalog::{bandwidth, money};
 use crate::locale::fine_price;
@@ -31,7 +32,6 @@ pub enum Tab {
 
 impl UtilitiesState {
     /// Shows one connection on the connections tab.
-    #[cfg(test)]
     pub fn select(&mut self, number: u32) {
         self.tab = Tab::Connections;
         self.connection = Some(number);
@@ -337,6 +337,7 @@ impl Hud {
             .filter(|&n| game.campus().line_down(n))
             .collect();
         let status = |number: u32, hookup: &Hookup| match (&hookup.active, &hookup.pending) {
+            (_, None) if game.grid().is_cut(number) => strings.get("ui.utilities.cut"),
             (_, None) if down.contains(&number) => strings.get("ui.utilities.down"),
             (_, None) => strings.get("ui.utilities.in_service"),
             (active, Some(order)) => {
@@ -402,7 +403,8 @@ impl Hud {
         let express = self.utilities.express && can_hurry;
 
         let change_rows = others.len().min(3) as i32;
-        let mut below = BUTTON + 2;
+        // A row to move the connection, and one to end it.
+        let mut below = 2 * (BUTTON + 2);
         if change_rows > 0 {
             below += change_rows * BUTTON + 2 + 11;
         }
@@ -497,6 +499,21 @@ impl Hud {
         }
 
         let changing = hookup.active.is_some() && hookup.pending.is_some();
+        let rect = Rect::new(details.x, y, details.w - 1, BUTTON);
+        let tip = if changing {
+            strings.get("error.hookup_busy")
+        } else if hookup.active.is_some() {
+            strings.get("ui.utilities.move_live_tip")
+        } else {
+            strings.get("ui.utilities.move_tip")
+        };
+        let text = strings.get("ui.utilities.move");
+        let id = WidgetId("utilities.move", 0);
+        if action_button(pass, id, rect, &text, !changing, &tip) {
+            actions.push(Action::PickTool(Some(Tool::MoveHookup { hookup: number })));
+            actions.push(Action::Close(Screen::Utilities));
+        }
+        y += BUTTON + 2;
         let mut ends = Vec::new();
         if changing {
             ends.push((
@@ -515,7 +532,15 @@ impl Hud {
             let quote = game.quote(registry, &command);
             let label = format!("{} ({})", strings.get(key), charge(strings, quote.cost));
             let rect = Rect::new(details.x + i as i32 * width, y, width - 1, BUTTON);
-            if pass.button(WidgetId("utilities.end", i as u32), rect, &label, false, "") {
+            // A connection with cables on it cannot go.
+            let blocked = quote.error == Some(CommandError::CablesThere);
+            let tip = if blocked {
+                strings.get("ui.utilities.unplug_first")
+            } else {
+                String::new()
+            };
+            let id = WidgetId("utilities.end", i as u32);
+            if action_button(pass, id, rect, &label, !blocked, &tip) {
                 actions.push(Action::Issue(command));
             }
         }

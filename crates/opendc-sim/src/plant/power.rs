@@ -7,7 +7,8 @@ use opendc_data::Registry;
 use opendc_data::defs::SlotKind;
 
 use super::{
-    BOOT_MINUTES, End, Kind, Plant, Supply, Trip, UnitLoad, device_inlets, device_outlets,
+    BOOT_MINUTES, CareNews, End, Kind, Plant, Supply, Trip, UnitLoad, WEAK_BATTERY_PERCENT,
+    device_inlets, device_outlets,
 };
 use crate::Complexity;
 use crate::campus::Campus;
@@ -24,6 +25,14 @@ const COOLING: u32 = 30;
 pub const LONG_PERCENT: u64 = 80;
 /// after this many minutes of it.
 pub const STRAIN_MINUTES: u16 = 6 * 60;
+/// A panel is badly unbalanced when its busiest phase is this many percent
+/// above the average,
+pub const UNBALANCED_PERCENT: u32 = 25;
+/// and carries more than this percentage of what it may.
+pub const UNBALANCED_FROM: u64 = 40;
+/// Its main breaker then holds this percentage of its rating, at the expert
+/// level.
+const UNBALANCED_HOLDS: u32 = 90;
 /// At the technician level, how long a tripped breaker takes to recover.
 pub const RESET_MINUTES: u16 = 10;
 
@@ -86,6 +95,27 @@ pub struct PanelLoad {
     /// What each phase may carry: the main breaker's rating, or less if the
     /// utility supply is smaller.
     pub rating_ma: u32,
+}
+
+impl PanelLoad {
+    /// How far the busiest phase is above the average of the three, in
+    /// percent of the average.
+    pub fn imbalance_percent(&self) -> u32 {
+        let total: u64 = self.phase_ma.iter().map(|&p| u64::from(p)).sum();
+        let busiest = self.phase_ma.into_iter().max().unwrap_or(0);
+        if total == 0 {
+            return 0;
+        }
+        (u64::from(busiest) * 300 / total).saturating_sub(100) as u32
+    }
+
+    /// Whether the phases are badly out of balance on a panel that carries
+    /// enough for it to matter.
+    pub fn unbalanced(&self) -> bool {
+        let busiest = self.phase_ma.into_iter().max().unwrap_or(0);
+        self.imbalance_percent() > UNBALANCED_PERCENT
+            && u64::from(busiest) * 100 > u64::from(self.rating_ma) * UNBALANCED_FROM
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -221,9 +251,11 @@ impl Plant {
                 continue;
             }
             let strip = registry.pdu.get(part).map(|p| &p.spec.item);
+            let worn = gear.care.faulty && gear.care.known;
+            let share = if worn { WEAK_BATTERY_PERCENT } else { 100 };
             let mut circuit = CircuitLoad {
                 strip_ma: strip.map_or(0, |p| u32::from(p.amps) * 1000),
-                battery_capacity: strip.map_or(0, |p| u64::from(p.battery_wh) * 60),
+                battery_capacity: strip.map_or(0, |p| u64::from(p.battery_wh) * 60) * share / 100,
                 ..CircuitLoad::default()
             };
             circuit.battery_charge = circuit.battery_capacity.saturating_sub(gear.energy.drained);
@@ -237,7 +269,7 @@ impl Plant {
                     .map_or(0, |b| u32::from(b.spec.item.amps) * 1000);
                 if let End::Breaker { panel, .. } = link.a
                     && panel_live(panel)
-                    && link.installed
+                    && link.works()
                     && link.on
                     && !link.trip.tripped
                     && !gear.main.tripped
@@ -247,7 +279,9 @@ impl Plant {
                 }
             }
             // A UPS with no circuit to speak of still has what is in it.
-            circuit.on_battery = !fed && !gear.main.tripped && circuit.battery_charge > 0;
+            let held = gear.energy.dropped > 0;
+            fed &= !held;
+            circuit.on_battery = !fed && !held && !gear.main.tripped && circuit.battery_charge > 0;
             circuit.live = fed || circuit.on_battery;
             if circuit.on_battery && circuit.rating_ma == 0 {
                 circuit.rating_ma = circuit.strip_ma;
@@ -258,7 +292,7 @@ impl Plant {
         // What each device draws, and from which outlets.
         let mut phase_watts: BTreeMap<u32, [u32; 3]> = BTreeMap::new();
         let mut cords: BTreeMap<u32, Vec<(u8, u32, u16)>> = BTreeMap::new();
-        for link in self.links.values().filter(|l| l.installed) {
+        for link in self.links.values().filter(|l| l.works()) {
             if let (End::Outlet { pdu, outlet }, End::Inlet { gear, inlet }) = (link.a, link.b)
                 && flow.circuits.get(&pdu).is_some_and(|c| c.live)
             {
@@ -451,7 +485,7 @@ impl Plant {
         registry: &Registry,
         campus: &Campus,
         complexity: Complexity,
-    ) {
+    ) -> Vec<CareNews> {
         let flow = self.power_flow(registry, campus);
         let hold = registry
             .region
@@ -472,8 +506,14 @@ impl Plant {
             if let Some(gear) = self.gear.get_mut(&panel.panel) {
                 let current = panel.phase_ma.into_iter().max().unwrap_or(0);
                 let current = if panel.live { current } else { 0 };
-                warm(&mut gear.main, current, panel.rating_ma, hold);
-                strain(&mut gear.main, current, panel.rating_ma, expert);
+                // At the expert level a badly balanced panel holds less.
+                let rating = if expert && panel.unbalanced() {
+                    panel.rating_ma / 100 * UNBALANCED_HOLDS
+                } else {
+                    panel.rating_ma
+                };
+                warm(&mut gear.main, current, rating, hold);
+                strain(&mut gear.main, current, rating, expert);
             }
         }
         for (&id, unit) in &flow.units {
@@ -485,7 +525,10 @@ impl Plant {
                 strain(&mut gear.main, watts, unit.rating_w, expert);
             }
         }
-        self.step_stores(registry, campus, &flow);
+        let worn = self.step_stores(registry, campus, &flow);
+        for gear in self.gear.values_mut() {
+            gear.energy.dropped = gear.energy.dropped.saturating_sub(1);
+        }
         for (&id, load) in &flow.devices {
             let Some(gear) = self.gear.get_mut(&id) else {
                 continue;
@@ -505,6 +548,7 @@ impl Plant {
         if complexity == Complexity::Technician {
             self.recover(registry, campus, hold);
         }
+        worn
     }
 
     /// Whether anything carries more than the expert level lets it for long.

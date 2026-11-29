@@ -99,6 +99,12 @@ impl Clock {
         &self.game
     }
 
+    /// For tests, which break things when they want them broken.
+    #[cfg(test)]
+    pub fn game_mut(&mut self) -> &mut GameState {
+        &mut self.game
+    }
+
     /// Carries out something the player asked for. It does not advance time.
     pub fn apply(&mut self, registry: &Registry, command: &Command) -> Result<(), CommandError> {
         self.game.apply(registry, command)

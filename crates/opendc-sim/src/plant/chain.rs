@@ -8,7 +8,7 @@ use opendc_data::Registry;
 use opendc_data::defs::{PowerUnit, UnitRole};
 use serde::{Deserialize, Serialize};
 
-use super::{End, Gear, Kind, Plant, PowerFlow};
+use super::{CareNews, End, Gear, Kind, Link, Plant, PowerFlow, WEAK_BATTERY_PERCENT};
 use crate::campus::Campus;
 
 /// Minutes from calling for a generator to it carrying the load.
@@ -47,6 +47,9 @@ pub struct Energy {
     /// and for how many minutes the first has been good again.
     pub calm: u8,
     pub engine: Engine,
+    /// Minutes a test or a failing part still cuts what it puts out.
+    #[serde(default)]
+    pub dropped: u8,
     /// A server or switch: whether it was running a minute ago,
     pub up: bool,
     /// and the minutes it still needs to come back.
@@ -103,24 +106,43 @@ impl Plant {
 
     /// The feeder into an input, once it has been run.
     fn fed_from(&self, gear: u32, input: u8) -> Option<End> {
+        self.feeder_into(gear, input).map(|l| l.a)
+    }
+
+    fn feeder_into(&self, gear: u32, input: u8) -> Option<&Link> {
         let end = End::PowerIn { gear, input };
-        self.links
-            .values()
-            .find(|l| l.installed && l.b == end)
-            .map(|l| l.a)
+        self.links.values().find(|l| l.installed && l.b == end)
+    }
+
+    /// The floor UPS a battery cabinet stands behind.
+    pub(super) fn ups_backed_by(&self, cabinet: u32) -> Option<u32> {
+        let from = End::PowerOut { gear: cabinet };
+        self.links.values().find_map(|l| match l.b {
+            End::PowerIn { gear, input: 1 } if l.installed && l.a == from => Some(gear),
+            _ => None,
+        })
     }
 
     /// The batteries behind a floor UPS, its own and its cabinets', in watt
     /// minutes.
     fn battery_capacity(&self, registry: &Registry, ups: u32) -> u64 {
         let wh = |id: u32| {
-            self.item(id)
-                .filter(|g| g.installed)
-                .and_then(|g| Self::unit_of(registry, g))
-                .map_or(0, |u| u64::from(u.battery_wh))
+            let Some(gear) = self.item(id).filter(|g| g.installed) else {
+                return 0;
+            };
+            let full = Self::unit_of(registry, gear).map_or(0, |u| u64::from(u.battery_wh));
+            // Worn batteries hold little, which shows once it is known.
+            if gear.care.faulty && gear.care.known {
+                full * WEAK_BATTERY_PERCENT / 100
+            } else {
+                full
+            }
         };
-        let cabinet = match self.fed_from(ups, 1) {
-            Some(End::PowerOut { gear }) => wh(gear),
+        let cabinet = match self.feeder_into(ups, 1) {
+            Some(l) if l.works() => match l.a {
+                End::PowerOut { gear } => wh(gear),
+                _ => 0,
+            },
             _ => 0,
         };
         (wh(ups) + cabinet) * 60
@@ -170,6 +192,11 @@ impl Plant {
             .item(gear)
             .and_then(|g| Self::unit_of(registry, g))
             .is_some_and(|u| u.role == UnitRole::Transformer);
+        // A feeder that has failed leaves its input dead, not free to take
+        // the lines directly.
+        if self.feeder_into(gear, input).is_some_and(|l| !l.works()) {
+            return Supply::default();
+        }
         match self.fed_from(gear, input) {
             Some(End::Utility { hookup }) => {
                 Self::from_lines(registry, campus, Some(hookup), transformer)
@@ -186,7 +213,10 @@ impl Plant {
     /// What a unit puts out.
     fn supply_out(&self, registry: &Registry, campus: &Campus, id: u32, depth: u8) -> Supply {
         let dead = Supply::default();
-        let Some(gear) = self.item(id).filter(|g| g.installed && !g.main.tripped) else {
+        let Some(gear) = self
+            .item(id)
+            .filter(|g| g.installed && !g.main.tripped && g.energy.dropped == 0)
+        else {
             return dead;
         };
         let Some(unit) = Self::unit_of(registry, gear) else {
@@ -206,6 +236,8 @@ impl Plant {
             battery,
         };
         match unit.role {
+            // A transformer that has failed passes nothing.
+            UnitRole::Transformer if gear.care.faulty => dead,
             UnitRole::Transformer => passed(self.supply_in_at(registry, campus, id, 0, depth)),
             UnitRole::TransferSwitch => {
                 let input = u8::from(gear.energy.standby);
@@ -265,8 +297,10 @@ impl Plant {
         loads
     }
 
-    /// One minute of the engines and transfer switches.
-    pub(crate) fn step_switches(&mut self, registry: &Registry, campus: &Campus) {
+    /// One minute of the engines and transfer switches. Returns the faults
+    /// that showed because the gear was wanted.
+    pub(crate) fn step_switches(&mut self, registry: &Registry, campus: &Campus) -> Vec<CareNews> {
+        let mut failed = Vec::new();
         let switches = self.units_of(registry, UnitRole::TransferSwitch);
         // A generator is wanted while a switch it can feed has lost its first
         // input.
@@ -284,9 +318,19 @@ impl Plant {
                 continue;
             };
             let wanted = wanted.contains(&id) && !gear.main.tripped;
+            let care = gear.care;
+            // One that would not start waits to be put right.
+            let dud = care.faulty && care.known;
+            if care.faulty && wanted && matches!(gear.energy.engine, Engine::Starting(0 | 1)) {
+                gear.energy.engine = Engine::Off;
+                if !care.known {
+                    failed.push(id);
+                }
+                continue;
+            }
             gear.energy.engine = match gear.energy.engine {
                 _ if !fuelled => Engine::Off,
-                Engine::Off if wanted => Engine::Starting(GENERATOR_START_MINUTES),
+                Engine::Off if wanted && !dud => Engine::Starting(GENERATOR_START_MINUTES),
                 Engine::Off => Engine::Off,
                 Engine::Starting(_) if !wanted => Engine::Off,
                 Engine::Starting(0 | 1) => Engine::Running(0),
@@ -302,10 +346,13 @@ impl Plant {
             let Some(gear) = self.gear.get_mut(&id) else {
                 continue;
             };
+            let care = gear.care;
             let energy = &mut gear.energy;
             if !energy.standby {
-                if !first && second {
+                if !first && second && !care.faulty {
                     (energy.standby, energy.calm) = (true, 0);
+                } else if !first && second && !care.known {
+                    failed.push(id);
                 }
             } else if first {
                 energy.calm = energy.calm.saturating_add(1);
@@ -316,11 +363,33 @@ impl Plant {
                 energy.calm = 0;
             }
         }
+        self.reveal_all(failed)
+    }
+
+    /// Shows the faults of some gear, and returns the news of them.
+    fn reveal_all(&mut self, ids: Vec<u32>) -> Vec<CareNews> {
+        ids.into_iter()
+            .filter_map(|id| {
+                self.reveal(id);
+                self.item(id)?.kind.part().cloned().map(CareNews::Found)
+            })
+            .collect()
     }
 
     /// One minute of what flows: batteries empty and fill, and engines burn
-    /// fuel.
-    pub(crate) fn step_stores(&mut self, registry: &Registry, campus: &Campus, flow: &PowerFlow) {
+    /// fuel. Returns the worn batteries that showed in carrying a load.
+    pub(crate) fn step_stores(
+        &mut self,
+        registry: &Registry,
+        campus: &Campus,
+        flow: &PowerFlow,
+    ) -> Vec<CareNews> {
+        let mut worn = Vec::new();
+        let hidden = |plant: &Self, id: u32| {
+            plant
+                .item(id)
+                .is_some_and(|g| g.care.faulty && !g.care.known)
+        };
         let mut burnt = 0;
         for (&id, load) in &flow.units {
             let Some(gear) = self.gear.get(&id) else {
@@ -331,6 +400,18 @@ impl Plant {
             };
             match unit.role {
                 UnitRole::Ups => {
+                    if load.on_battery {
+                        let cabinet = match self.fed_from(id, 1) {
+                            Some(End::PowerOut { gear }) => Some(gear),
+                            _ => None,
+                        };
+                        worn.extend(
+                            [Some(id), cabinet]
+                                .into_iter()
+                                .flatten()
+                                .filter(|&b| hidden(self, b)),
+                        );
+                    }
                     let charging = self.supply_in(registry, campus, id, 0).live;
                     let Some(gear) = self.gear.get_mut(&id) else {
                         continue;
@@ -355,6 +436,9 @@ impl Plant {
         self.fuel.level_ml = self.fuel.level_ml.saturating_sub(burnt);
         // Rack UPS units carry their own battery.
         for (&id, circuit) in &flow.circuits {
+            if circuit.on_battery && hidden(self, id) {
+                worn.push(id);
+            }
             let Some(gear) = self.gear.get_mut(&id) else {
                 continue;
             };
@@ -369,5 +453,6 @@ impl Plant {
                 *drained = drained.saturating_sub(back);
             }
         }
+        self.reveal_all(worn)
     }
 }

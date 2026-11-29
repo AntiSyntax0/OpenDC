@@ -233,6 +233,8 @@ impl Chain<'_> {
                 let breaker = breaker.map_or("?", |b| name_of(self.world.registry, b));
                 let (mark, key) = if !link.installed {
                     (Mark::Bad, "ui.why.feed_waiting")
+                } else if !link.works() {
+                    (Mark::Bad, "ui.why.feed_dead")
                 } else if link.trip.tripped {
                     (Mark::Bad, "ui.why.feed_tripped")
                 } else if !link.on {
@@ -289,7 +291,9 @@ impl Chain<'_> {
             match cord {
                 Some((_, link)) => {
                     let from = end_label(self.strings, self.world.game, link.a);
-                    let (mark, key) = if link.installed {
+                    let (mark, key) = if link.installed && !link.works() {
+                        (Mark::Bad, "ui.why.cord_dead")
+                    } else if link.installed {
                         (Mark::Good, "ui.why.cord")
                     } else {
                         (Mark::Bad, "ui.why.cord_waiting")

@@ -815,6 +815,7 @@ pub fn offline_reason(
         Fault::NoPower => "no_power",
         Fault::NoCable => "no_cable",
         Fault::CableWaiting => "cable_waiting",
+        Fault::DeadCable => "dead_cable",
         Fault::WrongCable => "wrong_cable",
         Fault::NoSwitch => "no_switch",
         Fault::NoUplink => "no_uplink",

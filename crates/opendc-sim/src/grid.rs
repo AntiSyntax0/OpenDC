@@ -35,7 +35,27 @@ pub struct GridNews {
     pub provider: Id,
     pub service: Service,
     pub down: bool,
+    /// Whether it is one cut line and not the provider's whole network.
+    pub cut: bool,
 }
+
+/// A line that a digger has cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cut {
+    pub hookup: u32,
+    pub from: u64,
+    pub until: u64,
+    /// Whether it has happened yet.
+    pub told: bool,
+}
+
+/// The chance, out of this, that a line in service is cut on a given day.
+const DIG_OF: u32 = 100_000;
+const DIG_CHANCE: u32 = 8;
+/// The least time it takes to dig a cut line up and join it, and the most
+/// that can come on top.
+const SPLICE_MINUTES: u64 = 4 * 60;
+const SPLICE_SPREAD: u32 = 16 * 60;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grid {
@@ -47,6 +67,8 @@ pub struct Grid {
     fates: Vec<Fate>,
     /// An older company has yet to be told that lines can now fail.
     warn: bool,
+    #[serde(default)]
+    cuts: Vec<Cut>,
 }
 
 impl Default for Grid {
@@ -83,6 +105,7 @@ impl Grid {
             outage_percent,
             fates: Vec::new(),
             warn: false,
+            cuts: Vec::new(),
         }
     }
 
@@ -134,6 +157,56 @@ impl Grid {
             until: now + minutes,
             since: now,
         });
+    }
+
+    /// How often things fail today, in percent of usual: not at all while a
+    /// company is still being left in peace.
+    pub fn wear_percent(&self, now: u64) -> u32 {
+        if now < self.quiet_until {
+            0
+        } else {
+            u32::from(self.outage_percent)
+        }
+    }
+
+    /// Settles which lines a digger will cut in the day now starting.
+    pub(crate) fn dig(&mut self, campus: &Campus, now: u64) {
+        let chance = DIG_CHANCE * self.wear_percent(now) / 100;
+        if chance == 0 {
+            return;
+        }
+        for (number, hookup) in campus.hookups() {
+            if hookup.active.is_none() || self.cuts.iter().any(|c| c.hookup == number) {
+                continue;
+            }
+            if self.rng.below(DIG_OF) < chance {
+                let from = now + u64::from(self.rng.below(TICKS_PER_DAY));
+                let until = from + SPLICE_MINUTES + u64::from(self.rng.below(SPLICE_SPREAD));
+                self.cuts.push(Cut {
+                    hookup: number,
+                    from,
+                    until,
+                    told: false,
+                });
+            }
+        }
+    }
+
+    /// Cuts a line at once, for tests.
+    #[doc(hidden)]
+    pub fn cut_now(&mut self, hookup: u32, now: u64, minutes: u64) {
+        self.cuts.retain(|c| c.hookup != hookup);
+        self.cuts.push(Cut {
+            hookup,
+            from: now,
+            until: now + minutes,
+            told: false,
+        });
+    }
+
+    /// Whether a line is cut at the moment.
+    pub fn is_cut(&self, hookup: u32) -> bool {
+        self.cuts.iter().any(|c| c.hookup == hookup && c.told)
     }
 
     /// The time from `from` to the next outage.
@@ -196,6 +269,7 @@ impl Grid {
                 provider: provider.clone(),
                 service,
                 down,
+                cut: false,
             };
             if fate.until > 0 && now >= fate.until {
                 let next = self.gap(now.max(self.quiet_until), uptime);
@@ -212,6 +286,35 @@ impl Grid {
                 down.extend(lines);
             }
         }
+        // Diggers.
+        self.cuts.retain_mut(|cut| {
+            let line = campus.hookup(cut.hookup);
+            let Some(active) = line.and_then(|h| h.active.as_ref()) else {
+                return false;
+            };
+            let plan = registry.utility_plan.get(&active.plan);
+            let tell = |down, cut| {
+                plan.map(|p| GridNews {
+                    provider: p.spec.provider.clone(),
+                    service: active.service,
+                    down,
+                    cut,
+                })
+            };
+            if now >= cut.until {
+                if cut.told {
+                    news.extend(tell(false, false));
+                }
+                return false;
+            }
+            if now >= cut.from {
+                if !std::mem::replace(&mut cut.told, true) {
+                    news.extend(tell(true, true));
+                }
+                down.insert(cut.hookup);
+            }
+            true
+        });
         campus.set_down(down);
         news
     }

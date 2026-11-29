@@ -128,6 +128,13 @@ pub enum Event {
     FuelArrived,
     /// An older company is told that lines can now fail.
     OutagesComing,
+    /// A fault has shown in a piece of the power gear. The plan's name is its
+    /// part.
+    GearFault,
+    /// A service contract's vendor has put a fault right.
+    VendorFixed,
+    /// A digger has cut one of a provider's lines.
+    LineCut,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {

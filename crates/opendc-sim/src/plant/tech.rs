@@ -7,7 +7,7 @@ use opendc_data::defs::TrayCarries;
 use opendc_data::geom::Tile;
 use serde::{Deserialize, Serialize};
 
-use super::{End, Kind, Place, Plant, Stock};
+use super::{End, Job, Kind, Place, Plant, Stock, replacement};
 use crate::campus::{
     CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Caller, Campus, CrewPhase,
     Piece, Street, TraySlot,
@@ -34,6 +34,12 @@ pub enum Task {
     Ticket { number: u32, gear: u32 },
     /// Fitting a new drive in place of a dead one.
     Swap { gear: u32, slot: Slot },
+    /// Looking after a piece of the power gear.
+    Upkeep { gear: u32, job: Job },
+    /// Putting a new cable where one is.
+    Replace(u32),
+    /// Testing a cable.
+    TestCable(u32),
 }
 
 /// Something the technician finished that others need to hear of.
@@ -41,6 +47,8 @@ pub enum Task {
 pub enum Done {
     Ticket(u32),
     Swap { gear: u32, slot: Slot },
+    Upkeep { gear: u32, job: Job },
+    Tested(u32),
 }
 
 /// One job: what the player asked for at once.
@@ -83,10 +91,19 @@ impl Plant {
         self.jobs.push_back(Work { number, tasks });
     }
 
+    /// Adds a job of one task that comes with its own length.
+    pub(super) fn add_timed_work(&mut self, task: Task, minutes: u16) {
+        let number = self.next_number();
+        self.jobs.push_back(Work {
+            number,
+            tasks: vec![(task, minutes)],
+        });
+    }
+
     fn minutes_for(&self, registry: &Registry, task: Task) -> u16 {
         match task {
-            // Ticket work comes with its own length.
-            Task::Ticket { .. } => 0,
+            // These come with their own lengths.
+            Task::Ticket { .. } | Task::Upkeep { .. } | Task::TestCable(_) => 0,
             Task::Swap { .. } => SWAP_MINUTES,
             Task::Install(id) => match self.item(id).map(|g| &g.kind) {
                 Some(Kind::Rack(_)) => INSTALL_MINUTES_RACK,
@@ -105,7 +122,7 @@ impl Plant {
                 }
                 _ => INSTALL_MINUTES_DEVICE,
             },
-            Task::Cable(id) => {
+            Task::Cable(id) | Task::Replace(id) => {
                 let medium = self
                     .link(id)
                     .and_then(|l| registry.cable.get(&l.cable))
@@ -180,8 +197,13 @@ impl Plant {
         let up = |id: u32| self.item(id).is_some_and(|g| g.installed);
         let installed = |id: u32| up(id) && self.rack_of(id).is_none_or(up);
         match task {
-            Task::Ticket { gear, .. } | Task::Swap { gear, .. } => {
+            Task::Ticket { gear, .. } | Task::Swap { gear, .. } | Task::Upkeep { gear, .. } => {
                 (!installed(gear)).then_some(Wait::Equipment)
+            }
+            Task::TestCable(_) => None,
+            Task::Replace(id) => {
+                let spare = self.spares.contains_key(&replacement(self.link(id)?));
+                (!spare).then_some(Wait::Parts)
             }
             Task::Install(id) => match self.item(id)?.place {
                 Place::Floor { tile, .. } => {
@@ -206,7 +228,7 @@ impl Plant {
                 }
                 for end in [link.a, link.b] {
                     match end {
-                        End::Uplink { hookup, .. } => {
+                        End::Uplink { hookup, .. } | End::Utility { hookup } => {
                             if campus.hookup(hookup).is_none_or(|h| h.active.is_none()) {
                                 return Some(Wait::Provider);
                             }
@@ -249,10 +271,11 @@ impl Plant {
     /// Where the work of a task is done.
     pub fn task_tile(&self, campus: &Campus, task: Task) -> Option<Tile> {
         match task {
-            Task::Install(id) | Task::Ticket { gear: id, .. } | Task::Swap { gear: id, .. } => {
-                self.tile_of(id)
-            }
-            Task::Cable(id) => {
+            Task::Install(id)
+            | Task::Ticket { gear: id, .. }
+            | Task::Swap { gear: id, .. }
+            | Task::Upkeep { gear: id, .. } => self.tile_of(id),
+            Task::Cable(id) | Task::Replace(id) | Task::TestCable(id) => {
                 let link = self.link(id)?;
                 [link.a, link.b].into_iter().find_map(|end| match end {
                     End::Uplink { hookup, .. } => campus.indoor_end(hookup),
@@ -390,6 +413,9 @@ impl Plant {
                     link.installed = true;
                 }
             }
+            Task::Replace(id) => self.cable_replaced(id),
+            Task::TestCable(id) => return Some(Done::Tested(id)),
+            Task::Upkeep { gear, job } => return Some(Done::Upkeep { gear, job }),
             Task::Ticket { number, .. } => return Some(Done::Ticket(number)),
             Task::Swap { gear, slot } => return Some(Done::Swap { gear, slot }),
         }

@@ -1,9 +1,13 @@
 //! The power window: the electrical panels with their circuits and loads, and
 //! the chain that feeds them.
 
+mod cables;
 mod chain;
+mod upkeep;
 
+pub use cables::cable_state;
 pub use chain::unit_state;
+pub use upkeep::care_state;
 
 use opendc_data::Id;
 use opendc_sim::Command;
@@ -36,6 +40,15 @@ const BAR_GOOD: opendc_render::Rgba = [70, 140, 60, 255];
 const BAR_HIGH: opendc_render::Rgba = [200, 150, 30, 255];
 const BAR_OVER: opendc_render::Rgba = [180, 40, 30, 255];
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Tab {
+    #[default]
+    Panels,
+    Chain,
+    Upkeep,
+    Cables,
+}
+
 #[derive(Default)]
 pub struct PowerState {
     /// The chosen circuit, by its cable.
@@ -43,8 +56,14 @@ pub struct PowerState {
     /// What is picked for a new circuit.
     breaker: Option<Id>,
     strip: Option<u32>,
-    /// Whether the chain is showing, and not a panel.
-    chain: bool,
+    tab: Tab,
+    /// The gear chosen in the upkeep list,
+    care: Option<u32>,
+    /// the cable chosen in the cable list, and whose cables it shows.
+    cable: Option<u32>,
+    cables_of: Option<u32>,
+    /// The place in the panel picked for a new circuit, at the expert level.
+    slot: Option<u8>,
     /// The panel showing.
     panel: Option<u32>,
     /// What is chosen in the diagram of the chain, a panel or a unit,
@@ -61,12 +80,26 @@ impl PowerState {
     pub fn show_circuit(&mut self, link: u32) {
         self.circuit = Some(link);
         self.panel = None;
-        self.chain = false;
+        self.tab = Tab::Panels;
     }
 
     pub fn show_panel(&mut self, panel: u32) {
         self.panel = Some(panel);
-        self.chain = false;
+        self.tab = Tab::Panels;
+    }
+
+    /// Shows the upkeep of a piece of gear.
+    pub fn show_care(&mut self, gear: u32) {
+        self.care = Some(gear);
+        self.tab = Tab::Upkeep;
+    }
+
+    /// Shows the cables, all of them or those of one piece of equipment, with
+    /// one chosen if asked.
+    pub fn show_cables(&mut self, of: Option<u32>, cable: Option<u32>) {
+        self.cables_of = of;
+        self.cable = cable;
+        self.tab = Tab::Cables;
     }
 
     #[cfg(test)]
@@ -79,7 +112,7 @@ impl PowerState {
     pub fn show_unit(&mut self, gear: u32) {
         self.unit = Some(gear);
         self.picking = None;
-        self.chain = true;
+        self.tab = Tab::Chain;
     }
 }
 
@@ -100,6 +133,50 @@ fn bar(pass: &mut Pass<'_>, rect: Rect, current: u32, rating: u32, continuous: u
     pass.fill(Rect::new(inner.x, inner.y, width, inner.h), color);
     let mark = inner.x + inner.w * i32::from(continuous) / 100;
     pass.fill(Rect::new(mark, inner.y, 1, inner.h), theme::OUTLINE);
+}
+
+/// A place in a panel and the phases it is on.
+fn slot_name(strings: &crate::strings::Strings, slot: u8, poles: u8) -> String {
+    let phases: Vec<String> = (0..poles)
+        .map(|pole| ((u16::from(slot) + u16::from(pole)) % 3 + 1).to_string())
+        .collect();
+    let first = u16::from(slot) + 1;
+    fill(
+        strings,
+        "ui.power.slot",
+        &[&first.to_string(), &phases.join("+")],
+    )
+}
+
+/// The free places for a circuit's breaker just before and just after where
+/// it is.
+fn neighbouring_slots(world: &World<'_>, panel: u32, circuit: u32) -> [Option<u8>; 2] {
+    let (registry, plant) = (world.registry, world.game.plant());
+    let none = [None; 2];
+    let Some(link) = plant.link(circuit) else {
+        return none;
+    };
+    let End::Breaker { slot: at, .. } = link.a else {
+        return none;
+    };
+    let poles = link
+        .breaker
+        .as_ref()
+        .and_then(|b| registry.breaker.get(b))
+        .map_or(1, |b| b.spec.item.poles);
+    let slots = match plant.item(panel).map(|g| &g.kind) {
+        Some(Kind::Panel(part)) => registry.panel.get(part).map_or(0, |p| p.spec.item.slots),
+        _ => return none,
+    };
+    let taken = plant.pole_spaces(registry, panel);
+    let free = |s: &u8| {
+        (*s..s.saturating_add(poles)).all(|space| taken.get(&space).is_none_or(|&by| by == circuit))
+    };
+    let last = slots.saturating_sub(poles.saturating_sub(1));
+    [
+        (0..at).rev().find(free),
+        (at.saturating_add(1)..last).find(free),
+    ]
 }
 
 struct Circuit {
@@ -127,21 +204,29 @@ impl Hud {
             })
             .map(|(id, _)| id)
             .collect();
-        let tabs = ["ui.power.tab.panels", "ui.power.tab.chain"];
-        for (i, key) in tabs.into_iter().enumerate() {
-            let rect = Rect::new(area.x + i as i32 * 98, area.y, 96, BUTTON);
+        let tabs = [
+            (Tab::Panels, "ui.power.tab.panels"),
+            (Tab::Chain, "ui.power.tab.chain"),
+            (Tab::Upkeep, "ui.power.tab.upkeep"),
+            (Tab::Cables, "ui.power.tab.cables"),
+        ];
+        for (i, (tab, key)) in tabs.into_iter().enumerate() {
+            let rect = Rect::new(area.x + i as i32 * 78, area.y, 76, BUTTON);
             let text = self.strings.get(key);
-            let on = self.power.chain == (i == 1);
             let id = WidgetId("power.tab", i as u32);
-            if pass.button(id, rect, &text, on, "") {
-                self.power.chain = i == 1;
+            if pass.button(id, rect, &text, self.power.tab == tab, "") {
+                self.power.tab = tab;
+                // The tab on its own shows every cable.
+                self.power.cables_of = None;
             }
         }
         let tab_row = area.y;
         let area = Rect::new(area.x, area.y + BUTTON + 3, area.w, area.h - BUTTON - 3);
-        if self.power.chain {
-            self.chain_view(pass, world, area, actions);
-            return;
+        match self.power.tab {
+            Tab::Panels => {}
+            Tab::Chain => return self.chain_view(pass, world, area, actions),
+            Tab::Upkeep => return self.upkeep_view(pass, world, area, actions),
+            Tab::Cables => return self.cables_view(pass, world, area, actions),
         }
         // The circuit asked for decides the panel, if none is chosen.
         let of_circuit = self
@@ -166,7 +251,7 @@ impl Hud {
         self.power.panel = Some(panel);
         if panels.len() > 1 {
             for (i, &other) in panels.iter().take(5).enumerate() {
-                let rect = Rect::new(area.x + 206 + i as i32 * 66, tab_row, 64, BUTTON);
+                let rect = Rect::new(area.x + 316 + i as i32 * 62, tab_row, 60, BUTTON);
                 let text = label_of(&self.strings, world.game, other);
                 let id = WidgetId("power.panel", other);
                 if pass.button(id, rect, &text, other == panel, "") {
@@ -258,6 +343,16 @@ impl Hud {
             theme::WARNING
         };
         pass.text(area.x + 2, area.y + 23, &state, color);
+        if world.game.complexity() == Complexity::Expert
+            && let Some(load) = load.filter(|l| l.live && l.unbalanced())
+        {
+            let percent = load.imbalance_percent().to_string();
+            let text = strings.with("ui.power.unbalanced", &percent);
+            let x = area.x + 10 + pass.font().width(&state);
+            let room = area.right() - 170 - x;
+            let text = pass.font().fit(&text, room.max(0));
+            pass.text(x, area.y + 23, &text, theme::WARNING);
+        }
         if gear.main.tripped {
             let rect = Rect::new(area.right() - 110, area.y + 19, 110, BUTTON);
             let text = strings.get("ui.power.reset_main");
@@ -319,6 +414,9 @@ impl Hud {
                         Some(wait) => wait_label(strings, wait),
                         None => strings.get("ui.state.queued"),
                     }
+                } else if !expert && link.fault.is_some() {
+                    warn = true;
+                    strings.get("ui.cables.failed")
                 } else if link.trip.tripped {
                     warn = true;
                     strings.get("ui.state.tripped")
@@ -423,7 +521,26 @@ impl Hud {
             return;
         };
         let (number, link) = link;
-        let third = area.w / 3;
+        // At the expert level the breaker can be moved to other places.
+        let moves = if expert {
+            neighbouring_slots(world, panel, number)
+        } else {
+            [None; 2]
+        };
+        let third = if expert { area.w / 5 } else { area.w / 3 };
+        if expert {
+            let keys = ["ui.power.move_up", "ui.power.move_down"];
+            for (i, (slot, key)) in moves.into_iter().zip(keys).enumerate() {
+                let rect = Rect::new(area.x + (3 + i as i32) * third, y, third - 2, BUTTON);
+                let id = WidgetId("power.slot_move", i as u32);
+                let tip = strings.get("ui.power.move_tip");
+                if action_button(pass, id, rect, &strings.get(key), slot.is_some(), &tip)
+                    && let Some(slot) = slot
+                {
+                    actions.push(Action::Issue(Command::MoveCircuit { link: number, slot }));
+                }
+            }
+        }
         let place = |i: i32| Rect::new(area.x + i * third, y, third - 2, BUTTON);
         let key = if link.on {
             "ui.power.switch_off"
@@ -458,7 +575,11 @@ impl Hud {
         if action_button(pass, id, place(1), &text, tripped, "") {
             actions.push(Action::Issue(command));
         }
-        let text = strings.get("ui.power.remove");
+        let text = strings.get(if expert {
+            "ui.power.remove_short"
+        } else {
+            "ui.power.remove"
+        });
         if pass.button(WidgetId("power.remove", 0), place(2), &text, false, "") {
             actions.push(Action::Issue(Command::Disconnect {
                 links: vec![number],
@@ -599,7 +720,8 @@ impl Hud {
             area.w,
             area.bottom() - list.bottom() - 4,
         ));
-        // The first free place in the panel with room for the poles.
+        // Below the expert level the place that best balances the phases is
+        // taken. At the expert level the player picks it.
         let Some(board) = plant.item(panel).and_then(|g| match &g.kind {
             Kind::Panel(part) => registry.panel.get(part).map(|p| &p.spec.item),
             _ => None,
@@ -610,10 +732,41 @@ impl Hud {
             .breaker
             .get(breaker)
             .map_or(1, |b| b.spec.item.poles);
-        let taken = plant.pole_spaces(registry, panel);
-        let slot = (0..board.slots.saturating_sub(poles - 1))
-            .find(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))
-            .unwrap_or(board.slots);
+        let slot = if world.game.complexity() == Complexity::Expert {
+            let taken = plant.pole_spaces(registry, panel);
+            let free: Vec<u8> = (0..board.slots.saturating_sub(poles - 1))
+                .filter(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))
+                .collect();
+            let at = self
+                .power
+                .slot
+                .and_then(|s| free.iter().position(|&f| f == s))
+                .unwrap_or(0);
+            match free.get(at) {
+                Some(&slot) => {
+                    let rect = column.rest(0);
+                    let side = |x| Rect::new(x, rect.y, 18, BUTTON);
+                    let before = side(rect.x);
+                    let after = side(rect.right() - 18);
+                    if pass.button(WidgetId("power.slot", 0), before, "<", false, "") {
+                        self.power.slot = Some(free[(at + free.len() - 1) % free.len()]);
+                    }
+                    if pass.button(WidgetId("power.slot", 1), after, ">", false, "") {
+                        self.power.slot = Some(free[(at + 1) % free.len()]);
+                    }
+                    let text = slot_name(strings, slot, poles);
+                    let x = rect.x + (rect.w - pass.font().width(&text)) / 2;
+                    pass.text(x, rect.y + 5, &text, theme::TEXT);
+                    column.y += BUTTON + 2;
+                    slot
+                }
+                None => board.slots,
+            }
+        } else {
+            plant
+                .balanced_slot(registry, panel, poles)
+                .unwrap_or(board.slots)
+        };
         let mut spec = LinkSpec::new(
             End::Breaker { panel, slot },
             End::Input { pdu },
