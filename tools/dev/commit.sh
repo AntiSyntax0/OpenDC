@@ -55,4 +55,4 @@ if [ -n "${COMMIT_TRAILERS:-}" ]; then
 fi
 git commit -q -F - <<<"$message"
 git push -q origin main
-git log --oneline | head -1
+git log --oneline -1
