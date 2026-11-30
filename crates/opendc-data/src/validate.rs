@@ -588,16 +588,43 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         use CoolingRole::*;
         check.positive(&[("store_units", u.store_units.into())]);
         check.require(
-            (u.cooling_w > 0) == (u.role != ExhaustFan),
-            "everything but a fan, and only that, has 'cooling_w'",
+            (u.cooling_w > 0) == !matches!(u.role, ExhaustFan | Pump | WaterTank | Evaporative),
+            "only fans, evaporative coolers, pumps and water tanks have no 'cooling_w'",
         );
         check.require(
-            (u.exchange_w_per_k > 0) == (u.role == ExhaustFan),
-            "a fan, and only a fan, has 'exchange_w_per_k'",
+            (u.exchange_w_per_k > 0) == matches!(u.role, ExhaustFan | Evaporative),
+            "fans and evaporative coolers, and only they, have 'exchange_w_per_k'",
+        );
+        check.require(
+            match u.role {
+                Pump => u.pump_w > 0,
+                Chiller => true,
+                _ => u.pump_w == 0,
+            },
+            "a pump has 'pump_w', and otherwise only a chiller may",
+        );
+        check.require(
+            (u.connections > 0) == u.role.on_water_loop(),
+            "what is on a water loop, and only that, has 'connections'",
+        );
+        check.require(
+            (u.water_ml_per_kwh > 0) == matches!(u.role, Tower | Evaporative),
+            "towers and evaporative coolers, and only they, use water",
+        );
+        check.require(
+            (u.tank_litres > 0) == (u.role == WaterTank),
+            "a water tank, and only that, has 'tank_litres'",
+        );
+        check.require(
+            u.pump_w <= 100_000_000
+                && u.water_ml_per_kwh <= 100_000
+                && u.tank_litres <= 10_000_000
+                && u.connections <= 32,
+            "water figures are out of range",
         );
         check.require(
             (u.power_w > 0) == u.role.takes_power(),
-            "everything but a condenser, and only that, has 'power_w'",
+            "everything but a condenser or a water tank, and only that, has 'power_w'",
         );
         check.require(
             (u.circuits > 0) == (u.role == Condenser),
@@ -607,9 +634,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             if u.role == Rooftop {
                 u.roof
             } else {
-                !u.roof || u.role == Condenser
+                !u.roof || matches!(u.role, Condenser | Chiller | Tower | DryCooler)
             },
-            "only condensers and rooftop units go on a roof, and rooftop units must",
+            "only condensers, chillers, towers, dry coolers and rooftop units go on a roof, and \
+             rooftop units must",
         );
         check.require(u.cooling_w <= 10_000_000, "'cooling_w' is too large");
         check.require(u.power_w <= 5_000_000, "'power_w' is too large");
@@ -776,6 +804,14 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         check.require(
             p.service == Service::Power || p.kwh_price_mills == 0,
             "only power plans have an energy price",
+        );
+        check.require(
+            p.service == Service::Water || p.m3_price_cents == 0,
+            "only water plans have a price for water",
+        );
+        check.require(
+            p.m3_price_cents <= 1_000_000,
+            "'m3_price_cents' is out of range",
         );
     });
     plain!(region, |check, r| {

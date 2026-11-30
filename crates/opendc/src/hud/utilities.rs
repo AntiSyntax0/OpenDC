@@ -28,6 +28,7 @@ pub enum Tab {
     #[default]
     Power,
     Internet,
+    Water,
     Connections,
 }
 
@@ -42,8 +43,8 @@ impl UtilitiesState {
 #[derive(Default)]
 pub struct UtilitiesState {
     pub tab: Tab,
-    /// The chosen plan on the power and internet tabs.
-    chosen: [usize; 2],
+    /// The chosen plan on the power, internet and water tabs.
+    chosen: [usize; 3],
     /// The chosen connection, by its number.
     connection: Option<u32>,
     /// Whether changes of plan are to be hurried.
@@ -65,6 +66,7 @@ pub fn capacity(service: Service, amount: u64) -> String {
     match service {
         Service::Power => format!("{amount} kW"),
         Service::Internet => bandwidth(amount),
+        Service::Water => format!("{amount} L/min"),
     }
 }
 
@@ -144,10 +146,11 @@ impl Hud {
         let tabs = [
             (Tab::Power, "ui.utilities.power"),
             (Tab::Internet, "ui.utilities.internet"),
+            (Tab::Water, "ui.utilities.water"),
             (Tab::Connections, "ui.utilities.connections"),
         ];
         for (i, (tab, label)) in tabs.into_iter().enumerate() {
-            let rect = Rect::new(area.x + 102 * i as i32, area.y, 100, BUTTON);
+            let rect = Rect::new(area.x + 82 * i as i32, area.y, 80, BUTTON);
             let label = self.strings.get(label);
             let on = self.utilities.tab == tab;
             if pass.button(WidgetId("utilities.tab", i as u32), rect, &label, on, "") && !on {
@@ -157,12 +160,14 @@ impl Hud {
         }
 
         let campus = world.game.campus();
-        let supply = [Service::Power, Service::Internet].map(|s| capacity(s, campus.capacity(s)));
+        let supply = [Service::Power, Service::Internet, Service::Water]
+            .map(|s| capacity(s, campus.capacity(s)));
         let summary = self
             .strings
             .get("ui.utilities.summary")
             .replacen("{}", &supply[0], 1)
             .replacen("{}", &supply[1], 1)
+            .replacen("{}", &supply[2], 1)
             .replacen("{}", &money(campus.monthly_fees()), 1);
         pass.text(area.x + 3, area.bottom() - 8, &summary, theme::HEADING);
 
@@ -176,6 +181,7 @@ impl Hud {
         match self.utilities.tab {
             Tab::Power => self.plan_tab(pass, world, Service::Power, list, details, actions),
             Tab::Internet => self.plan_tab(pass, world, Service::Internet, list, details, actions),
+            Tab::Water => self.plan_tab(pass, world, Service::Water, list, details, actions),
             Tab::Connections => self.connection_tab(pass, world, list, details, actions),
         }
     }
@@ -190,7 +196,11 @@ impl Hud {
         actions: &mut Vec<Action>,
     ) {
         let registry = world.registry;
-        let slot = usize::from(service == Service::Internet);
+        let slot = match service {
+            Service::Power => 0,
+            Service::Internet => 1,
+            Service::Water => 2,
+        };
         let ids = plans(registry, service);
         let mut chosen = self.utilities.chosen[slot].min(ids.len().saturating_sub(1));
         let id = WidgetId(PLANS.0, slot as u32);
@@ -220,10 +230,10 @@ impl Hud {
                 finder::sort(&self.strings, "dependable", finder::By::High(2)),
             ],
         };
-        let (name, widget) = if slot == 0 {
-            ("utilities.power", "utilities.find.power")
-        } else {
-            ("utilities.internet", "utilities.find.internet")
+        let (name, widget) = match service {
+            Service::Power => ("utilities.power", "utilities.find.power"),
+            Service::Internet => ("utilities.internet", "utilities.find.internet"),
+            Service::Water => ("utilities.water", "utilities.find.water"),
         };
         let found = finder::find(
             pass,
@@ -305,6 +315,12 @@ impl Hud {
             facts.push(line(
                 "ui.utilities.energy",
                 fine_price(plan.kwh_price_mills),
+            ));
+        }
+        if service == Service::Water {
+            facts.push(line(
+                "ui.utilities.water_price",
+                money(Money::from_cents(plan.m3_price_cents.into())),
             ));
         }
         facts.push(line("ui.utilities.uptime", percent(plan.uptime_bps)));

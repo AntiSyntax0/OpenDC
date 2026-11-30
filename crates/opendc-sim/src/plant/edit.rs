@@ -587,6 +587,31 @@ impl Plant {
                 free(a)?;
                 free(b)?;
             }
+            (
+                LinkClass::Pipe,
+                a @ End::Pipe {
+                    gear: from,
+                    port,
+                    back,
+                },
+                b @ End::Pipe {
+                    gear: to,
+                    port: other_port,
+                    back: other_back,
+                },
+            ) => {
+                // Water that leaves in one pipe comes back in the other.
+                require(back == other_back, E::PipesCrossed)?;
+                require(from != to, E::PortsDoNotMatch)?;
+                for (gear, port) in [(from, port), (to, other_port)] {
+                    let unit =
+                        Self::cooler_of(registry, placed(gear)?).ok_or(E::PortsDoNotMatch)?;
+                    require(unit.role.on_water_loop(), E::PortsDoNotMatch)?;
+                    require(port < unit.connections, E::NoSuchPort)?;
+                }
+                free(a)?;
+                free(b)?;
+            }
             (LinkClass::Feed, End::Breaker { panel, slot }, b @ End::Input { pdu })
                 if matches!(placed(pdu)?.kind, Kind::Cooler(_)) =>
             {
@@ -727,7 +752,12 @@ impl Plant {
                 });
                 require(reaches, E::TooFar)?;
             }
-            Medium::Dac | Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant => {}
+            Medium::Dac
+            | Medium::Cord
+            | Medium::Feed
+            | Medium::Feeder
+            | Medium::Refrigerant
+            | Medium::Pipe => {}
         }
         Ok(Link {
             a: spec.a,
@@ -954,8 +984,18 @@ impl Plant {
                 return Ok((tiles * 10 + FEEDER_SLACK_DM, Vec::new(), None));
             }
         }
-        if class == LinkClass::Lines {
-            return self.run_of_lines(registry, campus, spec);
+        if matches!(class, LinkClass::Lines | LinkClass::Pipe) {
+            return self.run_of_lines(registry, campus, spec, TrayCarries::Pipe);
+        }
+        let to_yard = |end: End| {
+            matches!(end, End::Input { .. })
+                && end
+                    .gear()
+                    .and_then(|g| self.item(g))
+                    .is_some_and(|g| matches!(g.place, Place::Yard { .. }))
+        };
+        if class == LinkClass::Feed && (to_yard(spec.a) || to_yard(spec.b)) {
+            return self.run_of_lines(registry, campus, spec, TrayCarries::Power);
         }
         let carries = if class == LinkClass::Data {
             TrayCarries::Data

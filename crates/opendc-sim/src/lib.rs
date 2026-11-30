@@ -23,6 +23,7 @@ mod script;
 pub mod server;
 mod state;
 mod terms;
+mod weather;
 
 pub use command::{Command, CommandError, MAX_NAME_CHARS, Quote};
 pub use money::Money;
@@ -39,3 +40,5 @@ pub use state::{
     Company, DaySummary, GameState, NewGame, NewGameError, TICKS_PER_DAY, TICKS_PER_SECOND,
 };
 pub use terms::{Complexity, Difficulty, Levels, Skill, Terms};
+
+pub use weather::{FORECAST_DAYS, HeatWave, Weather};

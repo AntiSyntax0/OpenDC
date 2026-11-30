@@ -501,7 +501,8 @@ impl GameState {
             | End::Outlet { .. }
             | End::Input { .. }
             | End::Coil { .. }
-            | End::Condenser { .. } => None,
+            | End::Condenser { .. }
+            | End::Pipe { .. } => None,
         }
     }
 
@@ -534,7 +535,8 @@ impl GameState {
             | End::PowerOut { .. }
             | End::PowerIn { .. }
             | End::Coil { .. }
-            | End::Condenser { .. } => None,
+            | End::Condenser { .. }
+            | End::Pipe { .. } => None,
         }
     }
 }

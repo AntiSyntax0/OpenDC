@@ -167,6 +167,13 @@ pub enum Event {
     /// An older company is told of management controllers, and of what can
     /// now go wrong with servers.
     HardwareArrives,
+    /// A heat wave is on its way, in so many days and for so many.
+    HeatWaveForecast,
+    HeatWaveBegins,
+    HeatWaveEnds,
+    /// The water line is out, and back.
+    WaterFailed,
+    WaterBack,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {

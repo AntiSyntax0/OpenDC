@@ -17,6 +17,7 @@ fn hung_size(role: CoolingRole) -> (f32, i32, i32, f32) {
     match role {
         CoolingRole::ExhaustFan => (0.24, 22, 40, 0.07),
         CoolingRole::IndoorUnit => (0.38, 32, 42, 0.1),
+        CoolingRole::Evaporative => (0.3, 16, 40, 0.13),
         _ => (0.34, 12, 28, 0.13),
     }
 }
@@ -44,6 +45,16 @@ pub fn hung(role: CoolingRole, axis: Axis) -> Drawing {
                 let high = (up - from) as f32 / (to - from) as f32;
                 let color = if side != long_side {
                     rgb(0xb4bcc4)
+                } else if role == CoolingRole::Evaporative
+                    && (0.1..0.9).contains(&across)
+                    && (0.12..0.88).contains(&high)
+                {
+                    // Wet pads, woven.
+                    if (up + (across * 24.0) as i32) % 3 == 0 {
+                        rgb(0x8c6434)
+                    } else {
+                        rgb(0xc49c5c)
+                    }
                 } else if role == CoolingRole::ExhaustFan {
                     // A round fan behind a guard.
                     let (a, b) = ((across - 0.5) * 2.0, (high - 0.5) * 2.0);
@@ -79,6 +90,13 @@ fn size(role: CoolingRole) -> (i32, f32, f32) {
     match role {
         CoolingRole::Crac => (38, 0.44, 0.28),
         CoolingRole::Rooftop => (15, 0.44, 0.34),
+        CoolingRole::Chiller => (22, 0.46, 0.34),
+        CoolingRole::WaterChiller => (18, 0.46, 0.28),
+        CoolingRole::Tower => (34, 0.42, 0.42),
+        CoolingRole::DryCooler => (13, 0.46, 0.36),
+        CoolingRole::Pump => (9, 0.30, 0.22),
+        CoolingRole::Crah => (38, 0.44, 0.28),
+        CoolingRole::WaterTank => (28, 0.36, 0.36),
         _ => (17, 0.38, 0.30),
     }
 }
@@ -102,6 +120,72 @@ fn face(role: CoolingRole, front: bool, across: f32, up: i32, top: i32) -> Rgba 
                 rgb(0x98a0a8)
             } else {
                 rgb(0xbcb8a8)
+            }
+        }
+        CoolingRole::Crah => {
+            if front && inside(0.6, 0.85) && (top - 9..top - 4).contains(&up) {
+                rgb(0x68e8a0)
+            } else if front && inside(0.08, 0.92) && (4..top - 14).contains(&up) && up % 3 != 0 {
+                rgb(0x1c3858)
+            } else {
+                rgb(0xc8d8e8)
+            }
+        }
+        CoolingRole::Chiller => {
+            if (3..top - 8).contains(&up) && inside(0.06, 0.94) && (across * 32.0) as i32 % 2 == 0 {
+                rgb(0x3c4854)
+            } else if (top - 6..top - 3).contains(&up) {
+                rgb(0x3880d8)
+            } else {
+                rgb(0xccd4d8)
+            }
+        }
+        CoolingRole::WaterChiller => {
+            // Two long barrels, one above the other.
+            if inside(0.06, 0.94) && (3..8).contains(&up) {
+                rgb(0x2c6cb0)
+            } else if inside(0.06, 0.94) && (10..15).contains(&up) {
+                rgb(0x4c90d4)
+            } else if front && inside(0.7, 0.9) && up >= 15 {
+                rgb(0x68e8a0)
+            } else {
+                rgb(0x586470)
+            }
+        }
+        CoolingRole::Tower => {
+            if (4..13).contains(&up) && up % 3 != 0 && inside(0.08, 0.92) {
+                rgb(0x283848)
+            } else if up < 3 {
+                rgb(0x3880d8)
+            } else if (across * 10.0) as i32 % 3 == 0 {
+                rgb(0x9cacb4)
+            } else {
+                rgb(0xbcccd4)
+            }
+        }
+        CoolingRole::DryCooler => {
+            if (3..top - 2).contains(&up) && inside(0.04, 0.96) && up % 2 == 0 {
+                rgb(0x70808c)
+            } else {
+                rgb(0xb8c0c4)
+            }
+        }
+        CoolingRole::Pump => {
+            if up < 3 {
+                rgb(0x4c4c50)
+            } else if inside(0.1, 0.55) {
+                rgb(0x2c8c5c)
+            } else {
+                rgb(0x3880d8)
+            }
+        }
+        CoolingRole::WaterTank => {
+            if up % 9 == 0 {
+                rgb(0x385c74)
+            } else if front && inside(0.46, 0.54) && up < top - 4 {
+                rgb(0x78d0f0)
+            } else {
+                rgb(0x5888a8)
             }
         }
         _ => {
@@ -132,7 +216,15 @@ pub fn standing(role: CoolingRole, facing: u8, roof: bool) -> Drawing {
                 // The fan on top of what gives off heat.
                 let (a, b) = ((u - 0.5) / half_u, (v - 0.5) / half_v);
                 let radius = a * a + b * b;
-                if role == CoolingRole::Crac || radius > 0.55 {
+                let flat = matches!(
+                    role,
+                    CoolingRole::Crac
+                        | CoolingRole::Crah
+                        | CoolingRole::WaterChiller
+                        | CoolingRole::Pump
+                        | CoolingRole::WaterTank
+                );
+                if flat || radius > 0.55 {
                     rgb(0xe0e4e8)
                 } else if radius < 0.05 || (a * b).abs() < 0.03 {
                     rgb(0xaab0b8)

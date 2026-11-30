@@ -120,7 +120,9 @@ pub fn entry(cable: Cable, axis: Axis) -> Drawing {
     };
     let (body, trim) = match cable {
         Cable::Power => (rgb(0xd8a028), rgb(0x302c24)),
-        Cable::Data | Cable::Pipe => (rgb(0x3c84cc), rgb(0xf0f4f8)),
+        Cable::Data => (rgb(0x3c84cc), rgb(0xf0f4f8)),
+        // Water: a green cabinet over the stop valve.
+        Cable::Pipe => (rgb(0x3c8c64), rgb(0xe8f4ec)),
     };
     let mut canvas = Canvas::new();
     canvas.extrude(footprint, 0, ENTRY_HEIGHT, |surface| {
@@ -137,6 +139,9 @@ pub fn entry(cable: Cable, axis: Axis) -> Drawing {
                     Cable::Power if door && (5..9).contains(&up) => trim,
                     // Rows of ports.
                     Cable::Data if door && (6..20).contains(&up) && up % 4 < 2 => trim,
+                    // A blue pipe up the front.
+                    Cable::Pipe if (0.46..0.54).contains(&along) && up < 18 => rgb(0x3880d8),
+                    Cable::Pipe if door && (14..18).contains(&up) => trim,
                     _ if up < 3 => rgb(0x686460),
                     _ => body,
                 };

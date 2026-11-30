@@ -17,8 +17,9 @@ use crate::planning::Planning;
 use crate::plant::{
     CareNews, Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Job, Network, Plant, PowerFlow,
 };
-use crate::plant::{HeatNews, outside_temperature};
+use crate::plant::{Conditions, HeatNews, outside_temperature};
 use crate::server::Shop;
+use crate::weather::{Weather, WeatherNews};
 use crate::{Complexity, Difficulty, Levels, Money, Rng, Skill, Terms};
 
 /// One tick is one game minute.
@@ -47,6 +48,8 @@ pub struct Company {
     fee_remainder: u32,
     #[serde(default)]
     upkeep_remainder: u32,
+    #[serde(default)]
+    water_remainder: u32,
 }
 
 impl Company {
@@ -143,6 +146,9 @@ pub struct GameState {
     /// The utility lines' failures.
     #[serde(default)]
     pub(crate) grid: Grid,
+    /// Heat waves.
+    #[serde(default)]
+    pub(crate) weather: Weather,
     /// Plans of the site, and what of them is being carried out.
     #[serde(default)]
     pub(crate) planning: Planning,
@@ -195,6 +201,7 @@ impl GameState {
                 interest_remainder: 0,
                 fee_remainder: 0,
                 upkeep_remainder: 0,
+                water_remainder: 0,
             },
             campus,
             shop,
@@ -212,6 +219,7 @@ impl GameState {
             moves: Moves::default(),
             difficulty: terms.difficulty,
             script_state: BTreeMap::new(),
+            weather: Weather::new(options.seed),
             grid: Grid::new(
                 options.seed,
                 terms.outage_percent,
@@ -369,6 +377,8 @@ impl GameState {
                 (Service::Power, false) => Event::PowerBack,
                 (Service::Internet, true) => Event::LineFailed,
                 (Service::Internet, false) => Event::LineBack,
+                (Service::Water, true) => Event::WaterFailed,
+                (Service::Water, false) => Event::WaterBack,
             };
             self.business.tell(self.date, name, "", event);
         }
@@ -456,7 +466,7 @@ impl GameState {
             self.plant.region(),
             self.date,
             self.minute_of_day(),
-        )
+        ) + self.weather.extra(self.day_number())
     }
 
     fn tell_care(&mut self, registry: &Registry, news: Vec<CareNews>) {
@@ -558,17 +568,21 @@ impl GameState {
         let mut failed = self.plant.step_switches(registry, &self.campus);
         failed.extend(self.plant.step_power(registry, &self.campus, power));
         self.tell_care(registry, failed);
-        let outside = self.outside_temperature(registry);
+        let weather = Conditions {
+            outside: self.outside_temperature(registry),
+            water_line_ml: self.campus.capacity(Service::Water) * 1000,
+        };
         let cooling = self.level_of(Skill::Cooling);
         for news in self
             .plant
-            .step_climate(registry, &self.campus, outside, cooling)
+            .step_climate(registry, &self.campus, weather, cooling)
         {
             self.tell_heat(news);
         }
         if self.tick.is_multiple_of(60) {
             if self.level_of(Skill::Cooling) == Complexity::Technician {
                 self.auto_lines(registry);
+                self.auto_pipes(registry);
             }
             if self.level_of(Skill::Cabling) == Complexity::Technician {
                 self.auto_cable(registry);
@@ -663,6 +677,15 @@ impl GameState {
         company.upkeep_remainder = (accrued % DAYS_PER_YEAR) as u32;
         company.cash = company.cash.minus(due);
         self.business.record_upkeep(due);
+        let drawn = self.plant.take_water_drawn();
+        let price = water_price(registry, &self.campus);
+        let owed = u128::from(drawn) * u128::from(price) + u128::from(self.company.water_remainder);
+        // Millilitres at cents for a thousand litres make cents a million
+        // times over.
+        let water = Money::from_cents(i64::try_from(owed / 1_000_000).unwrap_or(i64::MAX));
+        self.company.water_remainder = (owed % 1_000_000) as u32;
+        self.company.cash = self.company.cash.minus(water);
+        self.business.record_water(water);
         let (business, mut ground) = self.ground(registry);
         business.end_day(&mut ground);
         let ledger = self.business.close_day();
@@ -681,6 +704,49 @@ impl GameState {
         self.plant.fuel.drift(roll);
         self.age_equipment(registry);
         self.date = self.date.next();
+        self.new_weather(registry);
+    }
+
+    /// The heat waves, and the news of them. A game where nothing goes wrong
+    /// has none.
+    fn new_weather(&mut self, registry: &Registry) {
+        let region = registry.region.get(self.plant.region()).map(|r| &r.spec);
+        let day = self.tick / u64::from(TICKS_PER_DAY);
+        let wanted = self.difficulty.terms().outage_percent > 0;
+        for news in self.weather.new_day(region, day, self.date, wanted) {
+            let (days, lasting, event) = match news {
+                WeatherNews::Forecast { in_days, days } => (
+                    in_days.to_string(),
+                    days.to_string(),
+                    Event::HeatWaveForecast,
+                ),
+                WeatherNews::Begins => (String::new(), String::new(), Event::HeatWaveBegins),
+                WeatherNews::Ends => (String::new(), String::new(), Event::HeatWaveEnds),
+            };
+            self.business.tell(self.date, &days, &lasting, event);
+        }
+    }
+
+    /// The heat waves, those forecast among them.
+    pub fn weather(&self) -> &Weather {
+        &self.weather
+    }
+
+    /// For tests: the weather, to bring a heat wave.
+    #[doc(hidden)]
+    pub fn weather_mut(&mut self) -> &mut Weather {
+        &mut self.weather
+    }
+
+    /// Today, counted from the start of the game.
+    pub fn day_number(&self) -> u64 {
+        self.tick / u64::from(TICKS_PER_DAY)
+    }
+
+    /// Gives a game saved before there were heat waves its own.
+    pub(crate) fn prepare_weather(&mut self) {
+        let seed = self.tick ^ self.company.cash.cents() as u64;
+        self.weather = Weather::new(seed);
     }
 
     /// A fingerprint of the whole state, for detecting divergence.
@@ -690,9 +756,34 @@ impl GameState {
     }
 }
 
-/// What a part of the power gear lists at, in whole units.
+/// The price of a thousand litres in hundredths, across the water connections
+/// in service by how much each can carry.
+pub(crate) fn water_price(registry: &Registry, campus: &Campus) -> u64 {
+    let (mut sum, mut capacity) = (0u64, 0u64);
+    for (_, hookup) in campus.hookups() {
+        let Some(line) = &hookup.active else {
+            continue;
+        };
+        if line.service != Service::Water {
+            continue;
+        }
+        if let Some(plan) = registry.utility_plan.get(&line.plan) {
+            sum += u64::from(plan.spec.m3_price_cents) * u64::from(line.capacity);
+            capacity += u64::from(line.capacity);
+        }
+    }
+    sum.checked_div(capacity).unwrap_or(0)
+}
+
+/// What a part of the power gear or a pump lists at, in whole units.
 fn list_price(registry: &Registry, part: &Id) -> i64 {
     let unit = registry.power_unit.get(part).map(|e| e.spec.listing.price);
     let strip = || registry.pdu.get(part).map(|e| e.spec.listing.price);
-    unit.or_else(strip).unwrap_or(0)
+    let cooler = || {
+        registry
+            .cooling_unit
+            .get(part)
+            .map(|e| e.spec.listing.price)
+    };
+    unit.or_else(strip).or_else(cooler).unwrap_or(0)
 }

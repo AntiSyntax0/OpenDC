@@ -934,7 +934,9 @@ fn short_port(strings: &crate::strings::Strings, end: End) -> String {
         End::Input { .. } | End::Utility { .. } | End::PowerOut { .. } | End::PowerIn { .. } => {
             return strings.get("ui.port.feed");
         }
-        End::Coil { .. } | End::Condenser { .. } => return strings.get("ui.port.lines"),
+        End::Coil { .. } | End::Condenser { .. } | End::Pipe { .. } => {
+            return strings.get("ui.port.lines");
+        }
     };
     strings.with(key, &(number + 1).to_string())
 }

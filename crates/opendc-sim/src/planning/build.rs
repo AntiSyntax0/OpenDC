@@ -44,6 +44,7 @@ fn renumber(plan: &mut SitePlan, from: u32, to: u32, line: bool) {
         | End::PowerIn { gear, .. }
         | End::Coil { gear }
         | End::Condenser { gear, .. }
+        | End::Pipe { gear, .. }
             if !line =>
         {
             change(gear);

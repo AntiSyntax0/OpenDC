@@ -62,7 +62,7 @@ pub fn wear_chance(medium: Medium) -> u32 {
         Medium::Cord => 35,
         Medium::Feed => 8,
         Medium::Feeder => 3,
-        Medium::Refrigerant => 4,
+        Medium::Refrigerant | Medium::Pipe => 4,
     }
 }
 
@@ -88,7 +88,7 @@ impl Plant {
             }
             let data = !matches!(
                 medium,
-                Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant
+                Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant | Medium::Pipe
             );
             // One data fault in three only comes and goes.
             let flapping = data && roll(3) == 0;

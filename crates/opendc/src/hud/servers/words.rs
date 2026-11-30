@@ -284,6 +284,46 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
                 "ui.spec.rooftop",
                 vec![kw(c.cooling_w), number(c.power_w.into())],
             ),
+            Role::Chiller => (
+                if c.pump_w > 0 {
+                    "ui.spec.chiller_pump"
+                } else if c.roof {
+                    "ui.spec.roof_chiller"
+                } else {
+                    "ui.spec.chiller"
+                },
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::WaterChiller => (
+                "ui.spec.water_chiller",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::Tower => (
+                if c.roof {
+                    "ui.spec.roof_tower"
+                } else {
+                    "ui.spec.tower"
+                },
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::DryCooler => (
+                if c.roof {
+                    "ui.spec.roof_dry_cooler"
+                } else {
+                    "ui.spec.dry_cooler"
+                },
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::Pump => ("ui.spec.pump", vec![kw(c.pump_w), number(c.power_w.into())]),
+            Role::Crah => (
+                "ui.spec.crah",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::Evaporative => (
+                "ui.spec.evaporative",
+                vec![number(c.exchange_w_per_k.into()), number(c.power_w.into())],
+            ),
+            Role::WaterTank => ("ui.spec.water_tank", vec![number(c.tank_litres.into())]),
         };
         let values: Vec<&str> = values.iter().map(String::as_str).collect();
         return (fill(strings, key, &values), u64::from(c.cooling_w));

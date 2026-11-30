@@ -56,6 +56,8 @@ impl Trade {
         match service {
             Service::Power => Self::Power,
             Service::Internet => Self::Data,
+            // The water company's crew looks much like the power company's.
+            Service::Water => Self::Power,
         }
     }
 }

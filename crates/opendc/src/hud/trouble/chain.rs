@@ -374,11 +374,18 @@ impl Chain<'_> {
         self.heading("ui.why.cooling");
         let climate = gear.climate;
         let mark = match climate.state {
-            UnitState::NoPower | UnitState::NoLines => Mark::Bad,
+            UnitState::NoPower
+            | UnitState::NoLines
+            | UnitState::NoFlow
+            | UnitState::NoWater
+            | UnitState::Broken => Mark::Bad,
             UnitState::Full => Mark::Note,
             UnitState::Idle | UnitState::Working => Mark::Good,
         };
-        self.said(mark, crate::hud::cooling::state_key(climate.state));
+        self.said(
+            mark,
+            crate::hud::cooling::state_key_for(role, climate.state),
+        );
         let doing = crate::hud::cooling::doing(self.strings, role, climate);
         self.add(Mark::Note, doing);
     }

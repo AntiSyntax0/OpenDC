@@ -19,6 +19,7 @@ mod route;
 mod specs;
 mod staged;
 mod tech;
+mod water;
 mod wear;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -42,7 +43,9 @@ pub use chain::{
     BOOT_MINUTES, COOLDOWN_MINUTES, Energy, Engine, GENERATOR_START_MINUTES, RECHARGE_MINUTES,
     RETRANSFER_MINUTES, Supply, UnitLoad,
 };
+pub(crate) use cooling::Conditions;
 pub(crate) use cooling::HeatNews;
+pub use cooling::derate;
 pub use cooling::{
     AUTOMATIC, BLANKING_PRICE, FANS_FROM, GearClimate, HeatStage, OFF_FROM, RoomClimate,
     RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, THROTTLE_FROM, UnitState, WARM_FROM,
@@ -67,6 +70,7 @@ pub use specs::{
 };
 pub use staged::{CableChange, Staged};
 pub use tech::{Done, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
+pub use water::{Loop, Water, wet_bulb};
 use wear::replacement;
 pub use wear::{CableFault, Checked, SWAP_PAUSE_MINUTES, WEAR_OF, wear_chance};
 
@@ -281,6 +285,9 @@ pub enum End {
     Coil { gear: u32 },
     /// A place on a condenser for one unit's lines.
     Condenser { gear: u32, port: u8 },
+    /// A water pipe's joint on a unit of a chilled water loop: for the pipe
+    /// the water leaves in, or with `back` the one it returns in.
+    Pipe { gear: u32, port: u8, back: bool },
 }
 
 impl End {
@@ -292,7 +299,8 @@ impl End {
             | Self::PowerOut { gear }
             | Self::PowerIn { gear, .. }
             | Self::Coil { gear }
-            | Self::Condenser { gear, .. } => Some(gear),
+            | Self::Condenser { gear, .. }
+            | Self::Pipe { gear, .. } => Some(gear),
             Self::Outlet { pdu, .. } | Self::Input { pdu } => Some(pdu),
             Self::Breaker { panel, .. } => Some(panel),
             Self::Uplink { .. } | Self::Utility { .. } => None,
@@ -335,7 +343,7 @@ impl Link {
     pub fn carries(&self) -> TrayCarries {
         match self.b {
             End::Inlet { .. } | End::Input { .. } | End::PowerIn { .. } => TrayCarries::Power,
-            End::Condenser { .. } => TrayCarries::Pipe,
+            End::Condenser { .. } | End::Pipe { .. } => TrayCarries::Pipe,
             _ => TrayCarries::Data,
         }
     }
@@ -395,6 +403,9 @@ pub struct Plant {
     /// What the player has set rooms to, by tile.
     #[serde(default)]
     pub(crate) room_climates: BTreeMap<Tile, cooling::RoomClimate>,
+    /// The water in the tanks, and what has been used.
+    #[serde(default)]
+    pub(crate) water: water::Water,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -487,6 +498,7 @@ impl Plant {
             fuel: Fuel::default(),
             feeders_on_trays: false,
             lines_on_trays: false,
+            water: water::Water::default(),
             air: BTreeMap::new(),
             room_climates: BTreeMap::new(),
         }

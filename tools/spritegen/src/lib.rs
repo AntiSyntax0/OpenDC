@@ -131,6 +131,7 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
         CoolingRole::ExhaustFan,
         CoolingRole::WallUnit,
         CoolingRole::IndoorUnit,
+        CoolingRole::Evaporative,
     ] {
         for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
             let name = format!("cool_{}_{axis_name}", role.name());
@@ -142,6 +143,16 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
         (CoolingRole::Condenser, false, "condenser"),
         (CoolingRole::Condenser, true, "roof_condenser"),
         (CoolingRole::Rooftop, true, "rooftop"),
+        (CoolingRole::Chiller, false, "chiller"),
+        (CoolingRole::Chiller, true, "roof_chiller"),
+        (CoolingRole::WaterChiller, false, "water_chiller"),
+        (CoolingRole::Tower, false, "tower"),
+        (CoolingRole::Tower, true, "roof_tower"),
+        (CoolingRole::DryCooler, false, "dry_cooler"),
+        (CoolingRole::DryCooler, true, "roof_dry_cooler"),
+        (CoolingRole::Pump, false, "pump"),
+        (CoolingRole::Crah, false, "crah"),
+        (CoolingRole::WaterTank, false, "water_tank"),
     ] {
         for facing in 0..4 {
             let drawing = cooling::standing(role, facing, roof);
@@ -194,7 +205,11 @@ fn site_drawings() -> Vec<(String, Drawing)> {
         }
     }
     for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
-        for (cable, service) in [(Cable::Power, "power"), (Cable::Data, "internet")] {
+        for (cable, service) in [
+            (Cable::Power, "power"),
+            (Cable::Data, "internet"),
+            (Cable::Pipe, "water"),
+        ] {
             list.push((
                 format!("entry_{service}_{axis_name}"),
                 site::entry(cable, axis),

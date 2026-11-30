@@ -330,6 +330,16 @@ pub fn temperature(milli: i32) -> String {
     format!("{} °{unit}", (milli + 500).div_euclid(1000))
 }
 
+/// A difference between two temperatures, to the degree.
+pub fn temperature_rise(milli: i32) -> String {
+    let (milli, unit) = if imperial() {
+        (i64::from(milli) * 9 / 5, "F")
+    } else {
+        (i64::from(milli), "C")
+    };
+    format!("{} °{unit}", (milli + 500).div_euclid(1000))
+}
+
 pub fn imperial() -> bool {
     current(|f| f.units == Units::Imperial)
 }

@@ -817,6 +817,7 @@ fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> 
         End::Input { .. }
         | End::Coil { .. }
         | End::Condenser { .. }
+        | End::Pipe { .. }
         | End::Breaker { .. }
         | End::Utility { .. }
         | End::PowerOut { .. }
@@ -990,7 +991,7 @@ fn index_of(end: End) -> u16 {
         End::Outlet { outlet, .. } => outlet,
         End::Inlet { inlet, .. } => inlet.into(),
         End::Breaker { slot, .. } => slot.into(),
-        End::Condenser { port, .. } => port.into(),
+        End::Condenser { port, .. } | End::Pipe { port, .. } => port.into(),
         End::Input { .. }
         | End::Coil { .. }
         | End::Utility { .. }

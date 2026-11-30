@@ -27,8 +27,10 @@ const COLDEST_SUPPLY: i32 = 16_000;
 /// where they start.
 const FAN_BELOW: i32 = 1_000;
 const FULL_ABOVE: i32 = 3_000;
-/// Above this outside, condensers lose a percent for each degree.
-const DERATE_FROM: i32 = 35_000;
+/// Above this outside, what gives heat to the air loses this much for each
+/// degree, in percent, down to half.
+const DERATE_FROM: i32 = 32_000;
+const DERATE_PERCENT: i32 = 2;
 /// What a unit draws with nothing to do, in percent of its most.
 const IDLE_PERCENT: u32 = 10;
 /// How far a unit's air reaches, in tiles walked.
@@ -235,8 +237,15 @@ pub enum UnitState {
     /// Working flat out.
     Full,
     NoPower,
-    /// No lines to a condenser.
+    /// No lines to a condenser, or not piped to anything.
     NoLines,
+    /// On a water loop that has no pump at work, or nothing to make the water
+    /// cold.
+    NoFlow,
+    /// A cooling tower with no water to use.
+    NoWater,
+    /// A pump that has failed.
+    Broken,
 }
 
 /// What a piece of gear has to do with heat.
@@ -258,6 +267,9 @@ pub struct GearClimate {
     pub state: UnitState,
     /// A rack: whether blanking panels close its empty spaces.
     pub blanked: bool,
+    /// How much of what it can do a unit was asked for, in percent.
+    #[serde(default)]
+    pub wanted: u8,
 }
 
 /// What a compressor must put in to hold a room at a temperature, in percent
@@ -395,6 +407,8 @@ struct Worker {
     lines: bool,
     moved: i64,
     wanted: i64,
+    /// For what draws in outside air: how warm that comes in.
+    supply: i32,
 }
 
 /// What a unit senses, from the air at the places around it and at those it
@@ -417,6 +431,19 @@ fn sensed_by<T: Copy>(
     } else {
         here
     }
+}
+
+/// The weather and the water, as cooling sees them during a minute.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Conditions {
+    pub outside: i32,
+    /// What the water line can bring in a minute, in millilitres.
+    pub water_line_ml: u64,
+}
+
+/// What is left, in percent, of what gives its heat to the air outside.
+pub fn derate(outside: i32) -> u64 {
+    (100 - ((outside - DERATE_FROM).max(0) / 1000 * DERATE_PERCENT).min(50)) as u64
 }
 
 /// News about heat.
@@ -531,9 +558,18 @@ impl Plant {
             });
             require(!taken && campus.shelf(tile).is_none(), E::SpaceTaken)
         };
+        let yard = |others: &mut Vec<Place>, tile: Tile| {
+            require(campus.floor(tile).is_none(), E::NeedsYard)?;
+            require(campus.may_build(tile), E::NeedsYard)?;
+            require(campus.tree(tile).is_none(), E::NeedsYard)?;
+            stands(others, tile)
+        };
         match (unit.role, place) {
             (
-                CoolingRole::ExhaustFan | CoolingRole::WallUnit | CoolingRole::IndoorUnit,
+                CoolingRole::ExhaustFan
+                | CoolingRole::WallUnit
+                | CoolingRole::IndoorUnit
+                | CoolingRole::Evaporative,
                 Place::Wall { tile, side },
             ) => {
                 require(campus.floor(tile).is_some(), E::NeedsFloor)?;
@@ -548,28 +584,46 @@ impl Plant {
                 )?;
                 require(!others.contains(&place), E::SpaceTaken)
             }
-            (CoolingRole::Crac, Place::Floor { tile, .. }) => {
+            (
+                CoolingRole::Crac
+                | CoolingRole::Crah
+                | CoolingRole::WaterChiller
+                | CoolingRole::Pump,
+                Place::Floor { tile, .. },
+            ) => {
                 require(campus.floor(tile).is_some(), E::NeedsFloor)?;
                 stands(&mut others, tile)
             }
-            (CoolingRole::Condenser, Place::Yard { tile, .. }) if !unit.roof => {
-                require(campus.floor(tile).is_none(), E::NeedsYard)?;
-                require(campus.may_build(tile), E::NeedsYard)?;
-                require(campus.tree(tile).is_none(), E::NeedsYard)?;
-                stands(&mut others, tile)
+            (
+                CoolingRole::Condenser
+                | CoolingRole::Chiller
+                | CoolingRole::Tower
+                | CoolingRole::DryCooler,
+                Place::Yard { tile, .. },
+            ) if !unit.roof => yard(&mut others, tile),
+            (CoolingRole::Pump | CoolingRole::WaterTank, Place::Yard { tile, .. }) => {
+                yard(&mut others, tile)
             }
-            (CoolingRole::Condenser | CoolingRole::Rooftop, Place::Roof { tile, .. })
-                if unit.roof =>
-            {
-                roof(&mut others, tile)
-            }
+            (
+                CoolingRole::Condenser
+                | CoolingRole::Chiller
+                | CoolingRole::Tower
+                | CoolingRole::DryCooler
+                | CoolingRole::Rooftop,
+                Place::Roof { tile, .. },
+            ) if unit.roof => roof(&mut others, tile),
             (role, _) => Err(match role {
-                CoolingRole::ExhaustFan | CoolingRole::WallUnit | CoolingRole::IndoorUnit => {
-                    E::NeedsWall
-                }
-                CoolingRole::Crac => E::NeedsFloor,
-                CoolingRole::Condenser if !unit.roof => E::NeedsYard,
-                CoolingRole::Condenser | CoolingRole::Rooftop => E::NeedsRoof,
+                CoolingRole::ExhaustFan
+                | CoolingRole::WallUnit
+                | CoolingRole::IndoorUnit
+                | CoolingRole::Evaporative => E::NeedsWall,
+                CoolingRole::Crac
+                | CoolingRole::Crah
+                | CoolingRole::WaterChiller
+                | CoolingRole::Pump => E::NeedsFloor,
+                CoolingRole::WaterTank => E::NeedsYard,
+                _ if unit.roof => E::NeedsRoof,
+                _ => E::NeedsYard,
             }),
         }
     }
@@ -591,11 +645,13 @@ impl Plant {
     /// How a unit's lines run. Where they are routed by hand they go along
     /// pipe hangers to wherever indoors is nearest the condenser, and the
     /// rest of the way as they may.
+    /// A circuit to a unit in the yard runs the same way, in power trays.
     pub(super) fn run_of_lines(
         &self,
         registry: &Registry,
         campus: &Campus,
         spec: &super::LinkSpec,
+        carries: opendc_data::defs::TrayCarries,
     ) -> Result<(u32, Vec<Tile>, Option<opendc_data::defs::TrayMount>), E> {
         use opendc_data::defs::{TrayCarries, TrayMount};
         let tile = |end: End| {
@@ -603,13 +659,38 @@ impl Plant {
                 .and_then(|g| self.tile_of(g))
                 .ok_or(E::NoSuchPort)
         };
-        let (from, to) = (tile(spec.a)?, tile(spec.b)?);
+        let outdoors = |end: End| {
+            end.gear()
+                .and_then(|g| self.item(g))
+                .is_some_and(|g| matches!(g.place, Place::Yard { .. } | Place::Roof { .. }))
+        };
+        let (mut from, mut to) = (tile(spec.a)?, tile(spec.b)?);
+        // The route is worked out from the end indoors.
+        let (mut a, mut b) = (spec.a, spec.b);
+        if outdoors(a) && !outdoors(b) {
+            (from, to) = (to, from);
+            (a, b) = (b, a);
+        }
         let walk = |a: Tile, b: Tile| a.0.abs_diff(b.0) + a.1.abs_diff(b.1);
-        if !self.lines_on_trays {
+        // Between two things outdoors a run goes whatever way is shortest.
+        let by_hand = self.lines_on_trays || carries == TrayCarries::Power;
+        if !by_hand || outdoors(a) {
             return Ok((walk(from, to) * 10 + FEEDER_SLACK_DM, Vec::new(), None));
         }
-        let on_roof = self
-            .item(spec.b.gear().ok_or(E::NoSuchPort)?)
+        let trays_used = |route: Result<super::Route, super::RouteProblem>| {
+            route.map_err(|problem| match problem {
+                super::RouteProblem::NoTray(_) => E::NoTray,
+                super::RouteProblem::Gap(_) => E::TrayGap,
+                super::RouteProblem::Full(_) => E::TrayFull,
+            })
+        };
+        if !outdoors(b) {
+            let route = trays_used(self.route(registry, campus, carries, from, to, &spec.via))?;
+            return Ok((route.length_dm, route.tiles, Some(route.mount)));
+        }
+        let on_roof = b
+            .gear()
+            .and_then(|g| self.item(g))
             .is_some_and(|g| matches!(g.place, Place::Roof { .. }));
         // Where the lines may leave: up through the roof under a condenser
         // there, or out through any outside wall.
@@ -618,7 +699,7 @@ impl Plant {
         } else {
             campus
                 .trays()
-                .filter(|(slot, _)| slot.carries == TrayCarries::Pipe)
+                .filter(|(slot, _)| slot.carries == carries)
                 .map(|(slot, _)| slot.tile)
                 .filter(|&t| {
                     Facing::ALL
@@ -629,26 +710,26 @@ impl Plant {
         };
         exits.sort_unstable_by_key(|&t| (walk(t, to) + walk(from, t), t));
         let mut problem = super::RouteProblem::NoTray(from);
-        let mut best: Option<(u32, Vec<Tile>)> = None;
+        let mut best: Option<(u32, Vec<Tile>, TrayMount)> = None;
         // The nearest few by a straight line are enough to find the best.
         for exit in exits.into_iter().take(8) {
-            match self.route(registry, campus, TrayCarries::Pipe, from, exit, &spec.via) {
+            match self.route(registry, campus, carries, from, exit, &spec.via) {
                 Ok(route) => {
                     let outside = if on_roof { 0 } else { walk(exit, to) * 10 };
                     let length = route.length_dm + outside;
-                    if best.as_ref().is_none_or(|(l, _)| length < *l) {
-                        best = Some((length, route.tiles));
+                    if best.as_ref().is_none_or(|(l, ..)| length < *l) {
+                        best = Some((length, route.tiles, route.mount));
                     }
                 }
                 Err(found) => problem = found,
             }
         }
-        let (length, tiles) = best.ok_or(match problem {
+        let (length, tiles, mount) = best.ok_or(match problem {
             super::RouteProblem::NoTray(_) => E::NoTray,
             super::RouteProblem::Gap(_) => E::TrayGap,
             super::RouteProblem::Full(_) => E::TrayFull,
         })?;
-        Ok((length, tiles, Some(TrayMount::Overhead)))
+        Ok((length, tiles, Some(mount)))
     }
 
     /// Whether a breaker suits a fan or unit: it carries the most the unit
@@ -767,10 +848,12 @@ impl Plant {
         registry: &Registry,
         campus: &Campus,
         flow: &PowerFlow,
-        outside: i32,
+        (outside, wet): (i32, i32),
         level: Complexity,
+        loops: &[super::Loop],
     ) -> Vec<Worker> {
-        let derate = 100 - i64::from((outside - DERATE_FROM).max(0) / 1000).min(50);
+        let derate = derate(outside) as i64;
+        let chilled = self.crah_limits(registry, loops);
         // What is asked of each condenser, to share it out if it is too much.
         let mut condenser_of: BTreeMap<u32, u32> = BTreeMap::new();
         let mut asked: BTreeMap<u32, i64> = BTreeMap::new();
@@ -797,7 +880,7 @@ impl Plant {
             let Some(tile) = self.tile_of(id) else {
                 continue;
             };
-            if unit.role == CoolingRole::Condenser || campus.floor(tile).is_none() {
+            if !unit.role.moves_air() || campus.floor(tile).is_none() {
                 continue;
             }
             let set = match sets.get(&tile) {
@@ -810,17 +893,29 @@ impl Plant {
                 }
             };
             let around = reach(campus, tile);
-            let under = if unit.role == CoolingRole::Crac {
+            let under = if matches!(unit.role, CoolingRole::Crac | CoolingRole::Crah) {
                 vents(registry, campus, tile)
             } else {
                 Vec::new()
             };
-            let mut most = if unit.role == CoolingRole::ExhaustFan {
+            let swaps = matches!(
+                unit.role,
+                CoolingRole::ExhaustFan | CoolingRole::Evaporative
+            );
+            let mut most = if swaps {
                 i64::from(unit.exchange_w_per_k)
+            } else if unit.role == CoolingRole::Crah {
+                // Its chiller, not the weather, holds it back.
+                chilled.get(&id).map_or(0, |&w| w as i64)
             } else {
                 i64::from(unit.cooling_w) * derate / 100
             };
-            let mut lines = true;
+            let supply = if unit.role == CoolingRole::Evaporative {
+                super::water::through_wet_pads(outside, wet, self.water.supply_percent)
+            } else {
+                outside
+            };
+            let mut lines = unit.role != CoolingRole::Crah || chilled.contains_key(&id);
             if unit.role.needs_condenser() {
                 match condenser_of.get(&id) {
                     Some(condenser) => {
@@ -852,6 +947,7 @@ impl Plant {
                 lines,
                 moved: 0,
                 wanted: 0,
+                supply,
             });
         }
         workers
@@ -862,13 +958,18 @@ impl Plant {
         &mut self,
         registry: &Registry,
         campus: &Campus,
-        outside: i32,
+        now: Conditions,
         level: Complexity,
     ) -> Vec<HeatNews> {
+        let outside = now.outside;
         let flow = self.power_flow(registry, campus);
         let heat = self.heat_sources(registry, campus, &flow);
-        let mut workers = self.workers(registry, campus, &flow, outside, level);
+        let wet = super::wet_bulb(registry, &self.region, outside);
+        let loops = self.water_loops(registry, &flow, (outside, wet, derate(outside)));
+        let mut workers = self.workers(registry, campus, &flow, (outside, wet), level, &loops);
         self.step_air(registry, campus, outside, &heat, &mut workers);
+        let piped: BTreeSet<u32> = self.pipe_groups(true).into_iter().flatten().collect();
+        let mut water_ml = 0;
         for worker in workers {
             let sensed = self.sensed(&worker);
             let Some(gear) = self.gear.get_mut(&worker.id) else {
@@ -884,9 +985,13 @@ impl Plant {
             let moved = worker.moved / i64::from(SUBSTEPS);
             let wanted = (worker.wanted / i64::from(SUBSTEPS)).clamp(0, 100) as u32;
             // A fan's work is its speed; a unit's, the heat it takes away.
+            let swaps = matches!(
+                worker.role,
+                CoolingRole::ExhaustFan | CoolingRole::Evaporative
+            );
             let load = if !worker.powered || !worker.lines {
                 0
-            } else if worker.role == CoolingRole::ExhaustFan {
+            } else if swaps {
                 wanted
             } else {
                 let rated = i64::from(unit.spec.item.cooling_w).max(1);
@@ -895,14 +1000,25 @@ impl Plant {
             gear.climate.inlet = sensed;
             gear.climate.cooling_w = u32::try_from(moved).unwrap_or(0);
             gear.climate.load = load as u8;
-            let effort = if worker.role == CoolingRole::ExhaustFan {
+            // Neither a fan nor a coil of cold water has a compressor.
+            let effort = if swaps || worker.role == CoolingRole::Crah {
                 100
             } else {
                 compressor_effort(worker.set)
             };
             gear.climate.draw_w = (power_w * load.max(IDLE_PERCENT) * effort / 10_000).min(power_w);
+            gear.climate.wanted = if worker.powered { wanted as u8 } else { 0 };
+            if worker.role == CoolingRole::Evaporative {
+                let used = moved.max(0) as u64 * u64::from(unit.spec.item.water_ml_per_kwh);
+                water_ml += used / 60_000 * u64::from(self.water.supply_percent) / 100;
+            }
             gear.climate.state = if !worker.powered {
                 UnitState::NoPower
+            } else if worker.role == CoolingRole::Crah
+                && !worker.lines
+                && piped.contains(&worker.id)
+            {
+                UnitState::NoFlow
             } else if !worker.lines {
                 UnitState::NoLines
             } else if wanted >= 100 {
@@ -920,6 +1036,8 @@ impl Plant {
                 gear.climate = GearClimate::default();
             }
         }
+        water_ml += self.work_loops(registry, &flow, &loops, (outside, wet));
+        self.draw_water(registry, water_ml, now.water_line_ml);
         self.feel_heat(registry, campus, &flow)
     }
 
@@ -1015,6 +1133,10 @@ impl Plant {
             }
             // The units go by the air as it was before this step.
             for (worker, [around, delivers]) in workers.iter_mut().zip(&places) {
+                let swaps = matches!(
+                    worker.role,
+                    CoolingRole::ExhaustFan | CoolingRole::Evaporative
+                );
                 let from = if worker.role == CoolingRole::ExhaustFan {
                     worker.set - FAN_BELOW
                 } else {
@@ -1032,9 +1154,9 @@ impl Plant {
                 let most = worker.most * wanted / 100;
                 let mut moved = 0;
                 for &i in delivers.iter().flatten() {
-                    let q = if worker.role == CoolingRole::ExhaustFan {
-                        // It swaps the air for what is outside.
-                        most * i64::from((air[i] - outside).max(0)) / count
+                    let q = if swaps {
+                        // It swaps the air for what comes in from outside.
+                        most * i64::from((air[i] - worker.supply).max(0)) / count
                     } else {
                         let room = i64::from((air[i] - COLDEST_SUPPLY).max(0)) * MASS;
                         (most * 1000 / count).min(room)

@@ -1215,9 +1215,27 @@ height = 24
 anchor = [31, 41]
 
 [[sprite]]
-id = "cool_crac_0"
+id = "cool_evaporative_x"
 image = "base:image/equipment"
 x = 205
+y = 263
+width = 26
+height = 38
+anchor = [-3, 39]
+
+[[sprite]]
+id = "cool_evaporative_y"
+image = "base:image/equipment"
+x = 232
+y = 263
+width = 26
+height = 38
+anchor = [29, 39]
+
+[[sprite]]
+id = "cool_crac_0"
+image = "base:image/equipment"
+x = 259
 y = 263
 width = 46
 height = 60
@@ -1226,7 +1244,7 @@ anchor = [23, 33]
 [[sprite]]
 id = "cool_crac_1"
 image = "base:image/equipment"
-x = 252
+x = 306
 y = 263
 width = 46
 height = 60
@@ -1235,7 +1253,7 @@ anchor = [23, 33]
 [[sprite]]
 id = "cool_crac_2"
 image = "base:image/equipment"
-x = 299
+x = 353
 y = 263
 width = 46
 height = 60
@@ -1244,7 +1262,7 @@ anchor = [23, 33]
 [[sprite]]
 id = "cool_crac_3"
 image = "base:image/equipment"
-x = 346
+x = 400
 y = 263
 width = 46
 height = 60
@@ -1253,7 +1271,7 @@ anchor = [23, 33]
 [[sprite]]
 id = "cool_condenser_0"
 image = "base:image/equipment"
-x = 393
+x = 447
 y = 263
 width = 42
 height = 39
@@ -1262,15 +1280,6 @@ anchor = [21, 12]
 [[sprite]]
 id = "cool_condenser_1"
 image = "base:image/equipment"
-x = 436
-y = 263
-width = 42
-height = 39
-anchor = [21, 12]
-
-[[sprite]]
-id = "cool_condenser_2"
-image = "base:image/equipment"
 x = 0
 y = 324
 width = 42
@@ -1278,7 +1287,7 @@ height = 39
 anchor = [21, 12]
 
 [[sprite]]
-id = "cool_condenser_3"
+id = "cool_condenser_2"
 image = "base:image/equipment"
 x = 43
 y = 324
@@ -1287,16 +1296,16 @@ height = 39
 anchor = [21, 12]
 
 [[sprite]]
-id = "cool_roof_condenser_0"
+id = "cool_condenser_3"
 image = "base:image/equipment"
 x = 86
 y = 324
 width = 42
 height = 39
-anchor = [21, 72]
+anchor = [21, 12]
 
 [[sprite]]
-id = "cool_roof_condenser_1"
+id = "cool_roof_condenser_0"
 image = "base:image/equipment"
 x = 129
 y = 324
@@ -1305,7 +1314,7 @@ height = 39
 anchor = [21, 72]
 
 [[sprite]]
-id = "cool_roof_condenser_2"
+id = "cool_roof_condenser_1"
 image = "base:image/equipment"
 x = 172
 y = 324
@@ -1314,7 +1323,7 @@ height = 39
 anchor = [21, 72]
 
 [[sprite]]
-id = "cool_roof_condenser_3"
+id = "cool_roof_condenser_2"
 image = "base:image/equipment"
 x = 215
 y = 324
@@ -1323,9 +1332,18 @@ height = 39
 anchor = [21, 72]
 
 [[sprite]]
-id = "cool_rooftop_0"
+id = "cool_roof_condenser_3"
 image = "base:image/equipment"
 x = 258
+y = 324
+width = 42
+height = 39
+anchor = [21, 72]
+
+[[sprite]]
+id = "cool_rooftop_0"
+image = "base:image/equipment"
+x = 301
 y = 324
 width = 50
 height = 39
@@ -1334,7 +1352,7 @@ anchor = [25, 71]
 [[sprite]]
 id = "cool_rooftop_1"
 image = "base:image/equipment"
-x = 309
+x = 352
 y = 324
 width = 50
 height = 39
@@ -1343,7 +1361,7 @@ anchor = [25, 71]
 [[sprite]]
 id = "cool_rooftop_2"
 image = "base:image/equipment"
-x = 360
+x = 403
 y = 324
 width = 50
 height = 39
@@ -1352,17 +1370,377 @@ anchor = [25, 71]
 [[sprite]]
 id = "cool_rooftop_3"
 image = "base:image/equipment"
-x = 411
+x = 454
 y = 324
 width = 50
 height = 39
 anchor = [25, 71]
 
 [[sprite]]
+id = "cool_chiller_0"
+image = "base:image/equipment"
+x = 0
+y = 364
+width = 50
+height = 48
+anchor = [25, 19]
+
+[[sprite]]
+id = "cool_chiller_1"
+image = "base:image/equipment"
+x = 51
+y = 364
+width = 50
+height = 48
+anchor = [25, 19]
+
+[[sprite]]
+id = "cool_chiller_2"
+image = "base:image/equipment"
+x = 102
+y = 364
+width = 50
+height = 48
+anchor = [25, 19]
+
+[[sprite]]
+id = "cool_chiller_3"
+image = "base:image/equipment"
+x = 153
+y = 364
+width = 50
+height = 48
+anchor = [25, 19]
+
+[[sprite]]
+id = "cool_roof_chiller_0"
+image = "base:image/equipment"
+x = 204
+y = 364
+width = 50
+height = 48
+anchor = [25, 79]
+
+[[sprite]]
+id = "cool_roof_chiller_1"
+image = "base:image/equipment"
+x = 255
+y = 364
+width = 50
+height = 48
+anchor = [25, 79]
+
+[[sprite]]
+id = "cool_roof_chiller_2"
+image = "base:image/equipment"
+x = 306
+y = 364
+width = 50
+height = 48
+anchor = [25, 79]
+
+[[sprite]]
+id = "cool_roof_chiller_3"
+image = "base:image/equipment"
+x = 357
+y = 364
+width = 50
+height = 48
+anchor = [25, 79]
+
+[[sprite]]
+id = "cool_water_chiller_0"
+image = "base:image/equipment"
+x = 408
+y = 364
+width = 46
+height = 42
+anchor = [23, 14]
+
+[[sprite]]
+id = "cool_water_chiller_1"
+image = "base:image/equipment"
+x = 455
+y = 364
+width = 46
+height = 42
+anchor = [23, 14]
+
+[[sprite]]
+id = "cool_water_chiller_2"
+image = "base:image/equipment"
+x = 0
+y = 413
+width = 46
+height = 42
+anchor = [23, 14]
+
+[[sprite]]
+id = "cool_water_chiller_3"
+image = "base:image/equipment"
+x = 47
+y = 413
+width = 46
+height = 42
+anchor = [23, 14]
+
+[[sprite]]
+id = "cool_tower_0"
+image = "base:image/equipment"
+x = 94
+y = 413
+width = 52
+height = 60
+anchor = [26, 31]
+
+[[sprite]]
+id = "cool_tower_1"
+image = "base:image/equipment"
+x = 147
+y = 413
+width = 52
+height = 60
+anchor = [26, 31]
+
+[[sprite]]
+id = "cool_tower_2"
+image = "base:image/equipment"
+x = 200
+y = 413
+width = 52
+height = 60
+anchor = [26, 31]
+
+[[sprite]]
+id = "cool_tower_3"
+image = "base:image/equipment"
+x = 253
+y = 413
+width = 52
+height = 60
+anchor = [26, 31]
+
+[[sprite]]
+id = "cool_roof_tower_0"
+image = "base:image/equipment"
+x = 306
+y = 413
+width = 52
+height = 60
+anchor = [26, 91]
+
+[[sprite]]
+id = "cool_roof_tower_1"
+image = "base:image/equipment"
+x = 359
+y = 413
+width = 52
+height = 60
+anchor = [26, 91]
+
+[[sprite]]
+id = "cool_roof_tower_2"
+image = "base:image/equipment"
+x = 412
+y = 413
+width = 52
+height = 60
+anchor = [26, 91]
+
+[[sprite]]
+id = "cool_roof_tower_3"
+image = "base:image/equipment"
+x = 0
+y = 474
+width = 52
+height = 60
+anchor = [26, 91]
+
+[[sprite]]
+id = "cool_dry_cooler_0"
+image = "base:image/equipment"
+x = 53
+y = 474
+width = 52
+height = 39
+anchor = [26, 10]
+
+[[sprite]]
+id = "cool_dry_cooler_1"
+image = "base:image/equipment"
+x = 106
+y = 474
+width = 52
+height = 39
+anchor = [26, 10]
+
+[[sprite]]
+id = "cool_dry_cooler_2"
+image = "base:image/equipment"
+x = 159
+y = 474
+width = 52
+height = 39
+anchor = [26, 10]
+
+[[sprite]]
+id = "cool_dry_cooler_3"
+image = "base:image/equipment"
+x = 212
+y = 474
+width = 52
+height = 39
+anchor = [26, 10]
+
+[[sprite]]
+id = "cool_roof_dry_cooler_0"
+image = "base:image/equipment"
+x = 265
+y = 474
+width = 52
+height = 39
+anchor = [26, 70]
+
+[[sprite]]
+id = "cool_roof_dry_cooler_1"
+image = "base:image/equipment"
+x = 318
+y = 474
+width = 52
+height = 39
+anchor = [26, 70]
+
+[[sprite]]
+id = "cool_roof_dry_cooler_2"
+image = "base:image/equipment"
+x = 371
+y = 474
+width = 52
+height = 39
+anchor = [26, 70]
+
+[[sprite]]
+id = "cool_roof_dry_cooler_3"
+image = "base:image/equipment"
+x = 424
+y = 474
+width = 52
+height = 39
+anchor = [26, 70]
+
+[[sprite]]
+id = "cool_pump_0"
+image = "base:image/equipment"
+x = 477
+y = 474
+width = 32
+height = 25
+anchor = [16, 1]
+
+[[sprite]]
+id = "cool_pump_1"
+image = "base:image/equipment"
+x = 0
+y = 535
+width = 32
+height = 25
+anchor = [16, 1]
+
+[[sprite]]
+id = "cool_pump_2"
+image = "base:image/equipment"
+x = 33
+y = 535
+width = 32
+height = 25
+anchor = [16, 1]
+
+[[sprite]]
+id = "cool_pump_3"
+image = "base:image/equipment"
+x = 66
+y = 535
+width = 32
+height = 25
+anchor = [16, 1]
+
+[[sprite]]
+id = "cool_crah_0"
+image = "base:image/equipment"
+x = 99
+y = 535
+width = 46
+height = 60
+anchor = [23, 33]
+
+[[sprite]]
+id = "cool_crah_1"
+image = "base:image/equipment"
+x = 146
+y = 535
+width = 46
+height = 60
+anchor = [23, 33]
+
+[[sprite]]
+id = "cool_crah_2"
+image = "base:image/equipment"
+x = 193
+y = 535
+width = 46
+height = 60
+anchor = [23, 33]
+
+[[sprite]]
+id = "cool_crah_3"
+image = "base:image/equipment"
+x = 240
+y = 535
+width = 46
+height = 60
+anchor = [23, 33]
+
+[[sprite]]
+id = "cool_water_tank_0"
+image = "base:image/equipment"
+x = 287
+y = 535
+width = 44
+height = 50
+anchor = [22, 23]
+
+[[sprite]]
+id = "cool_water_tank_1"
+image = "base:image/equipment"
+x = 332
+y = 535
+width = 44
+height = 50
+anchor = [22, 23]
+
+[[sprite]]
+id = "cool_water_tank_2"
+image = "base:image/equipment"
+x = 377
+y = 535
+width = 44
+height = 50
+anchor = [22, 23]
+
+[[sprite]]
+id = "cool_water_tank_3"
+image = "base:image/equipment"
+x = 422
+y = 535
+width = 44
+height = 50
+anchor = [22, 23]
+
+[[sprite]]
 id = "led"
 image = "base:image/equipment"
-x = 462
-y = 324
+x = 467
+y = 535
 width = 1
 height = 1
 anchor = [0, 0]
@@ -1840,9 +2218,18 @@ height = 38
 anchor = [-5, 24]
 
 [[sprite]]
-id = "boundary_x"
+id = "entry_water_x"
 image = "base:image/site"
 x = 365
+y = 15
+width = 22
+height = 38
+anchor = [-5, 24]
+
+[[sprite]]
+id = "boundary_x"
+image = "base:image/site"
+x = 388
 y = 15
 width = 30
 height = 14
@@ -1851,7 +2238,7 @@ anchor = [1, 0]
 [[sprite]]
 id = "lane_line_x"
 image = "base:image/site"
-x = 396
+x = 419
 y = 15
 width = 34
 height = 18
@@ -1860,7 +2247,7 @@ anchor = [1, 1]
 [[sprite]]
 id = "entry_power_y"
 image = "base:image/site"
-x = 431
+x = 454
 y = 15
 width = 22
 height = 38
@@ -1869,8 +2256,17 @@ anchor = [27, 24]
 [[sprite]]
 id = "entry_internet_y"
 image = "base:image/site"
-x = 454
+x = 477
 y = 15
+width = 22
+height = 38
+anchor = [27, 24]
+
+[[sprite]]
+id = "entry_water_y"
+image = "base:image/site"
+x = 0
+y = 54
 width = 22
 height = 38
 anchor = [27, 24]
@@ -1878,8 +2274,8 @@ anchor = [27, 24]
 [[sprite]]
 id = "boundary_y"
 image = "base:image/site"
-x = 477
-y = 15
+x = 23
+y = 54
 width = 30
 height = 14
 anchor = [29, 0]
@@ -1887,7 +2283,7 @@ anchor = [29, 0]
 [[sprite]]
 id = "lane_line_y"
 image = "base:image/site"
-x = 0
+x = 54
 y = 54
 width = 34
 height = 18
@@ -1896,7 +2292,7 @@ anchor = [33, 1]
 [[sprite]]
 id = "trench"
 image = "base:image/site"
-x = 35
+x = 89
 y = 54
 width = 22
 height = 12

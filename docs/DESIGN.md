@@ -1488,3 +1488,29 @@ All of these are open to change.
   controllers are cabled by themselves, which costs the cables. A news line
   says what is new, and failures count at once.
 
+### Cooling stage 2 as built (Claude's choices)
+
+Built overnight on the answers above. All of these can be changed.
+
+- **The loop is simple.** Any two units on a water loop can be joined by a pipe
+  pair, and each has a limited number of pairs. A pump therefore works as the
+  manifold. One set of pumps drives both the chilled water and the tower water.
+  Pipes have no size or losses.
+- **A water cooled chiller needs a tower**, which takes 115% of what it cools.
+  Towers also cool without it when the wet bulb is low (all at 7 °C, nothing at
+  15 °C). Dry coolers do the same by the air (8 °C, 20 °C).
+- **Packaged chillers** have a pump built in. They draw more for each kilowatt
+  and have no spare pump, so a loop built from parts pays off.
+- **Water** is bought in litres a minute, with a price for each 1000 litres.
+- **Heat waves:** one or two a year, 4 to 8 days, 8 to 12 °C hotter, forecast 4
+  days ahead. Turning outages off turns them off.
+- **Outdoor equipment now loses capacity from 32 °C**, 2% for each degree. In
+  stage 1 it was from 35 °C at 1%. Without this, a heat wave was no danger to a
+  system with little to spare. It applies to saved games too.
+- **Pumps wear** about three times as fast as other gear without batteries, and
+  a broken one is told of at once.
+- **A circuit to a unit in the yard** follows the power trays to an outside
+  wall. Stage 2 brought the first powered units that stand in the yard.
+- **At the Technician level** pipes join pumps first, then what makes water
+  cold, then computer room units.
+

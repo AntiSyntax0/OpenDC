@@ -105,18 +105,29 @@ const UNIT_ROLES: [UnitRole; 6] = [
     UnitRole::FuelTank,
 ];
 
-const HUNG_COOLERS: [CoolingRole; 3] = [
+const HUNG_COOLERS: [CoolingRole; 4] = [
     CoolingRole::ExhaustFan,
     CoolingRole::WallUnit,
     CoolingRole::IndoorUnit,
+    CoolingRole::Evaporative,
 ];
 
 /// What stands, whether on a roof, and the name of its pictures.
-const STANDING_COOLERS: [(CoolingRole, bool, &str); 4] = [
+const STANDING_COOLERS: [(CoolingRole, bool, &str); 14] = [
     (CoolingRole::Crac, false, "crac"),
     (CoolingRole::Condenser, false, "condenser"),
     (CoolingRole::Condenser, true, "roof_condenser"),
     (CoolingRole::Rooftop, true, "rooftop"),
+    (CoolingRole::Chiller, false, "chiller"),
+    (CoolingRole::Chiller, true, "roof_chiller"),
+    (CoolingRole::WaterChiller, false, "water_chiller"),
+    (CoolingRole::Tower, false, "tower"),
+    (CoolingRole::Tower, true, "roof_tower"),
+    (CoolingRole::DryCooler, false, "dry_cooler"),
+    (CoolingRole::DryCooler, true, "roof_dry_cooler"),
+    (CoolingRole::Pump, false, "pump"),
+    (CoolingRole::Crah, false, "crah"),
+    (CoolingRole::WaterTank, false, "water_tank"),
 ];
 
 /// The names of the pictures of equipment in a rack, without the side.
@@ -204,8 +215,8 @@ pub struct Sprites {
     pub trench: Placed,
     /// The line around the company's land, running along x and along y.
     boundaries: [Placed; 2],
-    /// Utility entry cabinets: power then internet, each along x and y.
-    entries: [[Placed; 2]; 2],
+    /// Utility entry cabinets: power, internet and water, each along x and y.
+    entries: [[Placed; 2]; 3],
     /// By the ID of the flooring, wall or tray.
     floors: BTreeMap<Id, Placed>,
     walls: BTreeMap<Id, [Placed; 4]>,
@@ -217,9 +228,9 @@ pub struct Sprites {
     /// The floor and yard units, by role and by the way each faces.
     plant: Vec<[Placed; 4]>,
     /// Fans and units hung on walls: [`HUNG_COOLERS`], each along x and y.
-    hung: [[Placed; 2]; 3],
+    hung: [[Placed; 2]; 4],
     /// [`STANDING_COOLERS`], by the way each faces.
-    coolers: [[Placed; 4]; 4],
+    coolers: [[Placed; 4]; 14],
     /// By name, as seen on the left and right faces.
     units: BTreeMap<&'static str, [Placed; 2]>,
     /// A single white pixel, for status lights.
@@ -316,7 +327,12 @@ impl Sprites {
     }
 
     pub fn entry(&self, service: Service, axis: Axis) -> Placed {
-        self.entries[usize::from(service == Service::Internet)][along(axis)]
+        let of = match service {
+            Service::Power => 0,
+            Service::Internet => 1,
+            Service::Water => 2,
+        };
+        self.entries[of][along(axis)]
     }
 
     pub fn lane_line(&self, axis: Axis) -> Placed {
@@ -412,7 +428,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let front_arrows = [0, 1, 2, 3].map(|d| get(&format!("front_arrow_{d}")));
     let lane_lines = ["lane_line_x", "lane_line_y"].map(&mut get);
     let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
-    let entries = ["power", "internet"]
+    let entries = ["power", "internet", "water"]
         .map(|service| ["x", "y"].map(|axis| get(&format!("entry_{service}_{axis}"))));
     let trades = ["builders", "power", "data", "delivery", "tech"];
     let trucks = trades.map(|t| [0, 1, 2, 3].map(|d| get(&format!("truck_{t}_{d}"))));

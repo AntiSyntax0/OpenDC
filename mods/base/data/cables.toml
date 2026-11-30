@@ -146,3 +146,13 @@ medium = "dac"
 lengths_m = [1, 2, 3]
 port = "qsfp112"
 speed_mbps = 400000
+
+[[cable]]
+id = "water_pipe"
+name = "Insulated water pipe"
+description = "One insulated pipe for chilled or tower water. A unit needs two: one out and one back."
+price = 70
+price_per_m = 18
+lead_hours = 24
+medium = "pipe"
+lengths_m = [3, 5, 7, 10, 15, 20, 30, 50, 75, 100]

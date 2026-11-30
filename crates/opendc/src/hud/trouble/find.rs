@@ -242,7 +242,19 @@ fn heat(list: &mut List<'_>, power: &PowerFlow) {
         let (level, key) = match gear.climate.state {
             _ if unfed => (Level::Warning, "ui.cooling.no_circuit"),
             UnitState::NoPower => (Level::Broken, "ui.cooling.state.no_power"),
-            UnitState::NoLines => (Level::Warning, "ui.cooling.state.no_lines"),
+            UnitState::NoLines => {
+                let piped =
+                    Plant::cooler_of(world.registry, gear).is_some_and(|u| u.role.on_water_loop());
+                let key = if piped {
+                    "ui.cooling.state.no_pipes"
+                } else {
+                    "ui.cooling.state.no_lines"
+                };
+                (Level::Warning, key)
+            }
+            UnitState::NoFlow => (Level::Warning, "ui.cooling.state.no_flow"),
+            UnitState::NoWater => (Level::Broken, "ui.cooling.state.no_water"),
+            UnitState::Broken => (Level::Broken, "ui.cooling.state.broken"),
             // Flat out is no trouble while it is enough.
             UnitState::Full if hot => (Level::Warning, "ui.cooling.state.full"),
             _ => continue,

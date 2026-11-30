@@ -3,7 +3,7 @@
 //! fault mostly hides until the gear is needed or looked at. See
 //! docs/ELECTRICAL.md.
 
-use opendc_data::defs::UnitRole;
+use opendc_data::defs::{CoolingRole, UnitRole};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -84,6 +84,8 @@ pub enum Sort {
     Unit(UnitRole),
     /// A power strip with a battery.
     RackUps,
+    /// A chilled water pump.
+    Pump,
 }
 
 impl Sort {
@@ -98,6 +100,7 @@ impl Sort {
     fn minutes(self, job: Job) -> u16 {
         let service = match self {
             Self::RackUps => 20,
+            Self::Pump => 30,
             Self::Unit(UnitRole::Generator) => 120,
             Self::Unit(UnitRole::Ups | UnitRole::Transformer) => 90,
             Self::Unit(_) => 60,
@@ -127,6 +130,10 @@ impl Plant {
             Kind::Unit(part) => {
                 let role = registry.power_unit.get(part)?.spec.item.role;
                 (role != UnitRole::FuelTank).then_some(Sort::Unit(role))
+            }
+            Kind::Cooler(part) => {
+                let role = registry.cooling_unit.get(part)?.spec.item.role;
+                (role == CoolingRole::Pump).then_some(Sort::Pump)
             }
             Kind::Pdu(part) => {
                 let spec = &registry.pdu.get(part)?.spec.item;
@@ -159,6 +166,7 @@ impl Plant {
             Job::Repair => {
                 let percent = match sort {
                     Sort::RackUps => 40,
+                    Sort::Pump => 25,
                     Sort::Unit(UnitRole::Ups) => 20,
                     Sort::Unit(UnitRole::BatteryCabinet) => 70,
                     Sort::Unit(_) => 8,
@@ -313,6 +321,10 @@ impl Plant {
         if sort.has_batteries() && age > BATTERY_LIFE_DAYS {
             chance += 150;
         }
+        // A pump has bearings and seals that run all the time.
+        if sort == Sort::Pump {
+            chance *= 3;
+        }
         // A transformer has next to nothing to go wrong.
         if sort == Sort::Unit(UnitRole::Transformer) {
             chance /= 8;
@@ -348,8 +360,8 @@ impl Plant {
                 let chance = Self::fault_chance(sort, care, now) * percent / 100;
                 if roll(CHANCE_OF) < chance {
                     care.faulty = true;
-                    // A dead transformer is not something to miss.
-                    if sort == Sort::Unit(UnitRole::Transformer) {
+                    // A dead transformer or pump is not something to miss.
+                    if matches!(sort, Sort::Pump | Sort::Unit(UnitRole::Transformer)) {
                         care.known = true;
                         news.push(CareNews::Found(part));
                     }

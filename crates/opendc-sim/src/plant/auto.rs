@@ -10,6 +10,15 @@ use opendc_data::{Date, Id, Registry};
 use super::{End, Kind, LinkClass, LinkSpec, Place, Plant, device_inlets, device_ports};
 use crate::campus::Campus;
 
+/// The pipe that chilled water goes through.
+fn water_pipe(registry: &Registry) -> Option<Id> {
+    registry
+        .cable
+        .iter()
+        .find(|(_, c)| c.spec.item.medium == Medium::Pipe)
+        .map(|(id, _)| id.clone())
+}
+
 impl Plant {
     /// Marks equipment to be cabled as soon as there is somewhere to cable it
     /// to.
@@ -452,6 +461,123 @@ impl Plant {
             .into_iter()
             .map(|(_, end)| LinkSpec::new(End::Coil { gear: unit }, end, lines.clone()))
             .collect()
+    }
+
+    /// The two pipes that would join two units of a chilled water loop, if
+    /// both have a joint to spare for each.
+    pub fn pipe_pair(&self, registry: &Registry, a: u32, b: u32) -> Option<[LinkSpec; 2]> {
+        let pipe = water_pipe(registry)?;
+        let free = |gear: u32, back: bool| {
+            let unit = self.item(gear).and_then(|g| Self::cooler_of(registry, g))?;
+            (0..unit.connections)
+                .map(|port| End::Pipe { gear, port, back })
+                .find(|&end| self.port_free(end))
+        };
+        let spec = |back: bool| Some(LinkSpec::new(free(a, back)?, free(b, back)?, pipe.clone()));
+        Some([spec(false)?, spec(true)?])
+    }
+
+    /// One pipe from a unit to another, out or back.
+    pub fn pipe_to(&self, registry: &Registry, a: u32, b: u32, back: bool) -> Option<LinkSpec> {
+        let pipe = water_pipe(registry)?;
+        let free = |gear: u32| {
+            let unit = self.item(gear).and_then(|g| Self::cooler_of(registry, g))?;
+            (0..unit.connections)
+                .map(|port| End::Pipe { gear, port, back })
+                .find(|&end| self.port_free(end))
+        };
+        Some(LinkSpec::new(free(a)?, free(b)?, pipe))
+    }
+
+    /// The units of chilled water loops that are in place, with what each is.
+    fn water_units(&self, registry: &Registry) -> Vec<(u32, CoolingRole, u32)> {
+        self.gear()
+            .filter(|(_, g)| g.place != Place::Store)
+            .filter_map(|(id, g)| {
+                let unit = Self::cooler_of(registry, g).filter(|u| u.role.on_water_loop())?;
+                Some((id, unit.role, unit.pump_w))
+            })
+            .collect()
+    }
+
+    /// What a unit could be piped to, the best first: a pump, then a chiller,
+    /// and of those the nearest. Units it is joined to already are left out.
+    pub fn pipe_partners(&self, registry: &Registry, unit: u32) -> Vec<u32> {
+        let Some(from) = self.tile_of(unit) else {
+            return Vec::new();
+        };
+        let joints = self.pipe_joints(false);
+        let mut found: Vec<(u8, u32, u32)> = self
+            .water_units(registry)
+            .into_iter()
+            .filter(|&(id, ..)| id != unit)
+            .filter(|&(id, ..)| joints.get(&(id.min(unit), id.max(unit))) != Some(&(true, true)))
+            .map(|(id, role, _)| {
+                let rank = match role {
+                    CoolingRole::Pump => 0,
+                    CoolingRole::Chiller | CoolingRole::WaterChiller => 1,
+                    CoolingRole::Tower | CoolingRole::DryCooler => 2,
+                    _ => 3,
+                };
+                let walk = self
+                    .tile_of(id)
+                    .map_or(u32::MAX, |to| from.0.abs_diff(to.0) + from.1.abs_diff(to.1));
+                (rank, walk, id)
+            })
+            .collect();
+        found.sort_unstable();
+        found.into_iter().map(|(.., id)| id).collect()
+    }
+
+    /// The pairs of pipes worth trying next to make one loop of everything,
+    /// the best first. Pumps are joined first, then what makes water cold,
+    /// and CRAH units last, to a loop that has a pump.
+    pub(crate) fn plan_loop(&self, registry: &Registry, campus: &Campus) -> Vec<[LinkSpec; 2]> {
+        let units = self.water_units(registry);
+        let pumps = |id: u32| units.iter().any(|u| u.0 == id && u.2 > 0);
+        let groups = self.pipe_groups(false);
+        // The loop to build on: the one with the most pumps, then the biggest.
+        let main: BTreeSet<u32> = groups
+            .iter()
+            .max_by_key(|g| (g.iter().filter(|&&id| pumps(id)).count(), g.len()))
+            .map(|g| g.iter().copied().collect())
+            .unwrap_or_default();
+        let main_pumps = main.iter().any(|&id| pumps(id));
+        let order = |role: CoolingRole| match role {
+            CoolingRole::Pump => 0,
+            CoolingRole::Chiller | CoolingRole::WaterChiller => 1,
+            CoolingRole::Tower => 2,
+            CoolingRole::DryCooler => 3,
+            _ => 4,
+        };
+        let mut waiting: Vec<(u8, u32, CoolingRole)> = units
+            .iter()
+            .filter(|u| !main.contains(&u.0))
+            .map(|&(id, role, _)| (order(role), id, role))
+            .collect();
+        waiting.sort_unstable_by_key(|w| (w.0, w.1));
+        let mut plans = Vec::new();
+        for (_, id, role) in waiting {
+            for partner in self.pipe_partners(registry, id) {
+                // With no loop yet, any two make a start. A CRAH unit waits
+                // for one that has a pump.
+                let joins = if main.is_empty() {
+                    role != CoolingRole::Crah || pumps(partner)
+                } else {
+                    main.contains(&partner) && (role != CoolingRole::Crah || main_pumps)
+                };
+                if joins
+                    && let Some(pair) = self.pipe_pair(registry, id, partner)
+                    && pair
+                        .iter()
+                        .all(|spec| self.draft(registry, campus, spec).is_ok())
+                {
+                    plans.push(pair);
+                    break;
+                }
+            }
+        }
+        plans
     }
 
     /// One network cable: to a switch, in the same rack if one has room, as

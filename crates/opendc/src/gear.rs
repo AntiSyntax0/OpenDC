@@ -25,6 +25,7 @@ pub fn cable_color(medium: Medium) -> Rgba {
         Medium::Feed => rgb(0x3c3844),
         Medium::Feeder => rgb(0x2c2830),
         Medium::Refrigerant => rgb(0xb87850),
+        Medium::Pipe => rgb(0x3880d8),
     }
 }
 
@@ -109,6 +110,14 @@ pub fn end_label(strings: &Strings, game: &GameState, end: End) -> String {
             &[&name(gear), &counted(port.into())],
         ),
         End::Utility { hookup } => strings.with("ui.end.utility", &hookup.to_string()),
+        End::Pipe { gear, back, .. } => {
+            let key = if back {
+                "ui.end.pipe_back"
+            } else {
+                "ui.end.pipe_out"
+            };
+            strings.with(key, &name(gear))
+        }
         End::PowerOut { gear } => name(gear),
         End::PowerIn { gear, input: 0 } => name(gear),
         End::PowerIn { gear, input } => fill(

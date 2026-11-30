@@ -1739,3 +1739,105 @@ fn a_servers_health_has_all_of_its_text() {
         assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
     }
 }
+
+/// The water plant: its equipment, pipes at each level, loops, a broken pump,
+/// a heat wave and the water utility.
+#[test]
+fn chilled_water_has_all_of_its_text() {
+    use opendc_data::defs::Service;
+    use opendc_sim::plant::Kind;
+    use opendc_sim::{Complexity, Skill};
+
+    let mut h = built(include_str!("../../../../docs/examples/water.toml"), 3000);
+    let units: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .gear()
+        .filter(|(_, g)| matches!(g.kind, Kind::Cooler(_)))
+        .map(|(n, _)| n)
+        .collect();
+    assert!(h.clock.game().campus().capacity(Service::Water) > 0);
+    let see_all = |h: &mut Harness| {
+        Screen::Cooling.open(&mut h.ui);
+        h.hud.cooling.tab = super::cooling::Tab::Units;
+        for &unit in &units {
+            h.hud.cooling.show_unit(unit);
+            h.pass(Event::Idle, 0);
+            h.hud.preset_why(unit);
+            Screen::Why.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+            Screen::Cooling.open(&mut h.ui);
+        }
+        h.hud.cooling.tab = super::cooling::Tab::Water;
+        h.pass(Event::Idle, 0);
+        for screen in [Screen::Problems, Screen::Utilities, Screen::Business] {
+            screen.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+        }
+        h.hud.utilities.tab = super::utilities::Tab::Water;
+        Screen::Utilities.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+        Screen::Power.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+    };
+    see_all(&mut h);
+    // By hand each pipe is offered on its own, and a loop can be taken apart.
+    for level in [Complexity::Engineer, Complexity::Expert] {
+        let command = Command::SetLevel {
+            skill: Skill::Cooling,
+            level,
+        };
+        h.clock.apply(&h.registry, &command).unwrap();
+        see_all(&mut h);
+    }
+    let piped: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .links()
+        .filter(|(_, l)| matches!(l.a, opendc_sim::plant::End::Pipe { .. }))
+        .map(|(n, _)| n)
+        .collect();
+    assert!(!piped.is_empty());
+    h.clock
+        .apply(
+            &h.registry,
+            &Command::Disconnect {
+                links: vec![piped[0]],
+            },
+        )
+        .unwrap();
+    h.clock.skip(&h.registry, 600);
+    see_all(&mut h);
+    // A hot room, no water, a broken pump and a heat wave.
+    let mut game = h.clock.game().clone();
+    for &unit in &units {
+        game.plant_mut().spoil(unit);
+        game.plant_mut().reveal_for_test(unit);
+    }
+    let today = game.day_number();
+    game.weather_mut().bring_now(today, 5, 9_000);
+    let floors: Vec<_> = game.campus().floors().map(|(t, _)| t).collect();
+    for tile in floors {
+        game.plant_mut().set_air(tile, 40_000);
+    }
+    for _ in 0..90 {
+        game.step(&h.registry);
+    }
+    h.clock = Clock::resume(game);
+    see_all(&mut h);
+    for key in [
+        "heat_wave_forecast",
+        "heat_wave_begins",
+        "heat_wave_ends",
+        "water_failed",
+        "water_back",
+    ] {
+        h.hud.strings.get(&format!("ui.business.news.{key}"));
+    }
+    h.hud.servers.show_parts("cooling_unit");
+    Screen::Servers.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

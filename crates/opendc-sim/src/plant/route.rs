@@ -100,7 +100,7 @@ impl Plant {
             };
             let carried = match cable.spec.item.medium {
                 Medium::Feed | Medium::Feeder | Medium::Cord => TrayCarries::Power,
-                Medium::Refrigerant => TrayCarries::Pipe,
+                Medium::Refrigerant | Medium::Pipe => TrayCarries::Pipe,
                 _ => TrayCarries::Data,
             };
             if link.mount == Some(mount) && carried == carries {

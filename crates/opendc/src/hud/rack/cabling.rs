@@ -247,7 +247,7 @@ pub fn route_trouble(
             TrayCarries::Power
         }
         LinkClass::Cord => return None,
-        LinkClass::Lines => {
+        LinkClass::Lines | LinkClass::Pipe => {
             if game.level_of(opendc_sim::Skill::Cooling) == opendc_sim::Complexity::Technician {
                 return None;
             }

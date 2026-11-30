@@ -105,7 +105,7 @@ Test builds, one after each stage. The answers behind it are in
        temperatures. PUE
 2. [x] Hot-swap bays, power supplies and fans, and management controllers
        (0.2.1, item 9, without the tower cases)
-3. [ ] Chilled water with pipes, cooling towers and a water supply, free
+3. [x] Chilled water with pipes, cooling towers and a water supply, free
        cooling and heat waves
 4. [ ] Cooling in the row and on rack doors, liquid cooling, and humidity
 

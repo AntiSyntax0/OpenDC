@@ -225,3 +225,296 @@ cooling_w = 35000
 power_w = 13200
 roof = true
 store_units = 10
+
+[[cooling_unit]]
+id = "crah_40"
+name = "Glacier 40 kW CRAH"
+description = "A floor standing unit with a chilled water coil and fans. Needs water pipes."
+price = 5200
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "crah"
+cooling_w = 40000
+power_w = 1300
+connections = 1
+store_units = 8
+
+[[cooling_unit]]
+id = "crah_100"
+name = "Glacier 100 kW CRAH"
+description = "A large chilled water unit for the floor. Needs water pipes."
+price = 10500
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "crah"
+cooling_w = 100000
+power_w = 3400
+connections = 1
+store_units = 12
+
+[[cooling_unit]]
+id = "chiller_aio_30"
+name = "Boreal 30 kW packaged chiller"
+description = "A chiller with its pump built in, for the yard. Easy to start with, but dearer to run and with no spare pump."
+price = 12500
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "chiller"
+cooling_w = 30000
+power_w = 9800
+pump_w = 30000
+connections = 2
+store_units = 10
+
+[[cooling_unit]]
+id = "chiller_40"
+name = "Boreal 40 kW air cooled chiller"
+description = "Chills water and gives the heat to the air, in the yard. Needs a pump."
+price = 11000
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "chiller"
+cooling_w = 40000
+power_w = 10300
+connections = 3
+store_units = 10
+
+[[cooling_unit]]
+id = "chiller_90"
+name = "Boreal 90 kW air cooled chiller"
+description = "A big chiller for the yard. Needs a pump."
+price = 21000
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "chiller"
+cooling_w = 90000
+power_w = 22800
+connections = 4
+store_units = 16
+
+[[cooling_unit]]
+id = "roof_chiller_40"
+name = "Boreal 40 kW rooftop chiller"
+description = "An air cooled chiller for a roof. The price covers the curb and the crane."
+price = 15500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "chiller"
+cooling_w = 40000
+power_w = 10300
+connections = 3
+roof = true
+store_units = 10
+
+[[cooling_unit]]
+id = "roof_chiller_90"
+name = "Boreal 90 kW rooftop chiller"
+description = "A big air cooled chiller for a roof."
+price = 28500
+lead_hours = 408
+regions = ["base:region/na", "base:region/eu"]
+role = "chiller"
+cooling_w = 90000
+power_w = 22800
+connections = 4
+roof = true
+store_units = 16
+
+[[cooling_unit]]
+id = "wchiller_80"
+name = "Boreal 80 kW water cooled chiller"
+description = "Stands indoors and uses far less power than an air cooled one. Needs a pump and a cooling tower."
+price = 15000
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "water_chiller"
+cooling_w = 80000
+power_w = 12000
+connections = 4
+store_units = 14
+
+[[cooling_unit]]
+id = "wchiller_150"
+name = "Boreal 150 kW water cooled chiller"
+description = "A large indoor chiller. Needs pumps and cooling towers."
+price = 24000
+lead_hours = 408
+regions = ["base:region/na", "base:region/eu"]
+role = "water_chiller"
+cooling_w = 150000
+power_w = 21500
+connections = 4
+store_units = 20
+
+[[cooling_unit]]
+id = "tower_120"
+name = "Cascade 120 kW cooling tower"
+description = "Gets rid of heat by evaporating water. It carries the heat of a water cooled chiller, and on cool days does without one."
+price = 6500
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "tower"
+cooling_w = 120000
+power_w = 2200
+water_ml_per_kwh = 1600
+connections = 3
+store_units = 12
+
+[[cooling_unit]]
+id = "tower_300"
+name = "Cascade 300 kW cooling tower"
+description = "A large cooling tower for the yard."
+price = 12500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "tower"
+cooling_w = 300000
+power_w = 5200
+water_ml_per_kwh = 1600
+connections = 4
+store_units = 18
+
+[[cooling_unit]]
+id = "roof_tower_120"
+name = "Cascade 120 kW rooftop cooling tower"
+description = "A cooling tower for a roof."
+price = 9500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "tower"
+cooling_w = 120000
+power_w = 2200
+water_ml_per_kwh = 1600
+connections = 3
+roof = true
+store_units = 12
+
+[[cooling_unit]]
+id = "roof_tower_300"
+name = "Cascade 300 kW rooftop cooling tower"
+description = "A large cooling tower for a roof."
+price = 17500
+lead_hours = 408
+regions = ["base:region/na", "base:region/eu"]
+role = "tower"
+cooling_w = 300000
+power_w = 5200
+water_ml_per_kwh = 1600
+connections = 4
+roof = true
+store_units = 18
+
+[[cooling_unit]]
+id = "dry_60"
+name = "Zephyr 60 kW dry cooler"
+description = "A radiator with fans on the chilled water loop. While it is cold outside it does the chiller's work for very little power."
+price = 5500
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "dry_cooler"
+cooling_w = 60000
+power_w = 1700
+connections = 2
+store_units = 8
+
+[[cooling_unit]]
+id = "dry_150"
+name = "Zephyr 150 kW dry cooler"
+description = "A large radiator for free cooling."
+price = 11500
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "dry_cooler"
+cooling_w = 150000
+power_w = 4100
+connections = 3
+store_units = 14
+
+[[cooling_unit]]
+id = "roof_dry_60"
+name = "Zephyr 60 kW rooftop dry cooler"
+description = "A free cooling radiator for a roof."
+price = 8200
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "dry_cooler"
+cooling_w = 60000
+power_w = 1700
+connections = 2
+roof = true
+store_units = 8
+
+[[cooling_unit]]
+id = "roof_dry_150"
+name = "Zephyr 150 kW rooftop dry cooler"
+description = "A large free cooling radiator for a roof."
+price = 16500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "dry_cooler"
+cooling_w = 150000
+power_w = 4100
+connections = 3
+roof = true
+store_units = 14
+
+[[cooling_unit]]
+id = "pump_60"
+name = "Torrent 60 kW pump"
+description = "Drives water round a chilled water loop, enough to carry 60 kW of heat. Pipes join at its manifold. A second one is a spare."
+price = 1500
+lead_hours = 72
+regions = ["base:region/na", "base:region/eu"]
+role = "pump"
+power_w = 700
+pump_w = 60000
+connections = 8
+store_units = 3
+
+[[cooling_unit]]
+id = "pump_200"
+name = "Torrent 200 kW pump"
+description = "A large chilled water pump with a manifold."
+price = 3900
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "pump"
+power_w = 2100
+pump_w = 200000
+connections = 10
+store_units = 5
+
+[[cooling_unit]]
+id = "evap_wall"
+name = "Mistral evaporative cooler"
+description = "Draws outside air through wet pads and blows it in through an outside wall. Cheap to run, uses water, and does least on muggy days."
+price = 1400
+lead_hours = 48
+regions = ["base:region/na", "base:region/eu"]
+role = "evaporative"
+power_w = 520
+exchange_w_per_k = 1100
+water_ml_per_kwh = 1500
+store_units = 3
+
+[[cooling_unit]]
+id = "water_tank_5000"
+name = "Reservoir 5,000 litre water tank"
+description = "Keeps water for the towers while the supply is out. Stands in the yard and fills from the water line."
+price = 2400
+lead_hours = 120
+regions = ["base:region/na", "base:region/eu"]
+role = "water_tank"
+tank_litres = 5000
+store_units = 12
+
+[[cooling_unit]]
+id = "water_tank_20000"
+name = "Reservoir 20,000 litre water tank"
+description = "A large water tank for the yard."
+price = 6400
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "water_tank"
+tank_litres = 20000
+store_units = 20

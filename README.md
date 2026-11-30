@@ -254,12 +254,26 @@ the **Cooling** window.
 - Give each fan or unit a circuit from a panel in the Cooling window, along power
   trays. At the Technician level of cooling the lines to a condenser run by
   themselves; otherwise lay **pipe hangers** from the coil to an outside wall.
+  The same goes for water pipes. A unit in the yard is fed along the power
+  trays to an outside wall.
 - Face racks into **cold and hot aisles**, close empty rack spaces with
   **blanking panels**, close off aisles with **curtains** or **panels**, or have
   a CRAC blow through **perforated tiles** in a raised floor.
 - Each walled room is held at a temperature. Technician is automatic; Engineer
   picks cold, colder or coldest; Expert may also set the figure. Colder leaves
   more margin and costs more power.
+- **Chilled water** for bigger rooms: computer room units that take water,
+  chillers (air or water cooled), **cooling towers**, **dry coolers**,
+  **pumps** and tanks, joined by supply and return **pipes**. Chillers, towers
+  and dry coolers can stand on the roof where a roof model is sold. A packaged
+  chiller with its own pump is the easy start; a loop built from parts costs
+  less to run and can have a spare pump. The Cooling window's **Water** tab
+  shows each loop.
+- In cold weather dry coolers and towers cool the water with little power.
+  Towers and **evaporative coolers** use water from a **water connection**
+  (Utilities window), with tanks to ride out an outage.
+- **Heat waves** come in summer, forecast a few days ahead. Cooling without
+  room to spare will not keep up.
 - Power use effectiveness (**PUE**) is shown; you pay for it in the power bill.
 - The levels (Technician, Engineer, Expert) can now be set apart for power,
   cooling, cabling and networking, servers and drives, and business chores.

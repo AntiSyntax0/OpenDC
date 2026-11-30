@@ -481,6 +481,8 @@ pub enum CommandError {
     PortTaken,
     NoSuchPort,
     PortsDoNotMatch,
+    /// A pipe from the way out of one unit to the way back of another.
+    PipesCrossed,
     NeedsModules,
     ModuleDoesNotFit,
     ModuleMismatch,
@@ -619,6 +621,7 @@ impl CommandError {
             Self::PortTaken => "error.port_taken",
             Self::NoSuchPort => "error.no_such_port",
             Self::PortsDoNotMatch => "error.ports_do_not_match",
+            Self::PipesCrossed => "error.pipes_crossed",
             Self::NeedsModules => "error.needs_modules",
             Self::ModuleDoesNotFit => "error.module_does_not_fit",
             Self::ModuleMismatch => "error.module_mismatch",
@@ -793,6 +796,7 @@ impl GameState {
             )
         {
             self.auto_lines(registry);
+            self.auto_pipes(registry);
         }
         if self.level_of(Skill::Cabling) != Complexity::Technician {
             return;
@@ -864,6 +868,31 @@ impl GameState {
                     self.company.cash = self.company.cash.minus(cost);
                     break;
                 }
+            }
+        }
+    }
+
+    /// Joins what is on a chilled water loop with pipes, as the technician
+    /// level of cooling does: both pipes of a pair at once.
+    pub(crate) fn auto_pipes(&mut self, registry: &Registry) {
+        // Each pair joined may make way for another.
+        for _ in 0..64 {
+            let mut joined = false;
+            for specs in self.plant.plan_loop(registry, &self.campus) {
+                let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
+                let when = (self.date(), self.tick());
+                let run = plant.connect(registry, &self.campus, &mut shop, when, &specs);
+                if let Ok(cost) = run
+                    && self.company.can_pay(cost)
+                {
+                    (self.plant, self.shop) = (plant, shop);
+                    self.company.cash = self.company.cash.minus(cost);
+                    joined = true;
+                    break;
+                }
+            }
+            if !joined {
+                return;
             }
         }
     }

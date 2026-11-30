@@ -1,13 +1,15 @@
 //! The cooling window: how warm the site is, the fans and air conditioners,
 //! and the racks they keep cool. Also the heat map over the world.
 
+use std::collections::BTreeMap;
+
 use opendc_data::Registry;
-use opendc_data::defs::CoolingRole;
+use opendc_data::defs::{CoolingRole, Service};
 use opendc_data::geom::Tile;
 use opendc_render::Rgba;
 use opendc_sim::plant::{
-    End, Gear, GearClimate, HeatStage, Kind, LinkSpec, Place, Plant, RoomClimate, RoomPreset,
-    SET_TEMPERATURES, Setpoint, Task, UnitState, room_of, rooms,
+    End, Gear, GearClimate, HeatStage, Job, Kind, LinkSpec, Place, Plant, RoomClimate, RoomPreset,
+    SET_TEMPERATURES, Setpoint, Task, UnitState, derate, room_of, rooms, wet_bulb,
 };
 use opendc_sim::{Command, Complexity, GameState, Skill};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
@@ -16,8 +18,9 @@ use super::column::Column;
 use super::servers::{TALL_ROW, row_colors, tall_row};
 use super::words::{fill, name_of};
 use super::{Action, Hud, Screen, World, utilities};
+use crate::catalog::money as locale_money;
 use crate::gear::{label, label_of, wait_label};
-use crate::locale::{self, temperature};
+use crate::locale::{self, temperature, temperature_rise};
 use crate::scene::Mark;
 use crate::strings::Strings;
 use crate::tools::Tool;
@@ -51,6 +54,7 @@ pub enum Tab {
     Units,
     Racks,
     Rooms,
+    Water,
 }
 
 #[derive(Default)]
@@ -127,6 +131,17 @@ pub fn state_key(state: UnitState) -> &'static str {
         UnitState::Full => "ui.cooling.state.full",
         UnitState::NoPower => "ui.cooling.state.no_power",
         UnitState::NoLines => "ui.cooling.state.no_lines",
+        UnitState::NoFlow => "ui.cooling.state.no_flow",
+        UnitState::NoWater => "ui.cooling.state.no_water",
+        UnitState::Broken => "ui.cooling.state.broken",
+    }
+}
+
+/// The same, for a unit of a role: what is on a water loop waits for pipes.
+pub fn state_key_for(role: CoolingRole, state: UnitState) -> &'static str {
+    match state {
+        UnitState::NoLines if role.on_water_loop() => "ui.cooling.state.no_pipes",
+        state => state_key(state),
     }
 }
 
@@ -159,7 +174,13 @@ pub fn doing(strings: &Strings, role: CoolingRole, climate: GearClimate) -> Stri
 }
 
 /// What a unit is, where it is and whether it works, for lists.
-fn unit_summary(strings: &Strings, game: &GameState, id: u32, gear: &Gear) -> (String, bool) {
+fn unit_summary(
+    registry: &Registry,
+    strings: &Strings,
+    game: &GameState,
+    id: u32,
+    gear: &Gear,
+) -> (String, bool) {
     if gear.place == Place::Store {
         return (strings.get("ui.cooling.in_store"), false);
     }
@@ -170,8 +191,19 @@ fn unit_summary(strings: &Strings, game: &GameState, id: u32, gear: &Gear) -> (S
         };
         return (text, false);
     }
-    let bad = matches!(gear.climate.state, UnitState::NoPower | UnitState::NoLines);
-    (strings.get(state_key(gear.climate.state)), bad)
+    let role = Plant::cooler_of(registry, gear).map(|u| u.role);
+    if role == Some(CoolingRole::WaterTank) {
+        return (strings.get("ui.cooling.state.in_place"), false);
+    }
+    let bad = !matches!(
+        gear.climate.state,
+        UnitState::Idle | UnitState::Working | UnitState::Full
+    );
+    let key = role.map_or_else(
+        || state_key(gear.climate.state),
+        |role| state_key_for(role, gear.climate.state),
+    );
+    (strings.get(key), bad)
 }
 
 impl Hud {
@@ -191,9 +223,7 @@ impl Hud {
         let removed = plant
             .gear()
             .filter(|(_, g)| {
-                g.installed
-                    && Plant::cooler_of(registry, g)
-                        .is_some_and(|u| u.role != CoolingRole::Condenser)
+                g.installed && Plant::cooler_of(registry, g).is_some_and(|u| u.role.moves_air())
             })
             .fold(0u32, |sum, (_, g)| sum.saturating_add(g.climate.cooling_w));
         let pue = power
@@ -207,6 +237,25 @@ impl Hud {
         pass.text(area.x + 2, area.y + 2 + Font::LINE, &text, theme::TEXT);
     }
 
+    /// What is said of a heat wave that has been forecast or is under way.
+    fn heat_wave_line(&self, game: &GameState) -> Option<String> {
+        let today = game.day_number();
+        let wave = game.weather().forecast(today).next()?;
+        let hottest = temperature_rise(wave.extra);
+        Some(if wave.on(today) {
+            let left = (wave.from_day + u64::from(wave.days) - today).to_string();
+            fill(&self.strings, "ui.cooling.wave_now", &[&hottest, &left])
+        } else {
+            let away = (wave.from_day - today).to_string();
+            let days = wave.days.to_string();
+            fill(
+                &self.strings,
+                "ui.cooling.wave_coming",
+                &[&away, &days, &hottest],
+            )
+        })
+    }
+
     pub(super) fn cooling_window(
         &mut self,
         pass: &mut Pass<'_>,
@@ -218,6 +267,11 @@ impl Hud {
         let area = pass.window(Screen::Cooling.id(), &title, theme::TITLE_GREEN);
         self.cooling_summary(pass, world, area);
         let mut top = area.y + 2 + Font::LINE * 2 + 3;
+        if let Some(text) = self.heat_wave_line(world.game) {
+            let text = pass.font().fit(&text, area.w - 4);
+            pass.text(area.x + 2, top - 1, &text, theme::WARNING);
+            top += Font::LINE;
+        }
         if let Some(name) = self.cooling.arrived.clone() {
             // Until it stands somewhere, there is news of the free unit.
             let waiting = world.game.plant().stored().any(|(_, g)| {
@@ -238,11 +292,12 @@ impl Hud {
             (Tab::Units, "ui.cooling.tab.units"),
             (Tab::Racks, "ui.cooling.tab.racks"),
             (Tab::Rooms, "ui.cooling.tab.rooms"),
+            (Tab::Water, "ui.cooling.tab.water"),
         ]
         .into_iter()
         .enumerate()
         {
-            let rect = Rect::new(area.x + i as i32 * 78, top, 76, BUTTON);
+            let rect = Rect::new(area.x + i as i32 * 58, top, 56, BUTTON);
             let text = self.strings.get(key);
             let id = WidgetId("cooling.tab", i as u32);
             if pass.button(id, rect, &text, self.cooling.tab == tab, "") {
@@ -277,6 +332,10 @@ impl Hud {
                 if let Some(id) = chosen {
                     self.cooling_rack(pass, world, details, id, actions);
                 }
+            }
+            Tab::Water => {
+                let whole = Rect::new(area.x, below, area.w, list.h);
+                self.cooling_water(pass, world, whole);
             }
             Tab::Rooms => {
                 let chosen = self.cooling_rooms(pass, world, list);
@@ -319,8 +378,10 @@ impl Hud {
                     label(strings, gear),
                     crate::gear::model(world.registry, gear)
                 );
-                let (under, bad) = unit_summary(strings, world.game, id, gear);
-                let right = if gear.installed {
+                let (under, bad) = unit_summary(world.registry, strings, world.game, id, gear);
+                let tank = Plant::cooler_of(world.registry, gear)
+                    .is_some_and(|u| u.role == CoolingRole::WaterTank);
+                let right = if gear.installed && !tank {
                     strings.with("ui.cooling.kw", &kw(gear.climate.cooling_w))
                 } else {
                     String::new()
@@ -358,12 +419,16 @@ impl Hud {
         let mut column = Column::new(area);
         column.text(pass, &label(strings, gear), theme::HEADING);
         column.text(pass, crate::gear::model(registry, gear), theme::TEXT_SOFT);
-        let (state, bad) = unit_summary(strings, game, id, gear);
+        let (state, bad) = unit_summary(registry, strings, game, id, gear);
         let color = if bad { theme::WARNING } else { theme::TEXT };
         column.text(pass, &state, color);
-        if gear.installed {
+        if unit.role == CoolingRole::WaterTank {
+            let litres = unit.tank_litres.to_string();
+            let text = strings.with("ui.cooling.tank_holds", &litres);
+            column.text(pass, &text, theme::TEXT);
+        } else if gear.installed {
             column.text(pass, &doing(strings, unit.role, gear.climate), theme::TEXT);
-            if unit.role != CoolingRole::Condenser {
+            if unit.role.moves_air() {
                 let text = strings.with("ui.cooling.senses", &temperature(gear.climate.inlet));
                 column.text(pass, &text, theme::TEXT);
             }
@@ -443,7 +508,7 @@ impl Hud {
                             world,
                             widget,
                             text,
-                            spec,
+                            vec![spec],
                             actions,
                         );
                     }
@@ -497,12 +562,48 @@ impl Hud {
                             world,
                             widget,
                             text,
-                            spec,
+                            vec![spec],
                             actions,
                         );
                     }
                 }
             }
+        }
+
+        if unit.role.on_water_loop() {
+            column.gap();
+            self.cooling_pipes(pass, world, &mut column, (id, unit.connections), actions);
+        }
+        if unit.role == CoolingRole::Pump {
+            column.gap();
+            let (state, warn) = super::power::care_state(&self.strings, world, id);
+            let color = if warn {
+                theme::WARNING
+            } else {
+                theme::TEXT_SOFT
+            };
+            column.text(pass, &state, color);
+            let command = Command::OrderUpkeep {
+                gear: id,
+                job: Job::Repair,
+            };
+            if gear.care.faulty && gear.care.known {
+                let quote = world.game.quote(registry, &command);
+                let cost = locale_money(game.upkeep_cost(registry, id, Job::Repair));
+                let text = self.strings.with("ui.cooling.repair_pump", &cost);
+                let tip = quote
+                    .error
+                    .map_or_else(String::new, |e| self.strings.get(e.key()));
+                let widget = WidgetId("cooling.repair", 0);
+                if column.button(pass, widget, &text, quote.error.is_none(), &tip) {
+                    actions.push(Action::Issue(command));
+                }
+            }
+        }
+        let strings = &self.strings;
+        if matches!(unit.role, CoolingRole::Tower | CoolingRole::Evaporative) {
+            let text = strings.get("ui.cooling.uses_water");
+            column.text(pass, &text, theme::TEXT_SOFT);
         }
 
         if unit.role == CoolingRole::Condenser {
@@ -528,6 +629,210 @@ impl Hud {
         if column.button(pass, WidgetId("cooling.move", 0), &text, true, "") {
             actions.push(Action::PickTool(Some(Tool::Move { gear: id, wall })));
             actions.push(Action::Close(Screen::Cooling));
+        }
+    }
+
+    /// The pipes of a unit on a chilled water loop, and those it could have.
+    fn cooling_pipes(
+        &self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        column: &mut Column,
+        (id, connections): (u32, u8),
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let (registry, game) = (world.registry, world.game);
+        let plant = game.plant();
+        let (out, back) = plant.pipe_ports_used(id);
+        let counts = [out.to_string(), back.to_string(), connections.to_string()];
+        let text = fill(
+            strings,
+            "ui.cooling.pipes",
+            &[&counts[0], &counts[1], &counts[2]],
+        );
+        column.text(pass, &text, theme::HEADING);
+        // What it is joined to, with both pipes' numbers.
+        let mut joined: BTreeMap<u32, Vec<(u32, bool, bool)>> = BTreeMap::new();
+        for (number, link) in plant.links() {
+            if let (End::Pipe { gear: a, back, .. }, End::Pipe { gear: b, .. }) = (link.a, link.b)
+                && (a == id || b == id)
+            {
+                let other = if a == id { b } else { a };
+                joined
+                    .entry(other)
+                    .or_default()
+                    .push((number, back, link.works()));
+            }
+        }
+        for (i, (&other, pipes)) in joined.iter().enumerate() {
+            let name = label_of(strings, game, other);
+            let both = [false, true]
+                .iter()
+                .all(|&side| pipes.iter().any(|p| p.1 == side));
+            let sound = pipes.iter().all(|p| p.2);
+            let key = match (both, sound) {
+                (false, _) => "ui.cooling.pipe_one",
+                (true, false) => "ui.cooling.pipe_waiting",
+                (true, true) => "ui.cooling.pipe_both",
+            };
+            column.text(pass, &strings.with(key, &name), theme::TEXT);
+            let text = strings.with("ui.cooling.remove_pipes", &name);
+            let widget = WidgetId("cooling.unpipe", i as u32);
+            if column.button(pass, widget, &text, true, "") {
+                actions.push(Action::Issue(Command::Disconnect {
+                    links: pipes.iter().map(|p| p.0).collect(),
+                }));
+            }
+        }
+        // By hand each pipe is run on its own.
+        let by_hand = game.level_of(Skill::Cooling) != Complexity::Technician;
+        let mut offered = 0;
+        if by_hand {
+            let joints = plant.pipe_joints(false);
+            let half: Vec<u32> = joints
+                .iter()
+                .filter(|&(&(a, b), &pipes)| (a == id || b == id) && pipes != (true, true))
+                .map(|(&(a, b), _)| if a == id { b } else { a })
+                .collect();
+            let partners = half.into_iter().chain(plant.pipe_partners(registry, id));
+            let mut seen = Vec::new();
+            for other in partners {
+                if offered >= OFFERED * 2 || seen.contains(&other) {
+                    continue;
+                }
+                seen.push(other);
+                let has = joints
+                    .get(&(id.min(other), id.max(other)))
+                    .copied()
+                    .unwrap_or_default();
+                let name = label_of(strings, game, other);
+                for (side, there, key) in [
+                    (false, has.0, "ui.cooling.run_pipe_out"),
+                    (true, has.1, "ui.cooling.run_pipe_back"),
+                ] {
+                    if there {
+                        continue;
+                    }
+                    let Some(spec) = plant.pipe_to(registry, id, other, side) else {
+                        continue;
+                    };
+                    let text = strings.with(key, &name);
+                    let widget = WidgetId("cooling.pipe", offered as u32);
+                    connect_button(
+                        pass,
+                        column,
+                        strings,
+                        world,
+                        widget,
+                        text,
+                        vec![spec],
+                        actions,
+                    );
+                    offered += 1;
+                }
+            }
+        } else if joined.is_empty() {
+            for other in plant.pipe_partners(registry, id) {
+                let Some(pair) = plant.pipe_pair(registry, id, other) else {
+                    continue;
+                };
+                let name = label_of(strings, game, other);
+                let text = strings.with("ui.cooling.run_pipes", &name);
+                let widget = WidgetId("cooling.pipe", offered as u32);
+                connect_button(
+                    pass,
+                    column,
+                    strings,
+                    world,
+                    widget,
+                    text,
+                    pair.to_vec(),
+                    actions,
+                );
+                offered += 1;
+                if offered >= OFFERED {
+                    break;
+                }
+            }
+        }
+        if offered == 0 && joined.is_empty() {
+            let text = strings.get("ui.cooling.no_pipe_partner");
+            column.text(pass, &text, theme::TEXT_SOFT);
+        }
+    }
+
+    /// The water: the line, the tanks, the weather ahead and each loop of
+    /// chilled water.
+    fn cooling_water(&mut self, pass: &mut Pass<'_>, world: &World<'_>, area: Rect) {
+        let strings = &self.strings;
+        let (registry, game) = (world.registry, world.game);
+        let plant = game.plant();
+        let mut lines: Vec<(String, Rgba)> = Vec::new();
+        let supply = game.campus().capacity(Service::Water);
+        if supply == 0 {
+            lines.push((strings.get("ui.cooling.no_water_line"), theme::TEXT_SOFT));
+        } else {
+            let text = strings.with("ui.cooling.water_line", &supply.to_string());
+            lines.push((text, theme::TEXT));
+        }
+        let water = plant.water();
+        let held = (water.tank_ml / 1000).to_string();
+        let room = plant.water_capacity(registry).to_string();
+        let text = fill(strings, "ui.cooling.water_tanks", &[&held, &room]);
+        lines.push((text, theme::TEXT));
+        let hourly = (water.used_ml * 60 / 1000).to_string();
+        let text = strings.with("ui.cooling.water_used", &hourly);
+        lines.push((text, theme::TEXT));
+        let outside = game.outside_temperature(registry);
+        let wet = wet_bulb(registry, plant.region(), outside);
+        let text = fill(
+            strings,
+            "ui.cooling.wet_bulb",
+            &[&temperature(outside), &temperature(wet)],
+        );
+        lines.push((text, theme::TEXT_SOFT));
+        let power = game.power_flow(registry);
+        let loops = plant.water_loops(registry, &power, (outside, wet, derate(outside)));
+        if loops.is_empty() {
+            lines.push((strings.get("ui.cooling.no_loops"), theme::TEXT_SOFT));
+        }
+        for (i, found) in loops.iter().enumerate() {
+            let count = [(i + 1).to_string(), found.members.len().to_string()];
+            let text = fill(strings, "ui.cooling.loop", &[&count[0], &count[1]]);
+            lines.push((text, theme::HEADING));
+            let carried: u32 = found
+                .members
+                .iter()
+                .filter_map(|&id| plant.item(id))
+                .filter(|g| {
+                    Plant::cooler_of(registry, g).is_some_and(|u| u.role == CoolingRole::Crah)
+                })
+                .map(|g| g.climate.cooling_w)
+                .sum();
+            let small = |w: u64| kw(u32::try_from(w).unwrap_or(u32::MAX));
+            let text = fill(
+                strings,
+                "ui.cooling.loop_load",
+                &[&kw(carried), &small(found.capacity_w())],
+            );
+            let short = found.capacity_w() < found.asked_w;
+            let color = if short { theme::WARNING } else { theme::TEXT };
+            lines.push((text, color));
+            let text = fill(
+                strings,
+                "ui.cooling.loop_parts",
+                &[
+                    &small(found.pump_w),
+                    &small(found.air_chiller_w + found.water_chiller_w),
+                    &small(found.free_w()),
+                ],
+            );
+            lines.push((text, theme::TEXT_SOFT));
+        }
+        let mut column = Column::new(area.inset(2));
+        for (text, color) in lines {
+            column.text(pass, &text, color);
         }
     }
 
@@ -726,8 +1031,7 @@ impl Hud {
             .gear()
             .filter(|(id, g)| {
                 g.installed
-                    && Plant::cooler_of(registry, g)
-                        .is_some_and(|u| u.role != CoolingRole::Condenser)
+                    && Plant::cooler_of(registry, g).is_some_and(|u| u.role.moves_air())
                     && plant.tile_of(*id).is_some_and(|t| room.contains(&t))
             })
             .map(|(_, g)| label(strings, g))
@@ -810,6 +1114,16 @@ fn placing_key(role: CoolingRole, roof: bool) -> &'static str {
         CoolingRole::Condenser if roof => "ui.cooling.goes.roof",
         CoolingRole::Condenser => "ui.cooling.goes.condenser",
         CoolingRole::Rooftop => "ui.cooling.goes.roof",
+        CoolingRole::Evaporative => "ui.cooling.goes.exhaust_fan",
+        CoolingRole::Chiller | CoolingRole::Tower | CoolingRole::DryCooler if roof => {
+            "ui.cooling.goes.roof"
+        }
+        CoolingRole::Chiller | CoolingRole::Tower | CoolingRole::DryCooler => {
+            "ui.cooling.goes.yard"
+        }
+        CoolingRole::WaterTank => "ui.cooling.goes.yard",
+        CoolingRole::Pump => "ui.cooling.goes.pump",
+        CoolingRole::WaterChiller | CoolingRole::Crah => "ui.cooling.goes.crac",
     }
 }
 
@@ -822,10 +1136,10 @@ fn connect_button(
     world: &World<'_>,
     id: WidgetId,
     text: String,
-    spec: LinkSpec,
+    links: Vec<LinkSpec>,
     actions: &mut Vec<Action>,
 ) {
-    let command = Command::Connect { links: vec![spec] };
+    let command = Command::Connect { links };
     let quote = world.game.quote(world.registry, &command);
     let (text, tip) = match quote.error {
         None => (

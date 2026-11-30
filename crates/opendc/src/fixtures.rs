@@ -254,7 +254,7 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
         let medium = medium_of(registry, &link.cable);
         let carries = match LinkClass::of(medium) {
             LinkClass::Data => TrayCarries::Data,
-            LinkClass::Lines => TrayCarries::Pipe,
+            LinkClass::Lines | LinkClass::Pipe => TrayCarries::Pipe,
             LinkClass::Cord | LinkClass::Feed | LinkClass::Feeder => TrayCarries::Power,
         };
         for (i, &tile) in link.route.iter().enumerate() {

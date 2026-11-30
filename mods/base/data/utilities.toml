@@ -383,3 +383,57 @@ monthly_fee = 5200
 install_days = 14
 uptime_bps = 9998
 handoff = { count = 2, speed_mbps = 100000, port = "qsfp28" }
+
+# Water. Capacity is in litres a minute, and water is paid for by the thousand
+# litres. Only cooling towers and evaporative coolers use it.
+
+[[provider]]
+id = "millbrook"
+name = "Millbrook Water Works"
+description = "The town's water. Dependable, with a meter that never forgets."
+
+[[provider]]
+id = "kettle_creek"
+name = "Kettle Creek Rural Water"
+description = "A small rural main. Cheaper water through older pipes."
+
+[[utility_plan]]
+id = "millbrook_20"
+name = "Commercial water service"
+provider = "base:provider/millbrook"
+service = "water"
+capacity = 20
+install_fee = 2600
+trench_fee = 85
+monthly_fee = 55
+install_days = 6
+express_fee = 1400
+express_days = 3
+uptime_bps = 9995
+m3_price_cents = 420
+
+[[utility_plan]]
+id = "millbrook_80"
+name = "Industrial water service"
+provider = "base:provider/millbrook"
+service = "water"
+capacity = 80
+install_fee = 7800
+trench_fee = 140
+monthly_fee = 210
+install_days = 12
+uptime_bps = 9997
+m3_price_cents = 360
+
+[[utility_plan]]
+id = "kettle_creek_20"
+name = "Rural water connection"
+provider = "base:provider/kettle_creek"
+service = "water"
+capacity = 20
+install_fee = 1500
+trench_fee = 110
+monthly_fee = 30
+install_days = 10
+uptime_bps = 9960
+m3_price_cents = 300

@@ -1,0 +1,106 @@
+# Chilled water in "The back room": two water units indoors, with chillers, a
+# cooling tower, a dry cooler, two pumps and a water tank. Circuits and pipes
+# are run by the technician. Draw it with:
+#
+#   opendc --start base:start/starter_room --commands docs/examples/water.toml
+
+[[command]]
+TakeLoan = { amount = 9000000 }
+
+[[command]]
+LayShelving = { tiles = [[19,32],[20,32],[21,32],[22,32],[23,32],[24,32],[25,32]], kind = "base:shelving/steel" }
+
+[[command]]
+LayTrays = { kind = "base:tray/power_overhead", tiles = [[21,29],[22,29],[23,29],[24,29],[25,29],[26,29],[27,29],[27,30],[27,31],[27,32],[27,33],[27,34],[27,35],[26,35],[25,35]] }
+
+[[command]]
+wait = 1440
+
+[[command]]
+OrderHookup = { plan = "base:utility_plan/millbrook_20", edge = { x = 24, y = 37, axis = "x" }, express = false }
+
+[[command]]
+OrderParts = { part = "base:panel/na_100", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/crah_40", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/crah_40", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/wchiller_80", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/pump_60", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/tower_120", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/dry_60", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/chiller_40", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/water_tank_5000", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+OrderParts = { part = "base:cooling_unit/pump_60", length_m = 0, count = 1 }
+
+[[command]]
+wait = 30240
+
+[[command]]
+SetLevel = { skill = "Power", level = "Technician" }
+
+[[command]]
+SetLevel = { skill = "Cooling", level = "Technician" }
+
+[[command]]
+SetLevel = { skill = "Cabling", level = "Technician" }
+
+[[command]]
+Install = { items = [
+  { gear = 1, place = { Wall = { tile = [21,29], side = "NegY" } } },
+  { gear = 2, place = { Floor = { tile = [27,33], facing = "PosY" } } },
+  { gear = 3, place = { Floor = { tile = [27,35], facing = "PosY" } } },
+  { gear = 4, place = { Floor = { tile = [25,35], facing = "PosY" } } },
+  { gear = 5, place = { Floor = { tile = [27,31], facing = "PosY" } } },
+  { gear = 6, place = { Yard = { tile = [21,27], facing = "PosY" } } },
+  { gear = 7, place = { Yard = { tile = [23,27], facing = "PosY" } } },
+  { gear = 8, place = { Yard = { tile = [25,27], facing = "PosY" } } },
+  { gear = 9, place = { Yard = { tile = [27,27], facing = "PosY" } } },
+  { gear = 10, place = { Yard = { tile = [29,29], facing = "PosY" } } }
+] }
+
+[[command]]
+wait = 28800

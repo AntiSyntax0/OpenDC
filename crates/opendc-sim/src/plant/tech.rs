@@ -145,12 +145,19 @@ impl Plant {
                         .get(part)
                         .map_or(INSTALL_MINUTES_PANEL, |u| match u.spec.item.role {
                             CoolingRole::ExhaustFan => INSTALL_MINUTES_DEVICE,
-                            CoolingRole::WallUnit | CoolingRole::IndoorUnit => {
-                                INSTALL_MINUTES_PANEL
-                            }
-                            CoolingRole::Crac | CoolingRole::Condenser | CoolingRole::Rooftop => {
-                                INSTALL_MINUTES_YARD
-                            }
+                            CoolingRole::WallUnit
+                            | CoolingRole::IndoorUnit
+                            | CoolingRole::Evaporative => INSTALL_MINUTES_PANEL,
+                            CoolingRole::Crac
+                            | CoolingRole::Condenser
+                            | CoolingRole::Rooftop
+                            | CoolingRole::Chiller
+                            | CoolingRole::WaterChiller
+                            | CoolingRole::Tower
+                            | CoolingRole::DryCooler
+                            | CoolingRole::Pump
+                            | CoolingRole::Crah
+                            | CoolingRole::WaterTank => INSTALL_MINUTES_YARD,
                         })
                 }
                 _ => INSTALL_MINUTES_DEVICE,
@@ -162,7 +169,9 @@ impl Plant {
                     .and_then(|l| registry.cable.get(&l.cable))
                     .map(|c| super::LinkClass::of(c.spec.item.medium));
                 match medium {
-                    Some(super::LinkClass::Feed | super::LinkClass::Feeder) => FEED_MINUTES,
+                    Some(
+                        super::LinkClass::Feed | super::LinkClass::Feeder | super::LinkClass::Pipe,
+                    ) => FEED_MINUTES,
                     Some(super::LinkClass::Cord) => CORD_MINUTES,
                     _ => CABLE_MINUTES,
                 }

@@ -55,7 +55,7 @@ choice! {
 }
 choice! {
     /// What a utility connection brings in.
-    pub enum Service { Power, Internet, }
+    pub enum Service { Power, Internet, Water, }
 }
 choice! {
     /// What a cable tray holds. Power and data cables are kept apart.
@@ -71,7 +71,7 @@ choice! {
     /// What a cable is made for. `Copper`, `Dac`, `Multimode` and
     /// `Singlemode` carry data, a `Cord` joins a device to a PDU outlet and a
     /// `Feed` joins a breaker to a PDU.
-    pub enum Medium { Copper, Dac, Multimode, Singlemode, Cord, Feed, Feeder, Refrigerant, }
+    pub enum Medium { Copper, Dac, Multimode, Singlemode, Cord, Feed, Feeder, Refrigerant, Pipe, }
 }
 
 spec! {
@@ -587,6 +587,14 @@ pub struct Weather {
     pub month_tenths: [i16; 12],
     /// How far the warmest and coldest hours of a day are from its mean.
     pub swing_tenths: u16,
+    /// How far the wet bulb temperature is below the air's on a warm day,
+    /// which is as cool as evaporating water can make anything.
+    #[serde(default = "usual_wet_bulb")]
+    pub wet_bulb_below_tenths: u16,
+}
+
+const fn usual_wet_bulb() -> u16 {
+    55
 }
 
 impl Default for Weather {
@@ -594,6 +602,7 @@ impl Default for Weather {
         Self {
             month_tenths: [20, 30, 70, 110, 150, 190, 210, 210, 170, 120, 70, 30],
             swing_tenths: 40,
+            wet_bulb_below_tenths: usual_wet_bulb(),
         }
     }
 }
@@ -607,13 +616,24 @@ choice! {
         Crac,
         Condenser,
         Rooftop,
+        Chiller,
+        WaterChiller,
+        Tower,
+        DryCooler,
+        Pump,
+        Crah,
+        Evaporative,
+        WaterTank,
     }
 }
 
 impl CoolingRole {
     /// Whether it hangs on a wall.
     pub const fn hangs(self) -> bool {
-        matches!(self, Self::ExhaustFan | Self::WallUnit | Self::IndoorUnit)
+        matches!(
+            self,
+            Self::ExhaustFan | Self::WallUnit | Self::IndoorUnit | Self::Evaporative
+        )
     }
 
     /// What it is called in data files.
@@ -625,13 +645,48 @@ impl CoolingRole {
             Self::Crac => "crac",
             Self::Condenser => "condenser",
             Self::Rooftop => "rooftop",
+            Self::Chiller => "chiller",
+            Self::WaterChiller => "water_chiller",
+            Self::Tower => "tower",
+            Self::DryCooler => "dry_cooler",
+            Self::Pump => "pump",
+            Self::Crah => "crah",
+            Self::Evaporative => "evaporative",
+            Self::WaterTank => "water_tank",
         }
     }
 
     /// Whether it takes a circuit of its own from a panel. A condenser is
     /// powered along its lines by the unit it serves.
     pub const fn takes_power(self) -> bool {
-        !matches!(self, Self::Condenser)
+        !matches!(self, Self::Condenser | Self::WaterTank)
+    }
+
+    /// Whether it takes heat out of the air of a room, or blows it out.
+    pub const fn moves_air(self) -> bool {
+        matches!(
+            self,
+            Self::ExhaustFan
+                | Self::WallUnit
+                | Self::IndoorUnit
+                | Self::Crac
+                | Self::Rooftop
+                | Self::Crah
+                | Self::Evaporative
+        )
+    }
+
+    /// Whether it is part of a chilled water loop, joined by pipes.
+    pub const fn on_water_loop(self) -> bool {
+        matches!(
+            self,
+            Self::Chiller
+                | Self::WaterChiller
+                | Self::Tower
+                | Self::DryCooler
+                | Self::Pump
+                | Self::Crah
+        )
     }
 
     /// Whether lines join it to a condenser.
@@ -663,6 +718,20 @@ spec! {
         /// Made to stand on a roof, over a room, and nowhere else.
         #[serde(default)]
         pub roof: bool,
+        /// The heat a pump, or the pump built into a chiller, can carry round
+        /// a chilled water loop, in watts.
+        #[serde(default)]
+        pub pump_w: u32,
+        /// How many pairs of water pipes can be joined to it.
+        #[serde(default)]
+        pub connections: u8,
+        /// The water it evaporates for each kilowatt hour of heat it gets rid
+        /// of, in millilitres.
+        #[serde(default)]
+        pub water_ml_per_kwh: u32,
+        /// What a water tank holds, in litres.
+        #[serde(default)]
+        pub tank_litres: u32,
         /// The unit given free to companies saved before there was cooling.
         #[serde(default)]
         pub starter: bool,
@@ -798,6 +867,10 @@ spec! {
         /// transformer.
         #[serde(default)]
         pub needs_transformer: bool,
+        /// Water only: the price of a thousand litres, in hundredths of a
+        /// currency unit.
+        #[serde(default)]
+        pub m3_price_cents: u32,
         /// The port an internet line is handed over on. Without one it is a
         /// copper gigabit port.
         #[serde(default)]

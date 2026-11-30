@@ -19,7 +19,7 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 17] = [
+const LINES: [Line; 18] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
@@ -38,6 +38,7 @@ const LINES: [Line; 17] = [
     ("bounced", |l| l.bounced, false),
     ("fuel", |l| l.fuel, false),
     ("upkeep", |l| l.upkeep, false),
+    ("water", |l| l.water, false),
 ];
 
 fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
@@ -69,6 +70,11 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::FanFailed => ("fan_failed", theme::WARNING),
         Event::PartReplaced => ("part_replaced", theme::MONEY),
         Event::HardwareArrives => ("hardware_arrives", theme::HEADING),
+        Event::HeatWaveForecast => ("heat_wave_forecast", theme::WARNING),
+        Event::HeatWaveBegins => ("heat_wave_begins", theme::WARNING),
+        Event::HeatWaveEnds => ("heat_wave_ends", theme::TEXT),
+        Event::WaterFailed => ("water_failed", theme::WARNING),
+        Event::WaterBack => ("water_back", theme::MONEY),
         Event::Rebuilt => ("rebuilt", theme::MONEY),
         Event::Restored => ("restored", theme::WARNING),
         Event::DataLost => ("data_lost", theme::WARNING),

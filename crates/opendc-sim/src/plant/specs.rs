@@ -42,6 +42,8 @@ pub enum LinkClass {
     Feeder,
     /// Refrigerant lines between an indoor unit and its condenser.
     Lines,
+    /// A water pipe between two units of a chilled water loop.
+    Pipe,
 }
 
 impl LinkClass {
@@ -53,6 +55,7 @@ impl LinkClass {
             Medium::Feed => Self::Feed,
             Medium::Feeder => Self::Feeder,
             Medium::Refrigerant => Self::Lines,
+            Medium::Pipe => Self::Pipe,
         }
     }
 }

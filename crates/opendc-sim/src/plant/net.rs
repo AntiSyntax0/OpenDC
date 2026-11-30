@@ -77,7 +77,7 @@ fn fits_ports(registry: &Registry, cable: &Cable, modules: &[Id], ports: [Device
         Medium::Multimode | Medium::Singlemode => {
             modules.len() == 2 && modules.iter().zip(ports).all(|(m, p)| fit(m, p))
         }
-        Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant => true,
+        Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant | Medium::Pipe => true,
     }
 }
 
@@ -112,7 +112,9 @@ impl Plant {
                 .and_then(|m| registry.transceiver.get(m))
                 .map(|t| t.spec.item.speed_mbps)
                 .filter(|&s| s <= ports),
-            Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant => None,
+            Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant | Medium::Pipe => {
+                None
+            }
         }
     }
 
