@@ -1737,10 +1737,190 @@ height = 50
 anchor = [22, 23]
 
 [[sprite]]
-id = "led"
+id = "cool_in_row_0"
 image = "base:image/equipment"
 x = 467
 y = 535
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_in_row_1"
+image = "base:image/equipment"
+x = 0
+y = 596
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_in_row_2"
+image = "base:image/equipment"
+x = 39
+y = 596
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_in_row_3"
+image = "base:image/equipment"
+x = 78
+y = 596
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_in_row_water_0"
+image = "base:image/equipment"
+x = 117
+y = 596
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_in_row_water_1"
+image = "base:image/equipment"
+x = 156
+y = 596
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_in_row_water_2"
+image = "base:image/equipment"
+x = 195
+y = 596
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_in_row_water_3"
+image = "base:image/equipment"
+x = 234
+y = 596
+width = 38
+height = 58
+anchor = [19, 33]
+
+[[sprite]]
+id = "cool_cdu_0"
+image = "base:image/equipment"
+x = 273
+y = 596
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "cool_cdu_1"
+image = "base:image/equipment"
+x = 316
+y = 596
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "cool_cdu_2"
+image = "base:image/equipment"
+x = 359
+y = 596
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "cool_cdu_3"
+image = "base:image/equipment"
+x = 402
+y = 596
+width = 42
+height = 52
+anchor = [21, 25]
+
+[[sprite]]
+id = "cool_humidifier_0"
+image = "base:image/equipment"
+x = 445
+y = 596
+width = 26
+height = 32
+anchor = [13, 9]
+
+[[sprite]]
+id = "cool_humidifier_1"
+image = "base:image/equipment"
+x = 472
+y = 596
+width = 26
+height = 32
+anchor = [13, 9]
+
+[[sprite]]
+id = "cool_humidifier_2"
+image = "base:image/equipment"
+x = 0
+y = 655
+width = 26
+height = 32
+anchor = [13, 9]
+
+[[sprite]]
+id = "cool_humidifier_3"
+image = "base:image/equipment"
+x = 27
+y = 655
+width = 26
+height = 32
+anchor = [13, 9]
+
+[[sprite]]
+id = "cool_dehumidifier_0"
+image = "base:image/equipment"
+x = 54
+y = 655
+width = 28
+height = 36
+anchor = [14, 13]
+
+[[sprite]]
+id = "cool_dehumidifier_1"
+image = "base:image/equipment"
+x = 83
+y = 655
+width = 28
+height = 36
+anchor = [14, 13]
+
+[[sprite]]
+id = "cool_dehumidifier_2"
+image = "base:image/equipment"
+x = 112
+y = 655
+width = 28
+height = 36
+anchor = [14, 13]
+
+[[sprite]]
+id = "cool_dehumidifier_3"
+image = "base:image/equipment"
+x = 141
+y = 655
+width = 28
+height = 36
+anchor = [14, 13]
+
+[[sprite]]
+id = "led"
+image = "base:image/equipment"
+x = 170
+y = 655
 width = 1
 height = 1
 anchor = [0, 0]

@@ -547,3 +547,15 @@ overage_tb_cents = 600
 overage_kwh_cents = 28
 upgrades = { watts_100_cents = 1500, traffic_tb_cents = 300 }
 addons = [{ addon = "base:addon/extra_ip", price_cents = 500 }, { addon = "base:addon/ddos", price_cents = 900 }, { addon = "base:addon/remote_hands", price_cents = 2000 }]
+
+[[plan_template]]
+id = "dedicated_extreme"
+name = "Dedicated Extreme"
+product = "dedicated"
+size = { cores = 128, memory_gb = 512, ssd_gb = 3840, port_mbps = 10000, traffic_gb = 20000 }
+price_cents = 249000
+setup_cents = 25000
+overage_tb_cents = 400
+upgrades = { memory_gb_cents = 200, ssd_100gb_cents = 450, hdd_100gb_cents = 70, traffic_tb_cents = 250 }
+addons = [{ addon = "base:addon/backups", price_cents = 600 }, { addon = "base:addon/extra_ip", price_cents = 500 }, { addon = "base:addon/ddos", price_cents = 900 }, { addon = "base:addon/managed", price_cents = 2500 }, { addon = "base:addon/priority", price_cents = 1200 }]
+

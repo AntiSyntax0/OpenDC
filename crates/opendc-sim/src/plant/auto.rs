@@ -468,7 +468,9 @@ impl Plant {
     pub fn pipe_pair(&self, registry: &Registry, a: u32, b: u32) -> Option<[LinkSpec; 2]> {
         let pipe = water_pipe(registry)?;
         let free = |gear: u32, back: bool| {
-            let unit = self.item(gear).and_then(|g| Self::cooler_of(registry, g))?;
+            let unit = self
+                .item(gear)
+                .and_then(|g| Self::water_unit(registry, g))?;
             (0..unit.connections)
                 .map(|port| End::Pipe { gear, port, back })
                 .find(|&end| self.port_free(end))
@@ -481,7 +483,9 @@ impl Plant {
     pub fn pipe_to(&self, registry: &Registry, a: u32, b: u32, back: bool) -> Option<LinkSpec> {
         let pipe = water_pipe(registry)?;
         let free = |gear: u32| {
-            let unit = self.item(gear).and_then(|g| Self::cooler_of(registry, g))?;
+            let unit = self
+                .item(gear)
+                .and_then(|g| Self::water_unit(registry, g))?;
             (0..unit.connections)
                 .map(|port| End::Pipe { gear, port, back })
                 .find(|&end| self.port_free(end))
@@ -494,7 +498,7 @@ impl Plant {
         self.gear()
             .filter(|(_, g)| g.place != Place::Store)
             .filter_map(|(id, g)| {
-                let unit = Self::cooler_of(registry, g).filter(|u| u.role.on_water_loop())?;
+                let unit = Self::water_unit(registry, g)?;
                 Some((id, unit.role, unit.pump_w))
             })
             .collect()
@@ -507,16 +511,25 @@ impl Plant {
             return Vec::new();
         };
         let joints = self.pipe_joints(false);
+        let Some(own) = self
+            .item(unit)
+            .and_then(|g| Self::water_unit(registry, g))
+            .map(|u| u.role)
+        else {
+            return Vec::new();
+        };
         let mut found: Vec<(u8, u32, u32)> = self
             .water_units(registry)
             .into_iter()
-            .filter(|&(id, ..)| id != unit)
+            .filter(|&(id, role, _)| id != unit && super::liquid::may_be_piped(own, role))
             .filter(|&(id, ..)| joints.get(&(id.min(unit), id.max(unit))) != Some(&(true, true)))
             .map(|(id, role, _)| {
                 let rank = match role {
                     CoolingRole::Pump => 0,
                     CoolingRole::Chiller | CoolingRole::WaterChiller => 1,
                     CoolingRole::Tower | CoolingRole::DryCooler => 2,
+                    // A manifold's hoses go nowhere else.
+                    CoolingRole::Cdu if own == CoolingRole::Manifold => 0,
                     _ => 3,
                 };
                 let walk = self
@@ -548,6 +561,8 @@ impl Plant {
             CoolingRole::Chiller | CoolingRole::WaterChiller => 1,
             CoolingRole::Tower => 2,
             CoolingRole::DryCooler => 3,
+            // Manifolds wait for their coolant units to be on the loop.
+            CoolingRole::Manifold => 5,
             _ => 4,
         };
         let mut waiting: Vec<(u8, u32, CoolingRole)> = units
@@ -561,10 +576,11 @@ impl Plant {
             for partner in self.pipe_partners(registry, id) {
                 // With no loop yet, any two make a start. A CRAH unit waits
                 // for one that has a pump.
+                let waits = role.uses_chilled_water() || role == CoolingRole::Manifold;
                 let joins = if main.is_empty() {
-                    role != CoolingRole::Crah || pumps(partner)
+                    !waits || pumps(partner)
                 } else {
-                    main.contains(&partner) && (role != CoolingRole::Crah || main_pumps)
+                    main.contains(&partner) && (!waits || main_pumps)
                 };
                 if joins
                     && let Some(pair) = self.pipe_pair(registry, id, partner)

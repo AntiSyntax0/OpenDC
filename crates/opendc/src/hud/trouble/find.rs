@@ -216,14 +216,21 @@ fn heat(list: &mut List<'_>, power: &PowerFlow) {
         };
         hot = true;
         let air = crate::locale::temperature(climate.inlet);
-        let text = strings.with(crate::hud::cooling::stage_key(climate.stage), &air);
+        let text = if climate.dry_plate {
+            strings.get("ui.problem.dry_plate")
+        } else {
+            strings.with(crate::hud::cooling::stage_key(climate.stage), &air)
+        };
         list.gear(level, id, text);
     }
     for (id, gear) in plant.gear() {
         if !gear.installed {
             continue;
         }
-        let Some(role) = Plant::cooler_of(world.registry, gear).map(|u| u.role) else {
+        // A rack counts for what is fitted to it.
+        let unit = Plant::cooler_of(world.registry, gear)
+            .or_else(|| Plant::water_unit(world.registry, gear));
+        let Some(role) = unit.map(|u| u.role) else {
             continue;
         };
         let unfed = role.takes_power() && plant.link_at(End::Input { pdu: id }).is_none();
@@ -243,16 +250,17 @@ fn heat(list: &mut List<'_>, power: &PowerFlow) {
             _ if unfed => (Level::Warning, "ui.cooling.no_circuit"),
             UnitState::NoPower => (Level::Broken, "ui.cooling.state.no_power"),
             UnitState::NoLines => {
-                let piped =
-                    Plant::cooler_of(world.registry, gear).is_some_and(|u| u.role.on_water_loop());
-                let key = if piped {
+                let key = if role.on_water_loop() {
                     "ui.cooling.state.no_pipes"
                 } else {
                     "ui.cooling.state.no_lines"
                 };
                 (Level::Warning, key)
             }
-            UnitState::NoFlow => (Level::Warning, "ui.cooling.state.no_flow"),
+            UnitState::NoFlow => {
+                let key = crate::hud::cooling::state_key_for(role, UnitState::NoFlow);
+                (Level::Warning, key)
+            }
             UnitState::NoWater => (Level::Broken, "ui.cooling.state.no_water"),
             UnitState::Broken => (Level::Broken, "ui.cooling.state.broken"),
             // Flat out is no trouble while it is enough.

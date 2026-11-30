@@ -8,8 +8,9 @@ use opendc_data::defs::{CoolingRole, Service};
 use opendc_data::geom::Tile;
 use opendc_render::Rgba;
 use opendc_sim::plant::{
-    End, Gear, GearClimate, HeatStage, Job, Kind, LinkSpec, Place, Plant, RoomClimate, RoomPreset,
-    SET_TEMPERATURES, Setpoint, Task, UnitState, derate, room_of, rooms, wet_bulb,
+    End, Gear, GearClimate, HARMLESS_DAMP, HeatStage, Job, Kind, LinkSpec, Place, Plant,
+    RoomClimate, RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, Task, UnitState, derate,
+    room_of, rooms, wet_bulb,
 };
 use opendc_sim::{Command, Complexity, GameState, Skill};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
@@ -85,6 +86,12 @@ impl CoolingState {
         self.tab = Tab::Units;
         self.unit = Some(unit);
     }
+
+    /// For tests: looks at a rack.
+    #[cfg(test)]
+    pub fn show_rack(&mut self, rack: u32) {
+        self.rack = Some(rack);
+    }
 }
 
 fn heat_color(milli: i32) -> Rgba {
@@ -140,6 +147,8 @@ pub fn state_key(state: UnitState) -> &'static str {
 /// The same, for a unit of a role: what is on a water loop waits for pipes.
 pub fn state_key_for(role: CoolingRole, state: UnitState) -> &'static str {
     match state {
+        // A manifold waits for its coolant unit.
+        UnitState::NoFlow if role == CoolingRole::Manifold => "ui.cooling.state.no_coolant",
         UnitState::NoLines if role.on_water_loop() => "ui.cooling.state.no_pipes",
         state => state_key(state),
     }
@@ -159,6 +168,13 @@ pub fn hundredths(value: u32) -> String {
 /// What an installed fan or unit is doing.
 pub fn doing(strings: &Strings, role: CoolingRole, climate: GearClimate) -> String {
     let cooling = kw(climate.cooling_w);
+    if moves_moisture(role) {
+        return fill(
+            strings,
+            "ui.cooling.doing_damp",
+            &[&climate.draw_w.to_string(), &climate.load.to_string()],
+        );
+    }
     if role == CoolingRole::Condenser {
         return strings.with("ui.cooling.gives_off", &cooling);
     }
@@ -171,6 +187,22 @@ pub fn doing(strings: &Strings, role: CoolingRole, climate: GearClimate) -> Stri
             &climate.load.to_string(),
         ],
     )
+}
+
+/// Whether a unit only adds moisture to the air or takes it out.
+fn moves_moisture(role: CoolingRole) -> bool {
+    matches!(role, CoolingRole::Humidifier | CoolingRole::Dehumidifier)
+}
+
+/// Whether what a unit carries off counts as heat removed.
+fn removes_heat(role: CoolingRole) -> bool {
+    role.moves_air() || matches!(role, CoolingRole::Cdu | CoolingRole::RearDoor)
+}
+
+/// A room's humidity, in tenths of a percent.
+fn room_damp(plant: &Plant, room: &[Tile]) -> u16 {
+    let sum: u32 = room.iter().map(|&t| u32::from(plant.damp_at(t))).sum();
+    (sum / room.len().max(1) as u32) as u16
 }
 
 /// What a unit is, where it is and whether it works, for lists.
@@ -223,7 +255,8 @@ impl Hud {
         let removed = plant
             .gear()
             .filter(|(_, g)| {
-                g.installed && Plant::cooler_of(registry, g).is_some_and(|u| u.role.moves_air())
+                let unit = Plant::cooler_of(registry, g).or(Plant::water_unit(registry, g));
+                g.installed && unit.is_some_and(|u| removes_heat(u.role))
             })
             .fold(0u32, |sum, (_, g)| sum.saturating_add(g.climate.cooling_w));
         let pue = power
@@ -379,9 +412,9 @@ impl Hud {
                     crate::gear::model(world.registry, gear)
                 );
                 let (under, bad) = unit_summary(world.registry, strings, world.game, id, gear);
-                let tank = Plant::cooler_of(world.registry, gear)
-                    .is_some_and(|u| u.role == CoolingRole::WaterTank);
-                let right = if gear.installed && !tank {
+                let carries_none = Plant::cooler_of(world.registry, gear)
+                    .is_some_and(|u| u.role == CoolingRole::WaterTank || moves_moisture(u.role));
+                let right = if gear.installed && !carries_none {
                     strings.with("ui.cooling.kw", &kw(gear.climate.cooling_w))
                 } else {
                     String::new()
@@ -806,7 +839,7 @@ impl Hud {
                 .iter()
                 .filter_map(|&id| plant.item(id))
                 .filter(|g| {
-                    Plant::cooler_of(registry, g).is_some_and(|u| u.role == CoolingRole::Crah)
+                    Plant::water_unit(registry, g).is_some_and(|u| u.role.uses_chilled_water())
                 })
                 .map(|g| g.climate.cooling_w)
                 .sum();
@@ -947,10 +980,90 @@ impl Hud {
             .collect();
         for (number, machine) in machines {
             let climate = machine.climate;
+            let name = label_of(strings, game, number);
+            if climate.dry_plate {
+                let text = strings.with("ui.cooling.dry_plate", &name);
+                column.text(pass, &text, theme::WARNING);
+                continue;
+            }
             let air = strings.with(stage_key(climate.stage), &temperature(climate.inlet));
-            let text = format!("{}: {air}", label_of(strings, game, number));
+            let text = format!("{name}: {air}");
             column.text(pass, &text, stage_color(climate.stage));
         }
+        column.gap();
+        self.rack_water(pass, world, &mut column, (id, gear), actions);
+    }
+
+    /// A rack's manifold or rear door, with its pipes, or those it could
+    /// have.
+    fn rack_water(
+        &self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        column: &mut Column,
+        (id, gear): (u32, &Gear),
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let (registry, game) = (world.registry, world.game);
+        let fitted = gear.fitting.as_ref().and_then(|part| {
+            let unit = &registry.cooling_unit.get(part)?.spec.item;
+            Some((part, unit))
+        });
+        let Some((part, unit)) = fitted else {
+            let text = strings.get("ui.cooling.rack_water_about");
+            column.text(pass, &text, theme::TEXT_SOFT);
+            let region = game.plant().region();
+            let offered = registry
+                .cooling_unit
+                .iter()
+                .filter(|(_, e)| {
+                    e.spec.item.role.fits_a_rack() && e.spec.item.regions.contains(region)
+                })
+                .map(|(part, _)| part);
+            for (i, part) in offered.enumerate() {
+                let command = Command::SetRackWater {
+                    rack: id,
+                    part: Some(part.clone()),
+                };
+                let quote = game.quote(registry, &command);
+                let cost = utilities::charge(strings, quote.cost);
+                let name = name_of(registry, part);
+                let text = fill(strings, "ui.cooling.fit", &[name, &cost]);
+                let tip = quote
+                    .error
+                    .map_or_else(String::new, |e| strings.get(e.key()));
+                let widget = WidgetId("cooling.fit", i as u32);
+                if column.button(pass, widget, &text, quote.error.is_none(), &tip) {
+                    actions.push(Action::Issue(command));
+                }
+            }
+            return;
+        };
+        column.text(pass, name_of(registry, part), theme::HEADING);
+        let state = gear.climate.state;
+        let bad = !matches!(
+            state,
+            UnitState::Idle | UnitState::Working | UnitState::Full
+        );
+        let color = if bad { theme::WARNING } else { theme::TEXT };
+        let text = strings.get(state_key_for(unit.role, state));
+        column.text(pass, &text, color);
+        if unit.role == CoolingRole::RearDoor {
+            column.text(pass, &doing(strings, unit.role, gear.climate), theme::TEXT);
+        }
+        let command = Command::SetRackWater {
+            rack: id,
+            part: None,
+        };
+        let error = game.quote(registry, &command).error;
+        let tip = error.map_or_else(String::new, |e| strings.get(e.key()));
+        let text = strings.get("ui.cooling.unfit");
+        let widget = WidgetId("cooling.unfit", 0);
+        if column.button(pass, widget, &text, error.is_none(), &tip) {
+            actions.push(Action::Issue(command));
+        }
+        self.cooling_pipes(pass, world, column, (id, unit.connections), actions);
     }
 }
 
@@ -992,8 +1105,8 @@ impl Hud {
                 );
                 let air = room.iter().map(|&t| plant.air_at(t)).max();
                 let right = air.map_or_else(String::new, temperature);
-                let set = plant.setpoint(room, level).temperature;
-                let under = strings.with("ui.cooling.held_at", &temperature(set));
+                let set = plant.setpoint(room, level);
+                let under = held_at(strings, set);
                 tall_row(pass, row, row_colors(i == at), [&name, &right], &under);
             },
         );
@@ -1027,12 +1140,30 @@ impl Hud {
             &[&temperature(mean), &temperature(warmest)],
         );
         column.text(pass, &text, theme::TEXT);
+        let damp = room_damp(plant, room);
+        let key = if damp < *HARMLESS_DAMP.start() {
+            "ui.cooling.room_dry"
+        } else if damp > *HARMLESS_DAMP.end() {
+            "ui.cooling.room_damp"
+        } else {
+            "ui.cooling.room_humidity"
+        };
+        let color = if HARMLESS_DAMP.contains(&damp) {
+            theme::TEXT
+        } else {
+            theme::WARNING
+        };
+        let text = strings.with(key, &((damp + 5) / 10).to_string());
+        column.text(pass, &text, color);
+        let mut holds_damp = false;
         let cooling: Vec<String> = plant
             .gear()
-            .filter(|(id, g)| {
-                g.installed
-                    && Plant::cooler_of(registry, g).is_some_and(|u| u.role.moves_air())
-                    && plant.tile_of(*id).is_some_and(|t| room.contains(&t))
+            .filter(|(id, g)| g.installed && plant.tile_of(*id).is_some_and(|t| room.contains(&t)))
+            .filter(|(_, g)| {
+                Plant::cooler_of(registry, g).is_some_and(|u| {
+                    holds_damp |= u.humidity_points > 0;
+                    u.role.moves_air() || u.humidity_points > 0
+                })
             })
             .map(|(_, g)| label(strings, g))
             .collect();
@@ -1047,16 +1178,18 @@ impl Hud {
 
         let level = game.level_of(Skill::Cooling);
         let set = plant.setpoint(room, level);
-        let text = strings.with("ui.cooling.held_at", &temperature(set.temperature));
-        column.text(pass, &text, theme::HEADING);
+        column.text(pass, &held_at(strings, set), theme::HEADING);
         if level == Complexity::Technician {
             let text = strings.get("ui.cooling.set_automatic");
             column.text(pass, &text, theme::TEXT_SOFT);
             return;
         }
-        let text = strings.get("ui.cooling.set_about");
-        column.text(pass, &text, theme::TEXT_SOFT);
-        column.gap();
+        let key = if holds_damp {
+            "ui.cooling.set_about"
+        } else {
+            "ui.cooling.nothing_holds_damp"
+        };
+        column.text(pass, &strings.get(key), theme::TEXT_SOFT);
         let chosen = plant.room_climate(room);
         let mut choose = |climate: RoomClimate| {
             actions.push(Action::Issue(Command::SetRoomClimate {
@@ -1070,8 +1203,13 @@ impl Hud {
                 (_, Some(c)) => c == RoomClimate::Preset(preset),
                 (_, None) => false,
             };
-            let at = temperature(preset.setpoint().temperature);
-            let text = strings.with(preset_key(preset), &at);
+            let to = preset.setpoint();
+            let at = temperature(to.temperature);
+            let text = fill(
+                strings,
+                preset_key(preset),
+                &[&at, &to.humidity.to_string()],
+            );
             let widget = WidgetId("cooling.preset", i as u32);
             if column.toggle(pass, widget, &text, on) && !on {
                 choose(RoomClimate::Preset(preset));
@@ -1080,20 +1218,35 @@ impl Hud {
         if level != Complexity::Expert {
             return;
         }
-        column.gap();
         let steps = [
-            ("ui.cooling.set_colder", -1_000),
-            ("ui.cooling.set_warmer", 1_000),
+            ("ui.cooling.set_colder", -1_000, 0),
+            ("ui.cooling.set_warmer", 1_000, 0),
+            ("ui.cooling.set_drier", 0, -5),
+            ("ui.cooling.set_damper", 0, 5),
         ];
-        for (i, (key, step)) in steps.into_iter().enumerate() {
-            let temperature = set.temperature + step;
+        for (i, (key, warmer, damper)) in steps.into_iter().enumerate() {
+            let to = Setpoint {
+                temperature: set.temperature + warmer,
+                humidity: set.humidity.saturating_add_signed(damper),
+            };
             let widget = WidgetId("cooling.step", i as u32);
-            let allowed = SET_TEMPERATURES.contains(&temperature);
+            let allowed =
+                SET_TEMPERATURES.contains(&to.temperature) && SET_HUMIDITIES.contains(&to.humidity);
             if column.button(pass, widget, &strings.get(key), allowed, "") {
-                choose(RoomClimate::Exact(Setpoint { temperature, ..set }));
+                choose(RoomClimate::Exact(to));
             }
         }
     }
+}
+
+/// What a room is held to.
+fn held_at(strings: &Strings, set: Setpoint) -> String {
+    let at = temperature(set.temperature);
+    fill(
+        strings,
+        "ui.cooling.held_at",
+        &[&at, &set.humidity.to_string()],
+    )
 }
 
 fn preset_key(preset: RoomPreset) -> &'static str {
@@ -1124,6 +1277,11 @@ fn placing_key(role: CoolingRole, roof: bool) -> &'static str {
         CoolingRole::WaterTank => "ui.cooling.goes.yard",
         CoolingRole::Pump => "ui.cooling.goes.pump",
         CoolingRole::WaterChiller | CoolingRole::Crah => "ui.cooling.goes.crac",
+        CoolingRole::InRow | CoolingRole::InRowWater => "ui.cooling.goes.in_row",
+        CoolingRole::Cdu | CoolingRole::Humidifier | CoolingRole::Dehumidifier => {
+            "ui.cooling.goes.floor"
+        }
+        CoolingRole::Manifold | CoolingRole::RearDoor => "ui.cooling.goes.rack",
     }
 }
 

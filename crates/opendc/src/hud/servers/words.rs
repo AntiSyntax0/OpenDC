@@ -150,7 +150,11 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
     }
     if let Some(e) = registry.cooler.get(id) {
         let c = &e.spec.item;
-        let key = if c.passive {
+        let key = if c.liquid {
+            "ui.spec.cold_plate"
+        } else if c.runs_warm_mk > 0 {
+            "ui.spec.cooler_warm"
+        } else if c.passive {
             "ui.spec.cooler_passive"
         } else {
             "ui.spec.cooler"
@@ -324,6 +328,22 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
                 vec![number(c.exchange_w_per_k.into()), number(c.power_w.into())],
             ),
             Role::WaterTank => ("ui.spec.water_tank", vec![number(c.tank_litres.into())]),
+            Role::InRow => (
+                "ui.spec.in_row",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::InRowWater => (
+                "ui.spec.in_row_water",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::Cdu => (
+                "ui.spec.cdu",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::Manifold => ("ui.spec.manifold", vec![]),
+            Role::RearDoor => ("ui.spec.rear_door", vec![kw(c.cooling_w)]),
+            Role::Humidifier => ("ui.spec.humidifier", vec![number(c.power_w.into())]),
+            Role::Dehumidifier => ("ui.spec.dehumidifier", vec![number(c.power_w.into())]),
         };
         let values: Vec<&str> = values.iter().map(String::as_str).collect();
         return (fill(strings, key, &values), u64::from(c.cooling_w));

@@ -588,8 +588,19 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         use CoolingRole::*;
         check.positive(&[("store_units", u.store_units.into())]);
         check.require(
-            (u.cooling_w > 0) == !matches!(u.role, ExhaustFan | Pump | WaterTank | Evaporative),
-            "only fans, evaporative coolers, pumps and water tanks have no 'cooling_w'",
+            (u.cooling_w > 0)
+                == !matches!(
+                    u.role,
+                    ExhaustFan
+                        | Pump
+                        | WaterTank
+                        | Evaporative
+                        | Humidifier
+                        | Dehumidifier
+                        | Manifold
+                ),
+            "fans, evaporative coolers, pumps, water tanks, manifolds and what only sees to \
+             humidity, and only they, have no 'cooling_w'",
         );
         check.require(
             (u.exchange_w_per_k > 0) == matches!(u.role, ExhaustFan | Evaporative),
@@ -624,7 +635,8 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         );
         check.require(
             (u.power_w > 0) == u.role.takes_power(),
-            "everything but a condenser or a water tank, and only that, has 'power_w'",
+            "everything but condensers, water tanks and rack fittings, and only that, has \
+             'power_w'",
         );
         check.require(
             (u.circuits > 0) == (u.role == Condenser),
@@ -638,6 +650,15 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             },
             "only condensers, chillers, towers, dry coolers and rooftop units go on a roof, and \
              rooftop units must",
+        );
+        check.require(
+            match u.role {
+                Humidifier | Dehumidifier => u.humidity_points > 0,
+                Crac | Crah | InRow | InRowWater => true,
+                _ => u.humidity_points == 0,
+            },
+            "humidifiers and dehumidifiers have 'humidity_points', and otherwise only \
+             computer room and in-row units may",
         );
         check.require(u.cooling_w <= 10_000_000, "'cooling_w' is too large");
         check.require(u.power_w <= 5_000_000, "'power_w' is too large");
@@ -821,6 +842,13 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             ("hertz", r.hertz.into()),
         ]);
         check.require(r.line_volts >= r.phase_volts, "'line_volts' is too low");
+        check.require(
+            r.climate
+                .month_humidity
+                .iter()
+                .all(|&h| (1..=100).contains(&h)),
+            "'month_humidity' must be 1 to 100",
+        );
         check.require(
             (50..=150).contains(&r.continuous_percent) && (100..=150).contains(&r.hold_percent),
             "percentages are out of range",

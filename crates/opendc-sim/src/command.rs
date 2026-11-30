@@ -360,6 +360,11 @@ pub enum Command {
         rack: u32,
         fitted: bool,
     },
+    /// Fits a manifold or a rear door to a rack, or takes it off.
+    SetRackWater {
+        rack: u32,
+        part: Option<Id>,
+    },
     /// Sets the temperature and humidity of the room that a tile is in.
     SetRoomClimate {
         tile: Tile,
@@ -483,6 +488,11 @@ pub enum CommandError {
     PortsDoNotMatch,
     /// A pipe from the way out of one unit to the way back of another.
     PipesCrossed,
+    /// Hoses from a manifold to anything but a coolant unit, or from a rear
+    /// door to anything but the loop's own water.
+    WrongWaterEnd,
+    /// A rack's water fitting cannot change with pipes on it.
+    RackStillPiped,
     NeedsModules,
     ModuleDoesNotFit,
     ModuleMismatch,
@@ -622,6 +632,8 @@ impl CommandError {
             Self::NoSuchPort => "error.no_such_port",
             Self::PortsDoNotMatch => "error.ports_do_not_match",
             Self::PipesCrossed => "error.pipes_crossed",
+            Self::WrongWaterEnd => "error.wrong_water_end",
+            Self::RackStillPiped => "error.rack_still_piped",
             Self::NeedsModules => "error.needs_modules",
             Self::ModuleDoesNotFit => "error.module_does_not_fit",
             Self::ModuleMismatch => "error.module_mismatch",
@@ -1153,6 +1165,7 @@ impl GameState {
             | Command::MoveCircuit { .. }
             | Command::ReplaceCables { .. }
             | Command::SetBlanking { .. }
+            | Command::SetRackWater { .. }
             | Command::SetRoomClimate { .. }
             | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
@@ -1519,6 +1532,7 @@ impl GameState {
             | Command::MoveCircuit { .. }
             | Command::ReplaceCables { .. }
             | Command::SetBlanking { .. }
+            | Command::SetRackWater { .. }
             | Command::SetRoomClimate { .. }
             | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
@@ -1590,6 +1604,16 @@ impl GameState {
                     business.record_upkeep(cost);
                 }
                 plant.set_blanking(rack, fitted)?;
+            }
+            Command::SetRackWater { rack, part } => {
+                plant.set_rack_water(registry, *rack, part.as_ref())?;
+                // Paid for as it goes on, and goes with the rack.
+                if let Some(part) = part {
+                    let listing = registry.cooling_unit.get(part).map(|e| &e.spec.listing);
+                    let price = listing.map_or(0, |l| l.price);
+                    cost = shop.charged(Money::from_units(price));
+                    business.record_upkeep(cost);
+                }
             }
             &Command::MoveCircuit { link, slot } => plant.move_circuit(registry, link, slot)?,
             &Command::SetRoomClimate { tile, climate } => {

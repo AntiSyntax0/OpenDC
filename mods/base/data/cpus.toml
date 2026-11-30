@@ -646,3 +646,50 @@ pcie_lanes = 128
 pcie_gen = 5
 compute_score = 2200
 available_from = "2027-01-01"
+
+# The hottest processors. An ordinary heatsink cannot cool them: they want a
+# cold plate, or the biggest heatsink in very cold air.
+[[cpu]]
+id = "rook_9965"
+name = "Corvid Rook 9965"
+description = "A hundred and ninety-two cores. Cooling it is your problem."
+price = 14800
+reputation = 2500
+lead_hours = 120
+available_from = "2027-05-01"
+socket = "base:socket/cv6"
+cores = 192
+threads = 384
+base_mhz = 2250
+boost_mhz = 3700
+idle_w = 130
+tdp_w = 500
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 12
+max_sockets = 2
+pcie_lanes = 128
+pcie_gen = 5
+compute_score = 4300
+
+[[cpu]]
+id = "ridgeline_6980"
+name = "Meridian Ridgeline 6980P"
+description = "Meridian's biggest and hottest. Plan the cooling before the order."
+price = 12400
+reputation = 2500
+lead_hours = 120
+available_from = "2027-05-01"
+socket = "base:socket/m47"
+cores = 128
+threads = 256
+base_mhz = 2000
+boost_mhz = 3900
+idle_w = 120
+tdp_w = 500
+memory_types = ["base:memory_type/ddr5_rdimm"]
+memory_channels = 8
+max_sockets = 2
+pcie_lanes = 80
+pcie_gen = 5
+compute_score = 3100
+

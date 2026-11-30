@@ -431,16 +431,12 @@ impl Business {
         let nodes = self.members.get(&gear).map_or(1, |m| m.nodes.max(1));
         // Heat wears drives out: twice as fast after an hour of fast fans in
         // a day, and three times after six.
-        let hot = ground
+        // So does air that is too dry or too damp.
+        let heat = ground
             .plant
             .item(gear)
-            .map_or(0, |g| g.climate.hot_yesterday);
-        let heat = match hot {
-            0..60 => 1,
-            60..360 => 2,
-            _ => 3,
-        };
-        let each = rate * u64::from(nodes) * u64::from(self.failure_percent) * heat;
+            .map_or(100, |g| g.climate.stress_percent());
+        let each = rate * u64::from(nodes) * u64::from(self.failure_percent) * heat / 100;
         let new = if wear.hours < INFANT_HOURS {
             INFANT_PERCENT
         } else {

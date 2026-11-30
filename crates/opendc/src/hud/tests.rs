@@ -1841,3 +1841,102 @@ fn chilled_water_has_all_of_its_text() {
     h.pass(Event::Idle, 0);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+/// Rack water, in-row coolers and humidity, at every level.
+#[test]
+fn liquid_cooling_and_humidity_have_all_of_their_text() {
+    use opendc_sim::plant::Kind;
+    use opendc_sim::{Complexity, Skill};
+
+    let mut h = built(include_str!("../../../../docs/examples/liquid.toml"), 3000);
+    let of = |h: &Harness, rack: bool| -> Vec<u32> {
+        h.clock
+            .game()
+            .plant()
+            .gear()
+            .filter(|(_, g)| match g.kind {
+                Kind::Rack(_) => rack,
+                Kind::Cooler(_) => !rack,
+                _ => false,
+            })
+            .map(|(n, _)| n)
+            .collect()
+    };
+    let (units, racks) = (of(&h, false), of(&h, true));
+    assert!(racks.iter().all(|&r| {
+        let gear = h.clock.game().plant().item(r).unwrap();
+        gear.fitting.is_some()
+    }));
+    let see_all = |h: &mut Harness| {
+        Screen::Cooling.open(&mut h.ui);
+        h.hud.cooling.tab = super::cooling::Tab::Units;
+        for &unit in &units {
+            h.hud.cooling.show_unit(unit);
+            h.pass(Event::Idle, 0);
+        }
+        h.hud.cooling.tab = super::cooling::Tab::Racks;
+        for &rack in &racks {
+            h.hud.cooling.show_rack(rack);
+            h.pass(Event::Idle, 0);
+        }
+        for tab in [super::cooling::Tab::Rooms, super::cooling::Tab::Water] {
+            h.hud.cooling.tab = tab;
+            h.pass(Event::Idle, 0);
+        }
+        for screen in [Screen::Problems, Screen::Business] {
+            screen.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+        }
+    };
+    see_all(&mut h);
+    for level in [Complexity::Engineer, Complexity::Expert] {
+        let command = Command::SetLevel {
+            skill: Skill::Cooling,
+            level,
+        };
+        h.clock.apply(&h.registry, &command).unwrap();
+        see_all(&mut h);
+    }
+    // Pipes off, so that the fittings can come off and others be offered.
+    let piped: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .links()
+        .filter(|(_, l)| matches!(l.a, opendc_sim::plant::End::Pipe { .. }))
+        .map(|(n, _)| n)
+        .collect();
+    let command = Command::Disconnect { links: piped };
+    h.clock.apply(&h.registry, &command).unwrap();
+    h.clock.skip(&h.registry, 600);
+    see_all(&mut h);
+    for &rack in &racks {
+        let command = Command::SetRackWater { rack, part: None };
+        h.clock.apply(&h.registry, &command).unwrap();
+    }
+    see_all(&mut h);
+    // Air too dry and too damp.
+    for damp in [100, 900] {
+        let mut game = h.clock.game().clone();
+        let campus = game.campus().clone();
+        game.plant_mut().set_damp(&campus, damp);
+        h.clock = Clock::resume(game);
+        see_all(&mut h);
+    }
+    for key in [
+        "ui.business.news.air_too_dry",
+        "ui.business.news.air_too_damp",
+        "ui.problem.dry_plate",
+        "ui.cooling.state.no_coolant",
+        "error.wrong_water_end",
+        "error.rack_still_piped",
+    ] {
+        h.hud.strings.get(key);
+    }
+    for kind in ["cooling_unit", "cooler"] {
+        h.hud.servers.show_parts(kind);
+        Screen::Servers.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

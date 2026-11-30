@@ -145,10 +145,18 @@ impl Plant {
                         .get(part)
                         .map_or(INSTALL_MINUTES_PANEL, |u| match u.spec.item.role {
                             CoolingRole::ExhaustFan => INSTALL_MINUTES_DEVICE,
-                            CoolingRole::WallUnit
+                            // A rack's fittings are never installed by
+                            // themselves.
+                            CoolingRole::Manifold | CoolingRole::RearDoor => INSTALL_MINUTES_DEVICE,
+                            CoolingRole::Humidifier
+                            | CoolingRole::Dehumidifier
+                            | CoolingRole::WallUnit
                             | CoolingRole::IndoorUnit
                             | CoolingRole::Evaporative => INSTALL_MINUTES_PANEL,
                             CoolingRole::Crac
+                            | CoolingRole::InRow
+                            | CoolingRole::InRowWater
+                            | CoolingRole::Cdu
                             | CoolingRole::Condenser
                             | CoolingRole::Rooftop
                             | CoolingRole::Chiller

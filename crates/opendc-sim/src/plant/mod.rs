@@ -11,6 +11,8 @@ mod drives;
 mod edit;
 mod fuel;
 mod health;
+mod humid;
+mod liquid;
 mod net;
 mod plan;
 mod power;
@@ -56,6 +58,8 @@ pub use drives::{DriveWear, WORN_OUT_PPM};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};
 pub use health::{Component, FAN_PRICE, Failing, Health, management_of, management_port, psus_of};
+pub use humid::{DAMP_MINUTES, DampNews, HARMLESS_DAMP};
+pub use liquid::{PLATE_PERCENT, has_cold_plates};
 pub use net::{Fault, Network, Offline};
 pub use power::{
     CircuitLoad, CoolerLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow,
@@ -258,6 +262,9 @@ pub struct Gear {
     /// Whether a server hangs, and what in it has died.
     #[serde(default)]
     pub health: Health,
+    /// A rack's manifold or rear door.
+    #[serde(default)]
+    pub fitting: Option<Id>,
 }
 
 /// One end of a cable.
@@ -400,6 +407,12 @@ pub struct Plant {
     /// The air on each indoor tile, in thousandths of a degree Celsius.
     #[serde(default)]
     pub(crate) air: BTreeMap<Tile, i32>,
+    /// The humidity indoors, in tenths of a percent.
+    #[serde(default)]
+    pub(crate) damp: BTreeMap<Tile, u16>,
+    /// The last days that machines sat in air too dry, and too damp.
+    #[serde(default)]
+    damp_seen: [Option<u64>; 2],
     /// What the player has set rooms to, by tile.
     #[serde(default)]
     pub(crate) room_climates: BTreeMap<Tile, cooling::RoomClimate>,
@@ -500,6 +513,8 @@ impl Plant {
             lines_on_trays: false,
             water: water::Water::default(),
             air: BTreeMap::new(),
+            damp: BTreeMap::new(),
+            damp_seen: [None; 2],
             room_climates: BTreeMap::new(),
         }
     }
@@ -696,6 +711,7 @@ impl Plant {
                 energy: Energy::default(),
                 climate: GearClimate::default(),
                 health: Health::default(),
+                fitting: None,
             },
         );
     }
@@ -867,6 +883,7 @@ impl Plant {
                         energy: Energy::default(),
                         climate: GearClimate::default(),
                         health: Health::default(),
+                        fitting: None,
                     },
                 );
             }

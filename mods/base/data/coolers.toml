@@ -179,3 +179,30 @@ max_tdp_w = 70
 height_mm = 47
 passive = false
 power_mw = 2000
+
+[[cooler]]
+id = "cold_plate"
+name = "Torrent cold plate"
+description = "A water block over the processor. The rack needs a manifold fed by a coolant unit, or the server cannot run."
+price = 260
+lead_hours = 72
+available_from = "2027-01-01"
+sockets = ["base:socket/m47", "base:socket/cv6"]
+max_tdp_w = 800
+height_mm = 27
+passive = false
+liquid = true
+
+[[cooler]]
+id = "cv6_extreme"
+name = "Quill extreme heatsink"
+description = "As much metal and fan as will go in two units. It only just copes with the hottest processors: the server needs cold air."
+price = 320
+lead_hours = 96
+available_from = "2027-01-01"
+sockets = ["base:socket/m47", "base:socket/cv6"]
+max_tdp_w = 520
+height_mm = 64
+passive = true
+runs_warm_mk = 8000
+

@@ -75,6 +75,8 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::HeatWaveEnds => ("heat_wave_ends", theme::TEXT),
         Event::WaterFailed => ("water_failed", theme::WARNING),
         Event::WaterBack => ("water_back", theme::MONEY),
+        Event::AirTooDry => ("air_too_dry", theme::WARNING),
+        Event::AirTooDamp => ("air_too_damp", theme::WARNING),
         Event::Rebuilt => ("rebuilt", theme::MONEY),
         Event::Restored => ("restored", theme::WARNING),
         Event::DataLost => ("data_lost", theme::WARNING),

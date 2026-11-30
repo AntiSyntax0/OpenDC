@@ -270,6 +270,15 @@ pub struct GearClimate {
     /// How much of what it can do a unit was asked for, in percent.
     #[serde(default)]
     pub wanted: u8,
+    /// A server with cold plates that no coolant reaches.
+    #[serde(default)]
+    pub dry_plate: bool,
+    /// Minutes a machine sat in air too dry or too damp, today and the day
+    /// before.
+    #[serde(default)]
+    pub damp_today: u16,
+    #[serde(default)]
+    pub damp_yesterday: u16,
 }
 
 /// What a compressor must put in to hold a room at a temperature, in percent
@@ -587,6 +596,11 @@ impl Plant {
             (
                 CoolingRole::Crac
                 | CoolingRole::Crah
+                | CoolingRole::InRow
+                | CoolingRole::InRowWater
+                | CoolingRole::Cdu
+                | CoolingRole::Humidifier
+                | CoolingRole::Dehumidifier
                 | CoolingRole::WaterChiller
                 | CoolingRole::Pump,
                 Place::Floor { tile, .. },
@@ -619,8 +633,15 @@ impl Plant {
                 | CoolingRole::Evaporative => E::NeedsWall,
                 CoolingRole::Crac
                 | CoolingRole::Crah
+                | CoolingRole::InRow
+                | CoolingRole::InRowWater
+                | CoolingRole::Cdu
+                | CoolingRole::Humidifier
+                | CoolingRole::Dehumidifier
                 | CoolingRole::WaterChiller
                 | CoolingRole::Pump => E::NeedsFloor,
+                // Fitted to a rack, never put anywhere.
+                CoolingRole::Manifold | CoolingRole::RearDoor => E::NeedsRack,
                 CoolingRole::WaterTank => E::NeedsYard,
                 _ if unit.roof => E::NeedsRoof,
                 _ => E::NeedsYard,
@@ -811,6 +832,7 @@ impl Plant {
         registry: &Registry,
         campus: &Campus,
         flow: &PowerFlow,
+        water: &super::liquid::RackWater,
     ) -> BTreeMap<Tile, i64> {
         let mut heat: BTreeMap<Tile, i64> = BTreeMap::new();
         for (&id, load) in &flow.devices {
@@ -819,6 +841,14 @@ impl Plant {
             };
             if let Some((_, back)) = self.rack_air(campus, rack) {
                 *heat.entry(back).or_default() += i64::from(load.watts);
+            }
+        }
+        // What water carries off never reaches the air.
+        for (&rack, &taken) in &water.taken {
+            if let Some((_, back)) = self.rack_air(campus, rack)
+                && let Some(watts) = heat.get_mut(&back)
+            {
+                *watts -= i64::try_from(taken).unwrap_or(i64::MAX).min(*watts);
             }
         }
         // What the power chain loses on the way through, where it is indoors.
@@ -904,7 +934,7 @@ impl Plant {
             );
             let mut most = if swaps {
                 i64::from(unit.exchange_w_per_k)
-            } else if unit.role == CoolingRole::Crah {
+            } else if unit.role.uses_chilled_water() {
                 // Its chiller, not the weather, holds it back.
                 chilled.get(&id).map_or(0, |&w| w as i64)
             } else {
@@ -915,7 +945,7 @@ impl Plant {
             } else {
                 outside
             };
-            let mut lines = unit.role != CoolingRole::Crah || chilled.contains_key(&id);
+            let mut lines = !unit.role.uses_chilled_water() || chilled.contains_key(&id);
             if unit.role.needs_condenser() {
                 match condenser_of.get(&id) {
                     Some(condenser) => {
@@ -963,9 +993,11 @@ impl Plant {
     ) -> Vec<HeatNews> {
         let outside = now.outside;
         let flow = self.power_flow(registry, campus);
-        let heat = self.heat_sources(registry, campus, &flow);
         let wet = super::wet_bulb(registry, &self.region, outside);
         let loops = self.water_loops(registry, &flow, (outside, wet, derate(outside)));
+        let limits = self.crah_limits(registry, &loops);
+        let rack_water = self.rack_water(registry, &flow, &limits);
+        let heat = self.heat_sources(registry, campus, &flow, &rack_water);
         let mut workers = self.workers(registry, campus, &flow, (outside, wet), level, &loops);
         self.step_air(registry, campus, outside, &heat, &mut workers);
         let piped: BTreeSet<u32> = self.pipe_groups(true).into_iter().flatten().collect();
@@ -1001,7 +1033,7 @@ impl Plant {
             gear.climate.cooling_w = u32::try_from(moved).unwrap_or(0);
             gear.climate.load = load as u8;
             // Neither a fan nor a coil of cold water has a compressor.
-            let effort = if swaps || worker.role == CoolingRole::Crah {
+            let effort = if swaps || worker.role.uses_chilled_water() {
                 100
             } else {
                 compressor_effort(worker.set)
@@ -1014,7 +1046,7 @@ impl Plant {
             }
             gear.climate.state = if !worker.powered {
                 UnitState::NoPower
-            } else if worker.role == CoolingRole::Crah
+            } else if worker.role.uses_chilled_water()
                 && !worker.lines
                 && piped.contains(&worker.id)
             {
@@ -1036,9 +1068,10 @@ impl Plant {
                 gear.climate = GearClimate::default();
             }
         }
+        self.note_rack_water(registry, &flow, &limits, &rack_water);
         water_ml += self.work_loops(registry, &flow, &loops, (outside, wet));
         self.draw_water(registry, water_ml, now.water_line_ml);
-        self.feel_heat(registry, campus, &flow)
+        self.feel_heat(registry, campus, &flow, &rack_water.wet)
     }
 
     /// The air a unit goes by.
@@ -1184,6 +1217,7 @@ impl Plant {
         registry: &Registry,
         campus: &Campus,
         flow: &PowerFlow,
+        wet: &BTreeSet<u32>,
     ) -> Vec<HeatNews> {
         // How many units of each rack are filled, counted in one go.
         let mut filled: BTreeMap<u32, u32> = BTreeMap::new();
@@ -1218,16 +1252,27 @@ impl Plant {
             .collect();
         let mut news = Vec::new();
         for (id, inlet) in felt {
+            let rack = self.rack_of(id);
             let Some(gear) = self.gear.get_mut(&id) else {
                 continue;
             };
             let before = gear.climate.stage;
             // With a dead fan a machine runs as if the air were much warmer.
-            let missing = if gear.health.dead_fan {
+            let mut missing = if gear.health.dead_fan {
                 super::health::DEAD_FAN_HEAT
             } else {
                 0
             };
+            // Cold plates with nothing flowing through them cool nothing, and
+            // a heatsink that barely copes wants colder air.
+            let dry = super::has_cold_plates(registry, &gear.kind)
+                && !rack.is_some_and(|r| wet.contains(&r));
+            if dry {
+                missing += super::liquid::DRY_PLATE_HEAT;
+            } else {
+                missing += super::liquid::runs_warm(registry, &gear.kind);
+            }
+            gear.climate.dry_plate = dry;
             let after = before.next(inlet + missing);
             gear.climate.inlet = inlet;
             gear.climate.stage = after;
@@ -1247,6 +1292,7 @@ impl Plant {
     pub(crate) fn end_hot_day(&mut self) {
         for gear in self.gear.values_mut() {
             gear.climate.hot_yesterday = std::mem::take(&mut gear.climate.hot_today);
+            gear.climate.damp_yesterday = std::mem::take(&mut gear.climate.damp_today);
         }
     }
 

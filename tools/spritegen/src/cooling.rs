@@ -97,6 +97,11 @@ fn size(role: CoolingRole) -> (i32, f32, f32) {
         CoolingRole::Pump => (9, 0.30, 0.22),
         CoolingRole::Crah => (38, 0.44, 0.28),
         CoolingRole::WaterTank => (28, 0.36, 0.36),
+        // As tall and deep as a rack, and half as wide.
+        CoolingRole::InRow | CoolingRole::InRowWater => (40, 0.18, 0.40),
+        CoolingRole::Cdu => (30, 0.34, 0.34),
+        CoolingRole::Humidifier => (18, 0.22, 0.22),
+        CoolingRole::Dehumidifier => (22, 0.26, 0.20),
         _ => (17, 0.38, 0.30),
     }
 }
@@ -179,6 +184,50 @@ fn face(role: CoolingRole, front: bool, across: f32, up: i32, top: i32) -> Rgba 
                 rgb(0x3880d8)
             }
         }
+        CoolingRole::InRow | CoolingRole::InRowWater => {
+            let light = if role == CoolingRole::InRow {
+                rgb(0x48c8e8)
+            } else {
+                rgb(0x68e8a0)
+            };
+            if front && inside(0.2, 0.8) && (top - 7..top - 4).contains(&up) {
+                light
+            } else if inside(0.1, 0.9) && (3..top - 10).contains(&up) && up % 3 != 0 {
+                rgb(0x303c48)
+            } else {
+                rgb(0x808c98)
+            }
+        }
+        CoolingRole::Cdu => {
+            // A dark cabinet with a pipe out and a pipe back.
+            if front && inside(0.16, 0.32) && up < top - 6 {
+                rgb(0x3880d8)
+            } else if front && inside(0.38, 0.54) && up < top - 6 {
+                rgb(0xd86848)
+            } else if front && inside(0.66, 0.88) && (top - 10..top - 5).contains(&up) {
+                rgb(0x68e8a0)
+            } else {
+                rgb(0x404850)
+            }
+        }
+        CoolingRole::Humidifier => {
+            let band = (top - 4..top - 2).contains(&up);
+            let gauge = front && inside(0.4, 0.6) && (4..top - 7).contains(&up);
+            if band || gauge {
+                rgb(0x78d0f0)
+            } else {
+                rgb(0xe8ecf0)
+            }
+        }
+        CoolingRole::Dehumidifier => {
+            if front && inside(0.12, 0.88) && (8..top - 4).contains(&up) && up % 3 != 0 {
+                rgb(0x585048)
+            } else if front && inside(0.3, 0.7) && (3..6).contains(&up) {
+                rgb(0xe0a850)
+            } else {
+                rgb(0xd8d0c0)
+            }
+        }
         CoolingRole::WaterTank => {
             if up % 9 == 0 {
                 rgb(0x385c74)
@@ -219,6 +268,11 @@ pub fn standing(role: CoolingRole, facing: u8, roof: bool) -> Drawing {
                 let flat = matches!(
                     role,
                     CoolingRole::Crac
+                        | CoolingRole::InRow
+                        | CoolingRole::InRowWater
+                        | CoolingRole::Cdu
+                        | CoolingRole::Humidifier
+                        | CoolingRole::Dehumidifier
                         | CoolingRole::Crah
                         | CoolingRole::WaterChiller
                         | CoolingRole::Pump

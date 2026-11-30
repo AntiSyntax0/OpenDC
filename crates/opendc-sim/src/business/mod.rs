@@ -174,6 +174,9 @@ pub enum Event {
     /// The water line is out, and back.
     WaterFailed,
     WaterBack,
+    /// Machines sit in air that is too dry, or too damp.
+    AirTooDry,
+    AirTooDamp,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {

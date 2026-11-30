@@ -79,7 +79,8 @@ cold air.
 | Condenser | In the yard, or on a roof (roof models) | Nothing of its own |
 | Rooftop unit | On a roof | A circuit |
 
-Units that work on chilled water are [further down](#chilled-water).
+Units that work on chilled water are [further down](#chilled-water), and
+in-row coolers and rear doors [after them](#liquid-and-close-cooling).
 
 - A unit starts to work above the temperature its room is set to and works flat
   out 3 °C above that. A fan starts 1 °C sooner.
@@ -107,11 +108,11 @@ make a new room.
 
 | Cooling level | Settings |
 |---|---|
-| Technician | Automatic: 22 °C |
-| Engineer | Cold 24 °C, colder 21 °C, coldest 18 °C |
-| Expert | Those, or any temperature from 18 to 30 °C |
+| Technician | Automatic: 22 °C, 50% humidity |
+| Engineer | Cold 24 °C and 55%, colder 21 °C and 50%, coldest 18 °C and 45% |
+| Expert | Those, or any temperature from 18 to 30 °C and humidity from 25 to 75% |
 
-A room that has not been set is held at 22 °C.
+A room that has not been set is held at 22 °C and 50%.
 
 ## Chilled water
 
@@ -178,6 +179,60 @@ within limits. A pump that is wanted draws at least 30% of its most.
   out. With no water, towers stop, and so does a water cooled chiller that
   depends on them. Evaporative coolers carry on as plain fans.
 - Wet pads cool the air 80% of the way to the wet bulb.
+
+## Liquid and close cooling
+
+### In-row coolers
+
+An in-row cooler is a slim unit that stands among the racks. One kind works like
+a CRAC unit, with lines to a condenser; the other like a CRAH unit, with chilled
+water. Like them it takes heat from the air up to two steps away, but it does not
+blow under a raised floor. It uses less power than a room unit of its size.
+
+### Rear doors
+
+A rear door heat exchanger is fitted to a rack from the **Racks** tab, and piped
+to the chilled water loop. It takes the rack's heat as it leaves the back, up to
+35 kW, before it reaches the room.
+
+### Cold plates
+
+- A **cold plate** goes in a server in place of its processor cooler.
+- The server's rack needs a **manifold**, piped with supply and return to a
+  **coolant distribution unit** (CDU). The CDU needs a circuit, and is piped to
+  the chilled water loop like a computer room unit.
+- 70% of the server's heat goes into the water. The rest still warms the air.
+- A CDU carries up to its rating. What it cannot carry goes into the air.
+- With no coolant, a server with cold plates switches off within a minute. It
+  comes back when the coolant does.
+- A manifold's hoses go only to a CDU. A rear door is piped to the loop itself.
+- A manifold or rear door is paid for as it is fitted and stays with the rack.
+  It comes off only with no pipes on it. Neither can be fitted or removed in
+  planning mode, and copies and blueprints leave them out.
+
+The hottest processors (500 W) need a cold plate, or the biggest heatsink, which
+makes the server run as if its air were 8 °C warmer.
+
+## Humidity
+
+Each room has a humidity, worked out once an hour.
+
+- A building leaks: each hour a room goes 4% of the way to the humidity
+  outdoors, which follows the month in each region. Winter air is dry in North
+  America.
+- **Wall fans** bring the room quickly towards the outdoor humidity, and
+  **evaporative coolers** make it damp.
+- Any cold coil dries air above 45% a little.
+- **CRAC, CRAH and in-row units** hold the room at its set humidity, as far as
+  their strength goes. **Humidifiers** raise it and **dehumidifiers** lower it,
+  with more strength. Strength counts by the size of the room.
+- Below 25% or above 70%, parts are under strain. A server or switch that spends
+  six hours of a day in such air has drives, supplies and fans that fail half as
+  often again the next day. Heat that does more takes the place of this. Nothing
+  breaks at once.
+- At the Technician level of cooling every room is held at 50%, with no
+  equipment needed.
+- The news tells of bad air when it begins, and again only after three good days.
 
 ## Lines and circuits
 

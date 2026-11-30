@@ -347,6 +347,9 @@ impl Chain<'_> {
             self.said(Mark::Note, "ui.health.no_readings");
             return;
         }
+        if climate.dry_plate {
+            self.said(Mark::Bad, "ui.problem.dry_plate");
+        }
         self.with(mark, crate::hud::cooling::stage_key(climate.stage), &[&air]);
         if gear.health.known_dead(Component::Fan) {
             self.said(Mark::Bad, "ui.health.fan_dead");

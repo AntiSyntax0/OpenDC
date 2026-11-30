@@ -87,6 +87,7 @@ regions = ["base:region/na", "base:region/eu"]
 role = "crac"
 cooling_w = 30000
 power_w = 8600
+humidity_points = 30
 store_units = 8
 
 [[cooling_unit]]
@@ -99,6 +100,7 @@ regions = ["base:region/na", "base:region/eu"]
 role = "crac"
 cooling_w = 60000
 power_w = 16500
+humidity_points = 30
 store_units = 12
 
 [[cooling_unit]]
@@ -111,6 +113,7 @@ regions = ["base:region/na", "base:region/eu"]
 role = "crac"
 cooling_w = 100000
 power_w = 27000
+humidity_points = 30
 store_units = 16
 
 [[cooling_unit]]
@@ -237,6 +240,7 @@ role = "crah"
 cooling_w = 40000
 power_w = 1300
 connections = 1
+humidity_points = 30
 store_units = 8
 
 [[cooling_unit]]
@@ -250,6 +254,7 @@ role = "crah"
 cooling_w = 100000
 power_w = 3400
 connections = 1
+humidity_points = 30
 store_units = 12
 
 [[cooling_unit]]
@@ -518,3 +523,103 @@ regions = ["base:region/na", "base:region/eu"]
 role = "water_tank"
 tank_litres = 20000
 store_units = 20
+
+[[cooling_unit]]
+id = "in_row_25"
+name = "Glacier 25 kW in-row cooler"
+description = "A slim unit that stands among the racks and takes the hot air where it is made. Needs lines to a condenser. Easier on power than a room unit."
+price = 11200
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "in_row"
+cooling_w = 25000
+power_w = 5600
+humidity_points = 15
+store_units = 6
+
+[[cooling_unit]]
+id = "in_row_water_35"
+name = "Glacier 35 kW chilled in-row cooler"
+description = "A slim chilled water unit that stands among the racks. Needs water pipes."
+price = 7400
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "in_row_water"
+cooling_w = 35000
+power_w = 900
+connections = 1
+humidity_points = 15
+store_units = 6
+
+[[cooling_unit]]
+id = "cdu_100"
+name = "Torrent 100 kW coolant unit"
+description = "Passes the heat of liquid cooled racks to the chilled water, and pumps coolant round them. Stands on a floor."
+price = 9800
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "cdu"
+cooling_w = 100000
+power_w = 1100
+connections = 7
+store_units = 8
+
+[[cooling_unit]]
+id = "cdu_250"
+name = "Torrent 250 kW coolant unit"
+description = "A large coolant unit for a row or two of liquid cooled racks."
+price = 19500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "cdu"
+cooling_w = 250000
+power_w = 2600
+connections = 13
+store_units = 12
+
+[[cooling_unit]]
+id = "manifold"
+name = "Torrent rack manifold"
+description = "Coolant pipework up the back of a rack, for servers with cold plates. Hoses go to a coolant unit."
+price = 1400
+lead_hours = 72
+regions = ["base:region/na", "base:region/eu"]
+role = "manifold"
+connections = 1
+store_units = 1
+
+[[cooling_unit]]
+id = "rear_door_35"
+name = "Glacier 35 kW rear door"
+description = "A water coil in place of a rack's back door, cooling the air as it leaves the rack. Needs chilled water."
+price = 4600
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "rear_door"
+cooling_w = 35000
+connections = 1
+store_units = 1
+
+[[cooling_unit]]
+id = "humidifier"
+name = "Northwind steam humidifier"
+description = "Adds moisture to the air of a room that is too dry."
+price = 950
+lead_hours = 48
+regions = ["base:region/na", "base:region/eu"]
+role = "humidifier"
+power_w = 1600
+humidity_points = 25
+store_units = 3
+
+[[cooling_unit]]
+id = "dehumidifier"
+name = "Northwind dehumidifier"
+description = "Takes moisture out of the air of a room that is too damp."
+price = 850
+lead_hours = 48
+regions = ["base:region/na", "base:region/eu"]
+role = "dehumidifier"
+power_w = 900
+humidity_points = 25
+store_units = 3

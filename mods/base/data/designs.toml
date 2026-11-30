@@ -138,3 +138,18 @@ parts = [
     { slot = "m2_slot", part = "base:drive/m2_480" },
     { slot = "psu", part = "base:psu/crps_800", count = 2 },
 ]
+
+[[server_design]]
+id = "liquid_compute"
+name = "Liquid cooled compute node"
+description = "Forty-eight cores under a cold plate, in 1U. It needs a rack with a manifold and a coolant unit. Fit hotter processors as they go on sale."
+chassis = "base:chassis/r110"
+board = "base:motherboard/ostrel_cv6s"
+parts = [
+    { slot = "cpu", part = "base:cpu/rook_9448" },
+    { slot = "cooler", part = "base:cooler/cold_plate" },
+    { slot = "memory", part = "base:memory/ddr5r_64", count = 12 },
+    { slot = "sff_bay", part = "base:drive/ssd_sata_1t9", count = 2 },
+    { slot = "psu", part = "base:psu/crps_1300", count = 2 },
+]
+

@@ -591,6 +591,15 @@ pub struct Weather {
     /// which is as cool as evaporating water can make anything.
     #[serde(default = "usual_wet_bulb")]
     pub wet_bulb_below_tenths: u16,
+    /// For each month from January, the relative humidity that the outdoor
+    /// air comes to once it is as warm as a room, in percent. Cold air is
+    /// dry once warmed.
+    #[serde(default = "usual_humidity")]
+    pub month_humidity: [u8; 12],
+}
+
+const fn usual_humidity() -> [u8; 12] {
+    [45; 12]
 }
 
 const fn usual_wet_bulb() -> u16 {
@@ -603,6 +612,7 @@ impl Default for Weather {
             month_tenths: [20, 30, 70, 110, 150, 190, 210, 210, 170, 120, 70, 30],
             swing_tenths: 40,
             wet_bulb_below_tenths: usual_wet_bulb(),
+            month_humidity: usual_humidity(),
         }
     }
 }
@@ -624,6 +634,13 @@ choice! {
         Crah,
         Evaporative,
         WaterTank,
+        InRow,
+        InRowWater,
+        Cdu,
+        Manifold,
+        RearDoor,
+        Humidifier,
+        Dehumidifier,
     }
 }
 
@@ -653,13 +670,23 @@ impl CoolingRole {
             Self::Crah => "crah",
             Self::Evaporative => "evaporative",
             Self::WaterTank => "water_tank",
+            Self::InRow => "in_row",
+            Self::InRowWater => "in_row_water",
+            Self::Cdu => "cdu",
+            Self::Manifold => "manifold",
+            Self::RearDoor => "rear_door",
+            Self::Humidifier => "humidifier",
+            Self::Dehumidifier => "dehumidifier",
         }
     }
 
     /// Whether it takes a circuit of its own from a panel. A condenser is
     /// powered along its lines by the unit it serves.
     pub const fn takes_power(self) -> bool {
-        !matches!(self, Self::Condenser | Self::WaterTank)
+        !matches!(
+            self,
+            Self::Condenser | Self::WaterTank | Self::Manifold | Self::RearDoor
+        )
     }
 
     /// Whether it takes heat out of the air of a room, or blows it out.
@@ -673,6 +700,8 @@ impl CoolingRole {
                 | Self::Rooftop
                 | Self::Crah
                 | Self::Evaporative
+                | Self::InRow
+                | Self::InRowWater
         )
     }
 
@@ -686,12 +715,29 @@ impl CoolingRole {
                 | Self::DryCooler
                 | Self::Pump
                 | Self::Crah
+                | Self::InRowWater
+                | Self::Cdu
+                | Self::Manifold
+                | Self::RearDoor
         )
+    }
+
+    /// Whether it takes cold water from a loop and gives it back warm.
+    pub const fn uses_chilled_water(self) -> bool {
+        matches!(
+            self,
+            Self::Crah | Self::InRowWater | Self::Cdu | Self::RearDoor
+        )
+    }
+
+    /// Whether it is fitted to a rack rather than standing by itself.
+    pub const fn fits_a_rack(self) -> bool {
+        matches!(self, Self::Manifold | Self::RearDoor)
     }
 
     /// Whether lines join it to a condenser.
     pub const fn needs_condenser(self) -> bool {
-        matches!(self, Self::IndoorUnit | Self::Crac)
+        matches!(self, Self::IndoorUnit | Self::Crac | Self::InRow)
     }
 }
 
@@ -732,6 +778,11 @@ spec! {
         /// What a water tank holds, in litres.
         #[serde(default)]
         pub tank_litres: u32,
+        /// For humidifiers, dehumidifiers and units that hold humidity: how
+        /// many points of relative humidity it can move in an hour in a room
+        /// of eighty tiles.
+        #[serde(default)]
+        pub humidity_points: u8,
         /// The unit given free to companies saved before there was cooling.
         #[serde(default)]
         pub starter: bool,
@@ -778,6 +829,14 @@ spec! {
         pub passive: bool,
         #[serde(default)]
         pub power_mw: u32,
+        /// A cold plate: it gives the processor's heat to water, so the rack
+        /// needs a manifold fed by a coolant unit.
+        #[serde(default)]
+        pub liquid: bool,
+        /// Only just up to its work: the machine feels its air this much
+        /// warmer than it is, in thousandths of a degree.
+        #[serde(default)]
+        pub runs_warm_mk: u32,
     }
 }
 

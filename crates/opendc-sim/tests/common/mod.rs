@@ -221,6 +221,17 @@ pub fn room_using(options: NewGame, pdu_part: &str) -> Room {
 
 /// The same with other servers, which need two supplies each.
 pub fn room_serving(options: NewGame, pdu_part: &str, preset: &str) -> Room {
+    room_designed(options, pdu_part, |registry| {
+        preset_design(registry, preset)
+    })
+}
+
+/// The same with servers of any design.
+pub fn room_designed(
+    options: NewGame,
+    pdu_part: &str,
+    design: impl FnOnce(&Registry) -> Design,
+) -> Room {
     let region = options.region.name().to_owned();
     let region = region.as_str();
     let mut world = World::with(options);
@@ -256,7 +267,7 @@ pub fn room_serving(options: NewGame, pdu_part: &str, preset: &str) -> Room {
     world.part("switch/gig_24", 1);
     world.apply(Command::OrderServers {
         name: "Web".into(),
-        design: preset_design(&world.registry, preset),
+        design: design(&world.registry),
         count: 2,
     });
     world.settle();

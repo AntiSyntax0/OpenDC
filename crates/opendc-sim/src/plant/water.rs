@@ -218,10 +218,10 @@ impl Plant {
                     let Some(gear) = self.item(id) else {
                         continue;
                     };
-                    let Some(unit) = Self::cooler_of(registry, gear) else {
+                    let Some(unit) = Self::water_unit(registry, gear) else {
                         continue;
                     };
-                    if !flow.coolers.get(&id).is_some_and(|c| c.live) {
+                    if !self.water_live(flow, id, unit) {
                         continue;
                     }
                     let rated = u64::from(unit.cooling_w);
@@ -236,7 +236,7 @@ impl Plant {
                         CoolingRole::WaterChiller => water_chillers += rated,
                         CoolingRole::Tower => towers += rated * supply / 100,
                         CoolingRole::DryCooler => found.dry_w += rated * dry / 100,
-                        CoolingRole::Crah => {
+                        role if role.uses_chilled_water() => {
                             found.crah_w += rated;
                             found.asked_w += rated * u64::from(gear.climate.wanted) / 100;
                         }
@@ -262,10 +262,10 @@ impl Plant {
         for found in loops {
             let capacity = found.capacity_w();
             for &id in &found.members {
-                let Some(unit) = self.item(id).and_then(|g| Self::cooler_of(registry, g)) else {
+                let Some(unit) = self.item(id).and_then(|g| Self::water_unit(registry, g)) else {
                     continue;
                 };
-                if unit.role != CoolingRole::Crah || capacity == 0 {
+                if !unit.role.uses_chilled_water() || capacity == 0 {
                     continue;
                 }
                 let rated = u64::from(unit.cooling_w);
@@ -303,15 +303,15 @@ impl Plant {
                 .iter()
                 .filter_map(|&id| {
                     let gear = self.item(id)?;
-                    let unit = Self::cooler_of(registry, gear)?.clone();
-                    let works = flow.coolers.get(&id).is_some_and(|c| c.live)
+                    let unit = Self::water_unit(registry, gear)?.clone();
+                    let works = self.water_live(flow, id, &unit)
                         && !(unit.role == CoolingRole::Pump && gear.care.faulty);
                     Some((id, unit, works))
                 })
                 .collect();
             let load: u64 = units
                 .iter()
-                .filter(|u| u.1.role == CoolingRole::Crah)
+                .filter(|u| u.1.role.uses_chilled_water())
                 .map(|u| self.item(u.0).map_or(0, |g| u64::from(g.climate.cooling_w)))
                 .sum();
             // The free coolers go first, and the chillers share the rest.
@@ -338,7 +338,7 @@ impl Plant {
             let dry_busy = part(by_dry, rated(CoolingRole::DryCooler));
             let pumping = part(load, found.pump_w);
             for (id, unit, works) in &units {
-                if !works || unit.role == CoolingRole::Crah {
+                if !works || unit.role.uses_chilled_water() {
                     continue;
                 }
                 let its = |busy: u64| u64::from(unit.cooling_w) * busy.min(100) / 100;
@@ -393,9 +393,9 @@ impl Plant {
             let Some(gear) = self.gear.get(&id).filter(|g| g.installed) else {
                 continue;
             };
-            let Some(unit) = Self::cooler_of(registry, gear)
-                .filter(|u| u.role.on_water_loop() && u.role != CoolingRole::Crah)
-            else {
+            let Some(unit) = Self::cooler_of(registry, gear).filter(|u| {
+                u.role.on_water_loop() && !u.role.uses_chilled_water() && !u.role.fits_a_rack()
+            }) else {
                 continue;
             };
             let (role, power_w) = (unit.role, u64::from(unit.power_w));

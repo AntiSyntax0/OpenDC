@@ -111,12 +111,8 @@ impl Business {
                 continue;
             };
             let supplies = psus_of(ground.registry, &item.kind).len().min(8) as u8;
-            // Heat is as hard on these as on drives.
-            let heat = match item.climate.hot_yesterday {
-                0..60 => 1,
-                60..360 => 2,
-                _ => 3,
-            };
+            // Heat and bad air are as hard on these as on drives.
+            let heat = item.climate.stress_percent() as u32;
             let health = item.health;
             if let Some(failing) = health.failing {
                 let left = failing.days_left.saturating_sub(1);
@@ -130,7 +126,7 @@ impl Business {
                 }
                 continue;
             }
-            let percent = u32::from(self.failure_percent) * heat;
+            let percent = u32::from(self.failure_percent) * heat / 100;
             let parts = (0..supplies)
                 .map(|i| (Component::Psu(i), PSU_A_DAY))
                 .chain([(Component::Fan, FAN_A_DAY)]);

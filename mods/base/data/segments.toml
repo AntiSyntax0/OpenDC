@@ -878,6 +878,13 @@ management_percent = 50
 leads_milli = 350
 sizes = [{ cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 }, { cores = 32, memory_gb = 128, ssd_gb = 3840, port_mbps = 1000, traffic_gb = 10000 }]
 
+# The very biggest machines, whose processors are hard to cool.
+[[segment.wants]]
+product = "dedicated"
+management_percent = 80
+leads_milli = 120
+sizes = [{ cores = 128, memory_gb = 512, ssd_gb = 3840, port_mbps = 10000, traffic_gb = 20000 }]
+
 [[segment.wants]]
 product = "vps"
 leads_milli = 800

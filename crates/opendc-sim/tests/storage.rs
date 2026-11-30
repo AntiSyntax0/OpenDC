@@ -440,7 +440,8 @@ fn losing_drives_with_backup_arrays_goes_on_without_trouble() {
             assert!(!only_backups || !business.broken(gear));
         }
     }
-    assert!(events(world).contains(&Event::DriveFailed));
+    // The news only keeps the newest, so the dead drives are the proof.
+    assert!(world.game().business().failed_drives().next().is_some());
 }
 
 fn order(world: &mut World, part: &Id, count: u16) {

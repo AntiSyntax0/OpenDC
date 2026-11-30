@@ -603,12 +603,17 @@ impl Plant {
                 // Water that leaves in one pipe comes back in the other.
                 require(back == other_back, E::PipesCrossed)?;
                 require(from != to, E::PortsDoNotMatch)?;
+                let mut roles = Vec::new();
                 for (gear, port) in [(from, port), (to, other_port)] {
                     let unit =
-                        Self::cooler_of(registry, placed(gear)?).ok_or(E::PortsDoNotMatch)?;
-                    require(unit.role.on_water_loop(), E::PortsDoNotMatch)?;
+                        Self::water_unit(registry, placed(gear)?).ok_or(E::PortsDoNotMatch)?;
                     require(port < unit.connections, E::NoSuchPort)?;
+                    roles.push(unit.role);
                 }
+                require(
+                    super::liquid::may_be_piped(roles[0], roles[1]),
+                    E::WrongWaterEnd,
+                )?;
                 free(a)?;
                 free(b)?;
             }

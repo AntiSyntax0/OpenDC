@@ -438,6 +438,26 @@ impl GameState {
         self.tell_care(registry, news);
     }
 
+    /// The humidity indoors catches up with the last hour.
+    fn step_humidity(&mut self, registry: &Registry) {
+        let month = usize::from(self.date.month().clamp(1, 12)) - 1;
+        let weather = registry
+            .region
+            .get(self.plant.region())
+            .map_or(45, |r| r.spec.climate.month_humidity[month]);
+        let level = self.level_of(Skill::Cooling);
+        let found = self
+            .plant
+            .step_humidity(registry, &self.campus, weather, level);
+        let day = self.day_number();
+        let news = self.plant.damp_news(found, day);
+        for (bad, event) in [(news.dry, Event::AirTooDry), (news.damp, Event::AirTooDamp)] {
+            if bad {
+                self.business.tell(self.date, "", "", event);
+            }
+        }
+    }
+
     /// News of machines that are too hot, once an hour at most of each sort.
     fn tell_heat(&mut self, news: HeatNews) {
         let (gear, event) = match news {
@@ -580,6 +600,7 @@ impl GameState {
             self.tell_heat(news);
         }
         if self.tick.is_multiple_of(60) {
+            self.step_humidity(registry);
             if self.level_of(Skill::Cooling) == Complexity::Technician {
                 self.auto_lines(registry);
                 self.auto_pipes(registry);

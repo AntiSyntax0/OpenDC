@@ -153,6 +153,11 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
         (CoolingRole::Pump, false, "pump"),
         (CoolingRole::Crah, false, "crah"),
         (CoolingRole::WaterTank, false, "water_tank"),
+        (CoolingRole::InRow, false, "in_row"),
+        (CoolingRole::InRowWater, false, "in_row_water"),
+        (CoolingRole::Cdu, false, "cdu"),
+        (CoolingRole::Humidifier, false, "humidifier"),
+        (CoolingRole::Dehumidifier, false, "dehumidifier"),
     ] {
         for facing in 0..4 {
             let drawing = cooling::standing(role, facing, roof);

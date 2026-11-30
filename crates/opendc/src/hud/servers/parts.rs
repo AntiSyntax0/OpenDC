@@ -63,10 +63,19 @@ fn offered(registry: &Registry, game: &GameState, kind: &str) -> Vec<Id> {
         };
         regions.is_none_or(|r| r.contains(region))
     };
+    // What is fitted to a rack is bought as it is fitted, in the cooling
+    // window.
+    let fitted = |id: &Id| {
+        kind == "cooling_unit"
+            && registry
+                .cooling_unit
+                .get(id)
+                .is_some_and(|u| u.spec.item.role.fits_a_rack())
+    };
     let mut found: Vec<(i64, Id)> = registry
         .parts(kind)
         .into_iter()
-        .filter(|p| suits(p.id))
+        .filter(|p| suits(p.id) && !fitted(p.id))
         .map(|p| (p.listing.price, p.id.clone()))
         .collect();
     found.sort();

@@ -113,7 +113,7 @@ const HUNG_COOLERS: [CoolingRole; 4] = [
 ];
 
 /// What stands, whether on a roof, and the name of its pictures.
-const STANDING_COOLERS: [(CoolingRole, bool, &str); 14] = [
+const STANDING_COOLERS: [(CoolingRole, bool, &str); 19] = [
     (CoolingRole::Crac, false, "crac"),
     (CoolingRole::Condenser, false, "condenser"),
     (CoolingRole::Condenser, true, "roof_condenser"),
@@ -128,6 +128,11 @@ const STANDING_COOLERS: [(CoolingRole, bool, &str); 14] = [
     (CoolingRole::Pump, false, "pump"),
     (CoolingRole::Crah, false, "crah"),
     (CoolingRole::WaterTank, false, "water_tank"),
+    (CoolingRole::InRow, false, "in_row"),
+    (CoolingRole::InRowWater, false, "in_row_water"),
+    (CoolingRole::Cdu, false, "cdu"),
+    (CoolingRole::Humidifier, false, "humidifier"),
+    (CoolingRole::Dehumidifier, false, "dehumidifier"),
 ];
 
 /// The names of the pictures of equipment in a rack, without the side.
@@ -230,7 +235,7 @@ pub struct Sprites {
     /// Fans and units hung on walls: [`HUNG_COOLERS`], each along x and y.
     hung: [[Placed; 2]; 4],
     /// [`STANDING_COOLERS`], by the way each faces.
-    coolers: [[Placed; 4]; 14],
+    coolers: [[Placed; 4]; 19],
     /// By name, as seen on the left and right faces.
     units: BTreeMap<&'static str, [Placed; 2]>,
     /// A single white pixel, for status lights.

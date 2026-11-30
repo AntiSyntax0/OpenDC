@@ -259,9 +259,9 @@ the **Cooling** window.
 - Face racks into **cold and hot aisles**, close empty rack spaces with
   **blanking panels**, close off aisles with **curtains** or **panels**, or have
   a CRAC blow through **perforated tiles** in a raised floor.
-- Each walled room is held at a temperature. Technician is automatic; Engineer
-  picks cold, colder or coldest; Expert may also set the figure. Colder leaves
-  more margin and costs more power.
+- Each walled room is held at a temperature and humidity. Technician is
+  automatic; Engineer picks cold, colder or coldest; Expert may also set the
+  figures. Colder leaves more margin and costs more power.
 - **Chilled water** for bigger rooms: computer room units that take water,
   chillers (air or water cooled), **cooling towers**, **dry coolers**,
   **pumps** and tanks, joined by supply and return **pipes**. Chillers, towers
@@ -274,6 +274,13 @@ the **Cooling** window.
   (Utilities window), with tanks to ride out an outage.
 - **Heat waves** come in summer, forecast a few days ahead. Cooling without
   room to spare will not keep up.
+- For dense racks: **in-row coolers** among them, **rear doors** that cool a
+  rack's air as it leaves, and **cold plates** in servers, fed through a rack
+  **manifold** and a **coolant unit**. Very hot processors want one of these or
+  very cold air, and some clients pay well for them.
+- Rooms have a **humidity**. Too dry or too damp, parts fail more often.
+  Computer room units, humidifiers and dehumidifiers hold it; at Technician it
+  looks after itself.
 - Power use effectiveness (**PUE**) is shown; you pay for it in the power bill.
 - The levels (Technician, Engineer, Expert) can now be set apart for power,
   cooling, cabling and networking, servers and drives, and business chores.
@@ -283,6 +290,8 @@ the **Cooling** window.
   once.
 
 The figures and what they leave out are in [the cooling values](docs/COOLING.md).
+`--commands docs/examples/water.toml` shows a chilled water loop, and
+`docs/examples/liquid.toml` a manifold, a rear door and an in-row cooler.
 
 ### Servers that go wrong: IPMI and hot-swap
 

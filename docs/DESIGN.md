@@ -1514,3 +1514,73 @@ Built overnight on the answers above. All of these can be changed.
 - **At the Technician level** pipes join pumps first, then what makes water
   cold, then computer room units.
 
+### Cooling stage 3 as built (Claude's choices)
+
+Built on the answers above. All of these can be changed. The figures are in
+[the cooling values](COOLING.md#liquid-and-close-cooling).
+
+- **A manifold or rear door is a setting of the rack,** bought as it is fitted,
+  like blanking panels. It is not ordered into the store, not part of planning
+  mode and not copied by blueprints.
+- **Cold plates give 70% of the whole server's heat to the water.** A server
+  with no coolant switches off at once rather than slowly warming.
+- **Hot parts:** two 500 W processors (on sale from May 2027), one very large
+  heatsink that makes a server want cold air, a "Dedicated Extreme" plan and
+  some research groups that ask for it, and a ready-made liquid cooled design
+  with a processor that is on sale from the start.
+- **In-row coolers** act as computer room units without the raised floor, with a
+  lower draw. They have no special tie to hot aisles beyond their reach of two
+  tiles.
+- **Humidity** is one figure for each room, worked out hourly. Bad air makes
+  failures half as likely again, less than heat does, to keep it gentle. It
+  affects games saved before this at Engineer and Expert cooling, which may
+  need a humidifier or a computer room unit in winter.
+- **At the Technician level** the humidity looks after itself, and the pipes of
+  manifolds, coolant units and rear doors are run with the others.
+- **A coolant unit has no spare pump or leak.** Pumps fail only in the loop's own
+  pumps.
+
+
+### Added to 0.4.0: maintenance, redundancy, ducts and enclosed racks
+
+Asked for after the three cooling stages were written. It is still part of 0.4.0
+and is built once they are out.
+
+**Asked for:**
+
+- Poor maintenance makes a CRAC unit less efficient and can make it fail early,
+  so technicians must service the units regularly.
+- Redundant CRAC units: one does a certain amount of cooling, and the extras
+  share the load or can be turned off.
+- Ducts and vents. A CRAC cools only its own room unless a duct or vent joins it
+  to another.
+- Enclosed racks for better airflow and cooling; hot and cold aisles need them.
+
+**Answers:**
+
+- **What needs maintenance:** not only cooling, but anything big or with moving
+  parts, including power equipment, generators and water tanks.
+- **Checks and servicing:** a check finds what needs repair or servicing and
+  hidden faults; servicing restores wear. A water tank that a check finds in need
+  of work may be cracked: it leaks, using more water until it is fixed.
+- **Neglect:** a gradual decline. An overdue unit slowly loses capacity and draws
+  more power, and the longer it is overdue the likelier a breakdown that needs a
+  paid repair. Servicing restores it.
+- **Redundancy, by level:** every level has on, standby and off. Technician
+  shares the load and starts standby units by itself. Engineer and Expert choose,
+  and Expert can rotate which unit rests, to even out wear.
+- **A CRAC's reach:** its whole walled room, near tiles first, and nothing past
+  the walls without a duct or vent.
+- **Ducts:** hot and cold. Ducts are laid overhead to supply vents and return
+  vents, and **both** a supply (cold) and a return (hot) run are needed for full
+  effect.
+- **Duct levels:** as pipes. At Technician the player places vents and the ducts
+  run themselves; Engineer and Expert lay them by hand.
+- **Enclosed racks:** open frames let hot air leak back to the front, so aisles
+  and containment do little for them. Cabinets get the full benefit. Open frames
+  stay fine in a lightly loaded or very cold room.
+- **Delivery:** two stages, each pushed as a test build once it passes all
+  checks, without waiting for testing between them. First maintenance, checks
+  and redundancy; then a CRAC's reach, ducts, vents and enclosed racks.
+- **Old saves:** they keep loading. All equipment counts as just serviced, the
+  new airflow rules apply at once, and the game opens paused with a notice.
