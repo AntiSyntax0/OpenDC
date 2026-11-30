@@ -12,9 +12,8 @@ is meant to be moddable.
 > services and colocation to clients, deal with drive failures and support
 > tickets, take and bid for contracts, hire staff, save your game and add mods.
 > The second milestone (M2: backup power, sound, blueprints and more) is
-> released as 0.3.0. The third (M3: cooling) is being built: heat, fans and air
-> conditioners are in the 0.4.0 test builds. All prices are placeholders and the
-> economy is not balanced. See the
+> released as 0.3.0, and the third (M3: cooling) as 0.4.0. All prices are
+> placeholders and the economy is not balanced. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -244,7 +243,7 @@ Add `--commands docs/examples/power.toml` for backup power in front of them.
 
 ### Heat and cooling
 
-*New in the 0.4.0 test builds.* Servers heat the room. Every tile has air of its
+*New in 0.4.0.* Servers heat the room. Every tile has air of its
 own temperature, which walls hold back and equipment warms, and each region has
 its weather. Press `F2` for the heat map and `F3` (or the snowflake button) for
 the **Cooling** window.
@@ -309,7 +308,7 @@ The figures and what they leave out are in [the cooling values](docs/COOLING.md)
 
 ### Servers that go wrong: IPMI and hot-swap
 
-*New in the 0.4.0 test builds.* A server in a pool can **hang**, and **power
+*New in 0.4.0.* A server in a pool can **hang**, and **power
 supplies and fans** can die as well as drives.
 
 - Most server boards have **IPMI**, a management controller. Some have a port

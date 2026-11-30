@@ -16,7 +16,8 @@ and a downloadable build to play-test.
 Versions: 0.1.1 adds typed plan prices, the inventory window, placement
 previews and moving equipment, as test builds. 0.2.0 is the finished M1,
 released as stable on 2026-11-28. 0.2.1 came out as test builds only. 0.3.0 is
-the finished M2, released as stable on 2026-11-30.
+the finished M2 and 0.4.0 the finished M3, both released as stable on
+2026-11-30.
 
 ## M1: Playable vertical slice
 
@@ -96,7 +97,8 @@ stage:
 
 ## 0.4.0 (M3): cooling
 
-Test builds, one after each stage. The answers behind it are in
+Released as stable on 2026-11-30. It was built as test builds, one after each
+stage. The answers behind it are in
 [the design notes](DESIGN.md#m3-cooling-040).
 
 1. [x] An air temperature on every tile with a map overlay, what too much heat
