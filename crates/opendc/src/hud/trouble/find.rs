@@ -183,6 +183,20 @@ fn upkeep(list: &mut List<'_>) {
     }
 }
 
+/// Servers with a part that is dead or says it will be. A hung one is told of
+/// with those that are offline.
+fn hardware(list: &mut List<'_>) {
+    let (world, strings) = (list.world, list.strings);
+    for (id, gear) in world.game.plant().gear() {
+        if !gear.installed {
+            continue;
+        }
+        for text in crate::hud::health::troubles(strings, world, id, gear) {
+            list.gear(Level::Warning, id, text);
+        }
+    }
+}
+
 /// Machines that are too warm, and fans and units that do nothing.
 fn heat(list: &mut List<'_>, power: &PowerFlow) {
     let (world, strings) = (list.world, list.strings);
@@ -196,6 +210,8 @@ fn heat(list: &mut List<'_>, power: &PowerFlow) {
         let level = match (climate.stage, load.state) {
             (HeatStage::Off, _) | (_, DeviceState::Overheated) => Level::Broken,
             (HeatStage::Fine, _) => continue,
+            // Nothing says a machine is merely warm unless it can be asked.
+            (HeatStage::Warm, _) if !crate::hud::health::readable(gear) => continue,
             _ => Level::Warning,
         };
         hot = true;
@@ -389,6 +405,7 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
         list.gear(Level::Broken, id, say(key));
     }
     heat(&mut list, &power);
+    hardware(&mut list);
 
     // The way to the internet, for whatever is running.
     for (id, gear) in plant.gear() {

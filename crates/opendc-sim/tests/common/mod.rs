@@ -182,7 +182,11 @@ pub fn run_of(from: Tile, to: Tile) -> Vec<Tile> {
 }
 
 pub fn web(registry: &Registry) -> Design {
-    let preset = &registry.server_design[&id("server_design/web")].spec;
+    preset_design(registry, "web")
+}
+
+pub fn preset_design(registry: &Registry, name: &str) -> Design {
+    let preset = &registry.server_design[&id(&format!("server_design/{name}"))].spec;
     Design::from_preset(registry, preset).unwrap()
 }
 
@@ -212,6 +216,11 @@ pub fn room_with(options: NewGame) -> Room {
 
 /// The same room with another power strip, on the same breaker.
 pub fn room_using(options: NewGame, pdu_part: &str) -> Room {
+    room_serving(options, pdu_part, "web")
+}
+
+/// The same with other servers, which need two supplies each.
+pub fn room_serving(options: NewGame, pdu_part: &str, preset: &str) -> Room {
     let region = options.region.name().to_owned();
     let region = region.as_str();
     let mut world = World::with(options);
@@ -247,7 +256,7 @@ pub fn room_using(options: NewGame, pdu_part: &str) -> Room {
     world.part("switch/gig_24", 1);
     world.apply(Command::OrderServers {
         name: "Web".into(),
-        design: web(&world.registry),
+        design: preset_design(&world.registry, preset),
         count: 2,
     });
     world.settle();

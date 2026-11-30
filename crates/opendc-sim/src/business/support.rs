@@ -93,6 +93,10 @@ impl Ticket {
     }
 }
 
+/// What a console job takes through a management controller, in percent of
+/// what it takes at the machine.
+const CONSOLE_PERCENT: u16 = 60;
+
 /// The minutes of work that a desk at `speed` percent gets through in the
 /// minute `now`.
 fn share(now: u64, speed: u16) -> u16 {
@@ -239,9 +243,25 @@ impl Business {
             c.host
                 .or_else(|| ground.plant.client_gear(c.number).map(|(id, _)| id).next())
         });
-        let hands_on = spec.hands_on && !automated && machine.is_some();
+        // On a whole server of the client's own, what needs its console is
+        // quick from the desk through a management controller, and a walk to
+        // the machine without.
+        let console = spec.console
+            && !automated
+            && self
+                .clients
+                .get(&client)
+                .is_some_and(|c| c.terms.product == ProductKind::Dedicated);
+        let reached = console
+            && machine
+                .and_then(|g| ground.plant.item(g))
+                .is_some_and(|g| g.health.managed);
+        let at_the_machine = if console { !reached } else { spec.hands_on };
+        let hands_on = at_the_machine && !automated && machine.is_some();
         let minutes = if automated {
             AUTOMATED_MINUTES
+        } else if reached {
+            (spec.minutes * CONSOLE_PERCENT / 100).max(1)
         } else {
             spec.minutes
         };

@@ -591,9 +591,26 @@ impl GameState {
         match done {
             Some(Done::Ticket(number)) => business.resolve(&mut ground, number),
             Some(Done::Swap { gear, slot }) => business.swap_done(&mut ground, gear, slot),
+            Some(Done::Repair { gear, part }) => business.repair_done(&mut ground, gear, part),
             Some(Done::Upkeep { .. } | Done::Tested(_)) | None => {}
         }
         business.step(&mut ground);
+    }
+
+    /// For a game saved before servers had management controllers. Where
+    /// cables run by themselves, the controllers get theirs.
+    pub(crate) fn give_old_save_hardware(&mut self, registry: &Registry) {
+        if self.level_of(Skill::Cabling) == Complexity::Technician {
+            let servers: Vec<u32> = self
+                .plant
+                .gear()
+                .filter(|(_, g)| crate::plant::management_port(registry, &g.kind).is_some())
+                .map(|(id, _)| id)
+                .collect();
+            self.plant.want_cables(servers);
+        }
+        self.business
+            .tell(self.date, "", "", Event::HardwareArrives);
     }
 
     /// For a game saved before drives had any wear.

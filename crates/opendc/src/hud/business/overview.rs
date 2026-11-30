@@ -61,6 +61,14 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::DriveFailed => ("drive_failed", theme::WARNING),
         Event::DriveFailing => ("drive_failing", theme::WARNING),
         Event::DriveReplaced => ("drive_replaced", theme::MONEY),
+        Event::ServerHung => ("server_hung", theme::WARNING),
+        Event::RemoteRestart => ("remote_restart", theme::TEXT),
+        Event::SupplyFailing => ("supply_failing", theme::WARNING),
+        Event::FanFailing => ("fan_failing", theme::WARNING),
+        Event::SupplyFailed => ("supply_failed", theme::WARNING),
+        Event::FanFailed => ("fan_failed", theme::WARNING),
+        Event::PartReplaced => ("part_replaced", theme::MONEY),
+        Event::HardwareArrives => ("hardware_arrives", theme::HEADING),
         Event::Rebuilt => ("rebuilt", theme::MONEY),
         Event::Restored => ("restored", theme::WARNING),
         Event::DataLost => ("data_lost", theme::WARNING),
@@ -281,5 +289,6 @@ fn lost_key(why: Lost) -> &'static str {
         Lost::Price => "price",
         Lost::SoldOut => "sold_out",
         Lost::NoRoom => "no_room",
+        Lost::NoManagement => "no_management",
     }
 }

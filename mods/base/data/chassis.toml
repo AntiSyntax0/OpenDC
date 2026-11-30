@@ -22,6 +22,9 @@ fan_power_w = 14
 
 [[chassis]]
 id = "r104"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R104"
 description = "Four large bays in 1U. The sensible default."
 price = 340
@@ -42,6 +45,9 @@ fan_power_w = 30
 
 [[chassis]]
 id = "r110"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R110"
 description = "Ten small bays, four of them wired for U.2."
 price = 520
@@ -62,6 +68,9 @@ fan_power_w = 55
 
 [[chassis]]
 id = "r110n"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R110N"
 description = "Ten NVMe bays in 1U. Loud enough to be sure it is on."
 price = 780
@@ -82,6 +91,8 @@ fan_power_w = 70
 
 [[chassis]]
 id = "e208"
+hot_swap_drives = true
+hot_swap_psus = true
 name = "Quarrie Value 208"
 description = "Roomy 2U with gentle fans, so coolers need fans of their own."
 price = 210
@@ -102,6 +113,9 @@ fan_power_w = 28
 
 [[chassis]]
 id = "r112s"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R112S"
 description = "Twelve small SATA or SAS bays in a single rack unit. No room for NVMe drives in front."
 price = 560
@@ -122,6 +136,9 @@ fan_power_w = 58
 
 [[chassis]]
 id = "r212"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R212"
 description = "Twelve large bays and room for full-height cards."
 price = 690
@@ -142,6 +159,9 @@ fan_power_w = 80
 
 [[chassis]]
 id = "r224"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R224"
 description = "Twenty-four small bays. Labels strongly advised."
 price = 820
@@ -162,6 +182,9 @@ fan_power_w = 80
 
 [[chassis]]
 id = "r224s"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R224S"
 description = "Twenty-four small SATA or SAS bays. The bulk store for small drives."
 price = 780
@@ -182,6 +205,9 @@ fan_power_w = 78
 
 [[chassis]]
 id = "s436"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Quarrie Depot 436"
 description = "Thirty-six large bays. Check your floor, then your back."
 price = 1650
@@ -202,6 +228,9 @@ fan_power_w = 140
 
 [[chassis]]
 id = "g448"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard G448"
 description = "Eleven slots, four supply bays and a great deal of wind."
 price = 2400
@@ -246,6 +275,8 @@ fan_power_w = 24
 
 [[chassis]]
 id = "t102"
+hot_swap_drives = true
+hot_swap_psus = true
 name = "Halvard Twin T102"
 description = "Two servers side by side in 1U, sharing the supplies. Each has two small bays."
 price = 760
@@ -267,6 +298,9 @@ fan_power_w = 45
 
 [[chassis]]
 id = "q204"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard Quad Q204"
 description = "Four servers in 2U, each with three small bays. The most servers for the rack space and the cabling to go with them."
 price = 1450
@@ -288,6 +322,9 @@ fan_power_w = 90
 
 [[chassis]]
 id = "m308"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard Micro M308"
 description = "Eight little servers in 3U, one large drive each. Made for renting out whole machines."
 price = 1900
@@ -309,6 +346,9 @@ fan_power_w = 120
 
 [[chassis]]
 id = "r104_used"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R104, used"
 description = "Dented lid, older and louder fans."
 price = 140
@@ -330,6 +370,9 @@ used = true
 
 [[chassis]]
 id = "r212_used"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard R212, used"
 description = "Twelve bays, a few missing blanks and the old fan wall."
 price = 290
@@ -351,6 +394,8 @@ used = true
 
 [[chassis]]
 id = "e208_used"
+hot_swap_drives = true
+hot_swap_psus = true
 name = "Quarrie Value 208, used"
 description = "Someone drilled a hole in the side. It does not seem to matter."
 price = 95
@@ -372,6 +417,7 @@ used = true
 
 [[chassis]]
 id = "q104"
+hot_swap_drives = true
 name = "Quarrie Value 104"
 description = "Four large bays in 1U for less, with one supply bay."
 price = 210
@@ -392,6 +438,8 @@ fan_power_w = 38
 
 [[chassis]]
 id = "q316"
+hot_swap_drives = true
+hot_swap_psus = true
 name = "Quarrie Value 316"
 description = "Sixteen large bays and gentle fans in 3U."
 price = 430
@@ -412,6 +460,9 @@ fan_power_w = 44
 
 [[chassis]]
 id = "aurelian_212"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Aurelian Vault 2U"
 description = "The R212 done properly: the same bays, with fans that sip."
 price = 1150
@@ -433,6 +484,9 @@ reputation = 1000
 
 [[chassis]]
 id = "g224"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
 name = "Halvard G224"
 description = "Room for four double-width cards in 2U."
 price = 1750

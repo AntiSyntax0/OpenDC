@@ -30,6 +30,11 @@ macro_rules! choice {
 
 choice! { pub enum FormFactorUse { Board, Psu, } }
 choice! { pub enum Airflow { Low, High, } }
+choice! {
+    /// Where a board's management controller is reached: through a port of
+    /// its own, or through the second network port on the board.
+    pub enum Management { Dedicated, Shared, }
+}
 choice! { pub enum PortType { Rj45, SfpPlus, Sfp28, Qsfp28, Qsfp56, Qsfp112, } }
 choice! { pub enum DriveInterface { Sata, Sas, NvmeU2, NvmeM2, } }
 choice! {
@@ -121,6 +126,15 @@ spec! {
         /// Passive heatsinks only work in high airflow.
         pub airflow: Airflow,
         pub fan_power_w: u16,
+        /// Drives can be changed while the server runs.
+        #[serde(default)]
+        pub hot_swap_drives: bool,
+        /// A power supply can be changed while another carries the server.
+        #[serde(default)]
+        pub hot_swap_psus: bool,
+        /// A fan can be changed while the server runs.
+        #[serde(default)]
+        pub hot_swap_fans: bool,
     }
 }
 
@@ -166,6 +180,10 @@ spec! {
         pub u2_ports: u8,
         #[serde(default)]
         pub onboard_nics: Vec<NetPorts>,
+        /// The management controller, which can restart the server and read
+        /// its sensors over the network. None means the board has none.
+        #[serde(default)]
+        pub management: Option<Management>,
         pub power_w: u16,
         /// Where everything sits. Without one the game arranges the board.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1126,6 +1144,10 @@ pub struct Want {
     pub leads_milli: u32,
     /// The sizes they come in. Each shopper wants one of them at least.
     pub sizes: Vec<Sizing>,
+    /// Of those who want a whole server, how many in a hundred insist on a
+    /// management controller they can reach.
+    #[serde(default)]
+    pub management_percent: u8,
 }
 
 /// How often a kind of client asks for an add-on.
@@ -1186,6 +1208,11 @@ spec! {
         /// Whether the technician has to go to the machine.
         #[serde(default)]
         pub hands_on: bool,
+        /// Whether, on a whole server of the client's own, it is done through
+        /// the management controller: quicker and from the desk where one can
+        /// be reached, and by the technician where not.
+        #[serde(default)]
+        pub console: bool,
         /// Work it takes.
         pub minutes: u16,
         /// How soon the client expects it done.

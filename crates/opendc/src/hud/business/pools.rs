@@ -878,6 +878,8 @@ pub fn offline_reason(
         Fault::NoSwitch => "no_switch",
         Fault::NoUplink => "no_uplink",
         Fault::NoService => "no_service",
+        Fault::Hung => "hung",
+        Fault::Repairs => "repairs",
     };
     match plant.item(why.at).filter(|_| why.at != gear) {
         Some(other) => {

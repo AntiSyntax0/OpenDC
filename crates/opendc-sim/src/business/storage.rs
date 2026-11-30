@@ -753,7 +753,7 @@ impl Business {
             if let Some(wear) = best.and_then(|at| ground.plant.unshelve_drive(&fault.part, at)) {
                 fault.fitted = Some(wear);
                 fault.queued = true;
-                ground.plant.add_swap_work(gear, slot);
+                ground.plant.add_swap_work(ground.registry, gear, slot);
             }
         }
     }

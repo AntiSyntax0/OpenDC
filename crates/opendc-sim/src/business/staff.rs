@@ -116,6 +116,7 @@ impl Business {
                 None => wanted.push((fault.part.clone(), 1)),
             }
         }
+        wanted.extend(self.supplies_wanted(ground));
         let reputation = self.unlock_reputation();
         for (part, count) in wanted {
             let stock = Stock {

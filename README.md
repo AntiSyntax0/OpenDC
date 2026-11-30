@@ -243,7 +243,8 @@ own temperature, which walls hold back and equipment warms, and each region has
 its weather. Press `F2` for the heat map and `F3` (or the snowflake button) for
 the **Cooling** window.
 
-- A machine that takes in warm air first complains (above 27 °C), then runs its
+- A machine that takes in warm air first complains (above 27 °C; a server only
+  through IPMI), then runs its
   fans fast and uses more power (32 °C), then slows down (37 °C), and at last
   switches off until the air has cooled (above 42 °C). Long heat wears drives.
 - **Wall fans** move heat out while it is cooler outside. **Through-wall units**
@@ -268,6 +269,35 @@ the **Cooling** window.
   once.
 
 The figures and what they leave out are in [the cooling values](docs/COOLING.md).
+
+### Servers that go wrong: IPMI and hot-swap
+
+*New in the 0.4.0 test builds.* A server in a pool can **hang**, and **power
+supplies and fans** can die as well as drives.
+
+- Most server boards have **IPMI**, a management controller. Some have a port
+  of its own, others share the board's second network port. Cable that port to
+  a switch. At the Technician level of cabling this happens by itself, when a
+  switch port is free. The cheapest desktop-style boards have none.
+- **With IPMI** a hung server is restarted at once, a failing supply or fan
+  gives a few days' notice, reboots, reinstalls and console requests from
+  clients with whole servers are quicker and done from the desk, and you can
+  read each server's temperature.
+- **Without it** the technician walks over to restart a hung server, a dead
+  part that does not stop the server is found on the morning round, those
+  client requests need the technician, and no temperature is shown until the
+  server is hot. Some tools you have bought, and free Technician chores, still
+  handle their requests by themselves.
+- Some clients who rent a **whole server** insist on IPMI.
+- A dead supply needs a **spare** of the same kind from the shop. Fans come out
+  of the technician's box for a small charge. A server with a dead fan runs as
+  if its air were 12 °C warmer.
+- Cases with **hot-swap** bays let the technician change drives, supplies or
+  fans while the server runs. Otherwise the server is off during the work. A
+  supply can only be changed live when another is fitted. The part list in the
+  builder says what each case and board has.
+- Heat makes supplies and fans die two or three times as often, as it does
+  drives.
 
 ### Selling
 

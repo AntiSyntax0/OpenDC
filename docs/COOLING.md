@@ -37,14 +37,18 @@ round: 5% of the difference with a full rack, up to 40% with an empty one, and
 
 | Intake above | What happens |
 |---|---|
-| 27 °C | The game says the machine is warm. |
+| 27 °C | The game says the machine is warm. For a server this takes IPMI. |
 | 32 °C | Fans run fast: 10% more power. It is told in the news. Long hours wear drives. |
 | 37 °C | The processor slows down: less power, and hosted clients get half the service. |
 | 42 °C | The machine switches off. It comes back below 35 °C. |
 
-A stage is left once the air is 0.5 °C cooler than where it starts. Drives fail
-twice as often the day after more than an hour of fast fans or worse, and three
-times as often after more than six hours. Heat destroys nothing outright.
+A stage is left once the air is 0.5 °C cooler than where it starts. Drives,
+power supplies and fans fail twice as often the day after more than an hour of
+fast fans or worse, and three times as often after more than six hours. Heat
+destroys nothing outright.
+
+A server with a dead fan goes through these stages as if its air were 12 °C
+warmer than it is.
 
 ## Outside
 

@@ -5,8 +5,8 @@ use opendc_sim::Money;
 use opendc_sim::business::ClientState;
 use opendc_sim::campus::Subscription;
 use opendc_sim::plant::{
-    DeviceState, End, Gear, HeatStage, Kind, Link, Network, Place, Plant, PowerFlow, Task,
-    UnitState, device_inlets,
+    Component, DeviceState, End, Gear, HeatStage, Kind, Link, Network, Place, Plant, PowerFlow,
+    Task, UnitState, device_inlets,
 };
 
 use super::super::World;
@@ -288,6 +288,10 @@ impl Chain<'_> {
         }
         for number in 0..inlets.len() {
             let supply = (number + 1).to_string();
+            if u8::try_from(number).is_ok_and(|n| gear.health.known_dead(Component::Psu(n))) {
+                self.with(Mark::Bad, "ui.health.supply_dead", &[&supply]);
+                continue;
+            }
             let cord = cords.iter().find(|(i, _)| usize::from(*i) == number);
             match cord {
                 Some((_, link)) => {
@@ -339,7 +343,14 @@ impl Chain<'_> {
             HeatStage::Warm | HeatStage::FastFans => Mark::Note,
             HeatStage::Throttled | HeatStage::Off => Mark::Bad,
         };
+        if !crate::hud::health::readable(gear) && climate.stage <= HeatStage::Warm {
+            self.said(Mark::Note, "ui.health.no_readings");
+            return;
+        }
         self.with(mark, crate::hud::cooling::stage_key(climate.stage), &[&air]);
+        if gear.health.known_dead(Component::Fan) {
+            self.said(Mark::Bad, "ui.health.fan_dead");
+        }
     }
 
     /// What a fan or unit needs, and what it does.

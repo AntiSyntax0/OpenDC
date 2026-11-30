@@ -1,6 +1,6 @@
 //! What each piece of equipment can be plugged into.
 
-use opendc_data::defs::{Inlet, Medium, NetPorts, PortType, SlotKind};
+use opendc_data::defs::{Inlet, Management, Medium, NetPorts, PortType, SlotKind};
 use opendc_data::{Id, Registry};
 
 use super::{Kind, Plant};
@@ -11,6 +11,8 @@ use crate::campus::Campus;
 pub struct DevicePort {
     pub speed_mbps: u32,
     pub port: PortType,
+    /// Whether it only leads to the management controller.
+    pub management: bool,
 }
 
 /// A socket that takes a power cord.
@@ -60,6 +62,7 @@ fn expand(groups: &[NetPorts], into: &mut Vec<DevicePort>) {
         let port = DevicePort {
             speed_mbps: group.speed_mbps,
             port: group.port,
+            management: false,
         };
         into.extend(std::iter::repeat_n(port, usize::from(group.count)));
     }
@@ -88,7 +91,8 @@ pub(crate) fn nodes_of(registry: &Registry, design: &crate::server::Design) -> u
 }
 
 /// The network ports of a server or switch. A server's come in the order of
-/// those on its board, then its cards by slot.
+/// those on its board, then its cards by slot, and last a port of its own for
+/// its management controller, if the board has one.
 pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
     let mut ports = Vec::new();
     match kind {
@@ -107,6 +111,18 @@ pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
             // another.
             let nodes = nodes_of(registry, design);
             ports = ports.repeat(usize::from(nodes));
+            // One serves the whole case. Coming last, it moves no other port.
+            if registry
+                .motherboard
+                .get(&design.board)
+                .is_some_and(|b| b.spec.item.management == Some(Management::Dedicated))
+            {
+                ports.push(DevicePort {
+                    speed_mbps: 1000,
+                    port: PortType::Rj45,
+                    management: true,
+                });
+            }
         }
         Kind::Switch(part) => {
             if let Some(switch) = registry.switch.get(part) {
@@ -121,7 +137,11 @@ pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
             } else {
                 PortType::Rj45
             };
-            ports.extend([PortType::Rj45, cage].map(|port| DevicePort { speed_mbps, port }));
+            ports.extend([PortType::Rj45, cage].map(|port| DevicePort {
+                speed_mbps,
+                port,
+                management: false,
+            }));
         }
         Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => {}
     }

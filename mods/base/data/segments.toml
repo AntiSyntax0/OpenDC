@@ -248,6 +248,7 @@ sizes = [
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 20
 leads_milli = 800
 sizes = [
     { cores = 4, memory_gb = 16, ssd_gb = 480, port_mbps = 1000, traffic_gb = 3000 },
@@ -263,6 +264,7 @@ sizes = [
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 20
 leads_milli = 120
 sizes = [
     { cores = 4, memory_gb = 16, ssd_gb = 480, hdd_gb = 4000, port_mbps = 1000, traffic_gb = 5000 },
@@ -328,6 +330,7 @@ sizes = [
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 40
 leads_milli = 1500
 sizes = [
     { cores = 6, memory_gb = 32, ssd_gb = 480, port_mbps = 1000, commit_mbps = 100 },
@@ -337,6 +340,7 @@ sizes = [
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 40
 leads_milli = 200
 sizes = [
     { cores = 8, memory_gb = 32, nvme_gb = 960, port_mbps = 1000, traffic_gb = 10000 },
@@ -404,6 +408,7 @@ sizes = [
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 40
 leads_milli = 900
 sizes = [
     { cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 },
@@ -489,6 +494,7 @@ sizes = [
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 30
 leads_milli = 100
 sizes = [
     { cores = 4, memory_gb = 16, hdd_gb = 8000, port_mbps = 1000, traffic_gb = 5000 },
@@ -552,6 +558,7 @@ names = [
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 100
 leads_milli = 700
 sizes = [
     { cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 },
@@ -805,6 +812,7 @@ sizes = [{ cores = 4, memory_gb = 8, ssd_gb = 160, port_mbps = 1000, commit_mbps
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 30
 leads_milli = 150
 sizes = [{ cores = 4, memory_gb = 16, hdd_gb = 8000, port_mbps = 1000, traffic_gb = 10000 }]
 
@@ -866,6 +874,7 @@ names = ["Tidal Systems Lab", "Soil Microbe Group", "Radio Astronomy Unit", "Gla
 
 [[segment.wants]]
 product = "dedicated"
+management_percent = 50
 leads_milli = 350
 sizes = [{ cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 }, { cores = 32, memory_gb = 128, ssd_gb = 3840, port_mbps = 1000, traffic_gb = 10000 }]
 

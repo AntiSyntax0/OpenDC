@@ -291,7 +291,10 @@ impl Plant {
         self.call_off_where(|end| end.gear() == Some(id));
         self.prune_staged();
         self.drop_task(Task::Install(id));
+        self.drop_task(Task::Restart(id));
         if let Some(gear) = self.gear.get_mut(&id) {
+            // Taking it out switches it off, and a dead part stays dead.
+            (gear.health.hung, gear.health.managed) = (false, false);
             gear.place = Place::Store;
             gear.installed = false;
             gear.load_test = false;

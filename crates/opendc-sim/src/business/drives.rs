@@ -240,7 +240,7 @@ impl Business {
                 offline: false,
             },
         );
-        ground.plant.add_swap_work(gear, slot);
+        ground.plant.add_swap_work(ground.registry, gear, slot);
         Ok(())
     }
 

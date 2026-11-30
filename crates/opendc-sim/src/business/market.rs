@@ -25,6 +25,9 @@ pub enum Lost {
     SoldOut,
     /// There was no room for them.
     NoRoom,
+    /// There was a machine for them, and none with a management controller
+    /// they could reach.
+    NoManagement,
 }
 
 /// What a shopper was after and could not get.
@@ -109,6 +112,8 @@ struct Shopper {
     need: Sizing,
     addons: Vec<Id>,
     months: u8,
+    /// Whether they insist on a management controller.
+    management: bool,
 }
 
 struct Offer {
@@ -302,11 +307,19 @@ impl Business {
             if roll >= buy_chance(offer.strikes) * trust / 100 {
                 break;
             }
-            let terms = offer.terms;
+            let mut terms = offer.terms;
+            terms.needs_management = shopper.management;
             if terms.limit > 0 && self.subscribers(offer.plan) >= usize::from(terms.limit) {
                 why = Lost::SoldOut;
                 continue;
             }
+            // Whether there would be a machine for one who asked less.
+            let mut plain = terms.clone();
+            plain.needs_management = false;
+            let unmanaged = shopper.management
+                && self
+                    .lodging(registry, ground.plant, &plain, &offer.addons)
+                    .is_some();
             let signing = Signing {
                 segment: shopper.segment.clone(),
                 plan: offer.plan,
@@ -318,6 +331,9 @@ impl Business {
             if self.sign(ground, signing) {
                 self.no_backup += u32::from(offer.no_backup);
                 return;
+            }
+            if unmanaged {
+                why = Lost::NoManagement;
             }
         }
         self.turn_away(shopper, why);
@@ -354,7 +370,11 @@ fn shopper(ground: &mut Ground<'_>, id: &Id, segment: &Segment, want: &Want) -> 
         }
         pick -= weight;
     }
+    let management = want.product == ProductKind::Dedicated
+        && want.management_percent > 0
+        && rng.below(100) < u32::from(want.management_percent);
     Shopper {
+        management,
         segment: id.clone(),
         product: want.product,
         service: want.service.clone(),

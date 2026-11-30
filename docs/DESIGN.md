@@ -1448,3 +1448,43 @@ Asked when stage 4 began:
   mode.
 - The save layout changed (version 17). Older saves load. Builds from before
   refuse saves made now.
+
+### Hot-swap and management controllers as built (Claude's choices)
+
+All of these are open to change.
+
+- **Boards.** The Tern Relic boards, the Tern S1-M and S1-A and the Quarrie
+  QB17-M have no controller. Desktop-socket and entry server boards share the
+  second port. The larger server boards, used ones included, have a port of
+  their own. The starter "Web server" design is on a Relic board, so it has
+  none.
+- **Cases.** Halvard rack cases and the Aurelian have hot-swap drives, supplies
+  and fans, except the twin T102 (drives and supplies) and the Slimline 1S
+  (nothing). Quarrie Value 2U and 3U cases have drives and supplies; the Value
+  104, with one supply bay, drives only. The Quarrie Hush 408 has nothing.
+- **A dense case has one controller** for all its servers.
+- **Chances a day:** a pooled, running server hangs 0.3% of days; each power
+  supply dies 0.014% and a server's fans 0.016%. All scale with the
+  difficulty's failure rate, and the last two with heat as drive wear does.
+- **Notice:** with a controller, a supply or fan that was about to die instead
+  gives 4 to 11 days' warning. The technician changes it as soon as there is a
+  spare. Without one it dies at once and, if the server stays up, is found at
+  08:00.
+- **Spares:** supplies come from the store like drives. Logistics staff, or the
+  Technician level of chores, order one when it is needed. Fans cost $35 when
+  fitted and are not stocked.
+- **Times:** a restart takes 15 minutes of work after the technician arrives,
+  and goes ahead of other jobs. Changing a part takes 20 minutes, and 15 more
+  where the server has to be shut down.
+- **Readings:** without a reachable controller a server's temperature and the
+  27 °C warning are not shown. Its hotter stages still are, and so is the heat
+  map. Drive health is read as before.
+- **Technician cabling** runs the controller's cable after everything has its
+  other cables. It uses a switch port like any other.
+- **Clients who insist** are among those who want a whole server: from 0% to
+  100% by kind of client, all of the largest ones. Clients from older saves do
+  not insist. They keep the demand when they change plans.
+- **Older saves** keep their parts. At the Technician level of cabling the
+  controllers are cabled by themselves, which costs the cables. A news line
+  says what is new, and failures count at once.
+

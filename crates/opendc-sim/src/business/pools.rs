@@ -119,13 +119,16 @@ fn wired_nodes(registry: &Registry, plant: &Plant, gear: u32) -> u8 {
     if nodes <= 1 {
         return 1;
     }
-    let each = (crate::plant::device_ports(registry, &item.kind).len() / usize::from(nodes)).max(1);
+    let ports = crate::plant::device_ports(registry, &item.kind);
+    let shared = ports.iter().filter(|p| !p.management).count();
+    let each = (shared / usize::from(nodes)).max(1);
     let mut cabled = vec![false; usize::from(nodes)];
     for (_, link) in plant.links() {
         for end in [link.a, link.b] {
             if let End::Net { gear: at, port } = end
                 && at == gear
                 && link.installed
+                && usize::from(port) < shared
                 && let Some(node) = cabled.get_mut(usize::from(port) / each)
             {
                 *node = true;
@@ -508,6 +511,9 @@ impl Business {
                 // The smallest that will do, ready ones first.
                 return candidates
                     .filter(|&(&g, _)| self.suits_dedicated(g, &terms.size))
+                    .filter(|&(&g, _)| {
+                        !terms.needs_management || plant.item(g).is_some_and(|i| i.health.managed)
+                    })
                     .min_by_key(|&(&g, m)| (m.install_left > 0, m.cores, m.memory_gb, g))
                     .map(|(&g, _)| g);
             }
@@ -650,6 +656,7 @@ impl Business {
         let figures = server::report(registry, design).figures;
         let fastest = crate::plant::device_ports(registry, &item.kind)
             .iter()
+            .filter(|p| !p.management)
             .map(|p| p.speed_mbps)
             .max();
         let nodes = figures.nodes.max(1);

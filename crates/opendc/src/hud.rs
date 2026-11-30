@@ -10,6 +10,7 @@ mod column;
 pub mod cooling;
 mod drives;
 mod finder;
+mod health;
 pub mod inventory;
 mod levels;
 mod mods;

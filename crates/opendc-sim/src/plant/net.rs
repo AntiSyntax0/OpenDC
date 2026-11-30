@@ -10,6 +10,8 @@ use crate::campus::Campus;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Network {
+    /// Servers whose management controllers can be reached.
+    pub managed: std::collections::BTreeSet<u32>,
     /// The speed of each data cable that has a link, in Mb/s.
     pub links: BTreeMap<u32, u32>,
     /// The best speed to the internet of each server and switch that has a way
@@ -40,6 +42,10 @@ pub enum Fault {
     NoUplink,
     /// The internet line it is plugged into is not in service.
     NoService,
+    /// It has stopped answering and waits to be restarted.
+    Hung,
+    /// It is switched off while the technician works inside it.
+    Repairs,
 }
 
 /// What is wrong and where: at the equipment asked about, or at a switch on its
@@ -150,10 +156,25 @@ impl Plant {
                 });
                 continue;
             }
+            if item.health.hung {
+                wrong(Fault::Hung);
+                continue;
+            }
+            if self.down_for_work(registry, campus) == Some(at) {
+                wrong(Fault::Repairs);
+                continue;
+            }
             let mut ways = 0;
             // Cables that could carry traffic further.
             let mut onward = 0;
             for link in self.links.values() {
+                // A cable to a management controller is no way out.
+                if [link.a, link.b]
+                    .iter()
+                    .any(|&end| self.management_only(registry, end))
+                {
+                    continue;
+                }
                 let other = match (link.a, link.b) {
                     (End::Net { gear, .. }, other) if gear == at => other,
                     (other, End::Net { gear, .. }) if gear == at => other,
@@ -225,6 +246,12 @@ impl Plant {
             if !(up(link.a) && up(link.b)) {
                 continue;
             }
+            if [link.a, link.b]
+                .iter()
+                .any(|&end| self.management_only(registry, end))
+            {
+                continue;
+            }
             let Some(speed) = self.link_speed(registry, campus, link) else {
                 continue;
             };
@@ -244,9 +271,13 @@ impl Plant {
                 _ => {}
             }
         }
+        let busy = self.down_for_work(registry, campus);
         // The widest way first, so each is settled the first time it is met.
         while let Some((speed, gear, cable, parent)) = reached.pop() {
-            if network.online.contains_key(&gear) {
+            if network.online.contains_key(&gear)
+                || busy == Some(gear)
+                || self.item(gear).is_some_and(|g| g.health.hung)
+            {
                 continue;
             }
             network.online.insert(gear, speed);
@@ -260,6 +291,42 @@ impl Plant {
                 }
             }
         }
+        network.managed = self.reached_controllers(registry, campus, power, &network);
         network
+    }
+
+    /// The servers whose management controllers can be reached: through a
+    /// switch that is online. A controller runs on standby power, so it
+    /// answers even while its server is hung or switched off.
+    fn reached_controllers(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        power: &PowerFlow,
+        network: &Network,
+    ) -> std::collections::BTreeSet<u32> {
+        let mut found = std::collections::BTreeSet::new();
+        for link in self.links.values().filter(|l| l.works()) {
+            for (near, far) in [(link.a, link.b), (link.b, link.a)] {
+                let (End::Net { gear, port }, End::Net { gear: switch, .. }) = (near, far) else {
+                    continue;
+                };
+                let Some(item) = self.item(gear) else {
+                    continue;
+                };
+                if matches!(item.kind, Kind::Server { .. })
+                    && super::management_port(registry, &item.kind) == Some(port)
+                    && power.devices.get(&gear).is_some_and(|d| d.live_inlets > 0)
+                    && network.online.contains_key(&switch)
+                    && self
+                        .item(switch)
+                        .is_some_and(|s| matches!(s.kind, Kind::Switch(_)))
+                    && self.link_speed(registry, campus, link).is_some()
+                {
+                    found.insert(gear);
+                }
+            }
+        }
+        found
     }
 }

@@ -169,6 +169,7 @@ details = [
 
 [[motherboard]]
 id = "tern_m17s"
+management = "shared"
 name = "Tern S1-Store"
 description = "A desktop-socket board with fourteen SATA ports for a case full of small drives."
 price = 290
@@ -210,6 +211,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_m17x"
+management = "shared"
 name = "Ostrel X17-T"
 description = "Entry platform with 10 gigabit copper on board."
 price = 390
@@ -251,6 +253,7 @@ details = [
 
 [[motherboard]]
 id = "tern_m36s"
+management = "shared"
 name = "Tern F1"
 description = "Proven single-socket board from the last generation."
 price = 190
@@ -294,6 +297,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_m36d"
+management = "dedicated"
 name = "Ostrel F2-D"
 description = "Two sockets on a budget. The power meter will notice."
 price = 340
@@ -340,6 +344,7 @@ details = [
 
 [[motherboard]]
 id = "tern_m47m"
+management = "shared"
 name = "Tern R1-M"
 description = "A full memory complement squeezed onto microATX."
 price = 460
@@ -381,6 +386,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_m47s"
+management = "dedicated"
 name = "Ostrel R1-S"
 description = "One mainstream socket with plenty of expansion."
 price = 640
@@ -423,6 +429,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_m47v"
+management = "dedicated"
 name = "Ostrel R1-Vault"
 description = "A server board for storage: sixteen SATA ports and two U.2."
 price = 760
@@ -465,6 +472,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_m47d"
+management = "dedicated"
 name = "Ostrel R2-D"
 description = "The workhorse two-socket board."
 price = 880
@@ -510,6 +518,7 @@ details = [
 
 [[motherboard]]
 id = "varga_m47x"
+management = "dedicated"
 name = "Varga Memex 32"
 description = "Thirty-two memory slots for databases with appetite."
 price = 1340
@@ -556,6 +565,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_cv6s"
+management = "dedicated"
 name = "Ostrel C1-S"
 description = "One very large socket and twelve channels."
 price = 960
@@ -600,6 +610,7 @@ details = [
 
 [[motherboard]]
 id = "varga_cv6d"
+management = "dedicated"
 name = "Varga C2-D"
 description = "Dual Corvid with twenty-four memory slots."
 price = 1590
@@ -645,6 +656,7 @@ details = [
 
 [[motherboard]]
 id = "varga_cv6g"
+management = "dedicated"
 name = "Varga C2-Accel"
 description = "Built to feed a chassis full of accelerators."
 price = 2250
@@ -691,6 +703,7 @@ details = [
 
 [[motherboard]]
 id = "tern_m36s_used"
+management = "shared"
 name = "Tern R2-S, used"
 description = "Wiped, reseated and sold as it is."
 price = 85
@@ -735,6 +748,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_m36d_used"
+management = "dedicated"
 name = "Ostrel Duo R2, used"
 description = "Two older sockets for the price of a new fan wall."
 price = 160
@@ -782,6 +796,7 @@ details = [
 
 [[motherboard]]
 id = "ostrel_m47s_used"
+management = "dedicated"
 name = "Ostrel M47-S, used"
 description = "An early revision that draws more than the new one."
 price = 360
@@ -865,6 +880,7 @@ details = [
 
 [[motherboard]]
 id = "quarrie_m47"
+management = "shared"
 name = "Quarrie QB47-M"
 description = "The cheapest way onto the newer socket. No U.2."
 price = 360

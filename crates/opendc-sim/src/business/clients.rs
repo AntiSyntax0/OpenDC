@@ -795,9 +795,13 @@ impl Business {
 
     /// Moves a client to another plan, if there is room for them on it.
     pub(super) fn move_to(&mut self, ground: &mut Ground<'_>, number: u32, plan: u32) {
-        let Some(terms) = self.plan(plan).map(|p| p.terms.clone()) else {
+        let Some(mut terms) = self.plan(plan).map(|p| p.terms.clone()) else {
             return;
         };
+        // What they insist on does not change with the plan.
+        terms.needs_management = self
+            .client(number)
+            .is_some_and(|c| c.terms.needs_management);
         let Some(client) = self.clients.get_mut(&number) else {
             return;
         };

@@ -1100,10 +1100,16 @@ impl Plant {
                 continue;
             };
             let before = gear.climate.stage;
-            let after = before.next(inlet);
+            // With a dead fan a machine runs as if the air were much warmer.
+            let missing = if gear.health.dead_fan {
+                super::health::DEAD_FAN_HEAT
+            } else {
+                0
+            };
+            let after = before.next(inlet + missing);
             gear.climate.inlet = inlet;
             gear.climate.stage = after;
-            if inlet > FANS_FROM {
+            if inlet + missing > FANS_FROM {
                 gear.climate.hot_today = gear.climate.hot_today.saturating_add(1);
             }
             if after == HeatStage::Off && before != HeatStage::Off {

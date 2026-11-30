@@ -50,7 +50,15 @@ fn answer_panel(
         let text = strings.get("ui.business.ticket.by_tools");
         column.text(pass, &text, theme::TEXT);
     } else if ticket.hands_on {
-        let text = strings.get("ui.business.ticket.hands_on");
+        let console = registry
+            .ticket
+            .get(&ticket.kind)
+            .is_some_and(|k| k.spec.console);
+        let text = strings.get(if console {
+            "ui.business.ticket.no_console"
+        } else {
+            "ui.business.ticket.hands_on"
+        });
         column.text(pass, &text, theme::TEXT);
     } else if let Some(case) = case {
         column.text(pass, &format!("\"{}\"", case.says), theme::TEXT);

@@ -4,7 +4,7 @@ use opendc_data::Registry;
 use opendc_data::defs::{Medium, PortType};
 use opendc_render::Rgba;
 use opendc_sim::GameState;
-use opendc_sim::plant::{End, Gear, Kind, Task, Wait};
+use opendc_sim::plant::{Component, End, Gear, Kind, Task, Wait};
 
 use crate::hud::words::{fill, name_of};
 use crate::strings::Strings;
@@ -136,6 +136,14 @@ fn task_label(strings: &Strings, game: &GameState, task: Task) -> Option<String>
             strings.with("ui.tech.helping", &label_of(strings, game, gear))
         }
         Task::Swap { gear, .. } => strings.with("ui.tech.swapping", &label_of(strings, game, gear)),
+        Task::Restart(gear) => strings.with("ui.tech.restarting", &label_of(strings, game, gear)),
+        Task::Repair { gear, part } => {
+            let key = match part {
+                Component::Psu(_) => "ui.tech.supply",
+                Component::Fan => "ui.tech.fan",
+            };
+            strings.with(key, &label_of(strings, game, gear))
+        }
         Task::Upkeep { gear, .. } => strings.with("ui.tech.upkeep", &label_of(strings, game, gear)),
         Task::Replace(id) | Task::TestCable(id) => {
             let link = game.plant().link(id)?;

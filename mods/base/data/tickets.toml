@@ -5,6 +5,7 @@
 
 [[ticket]]
 id = "reboot"
+console = true
 name = "Reboot a hung machine"
 products = ["dedicated", "vps"]
 cause = "routine"
@@ -33,6 +34,7 @@ wrong = [
 
 [[ticket]]
 id = "reinstall"
+console = true
 name = "Reinstall a system"
 products = ["dedicated", "vps"]
 cause = "routine"
@@ -176,6 +178,7 @@ wrong = [
 
 [[ticket]]
 id = "console"
+console = true
 name = "Check the console at the machine"
 products = ["dedicated"]
 cause = "routine"

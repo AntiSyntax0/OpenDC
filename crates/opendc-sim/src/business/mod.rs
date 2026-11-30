@@ -7,6 +7,7 @@ mod colo;
 mod contracts;
 mod drives;
 mod earnings;
+mod hardware;
 mod market;
 mod money;
 mod plans;
@@ -150,6 +151,22 @@ pub enum Event {
     DriveFailing,
     /// A working drive was changed for a spare.
     DriveReplaced,
+    // What follows is about servers, and names one as the client. For power
+    // supplies, the plan's name is the supply's.
+    /// It stopped answering, and the technician has to restart it.
+    ServerHung,
+    /// It stopped answering and was restarted through its management
+    /// controller.
+    RemoteRestart,
+    SupplyFailing,
+    FanFailing,
+    SupplyFailed,
+    FanFailed,
+    /// A power supply or fan was changed.
+    PartReplaced,
+    /// An older company is told of management controllers, and of what can
+    /// now go wrong with servers.
+    HardwareArrives,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -226,6 +243,10 @@ pub struct Business {
     replacing: BTreeMap<(u32, crate::server::Slot), Replacement>,
     #[serde(default)]
     drive_care: DriveCare,
+    /// The spare power supplies that the technician has been given to fit,
+    /// by server and power socket.
+    #[serde(default)]
+    supplies_out: BTreeMap<(u32, u8), Id>,
     /// The day each pooled server's drives were first in service.
     born: BTreeMap<u32, u32>,
     /// How often drives fail, in percent of what is true to life.
@@ -312,6 +333,7 @@ impl Business {
             failed: BTreeMap::new(),
             replacing: BTreeMap::new(),
             drive_care: DriveCare::default(),
+            supplies_out: BTreeMap::new(),
             born: BTreeMap::new(),
             failure_percent: 100,
             staff: Vec::new(),
@@ -403,8 +425,10 @@ impl Business {
         if minute.is_multiple_of(SAMPLE_MINUTES) {
             let power = ground.plant.power_flow(ground.registry, ground.campus);
             let network = ground.plant.network(ground.registry, ground.campus, &power);
+            self.reach_controllers(ground, &network.managed);
             self.sample(ground, &power, &network);
             if minute.is_multiple_of(60) {
+                self.hang_servers(ground, &power);
                 self.hour(ground, &network, minute / 60);
                 self.usage.meter_internet(self.traffic.internet);
             }
@@ -437,6 +461,8 @@ impl Business {
         self.check_swaps(ground.plant);
         self.fit_spares(ground);
         self.auto_replace(ground);
+        self.morning_round(ground, hour);
+        self.queue_repairs(ground);
         self.restock(ground);
         self.arrange_colo(ground);
         self.measure_traffic(ground, network, hour);
@@ -451,6 +477,7 @@ impl Business {
     /// moves on.
     pub(crate) fn end_day(&mut self, ground: &mut Ground<'_>) {
         self.age_drives(ground);
+        self.age_hardware(ground);
         self.age_tickets(ground);
         self.bill_clients(ground);
         self.collect(ground);

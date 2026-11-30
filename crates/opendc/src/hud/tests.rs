@@ -1689,3 +1689,53 @@ fn the_cooling_window_has_all_of_its_text() {
     assert!(!super::cooling::heat_marks(h.clock.game()).is_empty());
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn a_servers_health_has_all_of_its_text() {
+    use opendc_data::defs::Management;
+    use opendc_sim::plant::{Component, Kind, management_port};
+
+    for management in [None, Some(Management::Dedicated), Some(Management::Shared)] {
+        let mut h = Harness::new();
+        for board in h.registry.motherboard.values_mut() {
+            board.spec.item.management = management;
+        }
+        let steps =
+            crate::script::parse(include_str!("../../../../docs/examples/racks.toml")).unwrap();
+        crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+        h.clock.skip(&h.registry, 3000);
+        let (server, rack, port) = {
+            let plant = h.clock.game().plant();
+            plant
+                .gear()
+                .find_map(|(n, g)| match (&g.kind, g.place) {
+                    (Kind::Server { .. }, opendc_sim::plant::Place::Rack { rack, .. }) => {
+                        Some((n, rack, management_port(&h.registry, &g.kind)))
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        assert_eq!(port.is_some(), management.is_some());
+        let see = |h: &mut Harness| {
+            h.hud.show_rack(rack);
+            h.hud.racks.select_gear(server);
+            Screen::Rack.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+            h.hud.preset_why(server);
+            Screen::Why.open(&mut h.ui);
+            Screen::Problems.open(&mut h.ui);
+            Screen::Drives.open(&mut h.ui);
+            Screen::Business.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+        };
+        see(&mut h);
+        let mut game = h.clock.game().clone();
+        for part in [None, Some(Component::Fan), Some(Component::Psu(0))] {
+            game.plant_mut().break_part(server, part);
+        }
+        h.clock = Clock::resume(game);
+        see(&mut h);
+        assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    }
+}

@@ -757,6 +757,9 @@ fn led_color(live: &Live, id: u32, gear: &Gear) -> opendc_render::Rgba {
     if !gear.installed {
         return LED_OFF;
     }
+    if gear.health.hung {
+        return LED_BAD;
+    }
     if let Some(device) = live.power.devices.get(&id) {
         return match device.state {
             DeviceState::Running => LED_GOOD,
@@ -785,6 +788,9 @@ fn outlet_name(takes: Inlet) -> &'static str {
         Inlet::C20 => "C19",
     }
 }
+
+/// The face of a port that only leads to a management controller.
+const MANAGEMENT_PORT: opendc_render::Rgba = [96, 52, 104, 255];
 
 /// What a port is, for its tooltip.
 fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> String {
@@ -818,6 +824,17 @@ fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> 
     };
     if let Some(what) = what {
         text = format!("{text}: {what}");
+    }
+    if let End::Net { gear, port } = end
+        && let Some(item) = plant.item(gear)
+        && opendc_sim::plant::management_port(world.registry, &item.kind) == Some(port)
+    {
+        let key = if plant.management_only(world.registry, end) {
+            "ui.port.ipmi"
+        } else {
+            "ui.port.ipmi_shared"
+        };
+        text = format!("{text}. {}", strings.get(key));
     }
     if let Some((_, link)) = plant.link_at(end) {
         let other = if link.a == end { link.b } else { link.a };
@@ -891,7 +908,12 @@ fn ports_of(
                     gear: id,
                     port: i as u16,
                 };
-                ports.push(("rack.net", end, look(end, cage_color(port.port))));
+                let face = if port.management {
+                    MANAGEMENT_PORT
+                } else {
+                    cage_color(port.port)
+                };
+                ports.push(("rack.net", end, look(end, face)));
             }
         }
         Kind::Pdu(part) => {

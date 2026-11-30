@@ -68,6 +68,10 @@ pub struct PlanTerms {
     /// Whether the player accepts each order.
     pub approval: bool,
     pub on_sale: bool,
+    /// In what a client holds: whether they insist on a management
+    /// controller that can be reached. A plan on sale never does.
+    #[serde(default)]
+    pub needs_management: bool,
 }
 
 impl PlanTerms {
@@ -123,6 +127,7 @@ pub fn terms_from_template(registry: &Registry, template: &Id) -> Option<PlanTer
         limit: 0,
         approval: false,
         on_sale: true,
+        needs_management: false,
     })
 }
 

@@ -2,6 +2,7 @@
 
 use opendc_data::defs::PortType;
 use opendc_data::geom::Tile;
+use opendc_sim::plant::HeatStage;
 use opendc_sim::plant::{DeviceState, End, Gear, Kind, Link, LinkClass, Place, Placement, Task};
 use opendc_sim::{Command, CommandError, GameState, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -406,6 +407,17 @@ impl Hud {
                 None => strings.get("ui.state.queued"),
             };
         }
+        if gear.health.hung {
+            return strings.get("ui.state.hung");
+        }
+        if world
+            .game
+            .plant()
+            .down_for_work(world.registry, world.game.campus())
+            == Some(id)
+        {
+            return strings.get("ui.state.repairs");
+        }
         if let Some(device) = live.power.devices.get(&id) {
             return strings.get(match device.state {
                 DeviceState::Running => "ui.state.running",
@@ -470,7 +482,16 @@ impl Hud {
             let air = crate::locale::temperature(climate.inlet);
             let key = crate::hud::cooling::stage_key(climate.stage);
             let text = fill(strings, key, &[&air]);
-            column.text(pass, &text, crate::hud::cooling::stage_color(climate.stage));
+            // A server that cannot be read still shows when it is hot.
+            if crate::hud::health::readable(gear) || climate.stage > HeatStage::Warm {
+                column.text(pass, &text, crate::hud::cooling::stage_color(climate.stage));
+            } else {
+                let text = strings.get("ui.health.no_readings");
+                column.text(pass, &text, theme::TEXT_SOFT);
+            }
+        }
+        if matches!(gear.kind, Kind::Server { .. }) {
+            crate::hud::health::about(pass, strings, world, column, (id, gear), actions);
         }
         let text = strings.get("ui.why.button");
         let tip = strings.get("ui.why.tip");

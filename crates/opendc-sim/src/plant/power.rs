@@ -336,6 +336,8 @@ impl Plant {
             }
             let mut live = cords.remove(&id).unwrap_or_default();
             live.sort_unstable();
+            // A dead supply draws nothing, whatever it is plugged into.
+            live.retain(|&(inlet, ..)| !gear.health.psu_dead(inlet));
             let mut load = DeviceLoad {
                 state: DeviceState::NoPower,
                 watts: 0,

@@ -436,10 +436,14 @@ fn offer_change(
         (strings.with("ui.drives.offline", &time), theme::WARNING)
     };
     column.text(pass, &line, color);
+    if !plant.changes_live(registry, gear, None) {
+        let line = strings.get("ui.drives.no_hot_swap");
+        column.text(pass, &line, theme::WARNING);
+    }
 }
 
 /// A button that orders one spare, or word that one is coming.
-fn order_button(
+pub(super) fn order_button(
     pass: &mut Pass<'_>,
     strings: &Strings,
     world: &World<'_>,

@@ -103,7 +103,7 @@ Test builds, one after each stage. The answers behind it are in
        does, a level for each area of the game, fans, split and CRAC units,
        aisles, blanking panels, containment, a raised floor and room
        temperatures. PUE
-2. [ ] Hot-swap bays, power supplies and fans, and management controllers
+2. [x] Hot-swap bays, power supplies and fans, and management controllers
        (0.2.1, item 9, without the tower cases)
 3. [ ] Chilled water with pipes, cooling towers and a water supply, free
        cooling and heat waves

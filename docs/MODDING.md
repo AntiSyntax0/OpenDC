@@ -189,8 +189,8 @@ basis points (hundredths of a percent).
 | `socket` | none |
 | `memory_type` | none |
 | `form_factor` | `applies_to`: `board` or `psu` |
-| `chassis` | `rack_units`, `nodes?` ([see below](#chassis-with-several-nodes)), `board_form_factors`, `psu_form_factor`, `psu_bays`, `lff_bays?`, `sff_bays?`, `u2_bays?`, `expansion_slots`, `full_height_cards`, `max_card_length_mm`, `max_cooler_height_mm`, `airflow` (`low`, `high`), `fan_power_w` |
-| `motherboard` | `form_factor`, `socket`, `cpu_sockets`, `memory_type`, `dimm_slots`, `channels_per_cpu`, `max_dimm_gb`, `pcie_slots?` (`lanes`, `gen`, `needs_cpus?`), `sata_ports?`, `m2_slots?`, `u2_ports?`, `onboard_nics?` (port groups), `power_w`, `layout?` ([see below](#motherboard-layouts)) |
+| `chassis` | `rack_units`, `nodes?` ([see below](#chassis-with-several-nodes)), `board_form_factors`, `psu_form_factor`, `psu_bays`, `lff_bays?`, `sff_bays?`, `u2_bays?`, `expansion_slots`, `full_height_cards`, `max_card_length_mm`, `max_cooler_height_mm`, `airflow` (`low`, `high`), `fan_power_w`, `hot_swap_drives?`, `hot_swap_psus?`, `hot_swap_fans?` ([see below](#hot-swap-and-management-controllers)) |
+| `motherboard` | `form_factor`, `socket`, `cpu_sockets`, `memory_type`, `dimm_slots`, `channels_per_cpu`, `max_dimm_gb`, `pcie_slots?` (`lanes`, `gen`, `needs_cpus?`), `sata_ports?`, `m2_slots?`, `u2_ports?`, `onboard_nics?` (port groups), `management?` (`dedicated`, `shared`; [see below](#hot-swap-and-management-controllers)), `power_w`, `layout?` ([see below](#motherboard-layouts)) |
 | `cpu` | `socket`, `cores`, `threads`, `base_mhz`, `boost_mhz`, `idle_w`, `tdp_w`, `memory_types`, `memory_channels`, `max_sockets`, `pcie_lanes`, `pcie_gen`, `compute_score` |
 | `memory` | `memory_type`, `capacity_gb`, `speed_mt`, `power_mw` |
 | `drive` | `interface` (`sata`, `sas`, `nvme_u2`, `nvme_m2`), `form` (`lff`, `sff`, `m2`), `media` (`hdd`, `ssd`), `capacity_gb`, `read_mbs`, `write_mbs`, `iops`, `idle_mw`, `active_mw`, `endurance_tbw?`, `grade?` (`consumer`, `enterprise`, `performance`), `yearly_failure_bp?` (chance of dying within a year) |
@@ -235,6 +235,24 @@ A `chassis` with `nodes` above 1 holds that many servers, which share its power
 supplies. A design describes one node and every node is built the same, so the
 bays and card slots are those of one node. Each node takes its own network
 cables.
+
+### Hot-swap and management controllers
+
+A case's `hot_swap_*` flags say which parts the technician can change while the
+server runs. All are off if left out, so a server in such a case is switched off
+for the work. A supply is only changed live when the server has another.
+
+A board's `management` gives it a management controller (IPMI). With
+`dedicated` the server gets one more copper gigabit port, after all its others,
+that carries nothing else. With `shared` the second port of `onboard_nics` also
+reaches the controller, so such a board needs two ports. Without the field there
+is no controller.
+
+In `segments.toml`, a want for dedicated servers may have `management_percent`:
+how many of those shoppers insist on a server whose controller is cabled. In
+`tickets.toml`, `console = true` marks work that goes through the controller:
+on a whole server of the client's own it takes 60% of its `minutes` at the desk
+when the controller can be reached, and goes to the technician when not.
 
 ### Motherboard layouts
 

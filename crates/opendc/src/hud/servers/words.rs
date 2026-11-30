@@ -1,6 +1,6 @@
 //! Parts, slots, figures and reasons in words.
 
-use opendc_data::defs::{Media, SlotKind};
+use opendc_data::defs::{Management, Media, SlotKind};
 use opendc_data::{Id, Registry};
 use opendc_sim::Money;
 use opendc_sim::server::{Design, Figures, Reason, Slot, cpu_of_dimm};
@@ -110,6 +110,15 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
             let each = strings.with("ui.spec.chassis_nodes", &number(c.nodes.into()));
             text = format!("{each} {text}");
         }
+        let swaps = match (c.hot_swap_drives, c.hot_swap_psus, c.hot_swap_fans) {
+            (true, true, true) => Some("ui.spec.hot_all"),
+            (true, true, false) => Some("ui.spec.hot_drives_psus"),
+            (true, false, _) => Some("ui.spec.hot_drives"),
+            _ => None,
+        };
+        if let Some(key) = swaps {
+            text = format!("{text}, {}", strings.get(key));
+        }
         return (text, u64::from(c.rack_units) * 1000 + bays);
     }
     if let Some(e) = registry.motherboard.get(id) {
@@ -119,7 +128,14 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
             &number(b.dimm_slots.into()),
             &number(b.pcie_slots.len() as u64),
         ];
-        let text = fill(strings, "ui.spec.board", &values.map(String::as_str));
+        let mut text = fill(strings, "ui.spec.board", &values.map(String::as_str));
+        if let Some(management) = b.management {
+            let key = match management {
+                Management::Dedicated => "ui.spec.ipmi_dedicated",
+                Management::Shared => "ui.spec.ipmi_shared",
+            };
+            text = format!("{text}, {}", strings.get(key));
+        }
         return (text, u64::from(b.dimm_slots));
     }
     if let Some(e) = registry.cpu.get(id) {

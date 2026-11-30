@@ -10,6 +10,7 @@ mod cooling;
 mod drives;
 mod edit;
 mod fuel;
+mod health;
 mod net;
 mod plan;
 mod power;
@@ -51,6 +52,7 @@ pub(crate) use drives::delivered as delivered_drive;
 pub use drives::{DriveWear, WORN_OUT_PPM};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};
+pub use health::{Component, FAN_PRICE, Failing, Health, management_of, management_port, psus_of};
 pub use net::{Fault, Network, Offline};
 pub use power::{
     CircuitLoad, CoolerLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow,
@@ -249,6 +251,9 @@ pub struct Gear {
     /// How warm it runs, and for cooling equipment how hard it works.
     #[serde(default)]
     pub climate: GearClimate,
+    /// Whether a server hangs, and what in it has died.
+    #[serde(default)]
+    pub health: Health,
 }
 
 /// One end of a cable.
@@ -617,6 +622,11 @@ impl Plant {
         bulk.total()
     }
 
+    /// Puts a spare back in the store.
+    pub(crate) fn put_spare(&mut self, stock: Stock) {
+        *self.spares.entry(stock).or_default() += 1;
+    }
+
     /// How many of a part lie spare.
     pub(crate) fn spare_count(&self, stock: &Stock) -> u32 {
         self.spares.get(stock).copied().unwrap_or(0)
@@ -673,6 +683,7 @@ impl Plant {
                 shed: false,
                 energy: Energy::default(),
                 climate: GearClimate::default(),
+                health: Health::default(),
             },
         );
     }
@@ -843,6 +854,7 @@ impl Plant {
                         shed: false,
                         energy: Energy::default(),
                         climate: GearClimate::default(),
+                        health: Health::default(),
                     },
                 );
             }

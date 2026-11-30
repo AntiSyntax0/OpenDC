@@ -816,23 +816,36 @@ impl GameState {
     /// far as there is money for them.
     pub(crate) fn auto_cable(&mut self, registry: &Registry) {
         self.auto_chain(registry);
-        for gear in self.plant.wanting_cables() {
+        let wanting = self.plant.wanting_cables();
+        for &gear in &wanting {
             self.plant.drop_satisfied(registry, gear);
             for spec in self
                 .plant
                 .plan_gear(registry, &self.campus, gear, self.date())
             {
-                let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
-                let when = (self.date(), self.tick());
-                let run = plant.connect(registry, &self.campus, &mut shop, when, &[spec]);
-                if let Ok(cost) = run
-                    && self.company.can_pay(cost)
-                {
-                    (self.plant, self.shop) = (plant, shop);
-                    self.company.cash = self.company.cash.minus(cost);
-                }
+                self.run_if_paid(registry, spec);
+            }
+        }
+        // Management controllers come after everything has its other cables,
+        // so that they never take a port that a server needs.
+        for gear in wanting {
+            if let Some(spec) = self.plant.plan_management(registry, &self.campus, gear) {
+                self.run_if_paid(registry, spec);
             }
             self.plant.drop_satisfied(registry, gear);
+        }
+    }
+
+    /// Runs a cable, if it can be run and paid for.
+    fn run_if_paid(&mut self, registry: &Registry, spec: LinkSpec) {
+        let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
+        let when = (self.date(), self.tick());
+        let run = plant.connect(registry, &self.campus, &mut shop, when, &[spec]);
+        if let Ok(cost) = run
+            && self.company.can_pay(cost)
+        {
+            (self.plant, self.shop) = (plant, shop);
+            self.company.cash = self.company.cash.minus(cost);
         }
     }
 

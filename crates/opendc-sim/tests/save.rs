@@ -135,10 +135,16 @@ fn saves_from_every_published_layout_still_load() {
         let now = tree(&now);
         // Saves from before there was heat are given a unit to cool with,
         // which takes a number, and the news says so.
-        if version < 18 {
+        if version < 19 {
             let told = loaded.game.business().news().last().unwrap();
-            assert_eq!(told.event, Event::CoolingArrives);
+            assert_eq!(told.event, Event::HardwareArrives);
             drop_field(&mut then, "news");
+            // Where cables run by themselves, servers wait for one more.
+            drop_field(&mut then, "to_cable");
+        }
+        if version < 18 {
+            let mut news = loaded.game.business().news().rev();
+            assert_eq!(news.nth(1).unwrap().event, Event::CoolingArrives);
             drop_field(&mut then, "numbered");
         }
         assert_kept(&then, &now, &version.to_string());

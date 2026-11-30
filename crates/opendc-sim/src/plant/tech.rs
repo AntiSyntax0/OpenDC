@@ -7,7 +7,7 @@ use opendc_data::defs::CoolingRole;
 use opendc_data::geom::Tile;
 use serde::{Deserialize, Serialize};
 
-use super::{End, Job, Kind, Link, Place, Plant, Stock, replacement};
+use super::{Component, End, Job, Kind, Link, Place, Plant, Stock, replacement};
 use crate::campus::{
     CREW_ARRIVAL_MINUTES, CREW_DRIVE_MINUTES, CREW_LEAVING_MINUTES, Caller, Campus, CrewPhase,
     Piece, Street,
@@ -20,6 +20,10 @@ pub const INSTALL_MINUTES_PANEL: u16 = 3 * 60;
 pub const INSTALL_MINUTES_YARD: u16 = 8 * 60;
 const INSTALL_MINUTES_DEVICE: u16 = 10;
 const SWAP_MINUTES: u16 = 20;
+const RESTART_MINUTES: u16 = 15;
+const REPAIR_MINUTES: u16 = 20;
+/// Shutting a server down before work inside it, and starting it again.
+const SHUTDOWN_MINUTES: u16 = 15;
 const CABLE_MINUTES: u16 = 4;
 const CORD_MINUTES: u16 = 2;
 const FEED_MINUTES: u16 = 60;
@@ -42,6 +46,10 @@ pub enum Task {
     TestCable(u32),
     /// Changing over to a cable that is waiting to take another's place.
     Recable(u32),
+    /// Restarting a hung server by hand.
+    Restart(u32),
+    /// Changing a power supply or a fan.
+    Repair { gear: u32, part: Component },
 }
 
 /// Something the technician finished that others need to hear of.
@@ -51,6 +59,7 @@ pub enum Done {
     Swap { gear: u32, slot: Slot },
     Upkeep { gear: u32, job: Job },
     Tested(u32),
+    Repair { gear: u32, part: Component },
 }
 
 /// One job: what the player asked for at once.
@@ -106,7 +115,15 @@ impl Plant {
         match task {
             // These come with their own lengths.
             Task::Ticket { .. } | Task::Upkeep { .. } | Task::TestCable(_) => 0,
-            Task::Swap { .. } => SWAP_MINUTES,
+            Task::Swap { gear, .. } => {
+                let live = self.changes_live(registry, gear, None);
+                SWAP_MINUTES + if live { 0 } else { SHUTDOWN_MINUTES }
+            }
+            Task::Restart(_) => RESTART_MINUTES,
+            Task::Repair { gear, part } => {
+                let live = self.changes_live(registry, gear, Some(part));
+                REPAIR_MINUTES + if live { 0 } else { SHUTDOWN_MINUTES }
+            }
             Task::Install(id) => match self.item(id).map(|g| &g.kind) {
                 Some(Kind::Rack(_)) => INSTALL_MINUTES_RACK,
                 Some(Kind::Panel(_)) => INSTALL_MINUTES_PANEL,
@@ -164,12 +181,29 @@ impl Plant {
     }
 
     /// Adds a job to fit a new drive.
-    pub(crate) fn add_swap_work(&mut self, gear: u32, slot: Slot) {
+    pub(crate) fn add_swap_work(&mut self, registry: &Registry, gear: u32, slot: Slot) {
         let task = Task::Swap { gear, slot };
+        self.add_work(registry, vec![task]);
+    }
+
+    /// Adds a job to change a power supply or a fan.
+    pub(crate) fn add_repair_work(&mut self, registry: &Registry, gear: u32, part: Component) {
+        self.add_work(registry, vec![Task::Repair { gear, part }]);
+    }
+
+    pub fn has_repair_work(&self, gear: u32, part: Component) -> bool {
+        let wanted = Task::Repair { gear, part };
+        self.jobs
+            .iter()
+            .any(|w| w.tasks.iter().any(|&(t, _)| t == wanted))
+    }
+
+    /// Adds a job to restart a hung server, ahead of everything else.
+    pub(crate) fn add_restart_work(&mut self, gear: u32) {
         let number = self.next_number();
-        self.jobs.push_back(Work {
+        self.jobs.push_front(Work {
             number,
-            tasks: vec![(task, SWAP_MINUTES)],
+            tasks: vec![(Task::Restart(gear), RESTART_MINUTES)],
         });
     }
 
@@ -219,9 +253,11 @@ impl Plant {
         let up = |id: u32| self.item(id).is_some_and(|g| g.installed);
         let installed = |id: u32| up(id) && self.rack_of(id).is_none_or(up);
         match task {
-            Task::Ticket { gear, .. } | Task::Swap { gear, .. } | Task::Upkeep { gear, .. } => {
-                (!installed(gear)).then_some(Wait::Equipment)
-            }
+            Task::Ticket { gear, .. }
+            | Task::Swap { gear, .. }
+            | Task::Upkeep { gear, .. }
+            | Task::Restart(gear)
+            | Task::Repair { gear, .. } => (!installed(gear)).then_some(Wait::Equipment),
             Task::TestCable(_) => None,
             Task::Replace(id) => {
                 let spare = self.spares.contains_key(&replacement(self.link(id)?));
@@ -311,7 +347,9 @@ impl Plant {
             Task::Install(id)
             | Task::Ticket { gear: id, .. }
             | Task::Swap { gear: id, .. }
-            | Task::Upkeep { gear: id, .. } => self.tile_of(id),
+            | Task::Upkeep { gear: id, .. }
+            | Task::Restart(id)
+            | Task::Repair { gear: id, .. } => self.tile_of(id),
             Task::Cable(id) | Task::Replace(id) | Task::TestCable(id) | Task::Recable(id) => {
                 let link = self
                     .link(id)
@@ -465,6 +503,12 @@ impl Plant {
             Task::Upkeep { gear, job } => return Some(Done::Upkeep { gear, job }),
             Task::Ticket { number, .. } => return Some(Done::Ticket(number)),
             Task::Swap { gear, slot } => return Some(Done::Swap { gear, slot }),
+            Task::Restart(id) => {
+                if let Some(gear) = self.gear.get_mut(&id) {
+                    gear.health.hung = false;
+                }
+            }
+            Task::Repair { gear, part } => return Some(Done::Repair { gear, part }),
         }
         None
     }

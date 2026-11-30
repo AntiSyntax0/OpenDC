@@ -550,6 +550,7 @@ impl Campus {
             port: PortType::Rj45,
         });
         let port = DevicePort {
+            management: false,
             speed_mbps: ports.speed_mbps,
             port: ports.port,
         };

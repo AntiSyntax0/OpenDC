@@ -66,7 +66,9 @@ impl Plant {
                         };
                         !self.port_free(end)
                     });
-                    powered && !self.needs_network(registry, id)
+                    powered
+                        && !self.needs_network(registry, id)
+                        && !self.needs_management(registry, id)
                 }
             };
         if done {
@@ -98,12 +100,51 @@ impl Plant {
                     matches!(near, End::Net { gear, .. } if gear == id) && self.is_upstream(far)
                 })
             }),
+            // A cable to the management controller alone carries nothing else.
             _ => !self.links.values().any(|l| {
-                [l.a, l.b]
-                    .iter()
-                    .any(|e| matches!(e, End::Net { gear, .. } if *gear == id))
+                [l.a, l.b].iter().any(|&e| {
+                    matches!(e, End::Net { gear, .. } if gear == id)
+                        && !self.management_only(registry, e)
+                })
             }),
         }
+    }
+
+    /// Whether a server's management controller has no cable and could have
+    /// one.
+    pub(super) fn needs_management(&self, registry: &Registry, id: u32) -> bool {
+        let Some(port) = self
+            .item(id)
+            .and_then(|g| super::management_port(registry, &g.kind))
+        else {
+            return false;
+        };
+        let end = End::Net { gear: id, port };
+        self.port_free(end)
+            && !self
+                .staged()
+                .any(|(_, s)| s.link.a == end || s.link.b == end)
+    }
+
+    /// The cable from a server's management controller to a switch. It is
+    /// only run once the server has its other cable.
+    pub(crate) fn plan_management(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        id: u32,
+    ) -> Option<LinkSpec> {
+        let placed = self.item(id).is_some_and(|g| g.place != Place::Store);
+        if !placed || self.needs_network(registry, id) || !self.needs_management(registry, id) {
+            return None;
+        }
+        let kind = &self.item(id)?.kind;
+        let port = super::management_port(registry, kind)?;
+        let spec = device_ports(registry, kind)
+            .get(usize::from(port))
+            .copied()?;
+        let own = vec![(port, spec.speed_mbps, spec.port)];
+        self.plan_network_from(registry, campus, id, own, &BTreeSet::new())
     }
 
     fn is_upstream(&self, end: End) -> bool {
@@ -428,8 +469,20 @@ impl Plant {
         id: u32,
         allowed: &BTreeSet<u32>,
     ) -> Option<LinkSpec> {
-        let kind = &self.item(id)?.kind;
         let own = self.free_ports(registry, id);
+        self.plan_network_from(registry, campus, id, own, allowed)
+    }
+
+    /// The same, out of one of the ports given.
+    fn plan_network_from(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        id: u32,
+        own: Vec<(u16, u32, PortType)>,
+        allowed: &BTreeSet<u32>,
+    ) -> Option<LinkSpec> {
+        let kind = &self.item(id)?.kind;
         let mut far: Vec<(bool, End, u32, PortType)> = Vec::new();
         if matches!(kind, Kind::Switch(_)) {
             for (hookup, _) in campus.hookups() {
@@ -510,7 +563,8 @@ impl Plant {
             let seen = found
                 .iter()
                 .any(|&(_, speed, shape)| speed == spec.speed_mbps && shape == spec.port);
-            if !seen && self.port_free(end) {
+            // A port for the management controller carries nothing else.
+            if !seen && !spec.management && self.port_free(end) {
                 found.push((port as u16, spec.speed_mbps, spec.port));
             }
         }
