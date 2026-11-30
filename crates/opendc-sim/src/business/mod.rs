@@ -177,6 +177,8 @@ pub enum Event {
     /// Machines sit in air that is too dry, or too damp.
     AirTooDry,
     AirTooDamp,
+    CoolerBroke,
+    UpkeepArrives,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {

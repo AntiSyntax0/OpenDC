@@ -6,7 +6,10 @@ use common::*;
 use opendc_data::defs::Service;
 use opendc_data::geom::{Axis, Edge};
 use opendc_sim::business::Event;
-use opendc_sim::plant::{End, Facing, LinkSpec, Place, Placement, UnitState, derate};
+use opendc_sim::plant::{
+    End, Facing, Job, LinkSpec, Place, Placement, RunMode, UnitState, WATER_LEAK_ML, WEAR_DUE,
+    derate,
+};
 use opendc_sim::{Command, CommandError as E, Complexity, Levels, Skill};
 
 /// Outdoor ground north of the room, and floor inside it.
@@ -296,4 +299,172 @@ fn equipment_outdoors_loses_ground_in_great_heat() {
     assert_eq!(derate(32_000), 100);
     assert_eq!(derate(37_000), 90);
     assert_eq!(derate(90_000), 50);
+}
+
+fn state(game: &opendc_sim::GameState, unit: u32) -> UnitState {
+    game.plant().item(unit).unwrap().climate.state
+}
+
+fn draws(built: &Loop, game: &opendc_sim::GameState, unit: u32) -> u32 {
+    game.power_flow(&built.world.registry).coolers[&unit].watts
+}
+
+const TWO_ROOM_UNITS: [(&str, bool); 5] = [
+    ("crah_40", true),
+    ("crah_40", true),
+    ("chiller_40", false),
+    ("pump_60", false),
+    ("water_tank_5000", false),
+];
+
+#[test]
+fn cooling_gear_and_tanks_want_looking_after() {
+    let mut built = install(Complexity::Engineer, &TWO_ROOM_UNITS);
+    let (crah, tank) = (built.units[0], built.units[4]);
+    let refuse =
+        |built: &mut Loop, gear, job| built.world.refused(Command::OrderUpkeep { gear, job });
+    // A room unit has nothing to load test, and a tank nothing to service.
+    assert_eq!(refuse(&mut built, crah, Job::Test), E::NothingToDo);
+    assert_eq!(refuse(&mut built, tank, Job::Service), E::NothingToDo);
+    assert_eq!(refuse(&mut built, crah, Job::Repair), E::NothingToDo);
+    // The units have worked since they went in, and a check shows how much.
+    let care = built.world.game().plant().item(crah).unwrap().care;
+    assert!(care.wear > 0, "{care:?}");
+    assert_eq!(care.seen_wear, 0);
+    built.world.apply(Command::OrderUpkeep {
+        gear: crah,
+        job: Job::Check,
+    });
+    built.world.run(DAY);
+    let care = built.world.game().plant().item(crah).unwrap().care;
+    assert!(care.seen_wear > 0, "{care:?}");
+    // A service takes the wear off again.
+    built.world.apply(Command::OrderUpkeep {
+        gear: crah,
+        job: Job::Service,
+    });
+    built.world.run(DAY);
+    let after = built.world.game().plant().item(crah).unwrap().care.wear;
+    assert!(after < care.seen_wear, "{after}");
+}
+
+#[test]
+fn a_neglected_or_faulty_unit_does_less_and_in_the_end_stops() {
+    let built = install(Complexity::Technician, &TWO_ROOM_UNITS);
+    let crah = built.units[0];
+    let fresh = built.heated(|g| g.plant_mut().set_wear(crah, 0));
+    let worn = built.heated(|g| g.plant_mut().set_wear(crah, 4 * WEAR_DUE));
+    assert!(
+        carried(&worn, crah) < carried(&fresh, crah) * 85 / 100,
+        "{} {}",
+        carried(&worn, crah),
+        carried(&fresh, crah)
+    );
+    let faulty = built.heated(|g| g.plant_mut().spoil(crah));
+    // The two share what the chiller makes, so the sound one gains a little.
+    assert!(carried(&faulty, crah) < carried(&fresh, crah) * 90 / 100);
+    assert!(carried(&faulty, crah) > 0);
+    let broken = built.heated(|g| g.plant_mut().wreck(crah));
+    assert_eq!(carried(&broken, crah), 0);
+    assert_eq!(state(&broken, crah), UnitState::Broken);
+    assert_eq!(draws(&built, &broken, crah), 0);
+    // Putting right what has stopped costs twice as much.
+    let registry = &built.world.registry;
+    let price = |g: &opendc_sim::GameState| g.upkeep_cost(registry, crah, Job::Repair);
+    assert_eq!(price(&broken).cents(), 2 * price(&faulty).cents());
+}
+
+#[test]
+fn a_unit_standing_by_starts_when_another_fails() {
+    let mut built = install(Complexity::Technician, &TWO_ROOM_UNITS);
+    let (first, spare) = (built.units[0], built.units[1]);
+    built.world.apply(Command::SetRunMode {
+        gear: spare,
+        mode: RunMode::Standby,
+    });
+    built.world.run(2 * DAY);
+    let game = built.world.game();
+    assert_eq!(state(game, spare), UnitState::Standby);
+    assert!(draws(&built, game, spare) < 100);
+    let mut game = game.clone();
+    game.plant_mut().wreck(first);
+    for _ in 0..3 {
+        game.step(&built.world.registry);
+    }
+    assert_ne!(state(&game, spare), UnitState::Standby);
+    // Off is off, and draws nothing, whatever happens.
+    built.world.apply(Command::SetRunMode {
+        gear: spare,
+        mode: RunMode::Off,
+    });
+    let off = built.heated(|g| g.plant_mut().wreck(first));
+    assert_eq!(state(&off, spare), UnitState::Off);
+    assert_eq!(carried(&off, spare), 0);
+    assert_eq!(draws(&built, &off, spare), 0);
+    // A tank cannot be switched.
+    assert_eq!(
+        built.world.refused(Command::SetRunMode {
+            gear: built.units[4],
+            mode: RunMode::Off
+        }),
+        E::NothingToDo
+    );
+}
+
+#[test]
+fn a_spare_pump_standing_by_takes_over() {
+    let parts = [
+        ("crah_40", true),
+        ("chiller_40", false),
+        ("pump_60", false),
+        ("pump_60", false),
+    ];
+    let mut built = install(Complexity::Technician, &parts);
+    let (first, second) = (built.units[2], built.units[3]);
+    built.world.apply(Command::SetRunMode {
+        gear: second,
+        mode: RunMode::Standby,
+    });
+    let normal = built.heated(|_| {});
+    assert_eq!(state(&normal, second), UnitState::Standby);
+    let failed = built.heated(|g| g.plant_mut().spoil(first));
+    assert_ne!(state(&failed, second), UnitState::Standby);
+    assert!(carried(&failed, built.units[0]) > 25_000);
+}
+
+#[test]
+fn at_expert_the_units_of_a_room_can_take_turns() {
+    let mut built = install(Complexity::Expert, &[]);
+    let command = Command::SetRotation {
+        tile: FLOOR[0],
+        on: true,
+    };
+    built.world.apply(command.clone());
+    assert_eq!(built.world.refused(command), E::NothingToDo);
+    let mut engineer = install(Complexity::Engineer, &[]);
+    assert_eq!(
+        engineer.world.refused(Command::SetRotation {
+            tile: FLOOR[0],
+            on: true
+        }),
+        E::NeedsExpertCooling
+    );
+}
+
+#[test]
+fn a_cracked_water_tank_uses_more_water() {
+    let built = install(Complexity::Engineer, &TWO_ROOM_UNITS);
+    let tank = built.units[4];
+    // What the tank holds, and what has been drawn from the line to fill it.
+    let left = |spoil: bool| {
+        let game = built.heated(|g| {
+            g.plant_mut().fill_water(&built.world.registry);
+            if spoil {
+                g.plant_mut().spoil(tank);
+            }
+        });
+        let water = *game.plant().water();
+        water.tank_ml as i64 - water.drawn_ml as i64
+    };
+    assert_eq!(left(false) - left(true), 30 * WATER_LEAK_ML as i64);
 }

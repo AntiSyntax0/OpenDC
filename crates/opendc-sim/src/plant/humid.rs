@@ -147,7 +147,10 @@ impl Plant {
                 };
             }
             for &(id, unit) in units {
-                let points = i64::from(unit.humidity_points) * 10 * ROOM / area;
+                let left = self
+                    .item(id)
+                    .map_or(0, |g| i64::from(Self::output_percent(registry, g)));
+                let points = i64::from(unit.humidity_points) * 10 * ROOM * left / (100 * area);
                 if points == 0 {
                     continue;
                 }
@@ -157,7 +160,9 @@ impl Plant {
                 let gap = set - damp;
                 match unit.role {
                     CoolingRole::Humidifier | CoolingRole::Dehumidifier => {
-                        let powered = flow.coolers.get(&id).is_some_and(|c| c.live);
+                        let powered = flow.coolers.get(&id).is_some_and(|c| c.live)
+                            && !Self::resting(gear)
+                            && left > 0;
                         let wanted = if unit.role == CoolingRole::Humidifier {
                             gap.max(0)
                         } else {
@@ -172,7 +177,12 @@ impl Plant {
                         let state = gear.climate.state;
                         let works = !matches!(
                             state,
-                            UnitState::NoPower | UnitState::NoLines | UnitState::NoFlow
+                            UnitState::NoPower
+                                | UnitState::NoLines
+                                | UnitState::NoFlow
+                                | UnitState::Broken
+                                | UnitState::Standby
+                                | UnitState::Off
                         ) && flow.coolers.get(&id).is_some_and(|c| c.live);
                         if works {
                             damp += gap.clamp(-points, points);

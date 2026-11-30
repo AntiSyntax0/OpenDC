@@ -382,7 +382,7 @@ impl Chain<'_> {
             | UnitState::NoFlow
             | UnitState::NoWater
             | UnitState::Broken => Mark::Bad,
-            UnitState::Full => Mark::Note,
+            UnitState::Full | UnitState::Standby | UnitState::Off => Mark::Note,
             UnitState::Idle | UnitState::Working => Mark::Good,
         };
         self.said(

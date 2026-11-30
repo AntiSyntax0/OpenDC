@@ -1940,3 +1940,106 @@ fn liquid_cooling_and_humidity_have_all_of_their_text() {
     }
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn maintenance_and_spare_units_have_all_of_their_text() {
+    use opendc_sim::plant::{Every, Kind, Plant, RunMode};
+    use opendc_sim::{Complexity, Skill};
+
+    let mut h = built(include_str!("../../../../docs/examples/liquid.toml"), 3000);
+    let units: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .gear()
+        .filter(|(_, g)| matches!(g.kind, Kind::Cooler(_)))
+        .map(|(n, _)| n)
+        .collect();
+    let see_all = |h: &mut Harness| {
+        Screen::Cooling.open(&mut h.ui);
+        h.hud.cooling.new_upkeep = true;
+        for &unit in &units {
+            h.hud.cooling.show_unit(unit);
+            h.pass(Event::Idle, 0);
+            h.hud.cooling.show_upkeep(unit);
+            h.pass(Event::Idle, 0);
+        }
+        h.hud.cooling.tab = super::cooling::Tab::Rooms;
+        for screen in [Screen::Problems, Screen::Business, Screen::Power] {
+            screen.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+        }
+    };
+    see_all(&mut h);
+    // Worn, faulty and broken gear, at each level of chores.
+    for level in [
+        Complexity::Technician,
+        Complexity::Engineer,
+        Complexity::Expert,
+    ] {
+        for skill in [Skill::Chores, Skill::Cooling] {
+            let command = Command::SetLevel { skill, level };
+            // The level may be the one it is.
+            let _ = h.clock.apply(&h.registry, &command);
+        }
+        for harm in 0..3 {
+            let mut game = h.clock.game().clone();
+            for &unit in &units {
+                match harm {
+                    0 => game.plant_mut().set_wear(unit, 40_000),
+                    1 => game.plant_mut().spoil(unit),
+                    _ => game.plant_mut().wreck(unit),
+                }
+                if harm == 1 {
+                    game.plant_mut().reveal_for_test(unit);
+                }
+            }
+            let mut tried = Clock::resume(game);
+            std::mem::swap(&mut h.clock, &mut tried);
+            see_all(&mut h);
+            std::mem::swap(&mut h.clock, &mut tried);
+        }
+    }
+    // Units standing by and off.
+    for (i, &unit) in units.iter().enumerate() {
+        let plant = h.clock.game().plant();
+        let takes_power = plant
+            .item(unit)
+            .and_then(|g| Plant::cooler_of(&h.registry, g))
+            .is_some_and(|u| u.role.takes_power());
+        if takes_power {
+            let mode = if i.is_multiple_of(2) {
+                RunMode::Off
+            } else {
+                RunMode::Standby
+            };
+            let command = Command::SetRunMode { gear: unit, mode };
+            if h.clock.apply(&h.registry, &command).is_err() {
+                let command = Command::SetRunMode {
+                    gear: unit,
+                    mode: RunMode::Off,
+                };
+                h.clock.apply(&h.registry, &command).unwrap();
+            }
+            let command = Command::SetChecks {
+                gear: unit,
+                every: Every::Yearly,
+            };
+            h.clock.apply(&h.registry, &command).unwrap();
+        }
+    }
+    h.clock.skip(&h.registry, 120);
+    see_all(&mut h);
+    for key in [
+        "ui.business.news.cooler_broke",
+        "ui.business.news.upkeep_arrives",
+        "ui.cooling.taking_turns",
+        "ui.upkeep.condition.due",
+        "ui.upkeep.state.leaking",
+        "ui.upkeep.job.check",
+        "error.cannot_stand_by",
+    ] {
+        h.hud.strings.get(key);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

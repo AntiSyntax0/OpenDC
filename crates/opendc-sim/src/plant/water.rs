@@ -224,13 +224,14 @@ impl Plant {
                     if !self.water_live(flow, id, unit) {
                         continue;
                     }
-                    let rated = u64::from(unit.cooling_w);
+                    // Wear takes from what each can do.
+                    let left = u64::from(Self::output_percent(registry, gear));
+                    let rated = u64::from(unit.cooling_w) * left / 100;
+                    let pumps = u64::from(unit.pump_w) * left / 100;
                     match unit.role {
-                        CoolingRole::Pump if !gear.care.faulty => {
-                            found.pump_w += u64::from(unit.pump_w);
-                        }
+                        CoolingRole::Pump => found.pump_w += pumps,
                         CoolingRole::Chiller => {
-                            found.pump_w += u64::from(unit.pump_w);
+                            found.pump_w += pumps;
                             found.air_chiller_w += rated * derate / 100;
                         }
                         CoolingRole::WaterChiller => water_chillers += rated,
@@ -268,7 +269,10 @@ impl Plant {
                 if !unit.role.uses_chilled_water() || capacity == 0 {
                     continue;
                 }
-                let rated = u64::from(unit.cooling_w);
+                let left = self
+                    .item(id)
+                    .map_or(0, |g| u64::from(Self::output_percent(registry, g)));
+                let rated = u64::from(unit.cooling_w) * left / 100;
                 let share = if found.asked_w > capacity {
                     rated * capacity / found.asked_w
                 } else {
@@ -304,8 +308,7 @@ impl Plant {
                 .filter_map(|&id| {
                     let gear = self.item(id)?;
                     let unit = Self::water_unit(registry, gear)?.clone();
-                    let works = self.water_live(flow, id, &unit)
-                        && !(unit.role == CoolingRole::Pump && gear.care.faulty);
+                    let works = self.water_live(flow, id, &unit);
                     Some((id, unit, works))
                 })
                 .collect();
@@ -401,9 +404,7 @@ impl Plant {
             let (role, power_w) = (unit.role, u64::from(unit.power_w));
             let powered = flow.coolers.get(&id).is_some_and(|c| c.live);
             let (carried, busy, motor) = done.get(&id).copied().unwrap_or((0, 0, IDLE));
-            let state = if role == CoolingRole::Pump && gear.care.faulty {
-                UnitState::Broken
-            } else if !powered {
+            let state = if !powered {
                 UnitState::NoPower
             } else if !piped.contains(&id) {
                 UnitState::NoLines

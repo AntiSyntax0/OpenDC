@@ -155,7 +155,11 @@ fn servicing_comes_round_on_its_schedule_and_can_be_switched_off() {
     run(&world, &mut game, 32 * DAY);
     let next = game.plant().item(pdu).unwrap().care.serviced.unwrap();
     assert!(next > first + 29 * DAY, "{first} {next}");
-    assert!(!game.plant().upkeep_overdue(pdu, game.tick()));
+    assert!(
+        !game
+            .plant()
+            .upkeep_overdue(&world.registry, pdu, game.tick())
+    );
     world.apply(Command::SetUpkeep {
         gear: pdu,
         every: Every::Off,

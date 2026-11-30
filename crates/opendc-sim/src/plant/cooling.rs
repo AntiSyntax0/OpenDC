@@ -244,8 +244,12 @@ pub enum UnitState {
     NoFlow,
     /// A cooling tower with no water to use.
     NoWater,
-    /// A pump that has failed.
+    /// A unit that has failed.
     Broken,
+    /// Waiting to be called for.
+    Standby,
+    /// Switched off.
+    Off,
 }
 
 /// What a piece of gear has to do with heat.
@@ -279,6 +283,12 @@ pub struct GearClimate {
     pub damp_today: u16,
     #[serde(default)]
     pub damp_yesterday: u16,
+    /// A unit standing by that has been called for,
+    #[serde(default)]
+    pub called: bool,
+    /// and the minutes a unit has worked today.
+    #[serde(default)]
+    pub ran: u16,
 }
 
 /// What a compressor must put in to hold a room at a temperature, in percent
@@ -945,6 +955,12 @@ impl Plant {
             } else {
                 outside
             };
+            // A worn unit does less. What the water carries to one has that
+            // in it already.
+            let left = i64::from(Self::output_percent(registry, gear));
+            if !unit.role.uses_chilled_water() {
+                most = most * left / 100;
+            }
             let mut lines = !unit.role.uses_chilled_water() || chilled.contains_key(&id);
             if unit.role.needs_condenser() {
                 match condenser_of.get(&id) {
@@ -953,6 +969,9 @@ impl Plant {
                             .item(*condenser)
                             .and_then(|g| Self::cooler_of(registry, g))
                             .map_or(0, |u| i64::from(u.cooling_w) * derate / 100);
+                        let can = self.item(*condenser).map_or(0, |g| {
+                            can * i64::from(Self::output_percent(registry, g)) / 100
+                        });
                         let wanted = asked.get(condenser).copied().unwrap_or(0);
                         if wanted > can {
                             most = most.min(i64::from(unit.cooling_w) * can / wanted.max(1));
@@ -973,7 +992,9 @@ impl Plant {
                 },
                 around,
                 most,
-                powered: flow.coolers.get(&id).is_some_and(|c| c.live),
+                powered: flow.coolers.get(&id).is_some_and(|c| c.live)
+                    && !Self::resting(gear)
+                    && left > 0,
                 lines,
                 moved: 0,
                 wanted: 0,
@@ -992,6 +1013,7 @@ impl Plant {
         level: Complexity,
     ) -> Vec<HeatNews> {
         let outside = now.outside;
+        self.call_standbys(registry, campus, level);
         let flow = self.power_flow(registry, campus);
         let wet = super::wet_bulb(registry, &self.region, outside);
         let loops = self.water_loops(registry, &flow, (outside, wet, derate(outside)));
@@ -1070,6 +1092,8 @@ impl Plant {
         }
         self.note_rack_water(registry, &flow, &limits, &rack_water);
         water_ml += self.work_loops(registry, &flow, &loops, (outside, wet));
+        self.note_condition(registry);
+        water_ml += self.leaks(registry);
         self.draw_water(registry, water_ml, now.water_line_ml);
         self.feel_heat(registry, campus, &flow, &rack_water.wet)
     }

@@ -13,6 +13,7 @@ use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
     CableChange, Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant, RoomClimate,
+    RunMode,
 };
 use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, Shop};
@@ -323,6 +324,21 @@ pub enum Command {
         gear: u32,
         job: Job,
     },
+    /// How often our own technician checks it.
+    SetChecks {
+        gear: u32,
+        every: Every,
+    },
+    /// Has a cooling unit run, stand by or stay off.
+    SetRunMode {
+        gear: u32,
+        mode: RunMode,
+    },
+    /// Has the units of the room that a tile is in take turns at resting.
+    SetRotation {
+        tile: Tile,
+        on: bool,
+    },
     /// How often our own technician services it.
     SetUpkeep {
         gear: u32,
@@ -491,6 +507,7 @@ pub enum CommandError {
     /// Hoses from a manifold to anything but a coolant unit, or from a rear
     /// door to anything but the loop's own water.
     WrongWaterEnd,
+    CannotStandBy,
     /// A rack's water fitting cannot change with pipes on it.
     RackStillPiped,
     NeedsModules,
@@ -633,6 +650,7 @@ impl CommandError {
             Self::PortsDoNotMatch => "error.ports_do_not_match",
             Self::PipesCrossed => "error.pipes_crossed",
             Self::WrongWaterEnd => "error.wrong_water_end",
+            Self::CannotStandBy => "error.cannot_stand_by",
             Self::RackStillPiped => "error.rack_still_piped",
             Self::NeedsModules => "error.needs_modules",
             Self::ModuleDoesNotFit => "error.module_does_not_fit",
@@ -1159,6 +1177,9 @@ impl GameState {
             | Command::SetFuelTopUp { .. }
             | Command::OrderUpkeep { .. }
             | Command::SetUpkeep { .. }
+            | Command::SetChecks { .. }
+            | Command::SetRunMode { .. }
+            | Command::SetRotation { .. }
             | Command::SetServiceContract { .. }
             | Command::ReplaceCable { .. }
             | Command::TestCable { .. }
@@ -1526,6 +1547,9 @@ impl GameState {
             | Command::SetFuelTopUp { .. }
             | Command::OrderUpkeep { .. }
             | Command::SetUpkeep { .. }
+            | Command::SetChecks { .. }
+            | Command::SetRunMode { .. }
+            | Command::SetRotation { .. }
             | Command::SetServiceContract { .. }
             | Command::ReplaceCable { .. }
             | Command::TestCable { .. }
@@ -1588,6 +1612,12 @@ impl GameState {
                 business.record_upkeep(cost);
             }
             &Command::SetUpkeep { gear, every } => plant.set_upkeep(registry, gear, every)?,
+            &Command::SetChecks { gear, every } => plant.set_checks(registry, gear, every)?,
+            &Command::SetRunMode { gear, mode } => plant.set_run_mode(registry, gear, mode)?,
+            &Command::SetRotation { tile, on } => {
+                let level = self.level_of(Skill::Cooling);
+                plant.set_rotation(registry, &self.campus, tile, on, level)?;
+            }
             &Command::SetServiceContract { gear, on } => {
                 plant.set_contract(registry, gear, on)?;
             }

@@ -92,7 +92,15 @@ impl Plant {
     /// Whether a unit on a loop has what it needs of its own to work: power,
     /// where it takes any.
     pub(super) fn water_live(&self, flow: &PowerFlow, id: u32, unit: &CoolingUnit) -> bool {
-        !unit.role.takes_power() || flow.coolers.get(&id).is_some_and(|c| c.live)
+        let able = |g: &Gear| {
+            // A fitting on a rack has no switch of its own and does not wear.
+            matches!(g.kind, Kind::Rack(_))
+                || !Self::resting(g)
+                    && !g.care.broken
+                    && !(unit.role == CoolingRole::Pump && g.care.faulty)
+        };
+        self.item(id).is_some_and(able)
+            && (!unit.role.takes_power() || flow.coolers.get(&id).is_some_and(|c| c.live))
     }
 
     /// Fits a manifold or a rear door to a rack, or takes it off.

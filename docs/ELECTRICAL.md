@@ -110,7 +110,10 @@ and a company saved before there were outages has 60. A server or switch takes
 ## Upkeep
 
 Transformers, transfer switches, UPS units, battery cabinets, generators and
-rack UPS strips need servicing. Gear starts on a quarterly schedule.
+rack UPS strips need servicing. Gear starts with a quarterly service and a
+monthly check. A check takes 10 minutes (5 for a rack UPS), is free and finds
+hidden faults. Fuel tanks are only checked; one with a fault leaks. Cooling
+equipment wears by the work it does: see [the cooling values](COOLING.md).
 
 | What | In the game | In reality |
 |---|---|---|

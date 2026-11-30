@@ -417,7 +417,12 @@ impl GameState {
         let part = item.and_then(|g| g.kind.part());
         match (sort, part) {
             (Some(sort), Some(part)) => {
-                Money::from_units(Plant::upkeep_price(sort, job, list_price(registry, part)))
+                // A unit that has stopped costs twice as much to put right.
+                let broken = job == Job::Repair && item.is_some_and(|g| g.care.broken);
+                let times = if broken { 2 } else { 1 };
+                Money::from_units(
+                    Plant::upkeep_price(sort, job, list_price(registry, part)) * times,
+                )
             }
             _ => Money::ZERO,
         }
@@ -493,11 +498,13 @@ impl GameState {
         for news in news {
             let (part, event) = match news {
                 CareNews::Found(part) => (part, Event::GearFault),
+                CareNews::Broke(part) => (part, Event::CoolerBroke),
                 CareNews::VendorFixed(part) => (part, Event::VendorFixed),
             };
             let unit = registry.power_unit.get(&part).map(|e| e.name.as_str());
             let strip = || registry.pdu.get(&part).map(|e| e.name.as_str());
-            let name = unit.or_else(strip).unwrap_or("");
+            let cooler = || registry.cooling_unit.get(&part).map(|e| e.name.as_str());
+            let name = unit.or_else(strip).or_else(cooler).unwrap_or("");
             self.business.tell(self.date, "", name, event);
         }
     }
@@ -648,6 +655,13 @@ impl GameState {
             .tell(self.date, "", "", Event::HardwareArrives);
     }
 
+    /// For a game saved before cooling equipment wore or tanks wanted
+    /// checks.
+    pub(crate) fn give_old_save_upkeep(&mut self) {
+        self.plant.freshen_gear(self.tick);
+        self.business.tell(self.date, "", "", Event::UpkeepArrives);
+    }
+
     /// For a game saved before drives had any wear.
     pub(crate) fn guess_drive_wear(&mut self, registry: &Registry) {
         self.business
@@ -674,6 +688,11 @@ impl GameState {
 
     fn end_day(&mut self, registry: &Registry) {
         self.plant.end_hot_day();
+        if self.day_number().is_multiple_of(crate::plant::ROTATE_DAYS)
+            && self.level_of(Skill::Cooling) == Complexity::Expert
+        {
+            self.plant.take_turns(registry, &self.campus);
+        }
         let company = &mut self.company;
         let accrued = i128::from(company.loan.cents()) * i128::from(company.loan_rate_bps)
             + i128::from(company.interest_remainder);

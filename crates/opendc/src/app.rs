@@ -74,6 +74,8 @@ fn window_icon() -> Option<winit::window::Icon> {
 
 /// The first layout of saves that has cooling.
 const FIRST_WITH_COOLING: u16 = 18;
+/// The first layout whose gear all wants looking after.
+const FIRST_WITH_UPKEEP: u16 = 22;
 
 struct Graphics {
     window: Arc<Window>,
@@ -787,6 +789,8 @@ impl App {
                 self.start_scripts();
                 if loaded.version < FIRST_WITH_COOLING {
                     self.meet_cooling();
+                } else if loaded.version < FIRST_WITH_UPKEEP {
+                    self.meet_upkeep();
                 }
             }
             Err((error, text)) => {
@@ -803,6 +807,15 @@ impl App {
         self.clock
             .set_speed(&self.registry, Speed::Paused, Instant::now());
         self.hud.cooling.arrived = hud::cooling::arrived_unit(&self.registry, self.clock.game());
+        Screen::Cooling.open(&mut self.ui);
+    }
+
+    /// A company saved before cooling equipment wore opens paused, and is
+    /// told what is new.
+    fn meet_upkeep(&mut self) {
+        self.clock
+            .set_speed(&self.registry, Speed::Paused, Instant::now());
+        self.hud.cooling.new_upkeep = true;
         Screen::Cooling.open(&mut self.ui);
     }
 

@@ -143,7 +143,7 @@ another. Everything joined by pipes is one **loop**.
   can be **made cold**. When the computer room units ask for more, each gets
   less in proportion.
 - A second pump that is not needed is a spare: if one breaks down, the water
-  keeps going. Pumps are serviced and repaired like the power gear.
+  keeps going.
 
 This is simpler than a real plant. Pipes have no size, length or losses; one set
 of pumps serves both the chilled water and the water going to a tower; and water
@@ -233,6 +233,52 @@ Each room has a humidity, worked out once an hour.
 - At the Technician level of cooling every room is held at 50%, with no
   equipment needed.
 - The news tells of bad air when it begins, and again only after three good days.
+
+## Maintenance
+
+Every piece of cooling equipment wants looking after, and so do the water and
+fuel tanks. What is fitted to a rack (manifolds and rear doors) does not. All
+the figures here are made up for play.
+
+- **A check** takes 10 minutes and costs nothing. It finds hidden faults and
+  shows what condition a unit is in. **A service** takes 30 minutes to 2 hours,
+  costs 0.5% of the list price (at least 20) and takes off the wear. Tanks are
+  only checked.
+- At the technician level for chores, everything is checked each month,
+  serviced each quarter and repaired. Otherwise you set both schedules on each
+  item (checks start monthly, service quarterly), order jobs yourself, or buy a
+  service contract. The Cooling window's **Upkeep** button shows all of it. At
+  the other levels, a unit's condition is shown as of its last check.
+- **Wear** builds up each day a unit is installed: 0.4 of a day's wear, and up
+  to 0.6 more for the share of the day it worked. A unit that is off, or that
+  stood by all day, takes 0.1.
+- After **120 days of wear** a unit does 1% less for each further 8, down to
+  30% less, and draws 1% more for each further 12, up to 20% more. It cannot
+  draw more than its rating.
+- **The chance of a fault** each day is 0.015%, then 0.06% past 120 days of
+  wear, 0.15% past 240 and 0.4% past 360. A unit with a fault does 30% less. A
+  fault may stay hidden until a check finds it. Each day there is a 4% chance
+  that the unit **breaks down** and stops until it is repaired. Repair costs
+  10% of the list price (at least 60), and twice that once it has broken down.
+- A **pump** with a fault stops at once, as before.
+- A **cracked water tank** loses 0.5 litres a minute, which is drawn and paid
+  for like other water. A **leaking fuel tank** loses 20 ml of diesel a minute.
+
+## Spare units
+
+A unit that takes power can be **on**, **standing by** or **off**.
+
+- Units that are on each go by the temperature, so they share the work.
+- One standing by draws 3% of its rating. A unit that cools or moves air starts
+  when another such unit in its room fails (no power, no lines, no water or
+  broken down), or when the air it senses is 3 °C over what the room is held to.
+  It rests again once the air is within 1 °C and nothing has failed.
+- A pump, chiller, tower, dry cooler or coolant unit standing by starts when
+  another of its kind on the same loop fails. It does not start for load alone.
+- Humidifiers, dehumidifiers and condensers cannot stand by.
+- At the expert level for cooling, a room's units can **take turns**: each week
+  the most worn unit at work changes places with the least worn one of its kind
+  standing by.
 
 ## Lines and circuits
 

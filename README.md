@@ -205,10 +205,13 @@ choose each feeder there; at Expert the indoor ones need power trays. A
 Technician's feeders are run for them. Order diesel by hand or let it top up.
 Two panels with chains of their own make A and B sides.
 
-**Upkeep and failing cables:** power gear needs servicing. Neglect it and it may
-fail just when the lines do. The Power window's **Upkeep** tab sets how often
-your technician looks after each piece, or buys a service contract, and orders
-test runs. Cables fail now and then too, and a digger can cut a line. A
+**Upkeep and failing cables:** power and cooling equipment need checks and
+servicing, and tanks need checks. Neglected power gear may fail just when the
+lines do. Neglected cooling units do less, draw more and may break down, and a
+cracked tank leaks. The Power window's **Upkeep** tab, and the **Upkeep** button
+on a unit in the Cooling window, set how often your technician looks after each
+piece, buy a service contract, and order jobs. Cooling units can be on, off or
+**standing by** as spares. Cables fail now and then too, and a digger can cut a line. A
 Technician's are replaced for them; an Engineer is told which one to replace on
 the **Cables** tab; an Expert sees only the symptom, and tests or swaps.
 

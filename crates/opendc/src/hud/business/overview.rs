@@ -107,6 +107,8 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::RunningHot => ("running_hot", theme::WARNING),
         Event::Overheated => ("overheated", theme::WARNING),
         Event::CoolingArrives => ("cooling_arrives", theme::HEADING),
+        Event::CoolerBroke => ("cooler_broke", theme::WARNING),
+        Event::UpkeepArrives => ("upkeep_arrives", theme::HEADING),
     };
     let key = format!("ui.business.news.{key}");
     // What is not about a client has only the one thing to name.

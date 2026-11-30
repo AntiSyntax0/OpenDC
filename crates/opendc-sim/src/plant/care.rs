@@ -28,6 +28,25 @@ const TEST_RUN_ML: u64 = 3000;
 /// Chances of a new fault in a day are out of this.
 pub const CHANCE_OF: u32 = 100_000;
 
+/// Cooling equipment is due for a service after this much wear, counted in
+/// hundredths of a day of hard work.
+pub const WEAR_DUE: u32 = 12_000;
+/// For each this much wear beyond that, a unit loses a percent of what it can
+/// do,
+const WEAR_PER_PERCENT_LOST: u32 = 800;
+/// and for each this much, draws a percent more.
+const WEAR_PER_PERCENT_DRAWN: u32 = 1_200;
+const MOST_LOST: u32 = 30;
+const MOST_DRAWN: u32 = 20;
+/// What a unit with a fault still does, in percent, until it stops.
+pub(super) const FAULTY_PERCENT: u32 = 70;
+/// The chance in a hundred that a unit with a fault stops on a given day.
+const BREAK_PERCENT: u32 = 4;
+/// What a cracked water tank loses each minute, in millilitres,
+pub const WATER_LEAK_ML: u64 = 500;
+/// and a leaking fuel tank.
+pub const FUEL_LEAK_ML: u64 = 20;
+
 /// How often our own technician services a piece of gear.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Every {
@@ -59,12 +78,23 @@ pub enum Job {
     Test,
     /// Puts a fault right. On gear with batteries it fits new ones.
     Repair,
+    /// A quick look, which finds hidden faults and shows what condition the
+    /// gear is in.
+    Check,
+}
+
+fn monthly() -> Every {
+    Every::Monthly
 }
 
 /// The upkeep of one piece of gear.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Care {
+    /// How often it is serviced,
     pub every: Every,
+    /// and how often it is checked.
+    #[serde(default = "monthly")]
+    pub checks: Every,
     /// A vendor looks after it for a monthly fee.
     pub contract: bool,
     /// When it was last serviced. Unset until its first day in place.
@@ -76,6 +106,48 @@ pub struct Care {
     pub known: bool,
     /// When a vendor will have put it right, or zero.
     pub vendor_due: u64,
+    /// A cooling unit that has stopped for good until it is repaired.
+    #[serde(default)]
+    pub broken: bool,
+    /// What a cooling unit has been through since its last service, in
+    /// hundredths of a day of hard work.
+    #[serde(default)]
+    pub wear: u32,
+    /// When it was last looked at,
+    #[serde(default)]
+    pub checked: Option<u64>,
+    /// and the wear that was seen then.
+    #[serde(default)]
+    pub seen_wear: u32,
+}
+
+impl Default for Care {
+    fn default() -> Self {
+        Self {
+            every: Every::default(),
+            checks: monthly(),
+            contract: false,
+            serviced: None,
+            batteries: None,
+            faulty: false,
+            known: false,
+            vendor_due: 0,
+            broken: false,
+            wear: 0,
+            checked: None,
+            seen_wear: 0,
+        }
+    }
+}
+
+/// What is left of what a cooling unit can do with so much wear, in percent.
+pub fn worn_output(wear: u32) -> u32 {
+    100 - (wear.saturating_sub(WEAR_DUE) / WEAR_PER_PERCENT_LOST).min(MOST_LOST)
+}
+
+/// What a cooling unit with so much wear draws, in percent of what it would.
+pub fn worn_draw(wear: u32) -> u32 {
+    100 + (wear.saturating_sub(WEAR_DUE) / WEAR_PER_PERCENT_DRAWN).min(MOST_DRAWN)
 }
 
 /// What kind of looking after a piece of gear wants.
@@ -86,6 +158,8 @@ pub enum Sort {
     RackUps,
     /// A chilled water pump.
     Pump,
+    /// Any other piece of cooling equipment.
+    Cooler(CoolingRole),
 }
 
 impl Sort {
@@ -96,11 +170,36 @@ impl Sort {
         )
     }
 
+    /// Tanks only hold what is in them: there is nothing to service.
+    pub fn is_tank(self) -> bool {
+        matches!(
+            self,
+            Self::Unit(UnitRole::FuelTank) | Self::Cooler(CoolingRole::WaterTank)
+        )
+    }
+
+    /// Whether it is cooling equipment that wears as it works.
+    pub fn wears(self) -> bool {
+        matches!(self, Self::Pump | Self::Cooler(_)) && !self.is_tank()
+    }
+
+    /// Whether a job is ever done to such a thing.
+    pub fn takes(self, job: Job) -> bool {
+        match job {
+            Job::Check | Job::Repair => true,
+            Job::Service => !self.is_tank(),
+            Job::Test => matches!(self, Self::RackUps | Self::Unit(_)) && !self.is_tank(),
+        }
+    }
+
     /// How long a job takes, in minutes.
     fn minutes(self, job: Job) -> u16 {
         let service = match self {
             Self::RackUps => 20,
             Self::Pump => 30,
+            Self::Cooler(CoolingRole::Chiller | CoolingRole::WaterChiller) => 120,
+            Self::Cooler(CoolingRole::Crac | CoolingRole::Crah | CoolingRole::Tower) => 60,
+            Self::Cooler(_) => 30,
             Self::Unit(UnitRole::Generator) => 120,
             Self::Unit(UnitRole::Ups | UnitRole::Transformer) => 90,
             Self::Unit(_) => 60,
@@ -110,6 +209,8 @@ impl Sort {
             Job::Test if self == Self::RackUps => 10,
             Job::Test => 20,
             Job::Repair => service + 30,
+            Job::Check if self == Self::RackUps => 5,
+            Job::Check => 10,
         }
     }
 }
@@ -119,6 +220,8 @@ impl Sort {
 pub enum CareNews {
     /// A fault has shown itself, in gear of this part.
     Found(Id),
+    /// A cooling unit of this part has stopped.
+    Broke(Id),
     /// A vendor has put it right.
     VendorFixed(Id),
 }
@@ -129,11 +232,14 @@ impl Plant {
         match &gear.kind {
             Kind::Unit(part) => {
                 let role = registry.power_unit.get(part)?.spec.item.role;
-                (role != UnitRole::FuelTank).then_some(Sort::Unit(role))
+                Some(Sort::Unit(role))
             }
             Kind::Cooler(part) => {
                 let role = registry.cooling_unit.get(part)?.spec.item.role;
-                (role == CoolingRole::Pump).then_some(Sort::Pump)
+                Some(match role {
+                    CoolingRole::Pump => Sort::Pump,
+                    other => Sort::Cooler(other),
+                })
             }
             Kind::Pdu(part) => {
                 let spec = &registry.pdu.get(part)?.spec.item;
@@ -162,11 +268,12 @@ impl Plant {
     pub fn upkeep_price(sort: Sort, job: Job, price: i64) -> i64 {
         match job {
             Job::Service => (price * 5 / 1000).max(20),
-            Job::Test => 0,
+            Job::Test | Job::Check => 0,
             Job::Repair => {
                 let percent = match sort {
                     Sort::RackUps => 40,
                     Sort::Pump => 25,
+                    Sort::Cooler(_) => 10,
                     Sort::Unit(UnitRole::Ups) => 20,
                     Sort::Unit(UnitRole::BatteryCabinet) => 70,
                     Sort::Unit(_) => 8,
@@ -190,6 +297,9 @@ impl Plant {
         }
         if self.upkeep_job(id).is_some() {
             return Err(E::UpkeepWaiting);
+        }
+        if !sort.takes(job) {
+            return Err(E::NothingToDo);
         }
         // Only batteries are changed before anything is wrong.
         if job == Job::Repair && !gear.care.known && !sort.has_batteries() {
@@ -247,17 +357,25 @@ impl Plant {
         match job {
             Job::Repair => {
                 (care.faulty, care.known, care.vendor_due) = (false, false, 0);
-                care.serviced = Some(now);
+                care.broken = false;
+                care.checked = Some(now);
+                care.seen_wear = care.wear;
+                if !sort.wears() {
+                    care.serviced = Some(now);
+                }
                 if sort.has_batteries() {
                     care.batteries = Some(now);
                     gear.energy.drained = 0;
                 }
                 None
             }
-            Job::Service | Job::Test => {
+            Job::Service | Job::Test | Job::Check => {
                 if job == Job::Service {
                     care.serviced = Some(now);
+                    care.wear = 0;
                 }
+                care.checked = Some(now);
+                care.seen_wear = care.wear;
                 let found = care.faulty && !care.known;
                 care.known = care.faulty;
                 if job == Job::Test {
@@ -292,6 +410,22 @@ impl Plant {
         }
     }
 
+    /// For tests: puts wear on a cooling unit.
+    #[doc(hidden)]
+    pub fn set_wear(&mut self, id: u32, wear: u32) {
+        if let Some(gear) = self.gear.get_mut(&id) {
+            gear.care.wear = wear;
+        }
+    }
+
+    /// For tests: stops a cooling unit for good.
+    #[doc(hidden)]
+    pub fn wreck(&mut self, id: u32) {
+        if let Some(gear) = self.gear.get_mut(&id) {
+            (gear.care.faulty, gear.care.known, gear.care.broken) = (true, true, true);
+        }
+    }
+
     /// For tests: shows a fault.
     #[doc(hidden)]
     pub fn reveal_for_test(&mut self, id: u32) {
@@ -320,6 +454,19 @@ impl Plant {
         let age = care.batteries.map_or(0, |at| now.saturating_sub(at) / DAY);
         if sort.has_batteries() && age > BATTERY_LIFE_DAYS {
             chance += 150;
+        }
+        // A cooling unit goes by the work it has done since its last service.
+        if let Sort::Cooler(_) = sort {
+            return match care.wear {
+                _ if sort.is_tank() => 20,
+                0..=WEAR_DUE => 15,
+                w if w <= 2 * WEAR_DUE => 60,
+                w if w <= 3 * WEAR_DUE => 150,
+                _ => 400,
+            };
+        }
+        if sort == Sort::Unit(UnitRole::FuelTank) {
+            return 10;
         }
         // A pump has bearings and seals that run all the time.
         if sort == Sort::Pump {
@@ -353,6 +500,17 @@ impl Plant {
             let care = &mut gear.care;
             care.serviced.get_or_insert(now);
             care.batteries.get_or_insert(now);
+            care.checked.get_or_insert(now);
+            if sort.wears() {
+                // What rests wears little; what works hard, the most.
+                let ran = u32::from(std::mem::take(&mut gear.climate.ran));
+                let resting = gear.mode != super::RunMode::On && ran == 0;
+                care.wear = care.wear.saturating_add(if resting {
+                    10
+                } else {
+                    40 + 60 * ran.min(1440) / 1440
+                });
+            }
             if percent == 0 {
                 continue;
             }
@@ -366,6 +524,13 @@ impl Plant {
                         news.push(CareNews::Found(part));
                     }
                 }
+            } else if matches!(sort, Sort::Cooler(_))
+                && sort.wears()
+                && !care.broken
+                && roll(100) < BREAK_PERCENT
+            {
+                (care.broken, care.known) = (true, true);
+                news.push(CareNews::Broke(part));
             } else if !care.known && roll(100) == 0 {
                 care.known = true;
                 news.push(CareNews::Found(part));
@@ -399,6 +564,8 @@ impl Plant {
                 .is_some_and(|at| now.saturating_sub(at) >= VENDOR_EVERY_DAYS * DAY);
             if due {
                 care.serviced = Some(now);
+                care.checked = Some(now);
+                (care.wear, care.seen_wear) = (0, 0);
                 care.known = care.faulty;
                 // The vendor changes old batteries as part of the fee.
                 let old = care
@@ -413,6 +580,7 @@ impl Plant {
                     care.vendor_due = now + VENDOR_FIX_MINUTES;
                 } else if now >= care.vendor_due {
                     (care.faulty, care.known, care.vendor_due) = (false, false, 0);
+                    care.broken = false;
                     if sort.has_batteries() {
                         care.batteries = Some(now);
                         gear.energy.drained = 0;
@@ -425,40 +593,100 @@ impl Plant {
     }
 
     /// The jobs the schedules call for today. At the technician level every
-    /// piece is serviced each quarter and what is found is put right.
+    /// piece is checked each month and serviced each quarter, and what is
+    /// found is put right.
     pub fn upkeep_due(&self, registry: &Registry, now: u64, chores: Complexity) -> Vec<(u32, Job)> {
         let automatic = chores == Complexity::Technician;
         self.gear()
             .filter(|(_, g)| g.installed && !g.care.contract)
-            .filter(|(_, g)| Self::care_sort(registry, g).is_some())
-            .filter(|&(id, _)| self.upkeep_job(id).is_none())
-            .filter_map(|(id, g)| {
+            .filter_map(|(id, g)| Some((id, g, Self::care_sort(registry, g)?)))
+            .filter(|&(id, ..)| self.upkeep_job(id).is_none())
+            .filter_map(|(id, g, sort)| {
                 if automatic && g.care.faulty && g.care.known {
                     return Some((id, Job::Repair));
                 }
-                let every = if automatic {
-                    Every::Quarterly
+                let (service, checks) = if automatic {
+                    (Every::Quarterly, Every::Monthly)
                 } else {
-                    g.care.every
+                    (g.care.every, g.care.checks)
                 };
-                let days = every.days()?;
-                let since = now.saturating_sub(g.care.serviced?);
-                (since >= days * DAY).then_some((id, Job::Service))
+                let due = |every: Every, last: Option<u64>| {
+                    every
+                        .days()
+                        .zip(last)
+                        .is_some_and(|(days, at)| now.saturating_sub(at) >= days * DAY)
+                };
+                if sort.takes(Job::Service) && due(service, g.care.serviced) {
+                    return Some((id, Job::Service));
+                }
+                due(checks, g.care.checked).then_some((id, Job::Check))
             })
             .collect()
     }
 
     /// Whether our own technician is more than a week behind with a piece of
     /// gear.
-    pub fn upkeep_overdue(&self, id: u32, now: u64) -> bool {
+    pub fn upkeep_overdue(&self, registry: &Registry, id: u32, now: u64) -> bool {
         let Some(gear) = self.item(id).filter(|g| g.installed && !g.care.contract) else {
             return false;
         };
+        let Some(sort) = Self::care_sort(registry, gear) else {
+            return false;
+        };
+        let behind = |every: Every, last: Option<u64>| {
+            every
+                .days()
+                .zip(last)
+                .is_some_and(|(days, at)| now.saturating_sub(at) > (days + 7) * DAY)
+        };
         let care = &gear.care;
-        match (care.every.days(), care.serviced) {
-            (Some(days), Some(at)) => now.saturating_sub(at) > (days + 7) * DAY,
-            _ => false,
+        sort.takes(Job::Service) && behind(care.every, care.serviced)
+            || behind(care.checks, care.checked)
+    }
+
+    pub(crate) fn set_checks(
+        &mut self,
+        registry: &Registry,
+        id: u32,
+        every: Every,
+    ) -> Result<(), E> {
+        self.sort_of(registry, id)?;
+        let gear = self.gear.get_mut(&id).ok_or(E::NoSuchGear)?;
+        if gear.care.checks == every {
+            return Err(E::NothingToDo);
         }
+        gear.care.checks = every;
+        Ok(())
+    }
+
+    /// For a game saved before cooling equipment and tanks wanted looking
+    /// after: everything counts as just serviced.
+    pub(crate) fn freshen_gear(&mut self, now: u64) {
+        for gear in self.gear.values_mut() {
+            gear.care.serviced = Some(now);
+            gear.care.checked = Some(now);
+            (gear.care.wear, gear.care.seen_wear) = (0, 0);
+        }
+    }
+
+    /// What the cracked water tanks lose in a minute, and with them out of
+    /// the fuel tanks goes what leaks of the diesel.
+    pub(super) fn leaks(&mut self, registry: &Registry) -> u64 {
+        let leaking: Vec<Sort> = self
+            .gear()
+            .filter(|(_, g)| g.installed && g.care.faulty)
+            .filter_map(|(_, g)| Self::care_sort(registry, g))
+            .filter(|s| s.is_tank())
+            .collect();
+        let mut water = 0;
+        for sort in leaking {
+            if sort == Sort::Unit(UnitRole::FuelTank) {
+                self.fuel.level_ml = self.fuel.level_ml.saturating_sub(FUEL_LEAK_ML);
+            } else {
+                water += WATER_LEAK_ML;
+            }
+        }
+        water
     }
 
     /// The monthly fees of the service contracts, given each part's price.

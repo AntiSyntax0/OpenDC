@@ -18,6 +18,7 @@ mod plan;
 mod power;
 mod relocate;
 mod route;
+mod run;
 mod specs;
 mod staged;
 mod tech;
@@ -38,8 +39,9 @@ use crate::server::{Design, Goods, Order, Shop};
 
 pub use bulk::{BulkPlan, BulkRequest, BulkRow, Choice, Need, StripLoad};
 pub use care::{
-    BATTERY_LIFE_DAYS, CHANCE_OF, Care, CareNews, Every, Job, Sort, TEST_DROP_MINUTES,
-    VENDOR_EVERY_DAYS, VENDOR_FIX_MINUTES, WEAK_BATTERY_PERCENT,
+    BATTERY_LIFE_DAYS, CHANCE_OF, Care, CareNews, Every, FUEL_LEAK_ML, Job, Sort,
+    TEST_DROP_MINUTES, VENDOR_EVERY_DAYS, VENDOR_FIX_MINUTES, WATER_LEAK_ML, WEAK_BATTERY_PERCENT,
+    WEAR_DUE, worn_draw, worn_output,
 };
 pub use chain::{
     BOOT_MINUTES, COOLDOWN_MINUTES, Energy, Engine, GENERATOR_START_MINUTES, RECHARGE_MINUTES,
@@ -67,6 +69,7 @@ pub use power::{
 };
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
+pub use run::{ROTATE_DAYS, RunMode, may_stand_by};
 pub(crate) use specs::nodes_of;
 pub use specs::{
     DevicePort, InletInfo, LinkClass, Outlet, cage_fits, device_inlets, device_outlets,
@@ -265,6 +268,9 @@ pub struct Gear {
     /// A rack's manifold or rear door.
     #[serde(default)]
     pub fitting: Option<Id>,
+    /// Whether a cooling unit is to run.
+    #[serde(default)]
+    pub mode: RunMode,
 }
 
 /// One end of a cable.
@@ -416,6 +422,9 @@ pub struct Plant {
     /// What the player has set rooms to, by tile.
     #[serde(default)]
     pub(crate) room_climates: BTreeMap<Tile, cooling::RoomClimate>,
+    /// The tiles of the rooms whose units take turns at resting.
+    #[serde(default)]
+    pub(crate) rotating: BTreeSet<Tile>,
     /// The water in the tanks, and what has been used.
     #[serde(default)]
     pub(crate) water: water::Water,
@@ -516,6 +525,7 @@ impl Plant {
             damp: BTreeMap::new(),
             damp_seen: [None; 2],
             room_climates: BTreeMap::new(),
+            rotating: BTreeSet::new(),
         }
     }
 
@@ -712,6 +722,7 @@ impl Plant {
                 climate: GearClimate::default(),
                 health: Health::default(),
                 fitting: None,
+                mode: RunMode::On,
             },
         );
     }
@@ -884,6 +895,7 @@ impl Plant {
                         climate: GearClimate::default(),
                         health: Health::default(),
                         fitting: None,
+                        mode: RunMode::On,
                     },
                 );
             }

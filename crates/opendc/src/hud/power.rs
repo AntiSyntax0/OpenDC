@@ -7,7 +7,7 @@ mod upkeep;
 
 pub use cables::cable_state;
 pub use chain::unit_state;
-pub use upkeep::care_state;
+pub use upkeep::{care_controls, care_state, is_cooling};
 
 use opendc_data::Id;
 use opendc_sim::Command;

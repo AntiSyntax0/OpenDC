@@ -8,9 +8,9 @@ use opendc_data::defs::{CoolingRole, Service};
 use opendc_data::geom::Tile;
 use opendc_render::Rgba;
 use opendc_sim::plant::{
-    End, Gear, GearClimate, HARMLESS_DAMP, HeatStage, Job, Kind, LinkSpec, Place, Plant,
-    RoomClimate, RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, Task, UnitState, derate,
-    room_of, rooms, wet_bulb,
+    End, Gear, GearClimate, HARMLESS_DAMP, HeatStage, Kind, LinkSpec, Place, Plant, RoomClimate,
+    RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, Task, UnitState, derate, room_of,
+    rooms, wet_bulb,
 };
 use opendc_sim::{Command, Complexity, GameState, Skill};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
@@ -19,12 +19,12 @@ use super::column::Column;
 use super::servers::{TALL_ROW, row_colors, tall_row};
 use super::words::{fill, name_of};
 use super::{Action, Hud, Screen, World, utilities};
-use crate::catalog::money as locale_money;
 use crate::gear::{label, label_of, wait_label};
 use crate::locale::{self, temperature, temperature_rise};
 use crate::scene::Mark;
 use crate::strings::Strings;
 use crate::tools::Tool;
+use opendc_sim::plant::{RunMode, may_stand_by};
 
 const BUTTON: i32 = 16;
 const LIST_WIDTH: i32 = 300;
@@ -62,12 +62,17 @@ pub enum Tab {
 pub struct CoolingState {
     pub tab: Tab,
     unit: Option<u32>,
+    /// Whether the unit chosen is shown with its upkeep, and not what it is
+    /// joined to.
+    upkeep: bool,
     rack: Option<u32>,
     /// The first tile of the room chosen.
     room: Option<Tile>,
     /// The name of the unit that came free with a game saved before there was
     /// cooling, until it has been put somewhere.
     pub arrived: Option<String>,
+    /// Whether to tell a game saved before gear wore what is new.
+    pub new_upkeep: bool,
 }
 
 impl CoolingState {
@@ -85,6 +90,13 @@ impl CoolingState {
     pub fn show_unit(&mut self, unit: u32) {
         self.tab = Tab::Units;
         self.unit = Some(unit);
+        self.upkeep = false;
+    }
+
+    /// Looks at the upkeep of a unit.
+    pub fn show_upkeep(&mut self, unit: u32) {
+        self.show_unit(unit);
+        self.upkeep = true;
     }
 
     /// For tests: looks at a rack.
@@ -141,6 +153,8 @@ pub fn state_key(state: UnitState) -> &'static str {
         UnitState::NoFlow => "ui.cooling.state.no_flow",
         UnitState::NoWater => "ui.cooling.state.no_water",
         UnitState::Broken => "ui.cooling.state.broken",
+        UnitState::Standby => "ui.cooling.state.standby",
+        UnitState::Off => "ui.cooling.state.off",
     }
 }
 
@@ -229,8 +243,12 @@ fn unit_summary(
     }
     let bad = !matches!(
         gear.climate.state,
-        UnitState::Idle | UnitState::Working | UnitState::Full
-    );
+        UnitState::Idle
+            | UnitState::Working
+            | UnitState::Full
+            | UnitState::Standby
+            | UnitState::Off
+    ) || gear.care.faulty && gear.care.known;
     let key = role.map_or_else(
         || state_key(gear.climate.state),
         |role| state_key_for(role, gear.climate.state),
@@ -320,6 +338,19 @@ impl Hud {
             } else {
                 self.cooling.arrived = None;
             }
+        }
+        if self.cooling.new_upkeep {
+            let text = self.strings.get("ui.upkeep.new_text");
+            for line in pass.font().wrap(&text, area.w - 4) {
+                pass.text(area.x + 2, top, &line, theme::HEADING);
+                top += Font::LINE;
+            }
+            let rect = Rect::new(area.x, top + 1, 80, BUTTON);
+            let text = self.strings.get("ui.upkeep.new_close");
+            if pass.button(WidgetId("cooling.got_it", 0), rect, &text, false, "") {
+                self.cooling.new_upkeep = false;
+            }
+            top += BUTTON + 4;
         }
         for (i, (tab, key)) in [
             (Tab::Units, "ui.cooling.tab.units"),
@@ -481,6 +512,31 @@ impl Hud {
         }
 
         if unit.role.takes_power() {
+            self.run_modes(pass, &mut column, (id, unit.role, gear.mode), actions);
+        }
+        let care = Plant::care_sort(registry, gear);
+        if let Some(sort) = care {
+            let strings = &self.strings;
+            let key = if self.cooling.upkeep {
+                "ui.cooling.show_connections"
+            } else {
+                "ui.cooling.show_upkeep"
+            };
+            let widget = WidgetId("cooling.upkeep", 0);
+            if column.button(pass, widget, &strings.get(key), true, "") {
+                self.cooling.upkeep = !self.cooling.upkeep;
+            }
+            if self.cooling.upkeep {
+                let (state, warn) = super::power::care_state(strings, world, id);
+                let color = if warn { theme::WARNING } else { theme::MONEY };
+                column.text(pass, &state, color);
+                super::power::care_controls(strings, pass, world, &mut column, (id, sort), actions);
+                return;
+            }
+        }
+        let strings = &self.strings;
+
+        if unit.role.takes_power() {
             match plant.link_at(End::Input { pdu: id }) {
                 Some((number, link)) => {
                     let from = crate::gear::end_label(strings, game, link.a);
@@ -607,32 +663,6 @@ impl Hud {
             column.gap();
             self.cooling_pipes(pass, world, &mut column, (id, unit.connections), actions);
         }
-        if unit.role == CoolingRole::Pump {
-            column.gap();
-            let (state, warn) = super::power::care_state(&self.strings, world, id);
-            let color = if warn {
-                theme::WARNING
-            } else {
-                theme::TEXT_SOFT
-            };
-            column.text(pass, &state, color);
-            let command = Command::OrderUpkeep {
-                gear: id,
-                job: Job::Repair,
-            };
-            if gear.care.faulty && gear.care.known {
-                let quote = world.game.quote(registry, &command);
-                let cost = locale_money(game.upkeep_cost(registry, id, Job::Repair));
-                let text = self.strings.with("ui.cooling.repair_pump", &cost);
-                let tip = quote
-                    .error
-                    .map_or_else(String::new, |e| self.strings.get(e.key()));
-                let widget = WidgetId("cooling.repair", 0);
-                if column.button(pass, widget, &text, quote.error.is_none(), &tip) {
-                    actions.push(Action::Issue(command));
-                }
-            }
-        }
         let strings = &self.strings;
         if matches!(unit.role, CoolingRole::Tower | CoolingRole::Evaporative) {
             let text = strings.get("ui.cooling.uses_water");
@@ -663,6 +693,38 @@ impl Hud {
             actions.push(Action::PickTool(Some(Tool::Move { gear: id, wall })));
             actions.push(Action::Close(Screen::Cooling));
         }
+    }
+
+    /// The buttons that have a unit run, stand by or stay off.
+    fn run_modes(
+        &self,
+        pass: &mut Pass<'_>,
+        column: &mut Column,
+        (id, role, mode): (u32, CoolingRole, RunMode),
+        actions: &mut Vec<Action>,
+    ) {
+        let modes: Vec<RunMode> = RunMode::ALL
+            .into_iter()
+            .filter(|&m| m != RunMode::Standby || may_stand_by(role))
+            .collect();
+        if column.room() < BUTTON {
+            return;
+        }
+        let each = column.area.w / modes.len() as i32;
+        for (i, to) in modes.into_iter().enumerate() {
+            let (key, tip) = match to {
+                RunMode::On => ("ui.cooling.mode.on", "ui.cooling.mode.on_tip"),
+                RunMode::Standby => ("ui.cooling.mode.standby", "ui.cooling.mode.standby_tip"),
+                RunMode::Off => ("ui.cooling.mode.off", "ui.cooling.mode.off_tip"),
+            };
+            let rect = Rect::new(column.area.x + i as i32 * each, column.y, each - 2, BUTTON);
+            let widget = WidgetId("cooling.mode", i as u32);
+            let (text, tip) = (self.strings.get(key), self.strings.get(tip));
+            if pass.button(widget, rect, &text, mode == to, &tip) && mode != to {
+                actions.push(Action::Issue(Command::SetRunMode { gear: id, mode: to }));
+            }
+        }
+        column.y += BUTTON + 2;
     }
 
     /// The pipes of a unit on a chilled water loop, and those it could have.
@@ -1190,6 +1252,21 @@ impl Hud {
             "ui.cooling.nothing_holds_damp"
         };
         column.text(pass, &strings.get(key), theme::TEXT_SOFT);
+        if level == Complexity::Expert {
+            let rotates = plant.rotates(room);
+            let text = strings.get("ui.cooling.take_turns");
+            let tip = strings.get("ui.cooling.take_turns_tip");
+            if column.button(pass, WidgetId("cooling.turns", 0), &text, true, &tip) {
+                actions.push(Action::Issue(Command::SetRotation {
+                    tile: first,
+                    on: !rotates,
+                }));
+            }
+            if rotates {
+                let text = strings.get("ui.cooling.taking_turns");
+                column.text(pass, &text, theme::MONEY);
+            }
+        }
         let chosen = plant.room_climate(room);
         let mut choose = |climate: RoomClimate| {
             actions.push(Action::Issue(Command::SetRoomClimate {

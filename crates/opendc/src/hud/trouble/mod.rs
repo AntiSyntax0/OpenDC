@@ -87,8 +87,19 @@ impl Hud {
                 actions.push(Action::Open(Screen::Power));
             }
             Goto::Care(gear) => {
-                self.power.show_care(gear);
-                actions.push(Action::Open(Screen::Power));
+                let cools = world
+                    .game
+                    .plant()
+                    .item(gear)
+                    .and_then(|g| opendc_sim::plant::Plant::care_sort(world.registry, g))
+                    .is_some_and(super::power::is_cooling);
+                if cools {
+                    self.cooling.show_upkeep(gear);
+                    actions.push(Action::Open(Screen::Cooling));
+                } else {
+                    self.power.show_care(gear);
+                    actions.push(Action::Open(Screen::Power));
+                }
             }
             Goto::Cables(gear, cable) => {
                 self.power.show_cables(Some(gear), cable);

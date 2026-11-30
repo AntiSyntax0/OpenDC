@@ -124,7 +124,12 @@ fn news_sound(event: Event) -> Option<Sfx> {
     Some(match event {
         E::PowerFailed => Sfx::PowerFail,
         E::PowerBack => Sfx::PowerBack,
-        E::DriveFailed | E::DataLost | E::GearFault | E::LineFailed | E::LineCut => Sfx::Failure,
+        E::DriveFailed
+        | E::DataLost
+        | E::GearFault
+        | E::CoolerBroke
+        | E::LineFailed
+        | E::LineCut => Sfx::Failure,
         E::DriveFailing
         | E::SlaMissed
         | E::CutOff

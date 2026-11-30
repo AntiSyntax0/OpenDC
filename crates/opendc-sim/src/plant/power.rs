@@ -484,7 +484,13 @@ impl Plant {
                 cooler.live = panel_live(panel) && link.works() && link.on && !link.trip.tripped;
                 if cooler.live {
                     // Before its first minute it draws as one standing by.
-                    cooler.watts = gear.climate.draw_w.max(unit.power_w / 10);
+                    // What is off or has stopped draws only what it says.
+                    let idle = if Plant::resting(gear) || gear.care.broken {
+                        0
+                    } else {
+                        unit.power_w / 10
+                    };
+                    cooler.watts = gear.climate.draw_w.max(idle);
                     cooler.current_ma = self.cooler_current(registry, breaker.poles, cooler.watts);
                     let phases = panel_watts.entry(panel).or_default();
                     let slot = usize::from(slot);

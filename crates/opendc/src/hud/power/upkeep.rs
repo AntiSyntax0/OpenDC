@@ -1,7 +1,8 @@
 //! The upkeep of the power gear: how each piece stands, how often it is
 //! looked after, and by whom.
 
-use opendc_sim::plant::{Every, Job, Plant, Sort};
+use opendc_data::defs::{CoolingRole, UnitRole};
+use opendc_sim::plant::{Care, Every, Job, Plant, Sort, WEAR_DUE, worn_draw, worn_output};
 use opendc_sim::{Command, Complexity, Money, TICKS_PER_DAY};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -39,7 +40,13 @@ fn job_key(job: Job, sort: Sort) -> &'static str {
         Job::Test => "ui.upkeep.job.load_test",
         Job::Repair if sort.has_batteries() => "ui.upkeep.job.batteries",
         Job::Repair => "ui.upkeep.job.repair",
+        Job::Check => "ui.upkeep.job.check",
     }
+}
+
+/// Whether the Cooling window looks after a thing, and not the Power window.
+pub fn is_cooling(sort: Sort) -> bool {
+    matches!(sort, Sort::Pump | Sort::Cooler(_))
 }
 
 /// How a piece of gear stands, as far as anyone knows, and whether that wants
@@ -57,6 +64,12 @@ pub fn care_state(strings: &Strings, world: &World<'_>, id: u32) -> (String, boo
             "ui.upkeep.state.vendor"
         } else if job == Some(Job::Repair) {
             "ui.upkeep.state.repairing"
+        } else if care.broken {
+            "ui.upkeep.state.broken"
+        } else if sort == Some(Sort::Cooler(CoolingRole::WaterTank))
+            || sort == Some(Sort::Unit(UnitRole::FuelTank))
+        {
+            "ui.upkeep.state.leaking"
         } else {
             "ui.upkeep.state.faulty"
         };
@@ -69,7 +82,7 @@ pub fn care_state(strings: &Strings, world: &World<'_>, id: u32) -> (String, boo
     if !gear.installed {
         return (strings.get("ui.upkeep.state.not_in"), false);
     }
-    if plant.upkeep_overdue(id, world.game.tick()) {
+    if plant.upkeep_overdue(world.registry, id, world.game.tick()) {
         return (strings.get("ui.upkeep.state.overdue"), true);
     }
     let key = if care.contract {
@@ -106,6 +119,7 @@ impl Hud {
             .gear()
             .filter(|(_, g)| g.place != opendc_sim::plant::Place::Store)
             .filter_map(|(id, g)| Some((id, Plant::care_sort(registry, g)?)))
+            .filter(|&(_, sort)| !is_cooling(sort))
             .collect();
         if gear.is_empty() {
             let mut column = Column::new(Rect::new(area.x + 2, area.y + 2, area.w - 4, area.h - 4));
@@ -149,7 +163,6 @@ impl Hud {
             return;
         };
         let strings = &self.strings;
-        let care = item.care;
         let x = list.right() + 6;
         let mut column = Column::new(Rect::new(x, area.y, area.right() - x, area.h));
         column.text(pass, &label_of(strings, game, id), theme::HEADING);
@@ -159,91 +172,173 @@ impl Hud {
         let (state, warn) = care_state(strings, world, id);
         let color = if warn { theme::WARNING } else { theme::MONEY };
         column.text(pass, &state, color);
-        if let Some(job) = plant.upkeep_job(id)
-            && let Some(wait) = plant.waits_for(
-                game.campus(),
-                opendc_sim::plant::Task::Upkeep { gear: id, job },
-            )
-        {
-            column.text(pass, &wait_label(strings, wait), theme::TEXT_SOFT);
-        }
-        if care.vendor_due > game.tick() {
-            let left = duration(strings, care.vendor_due - game.tick());
-            let text = strings.with("ui.upkeep.vendor_in", &left);
-            column.text(pass, &text, theme::TEXT_SOFT);
-        }
+        care_controls(strings, pass, world, &mut column, (id, sort), actions);
+    }
+}
+
+/// What is known of the condition of a cooling unit that wears, and whether
+/// that wants attention. At the technician level, and under contract, it is
+/// always known; otherwise only as of the last check.
+fn condition(strings: &Strings, care: &Care, live: bool) -> (String, bool) {
+    let wear = if live { care.wear } else { care.seen_wear };
+    let (output, draw) = (worn_output(wear), worn_draw(wear));
+    if output < 100 || draw > 100 {
+        let lost = (100 - output).to_string();
+        let more = (draw - 100).to_string();
+        let text = fill(strings, "ui.upkeep.condition.worn", &[&lost, &more]);
+        return (text, true);
+    }
+    let key = if wear > WEAR_DUE * 3 / 4 {
+        "ui.upkeep.condition.due"
+    } else {
+        "ui.upkeep.condition.good"
+    };
+    (strings.get(key), false)
+}
+
+/// A button that steps through the intervals of a schedule.
+#[allow(clippy::too_many_arguments)]
+fn schedule_button(
+    strings: &Strings,
+    pass: &mut Pass<'_>,
+    column: &mut Column,
+    (widget, key, every): (WidgetId, &str, Every),
+    command: impl Fn(Every) -> Command,
+    actions: &mut Vec<Action>,
+) {
+    let name = strings.get(every_key(every));
+    let text = strings.with(key, &name);
+    let tip = strings.get("ui.upkeep.schedule_tip");
+    if column.button(pass, widget, &text, true, &tip) {
+        let at = EVERY.iter().position(|&e| e == every).unwrap_or(0);
+        actions.push(Action::Issue(command(EVERY[(at + 1) % EVERY.len()])));
+    }
+}
+
+/// The upkeep of one piece of gear: how it stands, who looks after it and
+/// what can be ordered.
+pub fn care_controls(
+    strings: &Strings,
+    pass: &mut Pass<'_>,
+    world: &World<'_>,
+    column: &mut Column,
+    (id, sort): (u32, Sort),
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    let plant = game.plant();
+    let Some(item) = plant.item(id) else {
+        return;
+    };
+    let care = item.care;
+    // The two windows may both be open, so each has buttons of its own.
+    let base = if is_cooling(sort) { 16 } else { 0 };
+    if let Some(job) = plant.upkeep_job(id)
+        && let Some(wait) = plant.waits_for(
+            game.campus(),
+            opendc_sim::plant::Task::Upkeep { gear: id, job },
+        )
+    {
+        column.text(pass, &wait_label(strings, wait), theme::TEXT_SOFT);
+    }
+    if care.vendor_due > game.tick() {
+        let left = duration(strings, care.vendor_due - game.tick());
+        let text = strings.with("ui.upkeep.vendor_in", &left);
+        column.text(pass, &text, theme::TEXT_SOFT);
+    }
+    let technician = game.level_of(opendc_sim::Skill::Chores) == Complexity::Technician;
+    if sort.wears() {
+        let live = technician || care.contract;
+        let (text, worn) = condition(strings, &care, live);
+        let color = if worn { theme::WARNING } else { theme::TEXT };
+        column.text(pass, &text, color);
+    }
+    let ago = days_ago(strings, game.tick(), care.checked);
+    let text = strings.with("ui.upkeep.checked", &ago);
+    column.text(pass, &text, theme::TEXT_SOFT);
+    if sort.takes(Job::Service) {
         let ago = days_ago(strings, game.tick(), care.serviced);
         let text = strings.with("ui.upkeep.serviced", &ago);
         column.text(pass, &text, theme::TEXT_SOFT);
-        if sort.has_batteries() {
-            let ago = days_ago(strings, game.tick(), care.batteries);
-            let text = strings.with("ui.upkeep.battery_age", &ago);
-            column.text(pass, &text, theme::TEXT_SOFT);
-        }
-        column.gap();
+    }
+    if sort.has_batteries() {
+        let ago = days_ago(strings, game.tick(), care.batteries);
+        let text = strings.with("ui.upkeep.battery_age", &ago);
+        column.text(pass, &text, theme::TEXT_SOFT);
+    }
+    column.gap();
 
-        // Who looks after it, and how often.
-        let technician = game.level_of(opendc_sim::Skill::Chores) == Complexity::Technician;
-        if care.contract {
-            column.text(pass, &strings.get("ui.upkeep.by_vendor"), theme::TEXT);
-        } else if technician {
-            column.text(pass, &strings.get("ui.upkeep.by_technician"), theme::TEXT);
+    // Who looks after it, and how often.
+    if care.contract {
+        column.text(pass, &strings.get("ui.upkeep.by_vendor"), theme::TEXT);
+    } else if technician {
+        let key = if sort.takes(Job::Service) {
+            "ui.upkeep.by_technician"
         } else {
-            let every = strings.get(every_key(care.every));
-            let text = strings.with("ui.upkeep.schedule", &every);
-            let tip = strings.get("ui.upkeep.schedule_tip");
-            if column.button(pass, WidgetId("upkeep.every", 0), &text, true, &tip) {
-                let at = EVERY.iter().position(|&e| e == care.every).unwrap_or(0);
-                actions.push(Action::Issue(Command::SetUpkeep {
-                    gear: id,
-                    every: EVERY[(at + 1) % EVERY.len()],
-                }));
-            }
-        }
-        let jobs = [Job::Service, Job::Test, Job::Repair];
-        for (i, job) in jobs.into_iter().enumerate() {
-            if job == Job::Repair && !care.known && !sort.has_batteries() {
-                continue;
-            }
-            // The vendor does the rest.
-            if care.contract && job != Job::Test {
-                continue;
-            }
-            let command = Command::OrderUpkeep { gear: id, job };
-            let quote = game.quote(registry, &command);
-            let mut text = strings.get(job_key(job, sort));
-            let cost = game.upkeep_cost(registry, id, job);
-            if cost > Money::ZERO {
-                text = fill(strings, "ui.upkeep.priced", &[&text, &money(cost)]);
-            }
-            let tip = quote
-                .error
-                .map_or_else(String::new, |e| strings.get(e.key()));
-            let widget = WidgetId("upkeep.job", i as u32);
-            if column.button(pass, widget, &text, quote.error.is_none(), &tip) {
-                actions.push(Action::Issue(command));
-            }
-        }
-        let command = Command::SetServiceContract {
-            gear: id,
-            on: !care.contract,
+            "ui.upkeep.by_technician_checks"
         };
-        let text = if care.contract {
-            strings.get("ui.upkeep.end_contract")
-        } else {
-            let price = item.kind.part().map_or(0, |p| {
-                let price = registry.listing(p).map_or(0, |l| l.price);
-                Plant::contract_price(price)
-            });
-            strings.with("ui.upkeep.contract", &money(Money::from_units(price)))
-        };
-        let tip = strings.get("ui.upkeep.contract_tip");
-        if column.button(pass, WidgetId("upkeep.contract", 0), &text, true, &tip) {
+        column.text(pass, &strings.get(key), theme::TEXT);
+    } else {
+        let checks = (
+            WidgetId("upkeep.checks", base),
+            "ui.upkeep.schedule_checks",
+            care.checks,
+        );
+        let command = |every| Command::SetChecks { gear: id, every };
+        schedule_button(strings, pass, column, checks, command, actions);
+        if sort.takes(Job::Service) {
+            let service = (
+                WidgetId("upkeep.every", base),
+                "ui.upkeep.schedule",
+                care.every,
+            );
+            let command = |every| Command::SetUpkeep { gear: id, every };
+            schedule_button(strings, pass, column, service, command, actions);
+        }
+    }
+    let jobs = [Job::Check, Job::Service, Job::Test, Job::Repair];
+    for (i, job) in jobs.into_iter().enumerate() {
+        if !sort.takes(job) || job == Job::Repair && !care.known && !sort.has_batteries() {
+            continue;
+        }
+        // The vendor does the rest.
+        if care.contract && job != Job::Test {
+            continue;
+        }
+        let command = Command::OrderUpkeep { gear: id, job };
+        let quote = game.quote(registry, &command);
+        let mut text = strings.get(job_key(job, sort));
+        let cost = game.upkeep_cost(registry, id, job);
+        if cost > Money::ZERO {
+            text = fill(strings, "ui.upkeep.priced", &[&text, &money(cost)]);
+        }
+        let tip = quote
+            .error
+            .map_or_else(String::new, |e| strings.get(e.key()));
+        let widget = WidgetId("upkeep.job", base + i as u32);
+        if column.button(pass, widget, &text, quote.error.is_none(), &tip) {
             actions.push(Action::Issue(command));
         }
-        column.gap();
-        if !technician && !matches!(sort, Sort::Unit(opendc_data::defs::UnitRole::Generator)) {
-            column.text(pass, &strings.get("ui.upkeep.test_risk"), theme::TEXT_SOFT);
-        }
+    }
+    let command = Command::SetServiceContract {
+        gear: id,
+        on: !care.contract,
+    };
+    let text = if care.contract {
+        strings.get("ui.upkeep.end_contract")
+    } else {
+        let price = item.kind.part().map_or(0, |p| {
+            let price = registry.listing(p).map_or(0, |l| l.price);
+            Plant::contract_price(price)
+        });
+        strings.with("ui.upkeep.contract", &money(Money::from_units(price)))
+    };
+    let tip = strings.get("ui.upkeep.contract_tip");
+    if column.button(pass, WidgetId("upkeep.contract", base), &text, true, &tip) {
+        actions.push(Action::Issue(command));
+    }
+    column.gap();
+    if !technician && sort.takes(Job::Test) && sort != Sort::Unit(UnitRole::Generator) {
+        column.text(pass, &strings.get("ui.upkeep.test_risk"), theme::TEXT_SOFT);
     }
 }

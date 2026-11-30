@@ -1584,3 +1584,47 @@ and is built once they are out.
   and redundancy; then a CRAC's reach, ducts, vents and enclosed racks.
 - **Old saves:** they keep loading. All equipment counts as just serviced, the
   new airflow rules apply at once, and the game opens paused with a notice.
+
+### Added to 0.4.0: selling from the inventory
+
+For 0.4.0, built after the two stages above, since resale depends on wear.
+
+**Asked for:** sell what is in the inventory, such as open frames no longer
+wanted, for 75% of the purchase price. Used drives are worth less the older and
+more worn they are.
+
+**Answers:**
+
+- **75% of today's shop price** for that exact item in this game. Used models
+  cost less to buy and so sell for less.
+- **Wear counts** for all equipment that wears: drives by age and wear, serviced
+  equipment by its condition and any fault. What does not wear, such as racks,
+  sells at 75%.
+- **What sells:** racks, equipment, spare parts and whole servers. Dead parts and
+  broken equipment sell for a small scrap value. Cut cables are not sold.
+- **Payment after pickup:** a buyer collects it a day or two later by truck, and
+  pays then.
+
+### Maintenance and spare units as built (Claude's choices)
+
+The figures are in [the cooling values](COOLING.md#maintenance). Choices made
+while building, open to change:
+
+- **What is looked after:** every cooling unit, all the power gear including
+  fuel tanks, rack UPS strips and water tanks. **Not** the manifolds and rear
+  doors fitted to racks, which are not units of their own.
+- **Wear** goes by days and work, not by the calendar alone, so a spare that
+  rests wears slowly and taking turns evens it out.
+- **A fault comes before a breakdown:** a faulty unit does 30% less, so a check
+  that finds it gives time to repair it before it stops.
+- **Pumps** keep their old rule: a faulty one stops at once.
+- **Condition** is shown live at the technician level for chores and under
+  contract, and otherwise as of the last check.
+- **Power gear** does not lose efficiency; its faults still come from the time
+  since servicing.
+- **Standby at every level** starts by itself when called for. What differs by
+  level is that Expert can have a room's units take turns.
+- **Water plant** standing by starts only when another of its kind fails, not
+  when the load grows.
+- **The Power window's Upkeep tab** now lists power gear only. Cooling gear,
+  pumps among it, is looked after in the Cooling window.

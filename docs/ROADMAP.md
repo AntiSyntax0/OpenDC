@@ -108,6 +108,10 @@ Test builds, one after each stage. The answers behind it are in
 3. [x] Chilled water with pipes, cooling towers and a water supply, free
        cooling and heat waves
 4. [x] Cooling in the row and on rack doors, liquid cooling, and humidity
+5. [x] Checks and servicing for cooling equipment and tanks, wear, breakdowns
+       and leaks, and spare units that stand by
+6. [ ] A room unit cools its whole room; ducts and vents; enclosed racks
+7. [ ] Selling what is in the inventory
 
 ## Later milestones
 
