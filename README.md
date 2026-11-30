@@ -12,8 +12,9 @@ is meant to be moddable.
 > services and colocation to clients, deal with drive failures and support
 > tickets, take and bid for contracts, hire staff, save your game and add mods.
 > The second milestone (M2: backup power, sound, blueprints and more) is
-> released as 0.3.0. Cooling is not simulated yet. All prices are placeholders
-> and the economy is not balanced. See the
+> released as 0.3.0. The third (M3: cooling) is being built: heat, fans and air
+> conditioners are in the 0.4.0 test builds. All prices are placeholders and the
+> economy is not balanced. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -38,9 +39,9 @@ When the game opens, pick how to begin: a small room with savings, or empty land
 with a large loan. The game starts paused; you can build while paused.
 There you also choose a difficulty (Easy, Normal, Hard or Sandbox), which sets
 the market, the price of parts and how often things go wrong, and a complexity
-(Technician, Engineer or Expert), which sets how much you do by hand. Complexity
-can be changed later in Settings, as can the currency and whether lengths are
-metric or imperial.
+(Technician, Engineer or Expert), which sets how much you do by hand. You can set
+it apart for each part of the game. It can be changed later in Settings, as can
+the currency and whether lengths are metric or imperial.
 **Play the tutorial** on that screen leads you from an empty room to your first
 sale. `H` shows or hides it.
 
@@ -234,6 +235,39 @@ opendc --start base:start/starter_room --commands docs/examples/racks.toml
 ```
 
 Add `--commands docs/examples/power.toml` for backup power in front of them.
+
+### Heat and cooling
+
+*New in the 0.4.0 test builds.* Servers heat the room. Every tile has air of its
+own temperature, which walls hold back and equipment warms, and each region has
+its weather. Press `F2` for the heat map and `F3` (or the snowflake button) for
+the **Cooling** window.
+
+- A machine that takes in warm air first complains (above 27 °C), then runs its
+  fans fast and uses more power (32 °C), then slows down (37 °C), and at last
+  switches off until the air has cooled (above 42 °C). Long heat wears drives.
+- **Wall fans** move heat out while it is cooler outside. **Through-wall units**
+  are complete air conditioners. **Wall coils** and floor-standing **CRAC** units
+  need lines to a **condenser** in the yard or on the roof. **Rooftop units** are
+  all in one on a roof: no floor, no ground, but less for the money.
+- Give each fan or unit a circuit from a panel in the Cooling window, along power
+  trays. At the Technician level of cooling the lines to a condenser run by
+  themselves; otherwise lay **pipe hangers** from the coil to an outside wall.
+- Face racks into **cold and hot aisles**, close empty rack spaces with
+  **blanking panels**, close off aisles with **curtains** or **panels**, or have
+  a CRAC blow through **perforated tiles** in a raised floor.
+- Each walled room is held at a temperature. Technician is automatic; Engineer
+  picks cold, colder or coldest; Expert may also set the figure. Colder leaves
+  more margin and costs more power.
+- Power use effectiveness (**PUE**) is shown; you pay for it in the power bill.
+- The levels (Technician, Engineer, Expert) can now be set apart for power,
+  cooling, cabling and networking, servers and drives, and business chores.
+- In the starter room, a Technician begins with a through-wall unit in the store,
+  an Engineer with a coil and condenser, and an Expert with nothing. A game saved
+  before 0.4.0 gets one free unit in the store and opens paused: heat counts at
+  once.
+
+The figures and what they leave out are in [the cooling values](docs/COOLING.md).
 
 ### Selling
 
@@ -455,6 +489,7 @@ see what it does. Drag a window by its title bar.
 | `B` | Parts catalog |
 | `M` | Mods |
 | `Y` | Problems: everything that is wrong, with a way to each |
+| `F2` / `F3` | Heat map / Cooling window |
 | `O` | Settings |
 | `F` | Music and sound |
 | `Ctrl`+`0` (`Cmd`+`0` on macOS) | Interface size back to automatic |

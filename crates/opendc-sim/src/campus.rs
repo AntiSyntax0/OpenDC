@@ -493,6 +493,11 @@ impl Campus {
         self.floors.get(&tile)
     }
 
+    /// Every tile with floor, those still being built included.
+    pub fn floors(&self) -> impl Iterator<Item = (Tile, &Floor)> {
+        self.floors.iter().map(|(&t, f)| (t, f))
+    }
+
     pub fn indoor_tiles(&self) -> usize {
         self.floors.len()
     }

@@ -71,12 +71,13 @@ fn plain_info(h: &Harness) -> Info {
         jukebox: h.jukebox.clone(),
         date: "2027-01-01   08:00".into(),
         cash: "$40,000".into(),
-        complexity: Default::default(),
+        levels: Default::default(),
         currency_choice: None,
         units_choice: None,
         speed: Speed::Normal,
         walls: WallMode::Cutaway,
         day_night: true,
+        heat: false,
         scale_choice: None,
         turn_with: TurnWith::default(),
         rack_names: None,
@@ -134,10 +135,14 @@ fn toolbar_buttons_ask_for_their_actions() {
     );
     assert_eq!(
         h.click((3 + 13 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Problems)]
+        [Action::Toggle(Screen::Cooling)]
     );
     assert_eq!(
         h.click((3 + 14 * 19 + 10 + 9, 11)),
+        [Action::Toggle(Screen::Problems)]
+    );
+    assert_eq!(
+        h.click((3 + 15 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -1559,5 +1564,128 @@ fn an_area_is_selected_copied_and_moved() {
     h.pass(Event::Idle, 0);
     h.pass(Event::Idle, TOOLTIP_DELAY_MS);
     assert_eq!(h.clock.game().moves().count(), 1);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+/// The cooling window, with units stored and standing, wired and not, and
+/// racks open and blanked.
+#[test]
+fn the_cooling_window_has_all_of_its_text() {
+    use opendc_sim::plant::{Facing, HeatStage, Kind, Place, Placement};
+    use opendc_sim::{Complexity, Skill};
+
+    let mut h = built(include_str!("../../../../docs/examples/racks.toml"), 3000);
+    let units = |h: &Harness| -> Vec<u32> {
+        h.clock
+            .game()
+            .plant()
+            .gear()
+            .filter(|(_, g)| matches!(g.kind, Kind::Cooler(_)))
+            .map(|(n, _)| n)
+            .collect()
+    };
+    let given = units(&h);
+    assert_eq!(given.len(), 2, "a coil and a condenser");
+    let see_all = |h: &mut Harness| {
+        Screen::Cooling.open(&mut h.ui);
+        for unit in units(h) {
+            h.hud.cooling.show_unit(unit);
+            h.pass(Event::Idle, 0);
+        }
+        for tab in [super::cooling::Tab::Racks, super::cooling::Tab::Rooms] {
+            h.hud.cooling.tab = tab;
+            h.pass(Event::Idle, 0);
+        }
+    };
+    see_all(&mut h);
+    // Both stand, one on the wall and one behind it.
+    let north = (24, 29);
+    let items = vec![
+        Placement {
+            gear: given[0],
+            place: Place::Wall {
+                tile: north,
+                side: Facing::NegY,
+            },
+        },
+        Placement {
+            gear: given[1],
+            place: Place::Yard {
+                tile: (north.0, north.1 - 1),
+                facing: Facing::PosY,
+            },
+        },
+    ];
+    h.clock
+        .apply(&h.registry, &Command::Install { items })
+        .unwrap();
+    see_all(&mut h);
+    h.clock.skip(&h.registry, 3000);
+    see_all(&mut h);
+    // A room can be set at each level.
+    for level in [
+        Complexity::Engineer,
+        Complexity::Expert,
+        Complexity::Technician,
+    ] {
+        let command = Command::SetLevel {
+            skill: Skill::Cooling,
+            level,
+        };
+        // Refused where the level is that already.
+        let _ = h.clock.apply(&h.registry, &command);
+        see_all(&mut h);
+    }
+    // Every sort of thing that can be ordered has its words.
+    Screen::Servers.open(&mut h.ui);
+    h.hud.servers.show_parts("cooling_unit");
+    h.pass(Event::Idle, 0);
+    // A machine that is too warm is told of, with the temperature.
+    let racks: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .gear()
+        .filter(|(_, g)| matches!(g.kind, Kind::Rack(_)))
+        .map(|(n, _)| n)
+        .collect();
+    let command = Command::SetBlanking {
+        rack: racks[0],
+        fitted: true,
+    };
+    h.clock.apply(&h.registry, &command).unwrap();
+    see_all(&mut h);
+    let mut game = h.clock.game().clone();
+    let floors: Vec<_> = game.campus().floors().map(|(t, _)| t).collect();
+    for tile in floors {
+        game.plant_mut().set_air(tile, 40_000);
+    }
+    for _ in 0..3 {
+        game.step(&h.registry);
+    }
+    h.clock = Clock::resume(game);
+    let world = World {
+        registry: &h.registry,
+        game: h.clock.game(),
+        real: h.clock.game(),
+    };
+    let found = super::trouble::find(&world, &h.hud.strings);
+    assert!(found.iter().any(|p| p.text.contains("°C")), "{found:?}");
+    assert!(
+        h.clock
+            .game()
+            .plant()
+            .gear()
+            .any(|(_, g)| g.climate.stage > HeatStage::Warm)
+    );
+    for gear in units(&h).into_iter().chain(racks) {
+        h.hud.preset_why(gear);
+        Screen::Why.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+    }
+    Screen::Problems.open(&mut h.ui);
+    Screen::Business.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    assert!(!super::cooling::heat_marks(h.clock.game()).is_empty());
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }

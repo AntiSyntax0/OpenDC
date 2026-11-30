@@ -6,6 +6,7 @@ mod auto;
 mod bulk;
 mod care;
 mod chain;
+mod cooling;
 mod drives;
 mod edit;
 mod fuel;
@@ -21,6 +22,7 @@ mod wear;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use opendc_data::defs::TrayCarries;
 use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
@@ -39,14 +41,20 @@ pub use chain::{
     BOOT_MINUTES, COOLDOWN_MINUTES, Energy, Engine, GENERATOR_START_MINUTES, RECHARGE_MINUTES,
     RETRANSFER_MINUTES, Supply, UnitLoad,
 };
+pub(crate) use cooling::HeatNews;
+pub use cooling::{
+    AUTOMATIC, BLANKING_PRICE, FANS_FROM, GearClimate, HeatStage, OFF_FROM, RoomClimate,
+    RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, THROTTLE_FROM, UnitState, WARM_FROM,
+    outside_temperature, room_of, rooms,
+};
 pub(crate) use drives::delivered as delivered_drive;
 pub use drives::{DriveWear, WORN_OUT_PPM};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};
 pub use net::{Fault, Network, Offline};
 pub use power::{
-    CircuitLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow, RESET_MINUTES,
-    STRAIN_MINUTES, TRIP_HEAT, UNBALANCED_FROM, UNBALANCED_PERCENT, heat_per_minute,
+    CircuitLoad, CoolerLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow,
+    RESET_MINUTES, STRAIN_MINUTES, TRIP_HEAT, UNBALANCED_FROM, UNBALANCED_PERCENT, heat_per_minute,
 };
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
@@ -140,6 +148,11 @@ pub enum Place {
         tile: Tile,
         side: Facing,
     },
+    /// On the roof over a tile of floor, taking none of the floor.
+    Roof {
+        tile: Tile,
+        facing: Facing,
+    },
     /// Mounted in a rack with its lowest unit at `unit`, counted from 1.
     Rack {
         rack: u32,
@@ -169,6 +182,8 @@ pub enum Kind {
     /// A transformer, transfer switch, UPS, battery cabinet, generator or
     /// fuel tank.
     Unit(Id),
+    /// A fan, an air conditioner or a condenser.
+    Cooler(Id),
 }
 
 impl Kind {
@@ -188,7 +203,8 @@ impl Kind {
             | Self::Switch(id)
             | Self::Pdu(id)
             | Self::Panel(id)
-            | Self::Unit(id) => Some(id),
+            | Self::Unit(id)
+            | Self::Cooler(id) => Some(id),
         }
     }
 }
@@ -230,6 +246,9 @@ pub struct Gear {
     pub energy: Energy,
     #[serde(default)]
     pub care: Care,
+    /// How warm it runs, and for cooling equipment how hard it works.
+    #[serde(default)]
+    pub climate: GearClimate,
 }
 
 /// One end of a cable.
@@ -253,6 +272,10 @@ pub enum End {
     PowerOut { gear: u32 },
     /// An input of a unit or a panel, counted from zero.
     PowerIn { gear: u32, input: u8 },
+    /// Where an indoor unit's lines leave it.
+    Coil { gear: u32 },
+    /// A place on a condenser for one unit's lines.
+    Condenser { gear: u32, port: u8 },
 }
 
 impl End {
@@ -262,7 +285,9 @@ impl End {
             Self::Net { gear, .. }
             | Self::Inlet { gear, .. }
             | Self::PowerOut { gear }
-            | Self::PowerIn { gear, .. } => Some(gear),
+            | Self::PowerIn { gear, .. }
+            | Self::Coil { gear }
+            | Self::Condenser { gear, .. } => Some(gear),
             Self::Outlet { pdu, .. } | Self::Input { pdu } => Some(pdu),
             Self::Breaker { panel, .. } => Some(panel),
             Self::Uplink { .. } | Self::Utility { .. } => None,
@@ -298,6 +323,17 @@ pub struct Link {
     /// Minutes it is out of use, as after being moved to another breaker.
     #[serde(default)]
     pub pause: u8,
+}
+
+impl Link {
+    /// The sort of tray it lies in, where it lies in one.
+    pub fn carries(&self) -> TrayCarries {
+        match self.b {
+            End::Inlet { .. } | End::Input { .. } | End::PowerIn { .. } => TrayCarries::Power,
+            End::Condenser { .. } => TrayCarries::Pipe,
+            _ => TrayCarries::Data,
+        }
+    }
 }
 
 /// A kind of spare: a part and, for cables, a length.
@@ -344,6 +380,16 @@ pub struct Plant {
     /// At the expert level, feeders between things indoors go along trays.
     #[serde(default)]
     pub(crate) feeders_on_trays: bool,
+    /// Above the technician level of cooling, lines go along pipe hangers
+    /// indoors.
+    #[serde(default)]
+    pub(crate) lines_on_trays: bool,
+    /// The air on each indoor tile, in thousandths of a degree Celsius.
+    #[serde(default)]
+    pub(crate) air: BTreeMap<Tile, i32>,
+    /// What the player has set rooms to, by tile.
+    #[serde(default)]
+    pub(crate) room_climates: BTreeMap<Tile, cooling::RoomClimate>,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -381,6 +427,8 @@ fn bulk_of(registry: &Registry, goods: &Goods) -> Bulk {
                 units(panel.spec.item.store_units.into())
             } else if let Some(unit) = registry.power_unit.get(part) {
                 units(unit.spec.item.store_units.into())
+            } else if let Some(unit) = registry.cooling_unit.get(part) {
+                units(unit.spec.item.store_units.into())
             } else {
                 Bulk { units: 0, small: 1 }
             }
@@ -403,12 +451,17 @@ fn goods_of(gear: &Gear) -> Goods {
         | Kind::Switch(part)
         | Kind::Pdu(part)
         | Kind::Panel(part)
-        | Kind::Unit(part) => Goods::Part {
+        | Kind::Unit(part)
+        | Kind::Cooler(part) => Goods::Part {
             part: part.clone(),
             length_m: 0,
         },
     }
 }
+
+/// Where the numbers of equipment that a start gives begin. Below the numbers
+/// that only a plan has.
+const FIRST_GIFT: u32 = 1 << 23;
 
 impl Plant {
     pub(crate) fn new(region: Id, free_store: u16) -> Self {
@@ -428,6 +481,9 @@ impl Plant {
             to_cable: BTreeSet::new(),
             fuel: Fuel::default(),
             feeders_on_trays: false,
+            lines_on_trays: false,
+            air: BTreeMap::new(),
+            room_climates: BTreeMap::new(),
         }
     }
 
@@ -471,7 +527,8 @@ impl Plant {
         self.gear().filter(move |(_, g)| match g.place {
             Place::Floor { tile: at, .. }
             | Place::Yard { tile: at, .. }
-            | Place::Wall { tile: at, .. } => at == tile,
+            | Place::Wall { tile: at, .. }
+            | Place::Roof { tile: at, .. } => at == tile,
             _ => false,
         })
     }
@@ -497,9 +554,10 @@ impl Plant {
     pub fn tile_of(&self, id: u32) -> Option<Tile> {
         match self.item(id)?.place {
             Place::Store => None,
-            Place::Floor { tile, .. } | Place::Yard { tile, .. } | Place::Wall { tile, .. } => {
-                Some(tile)
-            }
+            Place::Floor { tile, .. }
+            | Place::Yard { tile, .. }
+            | Place::Wall { tile, .. }
+            | Place::Roof { tile, .. } => Some(tile),
             Place::Rack { rack, .. } | Place::Side { rack, .. } => match self.item(rack)?.place {
                 Place::Floor { tile, .. } => Some(tile),
                 _ => None,
@@ -525,7 +583,7 @@ impl Plant {
                 .map_or(1, |s| s.spec.item.rack_units),
             Kind::Pdu(part) => registry.pdu.get(part).map_or(1, |p| p.spec.item.rack_units),
             Kind::Client(gear) => gear.units,
-            Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => 0,
+            Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => 0,
         }
     }
 
@@ -614,6 +672,7 @@ impl Plant {
                 main: Trip::default(),
                 shed: false,
                 energy: Energy::default(),
+                climate: GearClimate::default(),
             },
         );
     }
@@ -654,10 +713,55 @@ impl Plant {
             .values()
             .filter(|g| std::mem::discriminant(&g.kind) == same)
             // Each role in the power chain is numbered by itself.
-            .filter(|g| !matches!(g.kind, Kind::Unit(_)) || g.name == name)
+            .filter(|g| !matches!(g.kind, Kind::Unit(_) | Kind::Cooler(_)) || g.name == name)
             .map(|g| g.number)
             .max();
         highest.unwrap_or(0) + 1
+    }
+
+    /// Puts something in the store that nobody paid for.
+    pub(crate) fn gift(
+        &mut self,
+        registry: &Registry,
+        rng: &mut Rng,
+        part: &Id,
+        length_m: u16,
+        count: u16,
+    ) {
+        let order = Order {
+            number: 0,
+            name: String::new(),
+            lines: vec![crate::server::Line {
+                goods: Goods::Part {
+                    part: part.clone(),
+                    length_m,
+                },
+                count,
+                paid_each: crate::Money::ZERO,
+            }],
+            ordered_tick: 0,
+            arrives_tick: 0,
+            supplies: false,
+        };
+        self.receive(registry, rng, &order);
+        self.claim();
+    }
+
+    /// What a way of beginning gives, numbered apart: what a player orders is
+    /// numbered from one, whatever the start gave at their level.
+    pub(crate) fn gift_at_start(
+        &mut self,
+        registry: &Registry,
+        rng: &mut Rng,
+        part: &Id,
+        length_m: u16,
+        count: u16,
+    ) {
+        let ordered = self.numbered;
+        let given = self.gear.range(FIRST_GIFT..).count();
+        self.numbered = FIRST_GIFT + u32::try_from(given).unwrap_or(0);
+        self.gift(registry, rng, part, length_m, count);
+        self.numbered = ordered;
     }
 
     /// Takes in a delivery: equipment goes to the store, and small things
@@ -687,6 +791,8 @@ impl Plant {
                             Kind::Panel(part.clone())
                         } else if registry.power_unit.contains_key(part) {
                             Kind::Unit(part.clone())
+                        } else if registry.cooling_unit.contains_key(part) {
+                            Kind::Cooler(part.clone())
                         } else if let Some(wear) = drives::delivered(registry, rng, part) {
                             self.shelve_drive(part.clone(), wear);
                             continue;
@@ -702,7 +808,12 @@ impl Plant {
                         let name = registry
                             .power_unit
                             .get(part)
-                            .map_or_else(String::new, |u| u.spec.item.role.name().to_owned());
+                            .map(|u| u.spec.item.role.name())
+                            .or_else(|| {
+                                let cooler = registry.cooling_unit.get(part);
+                                cooler.map(|c| c.spec.item.role.name())
+                            })
+                            .map_or_else(String::new, ToOwned::to_owned);
                         (kind, name)
                     }
                 };
@@ -731,6 +842,7 @@ impl Plant {
                         main: Trip::default(),
                         shed: false,
                         energy: Energy::default(),
+                        climate: GearClimate::default(),
                     },
                 );
             }

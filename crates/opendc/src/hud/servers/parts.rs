@@ -11,7 +11,7 @@ use crate::catalog::money;
 use crate::hud::{Action, Hud, World, finder, shelf, text_area, wrapped};
 
 /// The kinds that can be ordered here, in the order a rack gets filled.
-pub const KINDS: [&str; 8] = [
+pub const KINDS: [&str; 9] = [
     "rack",
     "switch",
     "pdu",
@@ -20,6 +20,7 @@ pub const KINDS: [&str; 8] = [
     "breaker",
     "cable",
     "transceiver",
+    "cooling_unit",
 ];
 const BUTTON: i32 = 16;
 const KIND_WIDTH: i32 = 86;
@@ -37,6 +38,17 @@ pub struct PartsState {
     length: usize,
 }
 
+impl PartsState {
+    pub fn show(&mut self, kind: &str) {
+        if let Some(at) = KINDS.iter().position(|&k| k == kind) {
+            *self = Self {
+                kind: at,
+                ..Self::default()
+            };
+        }
+    }
+}
+
 /// The parts of a kind that can be used on the game's mains, cheapest first.
 fn offered(registry: &Registry, game: &GameState, kind: &str) -> Vec<Id> {
     let region = game.plant().region();
@@ -46,6 +58,7 @@ fn offered(registry: &Registry, game: &GameState, kind: &str) -> Vec<Id> {
             "panel" => registry.panel.get(id).map(|e| &e.spec.item.regions),
             "power_unit" => registry.power_unit.get(id).map(|e| &e.spec.item.regions),
             "breaker" => registry.breaker.get(id).map(|e| &e.spec.item.regions),
+            "cooling_unit" => registry.cooling_unit.get(id).map(|e| &e.spec.item.regions),
             _ => None,
         };
         regions.is_none_or(|r| r.contains(region))

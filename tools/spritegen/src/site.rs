@@ -17,6 +17,7 @@ pub const ENTRY_HEIGHT: i32 = 26;
 pub enum Cable {
     Power,
     Data,
+    Pipe,
 }
 
 /// Power and data run side by side, so that both can be seen in one tile.
@@ -24,6 +25,7 @@ fn lane(cable: Cable) -> f32 {
     match cable {
         Cable::Power => 0.36,
         Cable::Data => 0.64,
+        Cable::Pipe => 0.5,
     }
 }
 
@@ -45,6 +47,7 @@ pub fn tray(cable: Cable, overhead: bool, arm: Option<u8>) -> Drawing {
     let (rail, bed) = match cable {
         Cable::Power => (rgb(0xe08820), rgb(0xfcc050)),
         Cable::Data => (rgb(0x2868b8), rgb(0x68b0f0)),
+        Cable::Pipe => (rgb(0x3c8c78), rgb(0x84d0b8)),
     };
     let footprint = stretch(cable, arm);
     let (from, to) = if overhead {
@@ -117,7 +120,7 @@ pub fn entry(cable: Cable, axis: Axis) -> Drawing {
     };
     let (body, trim) = match cable {
         Cable::Power => (rgb(0xd8a028), rgb(0x302c24)),
-        Cable::Data => (rgb(0x3c84cc), rgb(0xf0f4f8)),
+        Cable::Data | Cable::Pipe => (rgb(0x3c84cc), rgb(0xf0f4f8)),
     };
     let mut canvas = Canvas::new();
     canvas.extrude(footprint, 0, ENTRY_HEIGHT, |surface| {

@@ -232,6 +232,46 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         let text = fill(strings, "ui.spec.panel", &values.map(String::as_str));
         return (text, u64::from(p.main_amps));
     }
+    if let Some(e) = registry.cooling_unit.get(id) {
+        use opendc_data::defs::CoolingRole as Role;
+        let c = &e.spec.item;
+        let kw = |w: u32| {
+            let tenths = (w + 50) / 100;
+            format!("{}.{}", tenths / 10, tenths % 10)
+        };
+        let (key, values) = match c.role {
+            Role::ExhaustFan => (
+                "ui.spec.exhaust_fan",
+                vec![number(c.exchange_w_per_k.into()), number(c.power_w.into())],
+            ),
+            Role::WallUnit => (
+                "ui.spec.wall_unit",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::IndoorUnit => (
+                "ui.spec.indoor_unit",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::Crac => (
+                "ui.spec.crac",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+            Role::Condenser => (
+                if c.roof {
+                    "ui.spec.roof_condenser"
+                } else {
+                    "ui.spec.condenser"
+                },
+                vec![kw(c.cooling_w), number(c.circuits.into())],
+            ),
+            Role::Rooftop => (
+                "ui.spec.rooftop",
+                vec![kw(c.cooling_w), number(c.power_w.into())],
+            ),
+        };
+        let values: Vec<&str> = values.iter().map(String::as_str).collect();
+        return (fill(strings, key, &values), u64::from(c.cooling_w));
+    }
     if let Some(e) = registry.power_unit.get(id) {
         use opendc_data::defs::UnitRole as Role;
         let u = &e.spec.item;

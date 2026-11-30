@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::campus::Campus;
 use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
-use crate::{Company, Complexity, Money, Rng, TICKS_PER_DAY, Terms};
+use crate::{Company, Complexity, Levels, Money, Rng, Skill, TICKS_PER_DAY, Terms};
 
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};
 pub use collections::{
@@ -84,6 +84,13 @@ pub enum Event {
     /// Utilities were disconnected over unpaid bills.
     CutOff,
     Reconnected,
+    /// A machine is taking in air hot enough that its fans run fast. For this
+    /// and the next, the plan's name is the machine's.
+    RunningHot,
+    /// A machine has switched off because it is too hot.
+    Overheated,
+    /// Heat has come to the game, and a unit with it, named as the plan.
+    CoolingArrives,
     /// For news about drives, the client's name is the server's.
     DriveFailed,
     /// A server's array is whole again.
@@ -238,7 +245,11 @@ pub struct Business {
     #[serde(default)]
     names_used: BTreeMap<String, u32>,
     #[serde(default)]
+    /// The level chosen for everything, as saves before version 18 had it.
     complexity: Complexity,
+    /// The level of each part of the game.
+    #[serde(default)]
+    levels: Levels,
     /// What clients think things are worth, in percent of the base rates.
     #[serde(default = "usual")]
     market_percent: u16,
@@ -310,6 +321,7 @@ impl Business {
             auto_suspend: None,
             names_used: BTreeMap::new(),
             complexity: Complexity::Engineer,
+            levels: Levels::default(),
             market_percent: 100,
             all_unlocked: false,
         }
@@ -329,12 +341,23 @@ impl Business {
         at_percent(rate, self.market_percent)
     }
 
-    pub fn complexity(&self) -> Complexity {
-        self.complexity
+    /// The level of each part of the game.
+    pub fn levels(&self) -> Levels {
+        self.levels
     }
 
-    pub(crate) fn set_starting_complexity(&mut self, complexity: Complexity) {
-        self.complexity = complexity;
+    pub fn level_of(&self, skill: Skill) -> Complexity {
+        self.levels.of(skill)
+    }
+
+    /// An older save had one level for everything.
+    pub(crate) fn spread_complexity(&mut self) {
+        self.levels = Levels::all(self.complexity);
+    }
+
+    pub(crate) fn set_starting_levels(&mut self, levels: Levels) {
+        self.levels = levels;
+        self.complexity = levels.overall().unwrap_or_default();
     }
 
     pub(crate) fn set_terms(&mut self, terms: &Terms) {

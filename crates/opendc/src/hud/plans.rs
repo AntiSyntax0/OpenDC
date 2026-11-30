@@ -572,6 +572,7 @@ fn describe(strings: &Strings, world: &World<'_>, shown: &GameState, change: &Pl
             let take = match slot.carries {
                 TrayCarries::Power => "ui.plans.item.no_power_tray",
                 TrayCarries::Data => "ui.plans.item.no_data_tray",
+                TrayCarries::Pipe => "ui.plans.item.no_pipe_tray",
             };
             built("ui.plans.item.tray", take, what)
         }

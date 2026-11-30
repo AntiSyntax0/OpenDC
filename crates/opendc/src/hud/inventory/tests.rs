@@ -32,7 +32,10 @@ fn the_inventory_follows_goods_from_order_to_store() {
     let mut h = Harness::new();
     Screen::Inventory.open(&mut h.ui);
     look_at_everything(&mut h);
-    assert!(found(&h, Filter::All).is_empty());
+    // What the start gave is there already.
+    let given = [Filter::All, Filter::Racks, Filter::Devices, Filter::Parts]
+        .map(|filter| found(&h, filter).len());
+    let [all, racks, devices, parts] = given;
 
     let rack: Id = h.registry.rack.keys().next().unwrap().clone();
     // One that a new company can buy.
@@ -57,17 +60,19 @@ fn the_inventory_follows_goods_from_order_to_store() {
         h.clock.apply(&h.registry, &command).unwrap();
     }
     assert_eq!(found(&h, Filter::Coming).len(), 3);
-    assert!(found(&h, Filter::Parts).is_empty());
+    assert_eq!(found(&h, Filter::Parts).len(), parts);
     look_at_everything(&mut h);
 
     h.clock.skip(&h.registry, 30 * 24 * 60);
     assert!(found(&h, Filter::Coming).is_empty());
-    assert_eq!(found(&h, Filter::Racks).len(), 1);
-    assert_eq!(found(&h, Filter::Devices).len(), 1);
-    assert!(matches!(
-        found(&h, Filter::Parts).as_slice(),
-        [Entry::Spare(_, 12)]
-    ));
-    assert_eq!(found(&h, Filter::All).len(), 3);
+    assert_eq!(found(&h, Filter::Racks).len(), racks + 1);
+    assert_eq!(found(&h, Filter::Devices).len(), devices + 1);
+    assert_eq!(found(&h, Filter::Parts).len(), parts + 1);
+    assert!(
+        found(&h, Filter::Parts)
+            .iter()
+            .any(|e| matches!(e, Entry::Spare(_, 12)))
+    );
+    assert_eq!(found(&h, Filter::All).len(), all + 3);
     look_at_everything(&mut h);
 }

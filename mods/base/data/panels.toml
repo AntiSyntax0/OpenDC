@@ -281,6 +281,15 @@ amps = 60
 poles = 3
 
 [[breaker]]
+id = "na_100a_3p"
+name = "Ironclad 100 A 3-pole"
+price = 340
+lead_hours = 24
+regions = ["base:region/na"]
+amps = 100
+poles = 3
+
+[[breaker]]
 id = "eu_10a_1p"
 name = "Ironclad 10 A 1-pole"
 price = 12

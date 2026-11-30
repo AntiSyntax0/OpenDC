@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use super::clients::UNPATCHED_MINUTES;
 use super::{Business, ClientState, Ground};
-use crate::Complexity;
 use crate::plant::{Kind, Plant};
 use crate::{CommandError as E, Money};
+use crate::{Complexity, Levels, Skill};
 
 /// How many managed clients a desk of the usual speed can look after.
 pub const CARED_PER_DESK: u32 = 15;
@@ -123,7 +123,7 @@ impl Business {
     /// one of the chores that a technician level gets for nothing.
     pub fn is_automated(&self, registry: &Registry, kind: &Id) -> bool {
         self.bought_automation(kind)
-            || self.complexity == Complexity::Technician
+            || self.level_of(Skill::Chores) == Complexity::Technician
                 && registry
                     .ticket
                     .get(kind)
@@ -148,13 +148,14 @@ impl Business {
         }
     }
 
-    pub(crate) fn change_complexity(&mut self, ground: &mut Ground<'_>, to: Complexity) {
+    pub(crate) fn change_levels(&mut self, ground: &mut Ground<'_>, to: Levels) {
         let were: Vec<bool> = self
             .tickets
             .iter()
             .map(|t| self.is_automated(ground.registry, &t.kind))
             .collect();
-        self.complexity = to;
+        self.levels = to;
+        self.complexity = to.overall().unwrap_or(self.complexity);
         for (ticket, was) in self.tickets.iter_mut().zip(were) {
             if was && let Some(kind) = ground.registry.ticket.get(&ticket.kind) {
                 ticket.left = kind.spec.minutes;
@@ -190,7 +191,7 @@ impl Business {
     ) -> Result<Money, E> {
         let entry = registry.ticket.get(kind).ok_or(E::UnknownItem)?;
         let fee = entry.spec.automate_fee.ok_or(E::CannotAutomate)?;
-        match self.complexity {
+        match self.level_of(Skill::Chores) {
             Complexity::Expert if on => return Err(E::ExpertByHand),
             // It is already seen to for nothing.
             Complexity::Technician if on => return Err(E::NothingToDo),

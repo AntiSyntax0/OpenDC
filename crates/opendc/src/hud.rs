@@ -7,9 +7,11 @@ mod build;
 mod bulk;
 mod business;
 mod column;
+pub mod cooling;
 mod drives;
 mod finder;
 pub mod inventory;
+mod levels;
 mod mods;
 mod monitor;
 mod music;
@@ -35,9 +37,9 @@ use std::collections::BTreeMap;
 
 use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::Rgba;
-use opendc_sim::Complexity;
 use opendc_sim::plant::MoveReport;
 use opendc_sim::{Command, CommandError, GameState, Money, Quote};
+use opendc_sim::{Complexity, Levels};
 use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
 
 use crate::art::Interface;
@@ -132,10 +134,12 @@ pub enum Screen {
     Plans,
     /// The library of rack blueprints.
     Blueprints,
+    /// Temperatures, fans and air conditioners.
+    Cooling,
 }
 
 impl Screen {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -160,6 +164,7 @@ impl Screen {
         Self::Cabling,
         Self::Plans,
         Self::Blueprints,
+        Self::Cooling,
     ];
 
     pub fn id(self) -> WindowId {
@@ -191,6 +196,7 @@ impl Screen {
             Self::Drives => (520, 322),
             Self::Cabling => (632, 322),
             Self::Blueprints => (632, 322),
+            Self::Cooling => (600, 322),
             // Narrow, so that the land stays in sight beside it.
             Self::Plans => (300, 322),
             Self::Music => (340, 312),
@@ -222,6 +228,7 @@ impl Screen {
             Self::Cabling => "cabling",
             Self::Plans => "plans",
             Self::Blueprints => "blueprints",
+            Self::Cooling => "cooling",
             Self::Music => "music",
         }
     }
@@ -312,6 +319,8 @@ pub enum Action {
     ZoomOut,
     SetWalls(WallMode),
     SetDayNight(bool),
+    /// Colors the floor by how warm the air is.
+    SetHeatMap(bool),
     /// The size of the interface in percent, or to follow the display.
     SetScale(Option<u16>),
     /// Settles on a size that was on trial, or goes back.
@@ -329,13 +338,14 @@ pub struct Info {
     pub jukebox: Jukebox,
     pub date: String,
     pub cash: String,
-    pub complexity: Complexity,
+    pub levels: Levels,
     /// What was picked, where none follows the computer.
     pub currency_choice: Option<String>,
     pub units_choice: Option<Units>,
     pub speed: Speed,
     pub walls: WallMode,
     pub day_night: bool,
+    pub heat: bool,
     pub scale_choice: Option<u16>,
     pub turn_with: TurnWith,
     pub rack_names: Option<u16>,
@@ -398,6 +408,10 @@ enum Line {
 
 pub struct Hud {
     strings: Strings,
+    /// Whether the settings window shows each area's level.
+    levels_shown: bool,
+    /// The same for the new game window.
+    new_game_levels: bool,
     categories: Vec<Category>,
     category: usize,
     /// The chosen part in each category.
@@ -410,6 +424,7 @@ pub struct Hud {
     pub(crate) trouble: trouble::TroubleState,
     build_items: Vec<build::BuildItem>,
     pub utilities: utilities::UtilitiesState,
+    pub cooling: cooling::CoolingState,
     pub servers: servers::ServersState,
     pub inventory: inventory::InventoryState,
     pub racks: rack::RackState,
@@ -491,12 +506,15 @@ impl Hud {
             categories,
             category: 0,
             finds: finder::Finds::default(),
+            levels_shown: false,
+            new_game_levels: false,
             mod_problems: unreadable.len() + outcome.report.disabled.len(),
             mod_report,
             mods: mods::ModsState::default(),
             trouble: trouble::TroubleState::default(),
             build_items: build::items(registry, &strings),
             utilities: utilities::UtilitiesState::default(),
+            cooling: cooling::CoolingState::default(),
             servers: servers::ServersState::default(),
             inventory: inventory::InventoryState::default(),
             racks: rack::RackState::default(),
@@ -603,6 +621,7 @@ impl Hud {
                 Screen::Music => self.music_window(pass, info, &mut actions),
                 Screen::Plans => self.plans_window(pass, info, world, &mut actions),
                 Screen::Blueprints => self.blueprints_window(pass, world, &mut actions),
+                Screen::Cooling => self.cooling_window(pass, world, info.heat, &mut actions),
             }
         }
         self.show_arrays(&mut actions);
@@ -733,6 +752,11 @@ impl Hud {
                     icons.monitor,
                     "ui.tool.monitor",
                     (Action::Toggle(Screen::Monitor), false),
+                ),
+                (
+                    icons.cooling,
+                    "ui.tool.cooling",
+                    (Action::Toggle(Screen::Cooling), false),
                 ),
                 (
                     icons.problems,
@@ -870,6 +894,13 @@ impl Hud {
                 theme::MONEY
             };
             Some((text.clone(), color))
+        } else if let Some(tile) = info
+            .tile
+            .filter(|&t| info.heat && world.game.campus().floor(t).is_some())
+        {
+            let air = crate::locale::temperature(world.game.plant().air_at(tile));
+            let text = self.strings.with("ui.status.air", &air);
+            Some((text, theme::HEADING))
         } else if world.game.campus().suspended() {
             Some((self.strings.get("ui.status.cut_off"), theme::WARNING))
         } else if let Some(text) = self.tutorial_line() {
@@ -1036,6 +1067,10 @@ impl Hud {
     fn settings_window(&mut self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {
         let title = self.strings.get("ui.window.settings");
         let area = pass.window(Screen::Settings.id(), &title, theme::TITLE_BLUE);
+        if self.levels_shown {
+            self.settings_levels(pass, area, info, actions);
+            return;
+        }
         self.scale_row(pass, area, info, actions);
         let strings = &self.strings;
 
@@ -1083,14 +1118,22 @@ impl Hud {
         let label = strings.get("ui.settings.complexity");
         pass.text(area.x + 3, y + 4, &label, theme::TEXT);
         let left = area.x + 96;
-        let width = (area.right() - left) / Complexity::ALL.len() as i32;
+        // The three levels for everything, and the way to each area's own.
+        let width = (area.right() - left) / (Complexity::ALL.len() as i32 + 1);
+        let mixed = info.levels.overall().is_none();
+        let rect = Rect::new(left + 3 * width, y, width - 1, 16);
+        let name = strings.get("ui.levels.by_area");
+        let tip = strings.get("ui.levels.by_area.help");
+        if pass.button(WidgetId("settings.by_area", 0), rect, &name, mixed, &tip) {
+            self.levels_shown = true;
+        }
         for (i, complexity) in Complexity::ALL.into_iter().enumerate() {
             let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
             let key = new_game::complexity_key(complexity);
             let name = strings.get(&format!("ui.complexity.{key}"));
             let tip = strings.get(&format!("ui.complexity.{key}.help"));
             let id = WidgetId("settings.complexity", i as u32);
-            let on = info.complexity == complexity;
+            let on = info.levels.overall() == Some(complexity);
             if pass.button(id, rect, &name, on, &tip) && !on {
                 actions.push(Action::Issue(Command::SetComplexity { complexity }));
             }
@@ -1120,6 +1163,32 @@ impl Hud {
         let label = strings.get("ui.settings.quit");
         if pass.button(WidgetId("settings.quit", 0), quit, &label, false, "") {
             actions.push(Action::Quit);
+        }
+    }
+
+    /// The settings window turned to the level of each area.
+    fn settings_levels(
+        &mut self,
+        pass: &mut Pass<'_>,
+        area: Rect,
+        info: &Info,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let mut y = area.y + 2;
+        for line in pass.font().wrap(&strings.get("ui.levels.help"), area.w - 6) {
+            pass.text(area.x + 3, y, &line, theme::TEXT_SOFT);
+            y += 10;
+        }
+        let (chosen, y) =
+            levels::level_rows(pass, strings, area, y + 4, "settings.skill", info.levels);
+        if let Some((skill, level)) = chosen {
+            actions.push(Action::Issue(Command::SetLevel { skill, level }));
+        }
+        let back = Rect::new(area.x + 3, y + 4, 90, 16);
+        let name = strings.get("ui.levels.back");
+        if pass.button(WidgetId("settings.back", 0), back, &name, false, "") {
+            self.levels_shown = false;
         }
     }
 

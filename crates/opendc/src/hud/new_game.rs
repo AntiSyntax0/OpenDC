@@ -1,7 +1,7 @@
 //! Choosing how to begin.
 
 use opendc_data::{Id, Registry};
-use opendc_sim::{Complexity, Difficulty, Money, Terms};
+use opendc_sim::{Complexity, Difficulty, Levels, Money, Terms};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{Action, Hud, Screen, World};
@@ -17,6 +17,8 @@ const SWITCHES: [&str; 4] = ["money", "unlocked", "failures", "late"];
 pub struct Setup {
     pub difficulty: Difficulty,
     pub complexity: Complexity,
+    /// A level for each area, where they were chosen apart.
+    pub levels: Option<Levels>,
     /// A sandbox's switches: unlimited money, everything unlocked, drive
     /// failures and late payments. Other difficulties pay them no heed.
     pub switches: [bool; 4],
@@ -27,12 +29,18 @@ impl Default for Setup {
         Self {
             difficulty: Difficulty::Normal,
             complexity: Complexity::Engineer,
+            levels: None,
             switches: [true, true, false, false],
         }
     }
 }
 
 impl Setup {
+    /// The level of each area.
+    pub fn starting_levels(self) -> Levels {
+        self.levels.unwrap_or(Levels::all(self.complexity))
+    }
+
     /// The rates of drive failures and late payments, and the other terms.
     pub fn rates(self) -> (u16, u16, Terms) {
         let mut terms = self.difficulty.terms();
@@ -90,6 +98,10 @@ impl Hud {
         let strings = &self.strings;
         let title = strings.get("ui.window.new_game");
         let area = pass.window(Screen::NewGame.id(), &title, theme::TITLE_GREEN);
+        if self.new_game_levels {
+            self.new_game_by_area(pass, area);
+            return;
+        }
         let ids = starts(world.registry);
 
         let list = Rect::new(area.x, area.y, area.w, 2 * ROW + 2);
@@ -183,14 +195,22 @@ impl Hud {
         y += 31;
         let label = strings.get("ui.new_game.complexity");
         pass.text(area.x + 3, y + 3, &label, theme::TEXT);
+        let mixed = self.setup.starting_levels().overall().is_none();
+        let rect = Rect::new(area.x + 70 + 3 * 62, y, 60, 13);
+        let name = strings.get("ui.levels.by_area");
+        let tip = strings.get("ui.levels.by_area.help");
+        if pass.button(WidgetId("new_game.by_area", 0), rect, &name, mixed, &tip) {
+            self.new_game_levels = true;
+        }
         for (i, complexity) in Complexity::ALL.into_iter().enumerate() {
-            let rect = Rect::new(area.x + 70 + i as i32 * 83, y, 81, 13);
+            let rect = Rect::new(area.x + 70 + i as i32 * 62, y, 60, 13);
             let key = complexity_key(complexity);
             let name = strings.get(&format!("ui.complexity.{key}"));
             let tip = strings.get(&format!("ui.complexity.{key}.help"));
             let id = WidgetId("new_game.complexity", i as u32);
-            if pass.button(id, rect, &name, self.setup.complexity == complexity, &tip) {
-                self.setup.complexity = complexity;
+            let on = self.setup.starting_levels().overall() == Some(complexity);
+            if pass.button(id, rect, &name, on, &tip) {
+                (self.setup.complexity, self.setup.levels) = (complexity, None);
             }
         }
         y += 17;
@@ -230,6 +250,27 @@ impl Hud {
                 pass.text(area.x + 3, y, &line, color);
                 y += 10;
             }
+        }
+    }
+
+    /// The new game window turned to the level of each area.
+    fn new_game_by_area(&mut self, pass: &mut Pass<'_>, area: Rect) {
+        let strings = &self.strings;
+        let mut y = area.y + 2;
+        for line in pass.font().wrap(&strings.get("ui.levels.help"), area.w - 6) {
+            pass.text(area.x + 3, y, &line, theme::TEXT_SOFT);
+            y += 10;
+        }
+        let levels = self.setup.starting_levels();
+        let (chosen, y) =
+            super::levels::level_rows(pass, strings, area, y + 4, "new_game.skill", levels);
+        if let Some((skill, level)) = chosen {
+            self.setup.levels = Some(levels.with(skill, level));
+        }
+        let back = Rect::new(area.x + 3, y + 4, 90, 16);
+        let name = strings.get("ui.levels.back");
+        if pass.button(WidgetId("new_game.back", 0), back, &name, false, "") {
+            self.new_game_levels = false;
         }
     }
 }

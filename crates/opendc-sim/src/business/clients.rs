@@ -588,7 +588,15 @@ impl Business {
                 }
                 ClientState::Active => {
                     self.usage.service_minutes += u64::from(step);
-                    if !up || client.unpatched > 0 {
+                    // A machine slowed by heat gives half the service.
+                    let slowed = client.host.is_some_and(|host| {
+                        ground
+                            .plant
+                            .item(host)
+                            .is_some_and(|g| g.climate.stage == crate::plant::HeatStage::Throttled)
+                    });
+                    let sample = ground.now / u64::from(super::SAMPLE_MINUTES);
+                    if !up || client.unpatched > 0 || (slowed && sample.is_multiple_of(2)) {
                         self.usage.down_minutes += u64::from(step);
                         client.down_minutes = (client.down_minutes + step).min(24 * 60);
                     }

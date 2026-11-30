@@ -38,4 +38,4 @@ pub use script::{
 pub use state::{
     Company, DaySummary, GameState, NewGame, NewGameError, TICKS_PER_DAY, TICKS_PER_SECOND,
 };
-pub use terms::{Complexity, Difficulty, Terms};
+pub use terms::{Complexity, Difficulty, Levels, Skill, Terms};

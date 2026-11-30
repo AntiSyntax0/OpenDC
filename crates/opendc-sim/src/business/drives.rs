@@ -9,7 +9,7 @@ use super::storage::{age_percent, rebuild_minutes};
 use super::{Business, Event, Ground};
 use crate::plant::{DriveWear, Plant, WORN_OUT_PPM};
 use crate::server::Slot;
-use crate::{CommandError as E, Complexity};
+use crate::{CommandError as E, Complexity, Skill};
 
 /// A drive that has run for less than this may be one that was bad from the
 /// start.
@@ -126,7 +126,7 @@ impl Business {
     /// What the player is warned about a drive. Experts read the numbers for
     /// themselves.
     pub fn drive_alert(&self, media: Media, wear: &DriveWear) -> Option<DriveAlert> {
-        if self.complexity == Complexity::Expert {
+        if self.level_of(Skill::Hardware) == Complexity::Expert {
             return None;
         }
         if wear.failing() {
@@ -204,7 +204,7 @@ impl Business {
         {
             return Err(E::BadDriveLimit);
         }
-        if care.auto && self.complexity != Complexity::Technician {
+        if care.auto && self.level_of(Skill::Hardware) != Complexity::Technician {
             return Err(E::NoAutoDrives);
         }
         self.drive_care = care;
@@ -331,7 +331,7 @@ impl Business {
     /// With the technician told to, changes one drive at a time in each
     /// server for a sound spare.
     pub(super) fn auto_replace(&mut self, ground: &mut Ground<'_>) {
-        if !self.drive_care.auto || self.complexity != Complexity::Technician {
+        if !self.drive_care.auto || self.level_of(Skill::Hardware) != Complexity::Technician {
             return;
         }
         let servers: Vec<u32> = self.members.keys().copied().collect();
@@ -429,7 +429,18 @@ impl Business {
         }
         // A dense case has one of these in every node.
         let nodes = self.members.get(&gear).map_or(1, |m| m.nodes.max(1));
-        let each = rate * u64::from(nodes) * u64::from(self.failure_percent);
+        // Heat wears drives out: twice as fast after an hour of fast fans in
+        // a day, and three times after six.
+        let hot = ground
+            .plant
+            .item(gear)
+            .map_or(0, |g| g.climate.hot_yesterday);
+        let heat = match hot {
+            0..60 => 1,
+            60..360 => 2,
+            _ => 3,
+        };
+        let each = rate * u64::from(nodes) * u64::from(self.failure_percent) * heat;
         let new = if wear.hours < INFANT_HOURS {
             INFANT_PERCENT
         } else {
@@ -444,7 +455,7 @@ impl Business {
         if roll >= sudden + from_wear {
             return false;
         }
-        let warns = match self.complexity {
+        let warns = match self.level_of(Skill::Hardware) {
             Complexity::Technician => true,
             Complexity::Engineer => ground.rng.below(100) < SIGNS_PERCENT,
             Complexity::Expert => false,

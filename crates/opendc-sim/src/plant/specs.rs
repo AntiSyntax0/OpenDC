@@ -38,6 +38,8 @@ pub enum LinkClass {
     Cord,
     Feed,
     Feeder,
+    /// Refrigerant lines between an indoor unit and its condenser.
+    Lines,
 }
 
 impl LinkClass {
@@ -48,6 +50,7 @@ impl LinkClass {
             Medium::Cord => Self::Cord,
             Medium::Feed => Self::Feed,
             Medium::Feeder => Self::Feeder,
+            Medium::Refrigerant => Self::Lines,
         }
     }
 }
@@ -120,7 +123,7 @@ pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
             };
             ports.extend([PortType::Rj45, cage].map(|port| DevicePort { speed_mbps, port }));
         }
-        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) => {}
+        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => {}
     }
     ports
 }
@@ -150,7 +153,9 @@ pub fn device_inlets(registry: &Registry, kind: &Kind) -> Vec<InletInfo> {
             inlet: Inlet::C14,
             min_volts: 100,
         }],
-        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) => Vec::new(),
+        Kind::Rack(_) | Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => {
+            Vec::new()
+        }
     }
 }
 

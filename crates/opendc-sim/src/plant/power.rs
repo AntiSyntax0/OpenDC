@@ -6,13 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use opendc_data::Registry;
 use opendc_data::defs::SlotKind;
 
+use super::cooling::FAN_EXTRA_PERCENT;
 use super::{
-    BOOT_MINUTES, CareNews, End, Kind, Plant, Supply, Trip, UnitLoad, WEAK_BATTERY_PERCENT,
-    device_inlets, device_outlets,
+    BOOT_MINUTES, CareNews, End, HeatStage, Kind, Plant, Supply, Trip, UnitLoad,
+    WEAK_BATTERY_PERCENT, device_inlets, device_outlets,
 };
-use crate::Complexity;
 use crate::campus::Campus;
 use crate::server::from_the_wall;
+use crate::{Complexity, Levels};
 
 /// A breaker trips when this much heat has built up.
 pub const TRIP_HEAT: u32 = 1200;
@@ -47,6 +48,8 @@ pub enum DeviceState {
     SupplyOverload,
     /// Switched off to keep a circuit within its rating.
     Shed,
+    /// Switched off because the air it takes in is too hot.
+    Overheated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +87,18 @@ impl CircuitLoad {
     pub fn peak_ma(&self) -> u32 {
         self.phase_ma.into_iter().max().unwrap_or(0)
     }
+}
+
+/// A fan or air conditioner and the circuit that feeds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CoolerLoad {
+    /// The cable from the panel.
+    pub feed: Option<u32>,
+    pub live: bool,
+    pub watts: u32,
+    pub current_ma: u32,
+    /// What the breaker is rated for.
+    pub rating_ma: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +139,8 @@ pub struct PowerFlow {
     pub devices: BTreeMap<u32, DeviceLoad>,
     /// Installed PDUs.
     pub circuits: BTreeMap<u32, CircuitLoad>,
+    /// Installed fans and units that take power.
+    pub coolers: BTreeMap<u32, CoolerLoad>,
     /// Installed panels, in the order they were delivered.
     pub panels: Vec<PanelLoad>,
     /// Installed transformers, transfer switches, UPS units, generators and
@@ -143,6 +160,20 @@ impl PowerFlow {
 
     pub fn panel(&self, gear: u32) -> Option<&PanelLoad> {
         self.panels.iter().find(|p| p.panel == gear)
+    }
+
+    /// What servers, switches and clients' equipment draw.
+    pub fn it_watts(&self) -> u32 {
+        self.devices
+            .values()
+            .fold(0, |sum, d| sum.saturating_add(d.watts))
+    }
+
+    /// Power from the utility for each watt that the equipment draws, in
+    /// hundredths. None while nothing is being drawn.
+    pub fn pue_hundredths(&self) -> Option<u32> {
+        let (all, it) = (u64::from(self.panel_watts()), u64::from(self.it_watts()));
+        (it > 0).then(|| u32::try_from(all * 100 / it).unwrap_or(u32::MAX))
     }
 
     /// What all the panels draw between them.
@@ -310,8 +341,11 @@ impl Plant {
                 watts: 0,
                 live_inlets: live.len() as u8,
             };
+            let stage = gear.climate.stage;
             if !live.is_empty() && gear.shed {
                 load.state = DeviceState::Shed;
+            } else if !live.is_empty() && stage == HeatStage::Off {
+                load.state = DeviceState::Overheated;
             } else if !live.is_empty() {
                 load.state = if gear.energy.boot > 0 {
                     DeviceState::Booting
@@ -343,12 +377,16 @@ impl Plant {
                             .iter()
                             .filter_map(|&(inlet, ..)| supplies.get(usize::from(inlet)))
                             .collect();
-                        let wanted = if gear.load_test {
+                        let more = max_w.saturating_sub(*idle_w);
+                        let mut wanted = if gear.load_test {
                             *max_w
                         } else {
-                            let more = max_w.saturating_sub(*idle_w);
                             idle_w + more * u32::from(gear.work.min(100)) / 100
                         };
+                        // A processor that slows to stay cool draws less.
+                        if stage == HeatStage::Throttled {
+                            wanted -= wanted.saturating_sub(*idle_w) / 2;
+                        }
                         let can: u32 = fed.iter().map(|p| u32::from(p.spec.item.watts)).sum();
                         match fed.first() {
                             Some(psu) if wanted <= can => {
@@ -363,6 +401,9 @@ impl Plant {
                     }
                     _ => 0,
                 };
+                if stage >= HeatStage::FastFans {
+                    load.watts += load.watts * FAN_EXTRA_PERCENT / 100;
+                }
                 // Supplies with power share the load evenly.
                 let count = live.len() as u32;
                 for (i, &(_, pdu, outlet)) in live.iter().enumerate() {
@@ -420,6 +461,40 @@ impl Plant {
                 }
                 _ => phases[slot % 3] += circuit.watts,
             }
+        }
+
+        for (&id, gear) in &self.gear {
+            let Some(unit) = Plant::cooler_of(registry, gear).filter(|u| u.role.takes_power())
+            else {
+                continue;
+            };
+            if !gear.installed {
+                continue;
+            }
+            let mut cooler = CoolerLoad::default();
+            if let Some((link_id, link)) = self.link_at(End::Input { pdu: id })
+                && let Some(breaker) = link.breaker.as_ref().and_then(|b| registry.breaker.get(b))
+                && let End::Breaker { panel, slot } = link.a
+            {
+                let breaker = &breaker.spec.item;
+                cooler.feed = Some(link_id);
+                cooler.rating_ma = u32::from(breaker.amps) * 1000;
+                cooler.live = panel_live(panel) && link.works() && link.on && !link.trip.tripped;
+                if cooler.live {
+                    // Before its first minute it draws as one standing by.
+                    cooler.watts = gear.climate.draw_w.max(unit.power_w / 10);
+                    cooler.current_ma = self.cooler_current(registry, breaker.poles, cooler.watts);
+                    let phases = panel_watts.entry(panel).or_default();
+                    let slot = usize::from(slot);
+                    let poles = usize::from(breaker.poles.clamp(1, 3));
+                    let each = cooler.watts / poles as u32;
+                    for pole in 0..poles {
+                        phases[(slot + pole) % 3] += each;
+                    }
+                    phases[slot % 3] += cooler.watts - each * poles as u32;
+                }
+            }
+            flow.coolers.insert(id, cooler);
         }
 
         let drawn = |panel: u32| -> u64 {
@@ -502,6 +577,12 @@ impl Plant {
                 strain(&mut gear.main, current, circuit.strip_ma, expert);
             }
         }
+        for cooler in flow.coolers.values() {
+            if let Some(link) = cooler.feed.and_then(|f| self.links.get_mut(&f)) {
+                let current = if cooler.live { cooler.current_ma } else { 0 };
+                warm(&mut link.trip, current, cooler.rating_ma, hold);
+            }
+        }
         for panel in &flow.panels {
             if let Some(gear) = self.gear.get_mut(&panel.panel) {
                 let current = panel.phase_ma.into_iter().max().unwrap_or(0);
@@ -537,7 +618,7 @@ impl Plant {
             match load.state {
                 DeviceState::Running => energy.up = true,
                 DeviceState::Booting => energy.boot = energy.boot.saturating_sub(1),
-                DeviceState::NoPower => {
+                DeviceState::NoPower | DeviceState::Overheated => {
                     if std::mem::take(&mut energy.up) || energy.boot > 0 {
                         energy.boot = BOOT_MINUTES;
                     }
@@ -567,11 +648,16 @@ impl Plant {
                 .any(|u| u.live && u.rating_w > 0 && over(u.watts, u.rating_w))
     }
 
-    /// Undoes what a complexity level did, on leaving it.
-    pub(crate) fn leave_complexity(&mut self, from: Complexity) {
-        match from {
+    /// Undoes what a level of power or cabling did, on leaving it.
+    pub(crate) fn leave_levels(&mut self, from: Levels, to: Levels) {
+        if from.cabling == Complexity::Technician && to.cabling != Complexity::Technician {
+            self.to_cable.clear();
+        }
+        if from.power == to.power {
+            return;
+        }
+        match from.power {
             Complexity::Technician => {
-                self.to_cable.clear();
                 for gear in self.gear.values_mut() {
                     gear.shed = false;
                 }

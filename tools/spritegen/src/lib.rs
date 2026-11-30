@@ -1,6 +1,7 @@
 //! Draws every sprite of the base game. The results are committed under
 //! `mods/base`, so players and modders see ordinary PNG files.
 
+mod cooling;
 mod crew;
 mod equipment;
 mod font;
@@ -15,6 +16,7 @@ mod walls;
 
 use std::fmt::Write;
 
+use opendc_data::defs::CoolingRole;
 use opendc_render::Image;
 use opendc_render::iso::Axis;
 use opendc_render::rack::Side;
@@ -43,7 +45,9 @@ fn terrain_drawings() -> Vec<(String, Drawing)> {
     list.push(("asphalt".into(), terrain::asphalt()));
     list.push(("pull_over".into(), terrain::pull_over()));
     list.push(("floor".into(), terrain::floor()));
+    list.push(("floor_perforated".into(), terrain::perforated()));
     list.push(("highlight".into(), terrain::highlight()));
+    list.push(("tile_fill".into(), terrain::fill()));
     for direction in 0..4 {
         list.push((
             format!("front_arrow_{direction}"),
@@ -66,6 +70,12 @@ fn wall_drawings() -> Vec<(String, Drawing)> {
                 list.push((
                     format!("{mesh}_{axis_name}_{height_name}"),
                     walls::mesh(axis, height, door),
+                ));
+                // A curtain is walked through, and panels are not.
+                let closed = if door { "curtain" } else { "aisle_panel" };
+                list.push((
+                    format!("{closed}_{axis_name}_{height_name}"),
+                    walls::containment(axis, height, door),
                 ));
             }
         }
@@ -117,6 +127,27 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
             list.push((format!("plant_{name}_{facing}"), plant::unit(role, facing)));
         }
     }
+    for role in [
+        CoolingRole::ExhaustFan,
+        CoolingRole::WallUnit,
+        CoolingRole::IndoorUnit,
+    ] {
+        for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
+            let name = format!("cool_{}_{axis_name}", role.name());
+            list.push((name, cooling::hung(role, axis)));
+        }
+    }
+    for (role, roof, name) in [
+        (CoolingRole::Crac, false, "crac"),
+        (CoolingRole::Condenser, false, "condenser"),
+        (CoolingRole::Condenser, true, "roof_condenser"),
+        (CoolingRole::Rooftop, true, "rooftop"),
+    ] {
+        for facing in 0..4 {
+            let drawing = cooling::standing(role, facing, roof);
+            list.push((format!("cool_{name}_{facing}"), drawing));
+        }
+    }
     list.push(("led".into(), equipment::led()));
     list
 }
@@ -124,6 +155,24 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
 fn site_drawings() -> Vec<(String, Drawing)> {
     use site::Cable;
     let mut list = Vec::new();
+    list.push((
+        "tray_pipe_overhead_hub".into(),
+        site::tray(Cable::Pipe, true, None),
+    ));
+    list.push((
+        "bundle_pipe_overhead_hub".into(),
+        site::bundle(Cable::Pipe, true, None),
+    ));
+    for arm in 0..4 {
+        list.push((
+            format!("tray_pipe_overhead_arm_{arm}"),
+            site::tray(Cable::Pipe, true, Some(arm)),
+        ));
+        list.push((
+            format!("bundle_pipe_overhead_arm_{arm}"),
+            site::bundle(Cable::Pipe, true, Some(arm)),
+        ));
+    }
     for (cable, cable_name) in [(Cable::Power, "power"), (Cable::Data, "data")] {
         for (overhead, mount) in [(true, "overhead"), (false, "underfloor")] {
             let prefix = format!("tray_{cable_name}_{mount}");

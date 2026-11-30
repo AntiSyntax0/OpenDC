@@ -240,12 +240,19 @@ pub fn route_trouble(
                     .and_then(|g| plant.tile_of(g))
                     .is_some_and(|t| game.campus().floor(t).is_some()),
             });
-            if !indoors || game.complexity() != opendc_sim::Complexity::Expert {
+            if !indoors || game.level_of(opendc_sim::Skill::Power) != opendc_sim::Complexity::Expert
+            {
                 return None;
             }
             TrayCarries::Power
         }
         LinkClass::Cord => return None,
+        LinkClass::Lines => {
+            if game.level_of(opendc_sim::Skill::Cooling) == opendc_sim::Complexity::Technician {
+                return None;
+            }
+            TrayCarries::Pipe
+        }
     };
     let tile = |end: End| match end {
         End::Uplink { hookup, .. } | End::Utility { hookup } => game.campus().indoor_end(hookup),
@@ -262,6 +269,7 @@ pub fn route_trouble(
     let key = match (carries, problem) {
         (TrayCarries::Data, RouteProblem::NoTray(_)) => "ui.route.no_data_tray",
         (TrayCarries::Power, RouteProblem::NoTray(_)) => "ui.route.no_power_tray",
+        (TrayCarries::Pipe, RouteProblem::NoTray(_)) => "ui.route.no_pipe_tray",
         (_, RouteProblem::Gap(_)) => "ui.route.gap",
         (_, RouteProblem::Full(_)) => "ui.route.full",
     };

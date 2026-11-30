@@ -159,6 +159,10 @@ impl Shift {
                 tile: self.tile(tile),
                 side: self.facing(side),
             },
+            Place::Roof { tile, facing } => Place::Roof {
+                tile: self.tile(tile),
+                facing: self.facing(facing),
+            },
             other => other,
         }
     }

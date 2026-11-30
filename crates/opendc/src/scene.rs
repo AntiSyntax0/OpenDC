@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use opendc_data::Id;
-use opendc_data::defs::{Service, UnitRole};
+use opendc_data::defs::{CoolingRole, Service, TrayCarries, UnitRole};
 use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_render::iso::{self, Camera, MapSize, Rotation, TILE_H, TILE_W, project};
 use opendc_render::rack::{self as pixels, Side};
@@ -25,6 +25,8 @@ const LAMP_SPACING: i32 = 8;
 const PENDING_ALPHA: u8 = 140;
 /// How solid something looks before the builders have finished it.
 const GHOST_ALPHA: u8 = 90;
+/// How solid roof gear is while the walls are cut down or hidden.
+const ROOF_ALPHA: u8 = 150;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WallMode {
@@ -56,6 +58,8 @@ impl WallMode {
 /// Something drawn over the world to show what a tool would do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
+    /// A whole tile colored, as in the heat map.
+    Fill(Tile, [u8; 4]),
     Tile(Tile, Rgba),
     Edge(Edge, Rgba),
     /// Where a trench would be dug.
@@ -123,6 +127,18 @@ pub enum Shape {
     Panel {
         edge: Edge,
     },
+    /// A fan or unit on a wall.
+    Hung {
+        edge: Edge,
+        role: CoolingRole,
+    },
+    /// A fan or unit that stands.
+    Cooler {
+        tile: Tile,
+        facing: Facing,
+        role: CoolingRole,
+        roof: bool,
+    },
     Hookup {
         edge: Edge,
         service: Service,
@@ -137,17 +153,21 @@ impl Shape {
             | Self::Tray { tile, .. }
             | Self::Shelving { tile, .. }
             | Self::Rack { tile, .. }
-            | Self::Unit { tile, .. } => Some(tile),
-            Self::Wall { .. } | Self::Panel { .. } | Self::Hookup { .. } => None,
+            | Self::Unit { tile, .. }
+            | Self::Cooler { tile, .. } => Some(tile),
+            Self::Wall { .. } | Self::Panel { .. } | Self::Hung { .. } | Self::Hookup { .. } => {
+                None
+            }
         }
     }
 
     /// The edge it is drawn with, for those on one.
     fn edge(&self) -> Option<Edge> {
         match *self {
-            Self::Wall { edge, .. } | Self::Panel { edge } | Self::Hookup { edge, .. } => {
-                Some(edge)
-            }
+            Self::Wall { edge, .. }
+            | Self::Panel { edge }
+            | Self::Hung { edge, .. }
+            | Self::Hookup { edge, .. } => Some(edge),
             _ => None,
         }
     }
@@ -335,13 +355,13 @@ impl Painter<'_> {
 
     /// Draws the trays of one tile that are mounted above or below.
     fn trays(&mut self, at: (i32, i32), tile: Tile, overhead: bool) {
-        use opendc_data::defs::{TrayCarries, TrayMount};
+        use opendc_data::defs::TrayMount;
         let mount = if overhead {
             TrayMount::Overhead
         } else {
             TrayMount::Underfloor
         };
-        for carries in [TrayCarries::Power, TrayCarries::Data] {
+        for carries in [TrayCarries::Power, TrayCarries::Pipe, TrayCarries::Data] {
             let slot = TraySlot {
                 tile,
                 mount,
@@ -419,17 +439,38 @@ impl Painter<'_> {
         }
     }
 
+    /// A fan or unit that stands. What is on a roof is faint while the
+    /// inside of the rooms can be seen.
+    fn cooler(&mut self, at: (i32, i32), cooler: &fixtures::Cooler, roof: bool) {
+        let steps = arm_steps(self.rotation);
+        let facing = steps
+            .iter()
+            .position(|&s| s == cooler.facing.step())
+            .unwrap_or(0);
+        let tint = if !cooler.installed {
+            self.faded(PENDING_ALPHA)
+        } else if roof && self.view.walls != WallMode::Full {
+            self.faded(ROOF_ALPHA)
+        } else {
+            self.view.light.ambient
+        };
+        let sprites = self.sprites;
+        sprites
+            .cooler(cooler.role, roof, facing)
+            .draw(&mut self.frame, at, tint);
+    }
+
     /// The cables lying in the trays of one tile that are mounted above or
     /// below.
     fn bundles(&mut self, at: (i32, i32), tile: Tile, overhead: bool) {
         let steps = arm_steps(self.rotation);
         let life = self.view.life;
-        for power in [true, false] {
-            let Some(bundle) = life.fixtures.bundles.get(&(tile, overhead, power)) else {
+        for carries in [TrayCarries::Power, TrayCarries::Pipe, TrayCarries::Data] {
+            let Some(bundle) = life.fixtures.bundles.get(&(tile, overhead, carries)) else {
                 continue;
             };
             let joined = steps.map(|step| bundle.joined.contains(&step));
-            let look = self.sprites.bundle(power, overhead);
+            let look = self.sprites.bundle(carries, overhead);
             for (layer, &color) in bundle.layers.iter().enumerate() {
                 let tint = modulate(color, self.view.light.ambient);
                 let at = (at.0, at.1 - layer as i32);
@@ -486,6 +527,14 @@ impl Painter<'_> {
                     let facing = steps.iter().position(|&s| s == facing.step()).unwrap_or(0);
                     sprites.plant(*role, facing).draw(&mut self.frame, at, tint);
                 }
+                Shape::Cooler {
+                    facing, role, roof, ..
+                } if *roof == overhead => {
+                    let facing = steps.iter().position(|&s| s == facing.step()).unwrap_or(0);
+                    sprites
+                        .cooler(*role, *roof, facing)
+                        .draw(&mut self.frame, at, tint);
+                }
                 Shape::Rack { facing, part, .. } if !overhead => {
                     let facing = steps.iter().position(|&s| s == facing.step()).unwrap_or(0);
                     sprites.rack(part, facing).draw(&mut self.frame, at, tint);
@@ -506,6 +555,7 @@ impl Painter<'_> {
             let sprite = match &ghost.shape {
                 Shape::Wall { kind, .. } => sprites.wall(kind, seen.axis, low),
                 Shape::Panel { .. } => sprites.panel(seen.axis),
+                Shape::Hung { role, .. } => sprites.hung(*role, seen.axis),
                 Shape::Hookup { service, .. } => sprites.entry(*service, seen.axis),
                 _ => continue,
             };
@@ -518,6 +568,9 @@ impl Painter<'_> {
             match *mark {
                 Mark::Tile(marked, color) if marked == tile => {
                     self.sprites.highlight.draw(&mut self.frame, at, color);
+                }
+                Mark::Fill(marked, color) if marked == tile => {
+                    self.sprites.tile_fill.draw(&mut self.frame, at, color);
                 }
                 Mark::Trench(marked) if marked == tile => {
                     self.sprites.trench.draw(&mut self.frame, at, WHITE);
@@ -732,6 +785,16 @@ pub fn build_frame(
                     };
                     sprites.panel(axis).draw(&mut painter.frame, at, tint);
                 }
+                if let Some(cooler) = view.life.fixtures.hung.get(&edge) {
+                    let tint = if cooler.installed {
+                        view.light.ambient
+                    } else {
+                        painter.faded(PENDING_ALPHA)
+                    };
+                    sprites
+                        .hung(cooler.role, axis)
+                        .draw(&mut painter.frame, at, tint);
+                }
                 // Connections show even when walls are hidden.
                 if let Some((number, hookup)) = campus.hookup_at(edge) {
                     let mut tint = view.light.ambient;
@@ -805,6 +868,9 @@ pub fn build_frame(
                 .plant(unit.role, facing)
                 .draw(&mut painter.frame, at, tint);
         }
+        if let Some(cooler) = view.life.fixtures.coolers.get(&(tile, false)) {
+            painter.cooler(at, cooler, false);
+        }
         if let Some(rack) = view.life.fixtures.racks.get(&tile) {
             // Someone in front of a rack is drawn after it.
             painter.rack(at, rack);
@@ -815,6 +881,9 @@ pub fn build_frame(
         if view.trays {
             painter.trays(at, tile, true);
             painter.bundles(at, tile, true);
+        }
+        if let Some(cooler) = view.life.fixtures.coolers.get(&(tile, true)) {
+            painter.cooler(at, cooler, true);
         }
         painter.ghosts_on(at, tile, true);
     }

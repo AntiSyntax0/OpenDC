@@ -292,6 +292,7 @@ registry! {
         panel: Panel,
         breaker: Breaker,
         power_unit: PowerUnit,
+        cooling_unit: CoolingUnit,
         cable: Cable,
         transceiver: Transceiver,
     }

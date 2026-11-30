@@ -202,7 +202,14 @@ fn the_storage_list_fills_as_orders_arrive() {
     draw(&mut h);
     h.clock.skip(&h.registry, 30 * 24 * 60);
     draw(&mut h);
-    assert_eq!(h.clock.game().plant().stored().count(), 3);
+    let servers = h
+        .clock
+        .game()
+        .plant()
+        .stored()
+        .filter(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Server { .. }))
+        .count();
+    assert_eq!(servers, 3);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 

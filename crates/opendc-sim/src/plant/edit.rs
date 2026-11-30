@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use opendc_data::defs::{Medium, PortType, Service, Transceiver, TrayCarries, UnitRole};
-use opendc_data::geom::Tile;
+use opendc_data::geom::{Edge, Tile};
 use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -23,7 +23,7 @@ use crate::{CommandError as E, Money};
 const UNIT_MM: u32 = 45;
 const RACK_SLACK_MM: u32 = 600;
 /// What a feeder needs beyond the distance, in tenths of a metre.
-const FEEDER_SLACK_DM: u32 = 25;
+pub(super) const FEEDER_SLACK_DM: u32 = 25;
 
 /// Where to put one piece of equipment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +84,18 @@ fn module_fits(module: &Transceiver, port: super::DevicePort) -> bool {
     cage_fits(module.port, port.port) && module.speed_mbps <= port.speed_mbps
 }
 
+/// Whether there is a wall that things can hang on: one that is neither a door
+/// nor a curtain or panel around an aisle.
+pub(super) fn solid_wall(registry: &Registry, campus: &Campus, edge: Edge) -> bool {
+    campus.wall(edge).is_some_and(|w| {
+        !w.door
+            && !registry
+                .wall
+                .get(&w.kind)
+                .is_some_and(|k| k.spec.containment)
+    })
+}
+
 fn require(ok: bool, error: E) -> Result<(), E> {
     if ok { Ok(()) } else { Err(error) }
 }
@@ -128,8 +140,12 @@ impl Plant {
                 require(!hung, E::SpaceTaken)?;
                 require(campus.floor(tile).is_some(), E::NeedsFloor)?;
                 let edge = side.edge_of(tile);
-                require(campus.wall(edge).is_some_and(|w| !w.door), E::NeedsWall)?;
+                require(solid_wall(registry, campus, edge), E::NeedsWall)?;
                 require(campus.hookup_at(edge).is_none(), E::HookupHere)
+            }
+            (Kind::Cooler(part), place) => {
+                let others = others().map(|(_, g)| g.place);
+                self.check_cooler_spot(registry, campus, part, place, others)
             }
             (Kind::Unit(part), Place::Floor { tile, .. } | Place::Yard { tile, .. }) => {
                 let unit = &registry
@@ -185,7 +201,7 @@ impl Plant {
         }
     }
 
-    fn rack_spec<'a>(
+    pub(super) fn rack_spec<'a>(
         &self,
         registry: &'a Registry,
         rack: u32,
@@ -505,6 +521,7 @@ impl Plant {
             (End::Uplink { .. }, End::Net { .. })
                 | (End::Inlet { .. }, End::Outlet { .. })
                 | (End::Input { .. }, End::Breaker { .. })
+                | (End::Condenser { .. }, End::Coil { .. })
                 | (
                     End::PowerIn { .. },
                     End::Utility { .. } | End::PowerOut { .. }
@@ -561,6 +578,38 @@ impl Plant {
                     E::WrongInlet,
                 )?;
                 require(outlet.volts >= socket.min_volts, E::LowVoltage)?;
+            }
+            (LinkClass::Lines, a @ End::Coil { gear }, b @ End::Condenser { .. }) => {
+                self.check_lines(registry, placed(gear)?, b)?;
+                free(a)?;
+                free(b)?;
+            }
+            (LinkClass::Feed, End::Breaker { panel, slot }, b @ End::Input { pdu })
+                if matches!(placed(pdu)?.kind, Kind::Cooler(_)) =>
+            {
+                let board = placed(panel)?;
+                let Kind::Panel(board) = &board.kind else {
+                    return Err(E::NoSuchPort);
+                };
+                let board = &registry.panel.get(board).ok_or(E::UnknownItem)?.spec.item;
+                let id = spec.breaker.as_ref().ok_or(E::WrongBreaker)?;
+                let part = &registry.breaker.get(id).ok_or(E::UnknownItem)?.spec.item;
+                require(part.regions.contains(&self.region), E::WrongRegion)?;
+                require(
+                    self.breaker_carries(registry, placed(pdu)?, part),
+                    E::WrongBreaker,
+                )?;
+                let end = u16::from(slot) + u16::from(part.poles);
+                require(end <= u16::from(board.slots), E::NoSlot)?;
+                require(
+                    self.pole_spaces(registry, panel)
+                        .range(slot..slot.saturating_add(part.poles))
+                        .next()
+                        .is_none(),
+                    E::NoSlot,
+                )?;
+                free(b)?;
+                breaker = Some(id.clone());
             }
             (LinkClass::Feed, End::Breaker { panel, slot }, b @ End::Input { pdu }) => {
                 let board = placed(panel)?;
@@ -675,7 +724,7 @@ impl Plant {
                 });
                 require(reaches, E::TooFar)?;
             }
-            Medium::Dac | Medium::Cord | Medium::Feed | Medium::Feeder => {}
+            Medium::Dac | Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant => {}
         }
         Ok(Link {
             a: spec.a,
@@ -902,6 +951,9 @@ impl Plant {
                 return Ok((tiles * 10 + FEEDER_SLACK_DM, Vec::new(), None));
             }
         }
+        if class == LinkClass::Lines {
+            return self.run_of_lines(registry, campus, spec);
+        }
         let carries = if class == LinkClass::Data {
             TrayCarries::Data
         } else {
@@ -961,7 +1013,9 @@ impl Plant {
             Kind::Rack(_) => self.mounted(id).map(|(id, _)| id).collect(),
             Kind::Server { .. } | Kind::Switch(_) => vec![id],
             Kind::Client(_) => return Err(E::ClientEquipment),
-            Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) => return Err(E::NothingToDo),
+            Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => {
+                return Err(E::NothingToDo);
+            }
         };
         let mut changed = false;
         for target in targets {
@@ -994,6 +1048,9 @@ impl Plant {
                     )?;
                     require(campus.hookup_at(edge).is_none(), E::EquipmentThere)?;
                 }
+                Place::Roof { tile, .. } => {
+                    require(campus.floor(tile).is_some(), E::EquipmentThere)?;
+                }
                 Place::Yard { tile, .. } => {
                     require(campus.floor(tile).is_none(), E::EquipmentThere)?;
                     require(campus.may_build(tile), E::EquipmentThere)?;
@@ -1008,15 +1065,7 @@ impl Plant {
                 }
             }
             if let Some(mount) = link.mount {
-                let power = matches!(
-                    link.b,
-                    End::Inlet { .. } | End::Input { .. } | End::PowerIn { .. }
-                );
-                let carries = if power {
-                    TrayCarries::Power
-                } else {
-                    TrayCarries::Data
-                };
+                let carries = link.carries();
                 for &tile in &link.route {
                     let slot = TraySlot {
                         tile,

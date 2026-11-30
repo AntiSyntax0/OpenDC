@@ -5,10 +5,10 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::{Business, Ground};
-use crate::Complexity;
 use crate::plant::Stock;
 use crate::server::Goods;
 use crate::{CommandError as E, Money};
+use crate::{Complexity, Skill};
 use opendc_data::Date;
 
 pub const MAX_STAFF: usize = 12;
@@ -102,7 +102,7 @@ impl Business {
     /// Someone in logistics orders a spare for each dead drive that has none
     /// in the store or on the way, if there is the money for it.
     pub(super) fn restock(&mut self, ground: &mut Ground<'_>) {
-        let free = self.complexity == Complexity::Technician;
+        let free = self.level_of(Skill::Chores) == Complexity::Technician;
         if !free && self.staff_power(ground.registry, StaffJob::Logistics) == 0 {
             return;
         }

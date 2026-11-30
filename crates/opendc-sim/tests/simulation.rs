@@ -59,6 +59,7 @@ fn options() -> NewGame {
         late_percent: 0,
         terms: Default::default(),
         complexity: Default::default(),
+        levels: None,
         seed: 7,
     }
 }
@@ -291,7 +292,7 @@ fn the_scripted_game_has_the_same_hash_everywhere() {
 
 // If this changes because the layout of the state did, so that earlier saves no
 // longer load, raise `SAVE_VERSION` too: the updater warns players by it.
-const GOLDEN_HASH: u64 = 0x2039_4c32_979b_f205;
+const GOLDEN_HASH: u64 = 0xe751_4bbb_8808_3ce7;
 
 #[test]
 fn tampered_replays_are_detected() {

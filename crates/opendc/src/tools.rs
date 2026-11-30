@@ -1,7 +1,7 @@
 //! Building with the mouse: what is selected, and the command that a click or
 //! drag in the world stands for.
 
-use opendc_data::defs::{TrayMount, UnitRole};
+use opendc_data::defs::{CoolingRole, TrayMount, UnitRole};
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use opendc_sim::campus::{MAX_PIECES, TraySlot};
@@ -193,15 +193,26 @@ pub fn unit_role(registry: &Registry, game: &GameState, gear: u32) -> Option<Uni
     Plant::unit_of(registry, item).map(|u| u.role)
 }
 
-/// Transformers, generators and tanks stand in the yard and not on a floor.
-fn in_the_yard(registry: &Registry, game: &GameState, gear: u32, place: Place) -> Place {
-    match place {
-        Place::Floor { tile, facing }
-            if unit_role(registry, game, gear).is_some_and(UnitRole::outdoors) =>
-        {
+/// The role of a fan or air conditioner, and whether it is made for a roof.
+fn cooling_role(registry: &Registry, game: &GameState, gear: u32) -> Option<(CoolingRole, bool)> {
+    let item = game.plant().item(gear)?;
+    Plant::cooler_of(registry, item).map(|u| (u.role, u.roof))
+}
+
+/// Transformers, generators, tanks and condensers stand in the yard and not on
+/// a floor. What is made for a roof goes there.
+fn where_it_goes(registry: &Registry, game: &GameState, gear: u32, place: Place) -> Place {
+    let Place::Floor { tile, facing } = place else {
+        return place;
+    };
+    match cooling_role(registry, game, gear) {
+        Some((_, true)) => Place::Roof { tile, facing },
+        Some((CoolingRole::Condenser, false)) => Place::Yard { tile, facing },
+        Some(_) => place,
+        None if unit_role(registry, game, gear).is_some_and(UnitRole::outdoors) => {
             Place::Yard { tile, facing }
         }
-        other => other,
+        None => place,
     }
 }
 
@@ -269,7 +280,7 @@ pub fn command(
         Tool::Place { gear, wall } => Command::Install {
             items: vec![Placement {
                 gear: *gear,
-                place: in_the_yard(
+                place: where_it_goes(
                     registry,
                     game,
                     *gear,
@@ -279,7 +290,7 @@ pub fn command(
         },
         Tool::Move { gear, wall } => Command::Move {
             gear: *gear,
-            place: in_the_yard(
+            place: where_it_goes(
                 registry,
                 game,
                 *gear,
@@ -397,7 +408,7 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command, pointer
                     Mark::Tile(tile, color),
                     Mark::Edge(facing.edge_of(tile), color),
                 ],
-                Place::Floor { tile, .. } | Place::Yard { tile, .. } => {
+                Place::Floor { tile, .. } | Place::Yard { tile, .. } | Place::Roof { tile, .. } => {
                     vec![Mark::Tile(tile, color)]
                 }
                 // The panel itself shows which wall it would hang on.
@@ -446,12 +457,39 @@ fn standing_ghost(registry: &Registry, game: &GameState, item: Placement) -> Opt
                 role: unit_role(registry, game, item.gear)?,
             }
         }
+        (Kind::Cooler(_), place) => {
+            let (role, _) = cooling_role(registry, game, item.gear)?;
+            cooler_shape(role, place)?
+        }
         _ => return None,
     };
     Some(Ghost {
         shape,
         allowed: true,
         planned: false,
+    })
+}
+
+/// A fan or air conditioner where it would be.
+pub fn cooler_shape(role: CoolingRole, place: Place) -> Option<Shape> {
+    Some(match place {
+        Place::Wall { tile, side } => Shape::Hung {
+            edge: side.edge_of(tile),
+            role,
+        },
+        Place::Floor { tile, facing } | Place::Yard { tile, facing } => Shape::Cooler {
+            tile,
+            facing,
+            role,
+            roof: false,
+        },
+        Place::Roof { tile, facing } => Shape::Cooler {
+            tile,
+            facing,
+            role,
+            roof: true,
+        },
+        Place::Store | Place::Rack { .. } | Place::Side { .. } => return None,
     })
 }
 

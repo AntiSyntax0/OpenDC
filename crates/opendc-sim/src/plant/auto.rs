@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use opendc_data::defs::{Medium, PortType, UnitRole};
+use opendc_data::defs::{CoolingRole, Medium, PortType, UnitRole};
 use opendc_data::{Date, Id, Registry};
 
 use super::{End, Kind, LinkClass, LinkSpec, Place, Plant, device_inlets, device_ports};
@@ -53,6 +53,10 @@ impl Plant {
         let done = gear.place == Place::Store
             || match &gear.kind {
                 Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => true,
+                Kind::Cooler(_) => {
+                    Self::cooler_of(registry, gear).is_none_or(|u| !u.role.takes_power())
+                        || self.link_at(End::Input { pdu: id }).is_some()
+                }
                 Kind::Pdu(_) => self.link_at(End::Input { pdu: id }).is_some(),
                 kind => {
                     let powered = (0..device_inlets(registry, kind).len()).all(|inlet| {
@@ -213,7 +217,7 @@ impl Plant {
         };
         match &gear.kind {
             Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => Vec::new(),
-            Kind::Pdu(_) => self
+            Kind::Pdu(_) | Kind::Cooler(_) => self
                 .plan_circuit(registry, campus, id, date)
                 .into_iter()
                 .collect(),
@@ -237,6 +241,24 @@ impl Plant {
     /// The breakers a power strip may have, the largest and then the cheapest
     /// first.
     pub(super) fn breakers_for(&self, registry: &Registry, pdu: u32, date: Date) -> Vec<Id> {
+        if let Some(gear) = self.item(pdu).filter(|g| matches!(g.kind, Kind::Cooler(_))) {
+            // The smallest that carries it, and then the cheapest.
+            let mut breakers: Vec<(u16, i64, &Id)> = registry
+                .breaker
+                .iter()
+                .filter(|(id, b)| {
+                    b.spec.item.regions.contains(self.region())
+                        && self.breaker_carries(registry, gear, &b.spec.item)
+                        && crate::server::unavailable(registry, id, date).is_none()
+                })
+                .map(|(id, b)| {
+                    let size = b.spec.item.amps * u16::from(b.spec.item.poles);
+                    (size, b.spec.listing.price, id)
+                })
+                .collect();
+            breakers.sort();
+            return breakers.into_iter().map(|b| b.2.clone()).collect();
+        }
         let Some(Kind::Pdu(part)) = self.item(pdu).map(|g| &g.kind) else {
             return Vec::new();
         };
@@ -280,6 +302,19 @@ impl Plant {
     }
 
     /// The same, on the first of some panels that has room.
+    /// The circuit from one panel that would suit a power strip, a fan or a
+    /// unit that has none yet.
+    pub fn circuit_for(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        id: u32,
+        panel: u32,
+        date: Date,
+    ) -> Option<LinkSpec> {
+        self.circuit_on(registry, campus, id, date, &[panel])
+    }
+
     pub(super) fn circuit_on(
         &self,
         registry: &Registry,
@@ -312,6 +347,70 @@ impl Plant {
             }
         }
         None
+    }
+
+    /// The indoor units that are in place and have no lines yet.
+    pub(crate) fn wanting_lines(&self, registry: &Registry) -> Vec<u32> {
+        self.gear()
+            .filter(|(_, g)| g.place != Place::Store)
+            .filter(|(_, g)| Self::cooler_of(registry, g).is_some_and(|u| u.role.needs_condenser()))
+            .map(|(id, _)| id)
+            .filter(|&id| self.port_free(End::Coil { gear: id }))
+            .collect()
+    }
+
+    /// The places on condensers that lines from a unit could go to: first on
+    /// those with the most to spare, then on the nearest.
+    pub fn plan_lines(&self, registry: &Registry, unit: u32) -> Vec<LinkSpec> {
+        let Some((lines, _)) = registry
+            .cable
+            .iter()
+            .find(|(_, c)| c.spec.item.medium == Medium::Refrigerant)
+        else {
+            return Vec::new();
+        };
+        let Some(from) = self.tile_of(unit) else {
+            return Vec::new();
+        };
+        let watts = |id: u32| {
+            self.item(id)
+                .and_then(|g| Self::cooler_of(registry, g))
+                .map_or(0, |u| i64::from(u.cooling_w))
+        };
+        let mut places = Vec::new();
+        for (id, gear) in self.gear().filter(|(_, g)| g.place != Place::Store) {
+            let Some(condenser) =
+                Self::cooler_of(registry, gear).filter(|u| u.role == CoolingRole::Condenser)
+            else {
+                continue;
+            };
+            let taken: i64 = self
+                .links
+                .values()
+                .filter_map(|l| match (l.a, l.b) {
+                    (End::Coil { gear }, End::Condenser { gear: to, .. }) if to == id => {
+                        Some(watts(gear))
+                    }
+                    _ => None,
+                })
+                .sum();
+            let spare = i64::from(condenser.cooling_w) - taken;
+            let walk = self
+                .tile_of(id)
+                .map_or(u32::MAX, |to| from.0.abs_diff(to.0) + from.1.abs_diff(to.1));
+            for port in 0..condenser.circuits {
+                let end = End::Condenser { gear: id, port };
+                if self.port_free(end) {
+                    places.push(((spare < watts(unit), walk, id, port), end));
+                    break;
+                }
+            }
+        }
+        places.sort_unstable_by_key(|p| p.0);
+        places
+            .into_iter()
+            .map(|(_, end)| LinkSpec::new(End::Coil { gear: unit }, end, lines.clone()))
+            .collect()
     }
 
     /// One network cable: to a switch, in the same rack if one has room, as

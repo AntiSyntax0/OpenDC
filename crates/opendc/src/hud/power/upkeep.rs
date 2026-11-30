@@ -183,7 +183,7 @@ impl Hud {
         column.gap();
 
         // Who looks after it, and how often.
-        let technician = game.complexity() == Complexity::Technician;
+        let technician = game.level_of(opendc_sim::Skill::Chores) == Complexity::Technician;
         if care.contract {
             column.text(pass, &strings.get("ui.upkeep.by_vendor"), theme::TEXT);
         } else if technician {

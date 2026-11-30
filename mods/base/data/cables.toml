@@ -113,6 +113,16 @@ medium = "feeder"
 lengths_m = [3, 5, 7, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300]
 
 [[cable]]
+id = "line_set"
+name = "Refrigerant line set"
+description = "A pair of insulated copper pipes between an indoor unit and its condenser."
+price = 60
+price_per_m = 32
+lead_hours = 12
+medium = "refrigerant"
+lengths_m = [3, 5, 7, 10, 15, 20, 30, 50]
+
+[[cable]]
 id = "cat6a"
 name = "Cat6a patch cable"
 description = "Thicker copper network cable that carries ten gigabit the full 100 metres."

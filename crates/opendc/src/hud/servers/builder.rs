@@ -1053,7 +1053,7 @@ impl Hud {
         };
         pass.text(area.x + 3, y + 4, &facts, theme::TEXT);
         let x = area.x + 3 + pass.font().width(&facts) + 10;
-        let helper = world.game.complexity() == Complexity::Technician;
+        let helper = world.game.level_of(opendc_sim::Skill::Hardware) == Complexity::Technician;
         let room = if helper { 370 } else { 294 };
         let status = pass.font().fit(&status, area.right() - room - x);
         pass.text(x, y + 4, &status, color);

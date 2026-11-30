@@ -88,9 +88,17 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::VendorFixed => ("vendor_fixed", theme::MONEY),
         Event::LineCut => ("line_cut", theme::WARNING),
         Event::LevelUp => ("level_up", theme::MONEY),
+        Event::RunningHot => ("running_hot", theme::WARNING),
+        Event::Overheated => ("overheated", theme::WARNING),
+        Event::CoolingArrives => ("cooling_arrives", theme::HEADING),
     };
     let key = format!("ui.business.news.{key}");
-    let text = fill(strings, &key, &[&news.client, &news.plan]);
+    // What is not about a client has only the one thing to name.
+    let text = if news.client.is_empty() {
+        strings.with(&key, &news.plan)
+    } else {
+        fill(strings, &key, &[&news.client, &news.plan])
+    };
     (format!("{}  {text}", news.date), color)
 }
 

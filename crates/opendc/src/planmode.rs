@@ -129,7 +129,7 @@ impl Overlay {
             .marks
             .iter()
             .map(|m| match *m {
-                Mark::Tile(tile, _) | Mark::Trench(tile) => tile,
+                Mark::Tile(tile, _) | Mark::Fill(tile, _) | Mark::Trench(tile) => tile,
                 Mark::Edge(edge, _) => edge.tiles()[1],
             })
             .collect();
@@ -162,9 +162,10 @@ pub fn overlay(registry: &Registry, game: &GameState, plan: &SitePlan) -> Overla
             _ => None,
         });
         match planned.or_else(|| plant.item(id).map(|g| g.place))? {
-            Place::Floor { tile, .. } | Place::Yard { tile, .. } | Place::Wall { tile, .. } => {
-                Some(tile)
-            }
+            Place::Floor { tile, .. }
+            | Place::Yard { tile, .. }
+            | Place::Wall { tile, .. }
+            | Place::Roof { tile, .. } => Some(tile),
             _ => None,
         }
     };
@@ -184,7 +185,23 @@ pub fn overlay(registry: &Registry, game: &GameState, plan: &SitePlan) -> Overla
         let mut takes: Vec<Tile> = Vec::new();
         let mut edges: Vec<(Edge, [u8; 4])> = Vec::new();
         let mut put = |kind: &Kind, place: Place| match place {
-            Place::Floor { tile, facing } | Place::Yard { tile, facing } => {
+            _ if matches!(kind, Kind::Cooler(_)) => {
+                if let Kind::Cooler(part) = kind
+                    && let Some(unit) = registry.cooling_unit.get(part)
+                {
+                    shapes.extend(crate::tools::cooler_shape(unit.spec.item.role, place));
+                }
+                match place {
+                    Place::Floor { tile, .. }
+                    | Place::Yard { tile, .. }
+                    | Place::Roof { tile, .. }
+                    | Place::Wall { tile, .. } => adds.push(tile),
+                    Place::Rack { .. } | Place::Side { .. } | Place::Store => {}
+                }
+            }
+            Place::Floor { tile, facing }
+            | Place::Yard { tile, facing }
+            | Place::Roof { tile, facing } => {
                 match kind {
                     Kind::Rack(part) => shapes.push(Shape::Rack {
                         tile,
@@ -302,7 +319,8 @@ pub fn overlay(registry: &Registry, game: &GameState, plan: &SitePlan) -> Overla
                     put(&there.kind, *place);
                     if let Place::Floor { tile, .. }
                     | Place::Yard { tile, .. }
-                    | Place::Wall { tile, .. } = there.place
+                    | Place::Wall { tile, .. }
+                    | Place::Roof { tile, .. } = there.place
                     {
                         takes.push(tile);
                     } else if let Place::Rack { rack, .. } | Place::Side { rack, .. } = there.place

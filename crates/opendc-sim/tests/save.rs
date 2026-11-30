@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use opendc_sim::business::Event;
 use opendc_sim::{Loaded, SAVE_VERSION, SaveError, SaveHeader, decode, encode, read_header};
 
 #[test]
@@ -17,7 +18,9 @@ fn a_saved_game_comes_back_the_same_and_carries_on_the_same() {
         header: read,
         mut game,
         other_content,
+        version,
     } = decode(&world.registry, &bytes).unwrap();
+    assert_eq!(version, SAVE_VERSION);
     assert_eq!(read, header);
     assert!(!other_content);
     assert_eq!(game.hash(), world.game().hash());
@@ -129,7 +132,16 @@ fn saves_from_every_published_layout_still_load() {
         if version < 3 {
             drop_field(&mut then, "names_used");
         }
-        assert_kept(&then, &tree(&now), &version.to_string());
+        let now = tree(&now);
+        // Saves from before there was heat are given a unit to cool with,
+        // which takes a number, and the news says so.
+        if version < 18 {
+            let told = loaded.game.business().news().last().unwrap();
+            assert_eq!(told.event, Event::CoolingArrives);
+            drop_field(&mut then, "news");
+            drop_field(&mut then, "numbered");
+        }
+        assert_kept(&then, &now, &version.to_string());
         // And the game goes on.
         for _ in 0..40 * DAY {
             loaded.game.step(&registry);

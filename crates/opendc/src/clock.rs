@@ -63,6 +63,7 @@ impl Clock {
             late_percent,
             terms,
             complexity: setup.complexity,
+            levels: setup.levels,
             seed: 1,
         };
         let mut game = GameState::new(registry, &options).context("could not start a game")?;

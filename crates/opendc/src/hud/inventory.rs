@@ -3,7 +3,7 @@
 use opendc_data::{Id, Registry};
 use opendc_sim::Command;
 use opendc_sim::campus::Caller;
-use opendc_sim::plant::{Kind, SMALL_PER_UNIT, Stock};
+use opendc_sim::plant::{Kind, Plant, SMALL_PER_UNIT, Stock};
 use opendc_sim::server::{Goods, Order, report};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -147,7 +147,10 @@ pub fn entries(world: &World<'_>, filter: Filter) -> Vec<Entry> {
     let mut gear: Vec<(u32, bool)> = plant
         .stored()
         .map(|(id, g)| {
-            let stands = matches!(g.kind, Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_));
+            let stands = matches!(
+                g.kind,
+                Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_)
+            );
             (id, stands)
         })
         .collect();
@@ -476,6 +479,9 @@ impl Hud {
                 let wall = match item.kind {
                     Kind::Rack(_) | Kind::Unit(_) => Some(false),
                     Kind::Panel(_) => Some(true),
+                    Kind::Cooler(_) => {
+                        Plant::cooler_of(world.registry, item).map(|u| u.role.hangs())
+                    }
                     _ => None,
                 };
                 let widget = WidgetId("inventory.act", 0);

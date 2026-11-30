@@ -43,6 +43,7 @@ pub fn options(region: &str) -> NewGame {
             ..Terms::default()
         },
         complexity: Default::default(),
+        levels: None,
         seed: 3,
     }
 }

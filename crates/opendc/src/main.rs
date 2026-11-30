@@ -238,6 +238,11 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         }
     }
     let mut marks = preview.as_ref().map_or_else(Vec::new, |p| p.marks.clone());
+    if options.heat {
+        let mut under = hud::cooling::heat_marks(shown);
+        under.append(&mut marks);
+        marks = under;
+    }
     marks.extend(hud.route_marks(&world, false));
     if cabling {
         marks.extend(hud.pick_marks(&world));
@@ -318,12 +323,13 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
             .view(&Default::default()),
         date: clock.label(),
         cash: hud.cash_text(real.company()),
-        complexity: real.complexity(),
+        levels: real.levels(),
         currency_choice: None,
         units_choice: None,
         speed: clock.speed(),
         walls: options.walls,
         day_night: options.day_night,
+        heat: options.heat,
         scale_choice: options.ui_scale,
         turn_with: settings::TurnWith::default(),
         rack_names: None,

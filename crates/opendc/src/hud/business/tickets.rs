@@ -333,7 +333,7 @@ impl Hud {
                 };
                 let on = business.bought_automation(id);
                 let rect = Rect::new(auto_x, row.y + 1, 78, BUTTON);
-                match world.game.complexity() {
+                match world.game.level_of(opendc_sim::Skill::Chores) {
                     Complexity::Technician => {
                         let text = strings.get("ui.business.automate_free");
                         pass.text(auto_x + 3, row.y + 5, &text, theme::MONEY);

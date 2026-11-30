@@ -607,7 +607,9 @@ fn at_level(room: &Room, level: Complexity, written_ppm: u32) -> GameState {
     };
     let name = format!("{level:?}");
     field(&mut tree, "business", &|business| {
-        field(business, "complexity", &|c| *c = Value::from(name.as_str()));
+        field(business, "levels", &|levels| {
+            field(levels, "hardware", &|c| *c = Value::from(name.as_str()));
+        });
     });
     field(&mut tree, "plant", &|plant| {
         field(plant, "wear", &|wear| {
@@ -630,7 +632,7 @@ fn at_level(room: &Room, level: Complexity, written_ppm: u32) -> GameState {
     let mut bytes = Vec::new();
     rmpv::encode::write_value(&mut bytes, &tree).unwrap();
     let game: GameState = rmp_serde::from_slice(&bytes).unwrap();
-    assert_eq!(game.complexity(), level);
+    assert_eq!(game.level_of(opendc_sim::Skill::Hardware), level);
     game
 }
 

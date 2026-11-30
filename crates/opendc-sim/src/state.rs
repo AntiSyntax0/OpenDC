@@ -17,8 +17,9 @@ use crate::planning::Planning;
 use crate::plant::{
     CareNews, Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Job, Network, Plant, PowerFlow,
 };
+use crate::plant::{HeatNews, outside_temperature};
 use crate::server::Shop;
-use crate::{Complexity, Difficulty, Money, Rng, Terms};
+use crate::{Complexity, Difficulty, Levels, Money, Rng, Skill, Terms};
 
 /// One tick is one game minute.
 pub const TICKS_PER_DAY: u32 = 24 * 60;
@@ -86,6 +87,15 @@ pub struct NewGame {
     pub terms: Terms,
     #[serde(default)]
     pub complexity: Complexity,
+    /// A level for each part of the game, in place of `complexity`.
+    #[serde(default)]
+    pub levels: Option<Levels>,
+}
+
+impl NewGame {
+    pub fn starting_levels(&self) -> Levels {
+        self.levels.unwrap_or(Levels::all(self.complexity))
+    }
 }
 
 const fn true_to_life() -> u16 {
@@ -167,10 +177,11 @@ impl GameState {
         business.set_terms(&terms);
         business.set_failure_percent(options.failure_percent);
         business.set_late_percent(options.late_percent);
-        business.set_starting_complexity(options.complexity);
+        let levels = options.starting_levels();
+        business.set_starting_levels(levels);
         let mut shop = Shop::default();
         shop.set_parts_percent(terms.parts_percent);
-        Ok(Self {
+        let mut game = Self {
             tick: 0,
             date: start.date,
             company: Company {
@@ -189,7 +200,8 @@ impl GameState {
             shop,
             plant: {
                 let mut plant = Plant::new(options.region.clone(), start.free_store_units);
-                plant.feeders_on_trays = options.complexity == Complexity::Expert;
+                plant.feeders_on_trays = levels.power == Complexity::Expert;
+                plant.lines_on_trays = levels.cooling != Complexity::Technician;
                 plant
             },
             business,
@@ -205,7 +217,20 @@ impl GameState {
                 terms.outage_percent,
                 NEW_QUIET_DAYS * u64::from(TICKS_PER_DAY),
             ),
-        })
+        };
+        // What the start gives to keep the room cool, going by the level.
+        let gifts = match levels.cooling {
+            Complexity::Technician => start.technician_cooling.as_slice(),
+            Complexity::Engineer => start.engineer_cooling.as_slice(),
+            Complexity::Expert => &[],
+        };
+        for gift in gifts {
+            // Gifts of their own stream, so they shift nothing else.
+            let mut rng = Rng::new(options.seed, 2);
+            game.plant
+                .gift_at_start(registry, &mut rng, &gift.part, gift.length_m, gift.count);
+        }
+        Ok(game)
     }
 
     pub fn tick(&self) -> u64 {
@@ -225,8 +250,13 @@ impl GameState {
         self.difficulty
     }
 
-    pub fn complexity(&self) -> Complexity {
-        self.business.complexity()
+    /// The level of each part of the game.
+    pub fn levels(&self) -> Levels {
+        self.business.levels()
+    }
+
+    pub fn level_of(&self, skill: Skill) -> Complexity {
+        self.business.level_of(skill)
     }
 
     pub fn company(&self) -> &Company {
@@ -285,7 +315,25 @@ impl GameState {
         let percent = self.difficulty.terms().outage_percent;
         let seed = self.tick ^ self.company.cash.cents() as u64;
         self.grid = Grid::for_old_save(seed, percent, self.tick);
-        self.plant.feeders_on_trays = self.complexity() == Complexity::Expert;
+        self.plant.feeders_on_trays = self.level_of(Skill::Power) == Complexity::Expert;
+    }
+
+    /// For a game saved before anything warmed up: a unit that cools about a
+    /// rack waits in the store, and the news says so.
+    pub(crate) fn give_old_save_cooling(&mut self, registry: &Registry) {
+        self.plant.lines_on_trays = self.level_of(Skill::Cooling) != Complexity::Technician;
+        let unit = registry.cooling_unit.iter().find(|(_, c)| {
+            c.spec.item.starter && c.spec.item.regions.contains(self.plant.region())
+        });
+        let name = match unit {
+            Some((id, entry)) => {
+                self.plant.gift(registry, &mut self.rng, id, 0, 1);
+                entry.name.clone()
+            }
+            None => String::new(),
+        };
+        self.business
+            .tell(self.date, "", &name, Event::CoolingArrives);
     }
 
     /// When fuel ordered now would be delivered.
@@ -380,6 +428,37 @@ impl GameState {
         self.tell_care(registry, news);
     }
 
+    /// News of machines that are too hot, once an hour at most of each sort.
+    fn tell_heat(&mut self, news: HeatNews) {
+        let (gear, event) = match news {
+            HeatNews::Hot(gear) => (gear, Event::RunningHot),
+            HeatNews::Off(gear) => (gear, Event::Overheated),
+        };
+        let name = self
+            .plant
+            .item(gear)
+            .map_or_else(String::new, |g| g.name.clone());
+        let lately = self
+            .business
+            .news()
+            .rev()
+            .take(8)
+            .any(|n| n.event == event && n.date == self.date);
+        if !lately {
+            self.business.tell(self.date, "", &name, event);
+        }
+    }
+
+    /// The temperature outdoors now, in thousandths of a degree Celsius.
+    pub fn outside_temperature(&self, registry: &Registry) -> i32 {
+        outside_temperature(
+            registry,
+            self.plant.region(),
+            self.date,
+            self.minute_of_day(),
+        )
+    }
+
     fn tell_care(&mut self, registry: &Registry, news: Vec<CareNews>) {
         for news in news {
             let (part, event) = match news {
@@ -396,15 +475,15 @@ impl GameState {
     /// Orders the upkeep that is due, and at the technician level new cables
     /// for those that have failed.
     fn order_upkeep_due(&mut self, registry: &Registry) {
-        let complexity = self.complexity();
-        for (gear, job) in self.plant.upkeep_due(registry, self.tick, complexity) {
+        let chores = self.level_of(Skill::Chores);
+        for (gear, job) in self.plant.upkeep_due(registry, self.tick, chores) {
             let cost = self.upkeep_cost(registry, gear, job);
             if self.company.can_pay(cost) && self.plant.order_upkeep(registry, gear, job).is_ok() {
                 self.company.cash = self.company.cash.minus(cost);
                 self.business.record_upkeep(cost);
             }
         }
-        if complexity != Complexity::Technician {
+        if self.level_of(Skill::Cabling) != Complexity::Technician {
             return;
         }
         let failed: Vec<u32> = self
@@ -475,21 +554,30 @@ impl GameState {
         let done = self
             .plant
             .step_tech(&self.campus, (now, helpers), &mut self.street);
-        let complexity = self.complexity();
+        let power = self.level_of(Skill::Power);
         let mut failed = self.plant.step_switches(registry, &self.campus);
-        failed.extend(self.plant.step_power(registry, &self.campus, complexity));
+        failed.extend(self.plant.step_power(registry, &self.campus, power));
         self.tell_care(registry, failed);
+        let outside = self.outside_temperature(registry);
+        let cooling = self.level_of(Skill::Cooling);
+        for news in self
+            .plant
+            .step_climate(registry, &self.campus, outside, cooling)
+        {
+            self.tell_heat(news);
+        }
         if self.tick.is_multiple_of(60) {
-            if complexity == Complexity::Technician {
+            if self.level_of(Skill::Cooling) == Complexity::Technician {
+                self.auto_lines(registry);
+            }
+            if self.level_of(Skill::Cabling) == Complexity::Technician {
                 self.auto_cable(registry);
             }
             self.order_upkeep_due(registry);
         }
         let done = match done {
             Some(Done::Upkeep { gear, job }) => {
-                let news = self
-                    .plant
-                    .upkeep_done(registry, gear, job, (now, complexity));
+                let news = self.plant.upkeep_done(registry, gear, job, (now, power));
                 self.tell_care(registry, news.into_iter().collect());
                 None
             }
@@ -533,6 +621,7 @@ impl GameState {
     }
 
     fn end_day(&mut self, registry: &Registry) {
+        self.plant.end_hot_day();
         let company = &mut self.company;
         let accrued = i128::from(company.loan.cents()) * i128::from(company.loan_rate_bps)
             + i128::from(company.interest_remainder);

@@ -220,10 +220,18 @@ fn facts(lua: &Lua, game: &GameState) -> mlua::Result<Table> {
         "difficulty",
         format!("{:?}", game.difficulty()).to_lowercase(),
     )?;
+    let name = |level: opendc_sim::Complexity| format!("{level:?}").to_lowercase();
+    let levels = game.levels();
     table.set(
         "complexity",
-        format!("{:?}", game.complexity()).to_lowercase(),
+        levels.overall().map_or_else(|| "mixed".to_owned(), name),
     )?;
+    let areas = lua.create_table()?;
+    for skill in opendc_sim::Skill::ALL {
+        let key = format!("{skill:?}").to_lowercase();
+        areas.set(key, name(levels.of(skill)))?;
+    }
+    table.set("levels", areas)?;
     Ok(table)
 }
 

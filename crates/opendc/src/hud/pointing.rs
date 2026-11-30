@@ -19,6 +19,7 @@ const UNIT_HEIGHT: u8 = 24;
 /// How tall a utility box is drawn, about.
 const BOX_HEIGHT: u8 = 20;
 const PANEL: std::ops::RangeInclusive<u8> = 8..=36;
+const HUNG: std::ops::RangeInclusive<u8> = 12..=42;
 
 const SHOWN: [u8; 4] = [250, 220, 70, 255];
 const VIA: [u8; 4] = [80, 210, 255, 255];
@@ -48,6 +49,11 @@ impl Hud {
         }
         if let Some(unit) = unit_under(world, below) {
             self.shown_link = None;
+            if matches!(world.game.plant().item(unit), Some(g) if matches!(g.kind, Kind::Cooler(_)))
+            {
+                self.cooling.show_unit(unit);
+                return vec![Action::Open(Screen::Cooling)];
+            }
             self.power.show_unit(unit);
             return vec![Action::Open(Screen::Power)];
         }
@@ -55,6 +61,11 @@ impl Hud {
             self.shown_link = None;
             self.utilities.select(hookup);
             return vec![Action::Open(Screen::Utilities)];
+        }
+        if let Some(cooler) = hung_under(world, at, below) {
+            self.shown_link = None;
+            self.cooling.show_unit(cooler);
+            return vec![Action::Open(Screen::Cooling)];
         }
         if panel_under(world, at, below) {
             self.shown_link = None;
@@ -192,7 +203,7 @@ fn overhead_tray(world: &World<'_>, point: (f32, f32)) -> Option<Tile> {
         return None;
     }
     let tile = tile_at(point);
-    [TrayCarries::Power, TrayCarries::Data]
+    [TrayCarries::Power, TrayCarries::Data, TrayCarries::Pipe]
         .into_iter()
         .any(|carries| {
             let slot = TraySlot {
@@ -238,25 +249,52 @@ fn unit_under(world: &World<'_>, below: impl Fn(f32) -> (f32, f32)) -> Option<u3
             .game
             .plant()
             .standing_at(tile)
-            .find(|(_, g)| matches!(g.kind, Kind::Unit(_)))
+            // What is on the roof is not clicked through the room.
+            .find(|(_, g)| {
+                matches!(g.kind, Kind::Unit(_) | Kind::Cooler(_))
+                    && matches!(g.place, Place::Floor { .. } | Place::Yard { .. })
+            })
             .map(|(id, _)| id)
     })
 }
 
 /// Whether a panel's wall edge is clicked on the floor, or the box on it.
 fn panel_under(world: &World<'_>, at: (f32, f32), below: impl Fn(f32) -> (f32, f32)) -> bool {
-    world.game.plant().gear().any(|(_, g)| {
-        let Place::Wall { tile: on, side } = g.place else {
-            return false;
-        };
-        let edge = side.edge_of(on);
-        if tile_at(at) == on && nearest_edge(at) == edge {
-            return true;
-        }
-        PANEL.into_iter().any(|height| {
-            let point = below(f32::from(height));
-            let near = (point.0.round() - point.0, point.1.round() - point.1);
-            nearest_edge(point) == edge && near.0.abs().min(near.1.abs()) < 0.15
-        })
+    world
+        .game
+        .plant()
+        .gear()
+        .any(|(_, g)| matches!(g.kind, Kind::Panel(_)) && on_wall(g.place, PANEL, at, &below))
+}
+
+/// The fan or unit on a wall that is clicked.
+fn hung_under(world: &World<'_>, at: (f32, f32), below: impl Fn(f32) -> (f32, f32)) -> Option<u32> {
+    world
+        .game
+        .plant()
+        .gear()
+        .find(|(_, g)| matches!(g.kind, Kind::Cooler(_)) && on_wall(g.place, HUNG, at, &below))
+        .map(|(id, _)| id)
+}
+
+/// Whether a click is on the wall edge something hangs on, on the floor, or on
+/// the thing itself at the heights it is drawn.
+fn on_wall(
+    place: Place,
+    heights: std::ops::RangeInclusive<u8>,
+    at: (f32, f32),
+    below: &impl Fn(f32) -> (f32, f32),
+) -> bool {
+    let Place::Wall { tile: on, side } = place else {
+        return false;
+    };
+    let edge = side.edge_of(on);
+    if tile_at(at) == on && nearest_edge(at) == edge {
+        return true;
+    }
+    heights.into_iter().any(|height| {
+        let point = below(f32::from(height));
+        let near = (point.0.round() - point.0, point.1.round() - point.1);
+        nearest_edge(point) == edge && near.0.abs().min(near.1.abs()) < 0.15
     })
 }

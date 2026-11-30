@@ -12,6 +12,7 @@ hertz = 60
 diesel_cents = 105
 continuous_percent = 80
 hold_percent = 100
+climate = { month_tenths = [-20, 0, 50, 110, 170, 220, 250, 240, 200, 130, 70, 10], swing_tenths = 55 }
 
 [[region]]
 id = "eu"
@@ -23,6 +24,7 @@ hertz = 50
 diesel_cents = 160
 continuous_percent = 100
 hold_percent = 113
+climate = { month_tenths = [30, 40, 70, 100, 140, 170, 190, 190, 160, 110, 70, 40], swing_tenths = 40 }
 
 [[socket]]
 id = "m20"

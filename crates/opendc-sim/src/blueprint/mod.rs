@@ -497,7 +497,11 @@ impl GameState {
                 part: part(gear)?,
                 input,
             }),
-            End::Inlet { .. } | End::Outlet { .. } | End::Input { .. } => None,
+            End::Inlet { .. }
+            | End::Outlet { .. }
+            | End::Input { .. }
+            | End::Coil { .. }
+            | End::Condenser { .. } => None,
         }
     }
 
@@ -526,7 +530,11 @@ impl GameState {
             End::Breaker { panel, .. } => Some(BlueprintEnd::Panel { part: part(panel)? }),
             End::Uplink { .. } => Some(BlueprintEnd::Uplink),
             // Backup power and what feeds panels belong to areas.
-            End::Utility { .. } | End::PowerOut { .. } | End::PowerIn { .. } => None,
+            End::Utility { .. }
+            | End::PowerOut { .. }
+            | End::PowerIn { .. }
+            | End::Coil { .. }
+            | End::Condenser { .. } => None,
         }
     }
 }

@@ -42,6 +42,8 @@ fn renumber(plan: &mut SitePlan, from: u32, to: u32, line: bool) {
         | End::Inlet { gear, .. }
         | End::PowerOut { gear }
         | End::PowerIn { gear, .. }
+        | End::Coil { gear }
+        | End::Condenser { gear, .. }
             if !line =>
         {
             change(gear);
@@ -131,7 +133,8 @@ impl GameState {
                                 | Kind::Switch(id)
                                 | Kind::Pdu(id)
                                 | Kind::Panel(id)
-                                | Kind::Unit(id),
+                                | Kind::Unit(id)
+                                | Kind::Cooler(id),
                             ) => part == id,
                             _ => false,
                         }
@@ -168,7 +171,8 @@ impl GameState {
                     | Kind::Switch(id)
                     | Kind::Pdu(id)
                     | Kind::Panel(id)
-                    | Kind::Unit(id) => {
+                    | Kind::Unit(id)
+                    | Kind::Cooler(id) => {
                         let taken = count.min(MAX_PART_COUNT.into());
                         let command = Command::OrderParts {
                             part: id.clone(),

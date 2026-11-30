@@ -62,6 +62,7 @@ pub fn wear_chance(medium: Medium) -> u32 {
         Medium::Cord => 35,
         Medium::Feed => 8,
         Medium::Feeder => 3,
+        Medium::Refrigerant => 4,
     }
 }
 
@@ -85,7 +86,10 @@ impl Plant {
             if roll(WEAR_OF) >= wear_chance(medium) * percent / 100 {
                 continue;
             }
-            let data = !matches!(medium, Medium::Cord | Medium::Feed | Medium::Feeder);
+            let data = !matches!(
+                medium,
+                Medium::Cord | Medium::Feed | Medium::Feeder | Medium::Refrigerant
+            );
             // One data fault in three only comes and goes.
             let flapping = data && roll(3) == 0;
             link.fault = Some(CableFault {

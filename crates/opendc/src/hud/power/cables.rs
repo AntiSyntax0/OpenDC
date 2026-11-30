@@ -48,7 +48,7 @@ pub fn cable_state(strings: &Strings, world: &World<'_>, id: u32, link: &Link) -
     if plant.testing_cable(id) {
         return (strings.get("ui.cables.testing"), false);
     }
-    if game.complexity() == Complexity::Expert {
+    if game.level_of(opendc_sim::Skill::Cabling) == Complexity::Expert {
         // Only a test tells.
         return match link.checked {
             Some(checked) => {
@@ -81,7 +81,7 @@ impl Hud {
         let strings = &self.strings;
         let (registry, game) = (world.registry, world.game);
         let plant = game.plant();
-        let expert = game.complexity() == Complexity::Expert;
+        let expert = game.level_of(opendc_sim::Skill::Cabling) == Complexity::Expert;
         let about = self.power.cables_of.filter(|&g| plant.item(g).is_some());
         let mut cables: Vec<(u32, &Link)> = plant
             .links()
@@ -182,7 +182,7 @@ impl Hud {
         column.gap();
         let help = if expert {
             "ui.cables.help_expert"
-        } else if game.complexity() == Complexity::Technician {
+        } else if game.level_of(opendc_sim::Skill::Cabling) == Complexity::Technician {
             "ui.cables.help_technician"
         } else {
             "ui.cables.help_engineer"

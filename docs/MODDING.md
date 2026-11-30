@@ -200,12 +200,12 @@ basis points (hundredths of a percent).
 | `psu` | `form_factor`, `watts`, `efficiency_20`, `efficiency_50`, `efficiency_100` (tenths of a percent) |
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?` |
 | `server_design` | `chassis`, `board`, `parts` (each a `slot`, a `part` and a `count?`) |
-| `region` | `phase_volts`, `line_volts`, `hertz`, `continuous_percent`, `hold_percent`, `diesel_cents?` (a litre; 100 if left out) |
-| `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?` |
+| `region` | `phase_volts`, `line_volts`, `hertz`, `continuous_percent`, `hold_percent`, `diesel_cents?` (a litre; 100 if left out), `climate?` (`month_tenths`: twelve monthly means in tenths of a degree Celsius, January first; `swing_tenths`: how far the afternoon is above the mean and dawn below it) |
+| `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?`, `technician_cooling?` and `engineer_cooling?` (cooling waiting in the store at those cooling levels: each a `part`, a `length_m?` and a `count?`) |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `pull_overs?` (one-tile-wide rectangles beside a road, where trucks stop), `plot` (a rectangle), `building?` |
-| `flooring` | `price`, `raised`, `build_minutes`, `sprite` |
-| `wall` | `price`, `door`, `cage?` (a fence: floor closed in with one can be rented as a private cage), `build_minutes`, `sprite` (a name prefix) |
-| `tray` | `price`, `carries` (`power`, `data`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
+| `flooring` | `price`, `raised`, `perforated?` (a raised floor tile that lets the air of a CRAC unit up), `build_minutes`, `sprite` |
+| `wall` | `price`, `door`, `cage?` (a fence: floor closed in with one can be rented as a private cage), `containment?` (closes off an aisle without making a new room), `air_w_per_k?` (how much heat passes it; walls and doors have their usual figures), `build_minutes`, `sprite` (a name prefix) |
+| `tray` | `price`, `carries` (`power`, `data`, `pipe`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
 | `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
 | `rack` | `units`, `side_slots?`, `store_units`, `sprite` (a name prefix) |
 | `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`) |
@@ -213,7 +213,8 @@ basis points (hundredths of a percent).
 | `panel` | `regions`, `main_amps`, `slots` (pole spaces), `store_units` |
 | `breaker` | `regions`, `amps`, `poles` |
 | `power_unit` | `regions`, `role` (`transformer`, `transfer_switch`, `ups`, `battery_cabinet`, `generator`, `fuel_tank`), `store_units`, and by role: `kw?`, `battery_wh?`, `tank_litres?`, `idle_ml_per_hour?`, `full_ml_per_hour?` |
-| `cable` | `medium` (`copper`, `dac`, `multimode`, `singlemode`, `cord`, `feed`, `feeder`), `lengths_m` (shortest first), `price_per_m`, `reach?` (copper: `speed_mbps` and `metres`), `port?` and `speed_mbps?` (DAC), `inlet?` (cords) |
+| `cooling_unit` | `regions`, `role` (`exhaust_fan`, `wall_unit`, `indoor_unit`, `crac`, `condenser`, `rooftop`), `cooling_w?` (the most heat it takes away, or for a condenser gives off), `power_w?`, `exchange_w_per_k?` (fans), `circuits?` (condensers: how many indoor units), `roof?` (stands on a roof only), `starter?` (given free to saves from before cooling), `store_units` |
+| `cable` | `medium` (`copper`, `dac`, `multimode`, `singlemode`, `cord`, `feed`, `feeder`, `refrigerant`), `lengths_m` (shortest first), `price_per_m`, `reach?` (copper: `speed_mbps` and `metres`), `port?` and `speed_mbps?` (DAC), `inlet?` (cords) |
 | `transceiver` | `port`, `speed_mbps`, `fiber` (`multimode`, `singlemode`, or `copper` for a module that takes a copper cable), `reach_m` |
 | `provider` | none |
 | `utility_plan` | `provider`, `service` (`power`, `internet`), `capacity` (kW or Mb/s), `handoff?` (a port group; internet only, copper gigabit if left out), `install_fee`, `trench_fee` (per tile), `monthly_fee`, `install_days`, `express_fee?`, `express_days?`, `uptime_bps`, `kwh_price_mills?` (power only; thousandths of a currency unit), `needs_transformer?` (power only: a medium voltage supply) |
@@ -492,7 +493,9 @@ sprite = "painted-walls:sprite/blue"
 ```
 
 Floors, cable trays, shelving, racks, switches, PDUs, panels, breakers, cables,
-modules and every server part work the same way. What a mod cannot do is add a
+modules, cooling units and every server part work the same way. Fans and air
+conditioners are drawn with the base game's art for their kind. How heat works is
+in [the cooling values](COOLING.md). What a mod cannot do is add a
 new *kind* of thing with behavior of its own, such as a machine that does
 something no base equipment does. Scripts do not add behavior to equipment.
 
@@ -524,7 +527,8 @@ carries on exactly as the game it was saved from would have.
 | `reputation` | the company's standing |
 | `clients`, `contracts` | how many there are |
 | `difficulty` | `easy`, `normal`, `hard` or `sandbox` |
-| `complexity` | `technician`, `engineer` or `expert` |
+| `complexity` | `technician`, `engineer` or `expert`, or `mixed` where areas differ |
+| `levels` | a table with a level each for `power`, `cooling`, `cabling`, `hardware` and `chores` |
 
 A script changes the game only by asking through `opendc`:
 

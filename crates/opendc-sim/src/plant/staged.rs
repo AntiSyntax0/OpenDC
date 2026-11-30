@@ -5,7 +5,6 @@
 
 use std::collections::BTreeSet;
 
-use opendc_data::defs::TrayCarries;
 use opendc_data::{Date, Registry};
 use serde::{Deserialize, Serialize};
 
@@ -396,11 +395,7 @@ impl Plant {
 
     /// Whether every tray along a cable's way is built.
     pub(super) fn trays_built(campus: &Campus, link: &Link) -> bool {
-        let carries = if link.breaker.is_some() {
-            TrayCarries::Power
-        } else {
-            TrayCarries::Data
-        };
+        let carries = link.carries();
         link.route.iter().all(|&tile| {
             link.mount.is_some_and(|mount| {
                 let slot = TraySlot {

@@ -753,6 +753,7 @@ mod tests {
             late_percent: 100,
             terms: Default::default(),
             complexity: Default::default(),
+            levels: None,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -852,6 +853,7 @@ mod tests {
             late_percent: 100,
             terms: Default::default(),
             complexity: Default::default(),
+            levels: None,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -893,6 +895,7 @@ mod tests {
             late_percent: 100,
             terms: Default::default(),
             complexity: Default::default(),
+            levels: None,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -1005,6 +1008,7 @@ mod tests {
             late_percent: 100,
             terms: Default::default(),
             complexity: Default::default(),
+            levels: None,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };
@@ -1032,6 +1036,7 @@ mod tests {
             late_percent: 100,
             terms: Default::default(),
             complexity: Default::default(),
+            levels: None,
             seed: 1,
             region: "base:region/na".parse().unwrap(),
         };

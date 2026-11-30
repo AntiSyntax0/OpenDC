@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use opendc_data::{Id, Registry};
 use opendc_render::iso::Camera;
 use opendc_render::{Atlas, Frame, SpriteRenderer, wgpu};
-use opendc_sim::plant::{Facing, Place};
+use opendc_sim::plant::{Facing, Kind, Place};
 use opendc_sim::{Command, CommandError, SaveHeader, decode, encode};
 use opendc_ui::{Event, Ui};
 use web_time::Instant;
@@ -71,6 +71,9 @@ fn window_icon() -> Option<winit::window::Icon> {
     let (width, height) = (picture.width(), picture.height());
     winit::window::Icon::from_rgba(picture.rgba().to_vec(), width, height).ok()
 }
+
+/// The first layout of saves that has cooling.
+const FIRST_WITH_COOLING: u16 = 18;
 
 struct Graphics {
     window: Arc<Window>,
@@ -267,6 +270,8 @@ struct App {
     refused: Option<(CommandError, Instant)>,
     walls: WallMode,
     day_night: bool,
+    /// Whether the floor is colored by temperature.
+    heat: bool,
     started: Instant,
     next_animation: Instant,
     /// Whether the last frame had crews that are on the move.
@@ -521,12 +526,14 @@ impl App {
                 self.tool = None;
             }
             if let Some(Tool::Place { gear, wall }) = self.tool {
-                // Carry on with the next rack or panel in the store. Pieces
-                // of the power chain are placed one at a time.
+                // Carry on with the next rack or panel in the store. Other
+                // things are placed one at a time.
                 let game = self.tried_on();
-                let role = tools::unit_role(&self.registry, game, gear);
-                self.tool = role
-                    .is_none()
+                let carries_on = game
+                    .plant()
+                    .item(gear)
+                    .is_some_and(|g| matches!(g.kind, Kind::Rack(_) | Kind::Panel(_)));
+                self.tool = carries_on
                     .then(|| tools::next_to_place(game, wall))
                     .flatten();
             }
@@ -778,6 +785,9 @@ impl App {
                 let said = self.hud.loaded(&loaded.header.name, loaded.other_content);
                 self.notify(said);
                 self.start_scripts();
+                if loaded.version < FIRST_WITH_COOLING {
+                    self.meet_cooling();
+                }
             }
             Err((error, text)) => {
                 log::warn!("could not load {file}: {text}");
@@ -785,6 +795,15 @@ impl App {
                 self.notify(said);
             }
         }
+    }
+
+    /// A company saved before there was cooling opens paused, and is told
+    /// what has come for it.
+    fn meet_cooling(&mut self) {
+        self.clock
+            .set_speed(&self.registry, Speed::Paused, Instant::now());
+        self.hud.cooling.arrived = hud::cooling::arrived_unit(&self.registry, self.clock.game());
+        Screen::Cooling.open(&mut self.ui);
     }
 
     fn autosave(&mut self) {
@@ -869,12 +888,13 @@ impl App {
         let info = Info {
             date: self.clock.label(),
             cash: self.hud.cash_text(self.clock.game().company()),
-            complexity: real.complexity(),
+            levels: real.levels(),
             currency_choice: self.prefs.kept.currency.clone(),
             units_choice: self.prefs.kept.units,
             speed: self.clock.speed(),
             walls: self.walls,
             day_night: self.day_night,
+            heat: self.heat,
             scale_choice: self.prefs.scale,
             turn_with: self.prefs.kept.turn_with,
             rack_names: self.prefs.kept.rack_names,
@@ -1121,6 +1141,7 @@ impl App {
                 self.walls = walls;
                 self.keep_settings();
             }
+            Action::SetHeatMap(on) => self.heat = on,
             Action::SetDayNight(on) => {
                 self.day_night = on;
                 self.keep_settings();
@@ -1187,6 +1208,15 @@ impl App {
                 marks.extend(overlay.marks);
                 ghosts.extend(overlay.ghosts);
             }
+        }
+        if self.heat {
+            // Under whatever else is marked.
+            let mut under = hud::cooling::heat_marks(world.game);
+            under.append(&mut marks);
+            marks = under;
+        }
+        if self.ui.is_open(Screen::Cooling.id()) {
+            marks.extend(self.hud.cooling.room_marks(&self.registry, world.game));
         }
         marks.extend(self.hud.route_marks(&world, self.tool == Some(Tool::Via)));
         if self.ui.is_open(Screen::Cabling.id()) {
@@ -1328,6 +1358,8 @@ impl App {
             }
             KeyCode::KeyC => Some(Action::SetWalls(self.walls.next())),
             KeyCode::KeyN => Some(Action::SetDayNight(!self.day_night)),
+            KeyCode::F2 => Some(Action::SetHeatMap(!self.heat)),
+            KeyCode::F3 => Some(Action::Toggle(Screen::Cooling)),
             KeyCode::Home => {
                 let campus = blueprints::games(&self.bench, &self.planner, &self.clock)
                     .0
@@ -1761,6 +1793,7 @@ pub fn run(mut options: Options) -> Result<()> {
             options.walls
         },
         day_night: options.day_night && prefs.kept.day_night,
+        heat: options.heat,
         prefs,
         countries: locale::Countries::of_this_computer(),
         scripts: outcome.scripts,

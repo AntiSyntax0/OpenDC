@@ -14,6 +14,7 @@ fn with(difficulty: Difficulty, complexity: Complexity) -> NewGame {
         late_percent: difficulty.late_percent(),
         terms: difficulty.terms(),
         complexity,
+        levels: None,
         ..options("na")
     }
 }
@@ -197,7 +198,7 @@ fn the_expert_level_has_no_tools_and_waits_for_them_to_go() {
     assert_eq!(world.refused(to(Complexity::Expert)), E::ExpertAutomation);
     world.apply(tools(false));
     world.apply(to(Complexity::Expert));
-    assert_eq!(world.game().complexity(), Complexity::Expert);
+    assert_eq!(world.game().levels().overall(), Some(Complexity::Expert));
     assert_eq!(world.refused(tools(true)), E::ExpertByHand);
     assert_eq!(world.refused(to(Complexity::Expert)), E::NothingToDo);
     world.apply(to(Complexity::Engineer));
@@ -254,6 +255,7 @@ fn an_expert_cannot_order_a_risky_server() {
 fn a_technicians_breaker_comes_back_with_something_switched_off() {
     let mut world = World::with(NewGame {
         complexity: Complexity::Technician,
+        levels: None,
         ..with(Difficulty::Sandbox, Complexity::Technician)
     });
     world.apply(Command::LayShelving {

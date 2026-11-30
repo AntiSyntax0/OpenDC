@@ -1,8 +1,8 @@
 //! Checks that need the whole registry: references and sensible values.
 
 use crate::defs::{
-    BoardLayout, ContractKind, FormFactorUse, Media, Medium, Motherboard, NetPorts, PortType,
-    ProductKind, Role, Service, Site, Sizing, UnitRole, board_size,
+    BoardLayout, ContractKind, CoolingRole, FormFactorUse, Media, Medium, Motherboard, NetPorts,
+    PortType, ProductKind, Role, Service, Site, Sizing, UnitRole, board_size,
 };
 use crate::geom::{Edge, Tile};
 use crate::{Id, Registry};
@@ -584,6 +584,41 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         );
         check.regions(&u.regions);
     });
+    each!(cooling_unit, |check, u| {
+        use CoolingRole::*;
+        check.positive(&[("store_units", u.store_units.into())]);
+        check.require(
+            (u.cooling_w > 0) == (u.role != ExhaustFan),
+            "everything but a fan, and only that, has 'cooling_w'",
+        );
+        check.require(
+            (u.exchange_w_per_k > 0) == (u.role == ExhaustFan),
+            "a fan, and only a fan, has 'exchange_w_per_k'",
+        );
+        check.require(
+            (u.power_w > 0) == u.role.takes_power(),
+            "everything but a condenser, and only that, has 'power_w'",
+        );
+        check.require(
+            (u.circuits > 0) == (u.role == Condenser),
+            "a condenser, and only a condenser, has 'circuits'",
+        );
+        check.require(
+            if u.role == Rooftop {
+                u.roof
+            } else {
+                !u.roof || u.role == Condenser
+            },
+            "only condensers and rooftop units go on a roof, and rooftop units must",
+        );
+        check.require(u.cooling_w <= 10_000_000, "'cooling_w' is too large");
+        check.require(u.power_w <= 5_000_000, "'power_w' is too large");
+        check.require(
+            u.exchange_w_per_k <= 100_000,
+            "'exchange_w_per_k' is too large",
+        );
+        check.regions(&u.regions);
+    });
     each!(panel, |check, p| {
         check.positive(&[
             ("main_amps", p.main_amps.into()),
@@ -1044,6 +1079,15 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             s.loan_rate_bps <= MAX_LOAN_RATE_BPS,
             "'loan_rate_bps' is out of range",
         );
+        for gift in s.technician_cooling.iter().chain(&s.engineer_cooling) {
+            let cooling = registry.cooling_unit.contains_key(&gift.part);
+            let cable = registry.cable.contains_key(&gift.part);
+            check.reference(&gift.part, "cooling unit or cable", cooling || cable);
+            check.require(
+                cable == (gift.length_m > 0) && (1..=16).contains(&gift.count),
+                "a gift of cable, and only that, has a length; 'count' is 1 to 16",
+            );
+        }
     }
     problems
 }

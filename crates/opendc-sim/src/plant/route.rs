@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use opendc_data::Registry;
-use opendc_data::defs::{TrayCarries, TrayMount};
+use opendc_data::defs::{Medium, TrayCarries, TrayMount};
 use opendc_data::geom::Tile;
 
 use super::Plant;
@@ -95,16 +95,15 @@ impl Plant {
         let mut used = BTreeMap::new();
         let staged = self.staged.values().map(|s| &s.link);
         for link in self.links.values().chain(staged) {
-            let class = registry.cable.get(&link.cable).map(|c| c.spec.item.medium);
-            let power = matches!(
-                class,
-                Some(
-                    opendc_data::defs::Medium::Feed
-                        | opendc_data::defs::Medium::Feeder
-                        | opendc_data::defs::Medium::Cord
-                )
-            );
-            if link.mount == Some(mount) && power == (carries == TrayCarries::Power) {
+            let Some(cable) = registry.cable.get(&link.cable) else {
+                continue;
+            };
+            let carried = match cable.spec.item.medium {
+                Medium::Feed | Medium::Feeder | Medium::Cord => TrayCarries::Power,
+                Medium::Refrigerant => TrayCarries::Pipe,
+                _ => TrayCarries::Data,
+            };
+            if link.mount == Some(mount) && carried == carries {
                 for &tile in &link.route {
                     *used.entry(tile).or_default() += 1;
                 }

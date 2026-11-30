@@ -537,7 +537,7 @@ impl Hud {
                 actions.push(Action::Issue(Command::ResetMain { panel: id }));
             }
         }
-        let by_hand = world.game.complexity() != Complexity::Technician;
+        let by_hand = world.game.level_of(opendc_sim::Skill::Power) != Complexity::Technician;
         for input in 0..inputs(role) {
             column.gap();
             let key = match (role, input) {

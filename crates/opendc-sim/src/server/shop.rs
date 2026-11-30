@@ -184,6 +184,7 @@ pub(crate) fn check_stock(
         registry.panel.contains_key(part),
         registry.breaker.contains_key(part),
         registry.power_unit.contains_key(part),
+        registry.cooling_unit.contains_key(part),
         registry.cable.contains_key(part),
         registry.transceiver.contains_key(part),
         // Spares, for when one dies.

@@ -413,6 +413,7 @@ impl Hud {
                 DeviceState::NoPower => "ui.state.no_power",
                 DeviceState::SupplyOverload => "ui.state.supply_overload",
                 DeviceState::Shed => "ui.state.shed",
+                DeviceState::Overheated => "ui.state.overheated",
             });
         }
         if let Some(circuit) = live.power.circuits.get(&id) {
@@ -464,6 +465,13 @@ impl Hud {
         column.text(pass, model(registry, gear), theme::TEXT_SOFT);
         column_from(pass, column, registry, strings, gear);
         column.text(pass, &state, theme::TEXT);
+        if gear.installed && live.power.devices.contains_key(&id) {
+            let climate = gear.climate;
+            let air = crate::locale::temperature(climate.inlet);
+            let key = crate::hud::cooling::stage_key(climate.stage);
+            let text = fill(strings, key, &[&air]);
+            column.text(pass, &text, crate::hud::cooling::stage_color(climate.stage));
+        }
         let text = strings.get("ui.why.button");
         let tip = strings.get("ui.why.tip");
         if column.button(pass, WidgetId("rack.why", 0), &text, true, &tip) {
@@ -577,7 +585,8 @@ impl Hud {
                 None => strings.get("ui.state.queued"),
             };
         }
-        let expert = world.game.complexity() == opendc_sim::Complexity::Expert;
+        let expert =
+            world.game.level_of(opendc_sim::Skill::Cabling) == opendc_sim::Complexity::Expert;
         if world.game.plant().replacing_cable(id) {
             return strings.get("ui.cables.replacing");
         }
@@ -904,6 +913,7 @@ fn short_port(strings: &crate::strings::Strings, end: End) -> String {
         End::Input { .. } | End::Utility { .. } | End::PowerOut { .. } | End::PowerIn { .. } => {
             return strings.get("ui.port.feed");
         }
+        End::Coil { .. } | End::Condenser { .. } => return strings.get("ui.port.lines"),
     };
     strings.with(key, &(number + 1).to_string())
 }
@@ -927,7 +937,8 @@ fn column_from(
         | Kind::Switch(part)
         | Kind::Pdu(part)
         | Kind::Panel(part)
-        | Kind::Unit(part) => part,
+        | Kind::Unit(part)
+        | Kind::Cooler(part) => part,
         Kind::Client(_) => return,
     };
     let from = strings.with("ui.from_mod", registry.mod_of(id));

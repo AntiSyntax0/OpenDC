@@ -89,6 +89,7 @@ impl GameState {
                             needs.push(goes(Subject::Shelf(tile)));
                         }
                     }
+                    Place::Roof { tile, .. } => needs.push(adds(Subject::Floor(tile))),
                     Place::Wall { tile, side } => {
                         needs.push(adds(Subject::Floor(tile)));
                         needs.push(adds(Subject::Wall(side.edge_of(tile))));
@@ -121,8 +122,12 @@ impl GameState {
                 } => land(&mut needs, *tile),
                 &Planned::Floor { tile, kind: None } => {
                     for (other, there) in self.plant.gear() {
-                        if matches!(there.place, Place::Floor { tile: t, .. } | Place::Wall { tile: t, .. } if t == tile)
-                        {
+                        if matches!(
+                            there.place,
+                            Place::Floor { tile: t, .. }
+                                | Place::Wall { tile: t, .. }
+                                | Place::Roof { tile: t, .. } if t == tile
+                        ) {
                             needs.push(goes(Subject::Gear(other)));
                         }
                     }
@@ -300,7 +305,8 @@ impl GameState {
                 },
             ) => (rack, slot) == (theirs, taken),
             (Place::Floor { tile, .. }, Place::Floor { tile: taken, .. })
-            | (Place::Yard { tile, .. }, Place::Yard { tile: taken, .. }) => tile == taken,
+            | (Place::Yard { tile, .. }, Place::Yard { tile: taken, .. })
+            | (Place::Roof { tile, .. }, Place::Roof { tile: taken, .. }) => tile == taken,
             (
                 Place::Wall { tile, side },
                 Place::Wall {
@@ -348,7 +354,8 @@ impl GameState {
                         | Kind::Switch(id)
                         | Kind::Pdu(id)
                         | Kind::Panel(id)
-                        | Kind::Unit(id) => vec![id],
+                        | Kind::Unit(id)
+                        | Kind::Cooler(id) => vec![id],
                         Kind::Client(_) => Vec::new(),
                     };
                     (land, parts)

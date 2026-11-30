@@ -140,7 +140,7 @@ fn fingerprint(world: &World<'_>, state: &BulkState) -> u64 {
     let mut hash = DefaultHasher::new();
     let game = world.game;
     (game.tick(), format!("{:?}", game.company().cash)).hash(&mut hash);
-    (game.complexity() == Complexity::Expert).hash(&mut hash);
+    (game.level_of(opendc_sim::Skill::Cabling) == Complexity::Expert).hash(&mut hash);
     for (id, link) in game.plant().links() {
         (id, link.installed, link.on, &link.cable).hash(&mut hash);
     }
@@ -251,7 +251,7 @@ fn work_out(world: &World<'_>, state: &BulkState) -> Worked {
     };
     if state.tab == Tab::Connect {
         let request = state.request();
-        let suggest = game.complexity() != Complexity::Expert;
+        let suggest = game.level_of(opendc_sim::Skill::Cabling) != Complexity::Expert;
         let date = game.date();
         worked.plan = plant.plan_bulk(registry, campus, date, &request, &state.choices, suggest);
         worked.quote = worked.plan.command().map(quoted);
@@ -738,7 +738,7 @@ impl Hud {
         actions: &mut Vec<Action>,
     ) {
         let strings = &self.strings;
-        let expert = world.game.complexity() == Complexity::Expert;
+        let expert = world.game.level_of(opendc_sim::Skill::Cabling) == Complexity::Expert;
         let plan = &worked.plan;
         let list = Rect::new(area.x, area.y, area.w, PREVIEW);
         let selected = plan.rows.iter().position(|r| Some(r.need) == self.bulk.row);
@@ -1012,7 +1012,7 @@ impl Hud {
                 .len()
                 <= 1;
             self.bulk.choices.insert(need, Choice::Run(spec));
-            if world.game.complexity() == Complexity::Expert && decided {
+            if world.game.level_of(opendc_sim::Skill::Cabling) == Complexity::Expert && decided {
                 let waiting = |r: &&opendc_sim::plant::BulkRow| {
                     r.need != need && !r.left_out && r.cable.is_none()
                 };

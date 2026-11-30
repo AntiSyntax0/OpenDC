@@ -251,7 +251,8 @@ fn things_in_use_cannot_be_built_over_or_taken_away() {
     world.apply(Command::Remove { gear });
     let plant = world.game().plant();
     assert_eq!(plant.links().count(), 0);
-    assert_eq!(plant.stored().count(), 6);
+    // With the two cooling units that the start gave.
+    assert_eq!(plant.stored().count(), 8);
     assert!(plant.spares().map(|(_, n)| n).sum::<u32>() >= 10);
 }
 

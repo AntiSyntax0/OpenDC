@@ -22,6 +22,7 @@ fn game(content: &LoadOutcome) -> GameState {
         late_percent: 100,
         terms: Default::default(),
         complexity: Default::default(),
+        levels: None,
     };
     GameState::new(&content.registry, &options).unwrap()
 }
@@ -101,6 +102,7 @@ fn what_a_script_asks_for_happens() {
     let content = base();
     let mut game = game(&content);
     let before = game.company().cash;
+    let had: u32 = game.plant().spares().map(|(_, count)| count).sum();
     let text = r#"
         function on_start(game, state)
             opendc.add_money(250.5)
@@ -123,8 +125,12 @@ fn what_a_script_asks_for_happens() {
     assert_eq!(game.business().today().mods, paid);
     assert_eq!(game.business().offers().len(), 1);
     let spares: u32 = game.plant().spares().map(|(_, count)| count).sum();
-    assert_eq!(spares, 2);
-    assert_eq!(game.plant().stored().count(), 1, "the server");
+    assert_eq!(spares, had + 2);
+    let servers = game
+        .plant()
+        .stored()
+        .filter(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Server { .. }));
+    assert_eq!(servers.count(), 1);
 }
 
 #[test]

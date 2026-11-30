@@ -167,7 +167,7 @@ fn seen(game: &GameState) -> Seen {
         news: game.business().news().next_back().cloned(),
         tripped,
         // At the expert level a failed cable gives only its symptoms away.
-        cables: if game.complexity() == Complexity::Expert {
+        cables: if game.level_of(opendc_sim::Skill::Cabling) == Complexity::Expert {
             0
         } else {
             plant.failed_cables().count()

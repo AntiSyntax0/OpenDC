@@ -76,6 +76,33 @@ pub fn floor() -> Drawing {
     })
 }
 
+/// A raised floor panel full of holes.
+pub fn perforated() -> Drawing {
+    tile(|_, _, u, v| {
+        let edge = !(0.1..0.9).contains(&u) || !(0.1..0.9).contains(&v);
+        let hole = ((u * 12.0) as i32 % 2 == 0) && ((v * 12.0) as i32 % 2 == 0);
+        if u < 1.0 / 32.0 || v < 1.0 / 32.0 {
+            rgb(0x8c9298)
+        } else if edge {
+            rgb(0xc0c4c8)
+        } else if hole {
+            rgb(0x404850)
+        } else {
+            rgb(0xa8b0b8)
+        }
+    })
+}
+
+/// A tile filled with one tone, to be colored: the heat map and the like.
+pub fn fill() -> Drawing {
+    let mut canvas = Canvas::new();
+    canvas.floor(TILE, |_, _, u, v| {
+        let line = u < 1.0 / 24.0 || v < 1.0 / 24.0;
+        Some(rgb(if line { 0xd0d0d0 } else { 0xfcfcfc }))
+    });
+    canvas.finish()
+}
+
 pub fn highlight() -> Drawing {
     let mut canvas = Canvas::new();
     let inner = 0.07..0.93;

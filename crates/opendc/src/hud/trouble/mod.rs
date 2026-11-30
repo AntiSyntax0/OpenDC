@@ -53,11 +53,18 @@ impl Hud {
                     actions.push(Action::LookAt(tile));
                 }
                 match gear.place {
+                    _ if matches!(gear.kind, Kind::Cooler(_)) => {
+                        self.cooling.show_unit(id);
+                        actions.push(Action::Open(Screen::Cooling));
+                    }
                     Place::Store => actions.push(Action::Open(Screen::Inventory)),
                     Place::Wall { .. } => {
                         self.power.show_panel(id);
                         actions.push(Action::Open(Screen::Power));
                     }
+                    // Only fans and units stand on roofs, and they are
+                    // seen to above.
+                    Place::Roof { .. } => {}
                     Place::Floor { .. } | Place::Yard { .. }
                         if matches!(gear.kind, Kind::Unit(_)) =>
                     {

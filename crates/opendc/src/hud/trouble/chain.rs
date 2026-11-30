@@ -5,7 +5,8 @@ use opendc_sim::Money;
 use opendc_sim::business::ClientState;
 use opendc_sim::campus::Subscription;
 use opendc_sim::plant::{
-    DeviceState, End, Gear, Kind, Link, Network, Place, PowerFlow, Task, device_inlets,
+    DeviceState, End, Gear, HeatStage, Kind, Link, Network, Place, Plant, PowerFlow, Task,
+    UnitState, device_inlets,
 };
 
 use super::super::World;
@@ -322,9 +323,53 @@ impl Chain<'_> {
                     self.said(Mark::Bad, "ui.state.supply_overload");
                 }
                 DeviceState::Shed => self.said(Mark::Bad, "ui.state.shed"),
+                DeviceState::Overheated => self.said(Mark::Bad, "ui.state.overheated"),
                 DeviceState::Booting => self.said(Mark::Note, "ui.state.booting"),
             }
         }
+    }
+
+    /// The air a machine takes in, and what that does to it.
+    fn air_of(&mut self, gear: &Gear) {
+        self.heading("ui.why.cooling");
+        let climate = gear.climate;
+        let air = crate::locale::temperature(climate.inlet);
+        let mark = match climate.stage {
+            HeatStage::Fine => Mark::Good,
+            HeatStage::Warm | HeatStage::FastFans => Mark::Note,
+            HeatStage::Throttled | HeatStage::Off => Mark::Bad,
+        };
+        self.with(mark, crate::hud::cooling::stage_key(climate.stage), &[&air]);
+    }
+
+    /// What a fan or unit needs, and what it does.
+    fn cooler(&mut self, id: u32, gear: &Gear) {
+        let Some(role) = Plant::cooler_of(self.world.registry, gear).map(|u| u.role) else {
+            return;
+        };
+        if role.takes_power() {
+            self.heading("ui.why.power");
+            let panel = self.panel_feeding(id);
+            self.supply(panel);
+            let load = self.power.coolers.get(&id).copied();
+            if panel.is_none() {
+                self.said(Mark::Bad, "ui.cooling.no_circuit");
+            } else if load.is_some_and(|l| l.live) {
+                self.said(Mark::Good, "ui.cooling.circuit_live");
+            } else {
+                self.said(Mark::Bad, "ui.cooling.circuit_dead");
+            }
+        }
+        self.heading("ui.why.cooling");
+        let climate = gear.climate;
+        let mark = match climate.state {
+            UnitState::NoPower | UnitState::NoLines => Mark::Bad,
+            UnitState::Full => Mark::Note,
+            UnitState::Idle | UnitState::Working => Mark::Good,
+        };
+        self.said(mark, crate::hud::cooling::state_key(climate.state));
+        let doing = crate::hud::cooling::doing(self.strings, role, climate);
+        self.add(Mark::Note, doing);
     }
 
     /// The way to the internet, or where it stops.
@@ -536,6 +581,7 @@ pub fn chain(world: &World<'_>, strings: &Strings, id: u32) -> Vec<Step> {
         Kind::Server { .. } => {
             chain.power_of(id, gear);
             if there {
+                chain.air_of(gear);
                 chain.network_of(id);
                 chain.work_of(id);
                 chain.money_of(id);
@@ -560,6 +606,11 @@ pub fn chain(world: &World<'_>, strings: &Strings, id: u32) -> Vec<Step> {
         }
         Kind::Panel(_) => chain.panel(id),
         Kind::Rack(_) => chain.rack(id),
+        Kind::Cooler(_) => {
+            if there {
+                chain.cooler(id, gear);
+            }
+        }
     }
     chain.steps
 }

@@ -1,0 +1,227 @@
+# Fans and air conditioners. A fan needs only a hole in an outside wall, and
+# helps while it is colder outside. A wall unit is complete in itself. An indoor
+# unit or a CRAC unit needs lines to a condenser outdoors, which may stand in
+# the yard or on a roof. Prices and ratings are placeholders until the economy
+# is balanced.
+
+[[cooling_unit]]
+id = "fan_small"
+name = "Gust 14 in wall fan"
+description = "Blows warm air out through an outside wall. Useless on a hot day."
+price = 220
+lead_hours = 12
+regions = ["base:region/na", "base:region/eu"]
+role = "exhaust_fan"
+power_w = 90
+exchange_w_per_k = 350
+store_units = 1
+
+[[cooling_unit]]
+id = "fan_large"
+name = "Gust 24 in wall fan"
+description = "A big louvred fan for an outside wall."
+price = 620
+lead_hours = 24
+regions = ["base:region/na", "base:region/eu"]
+role = "exhaust_fan"
+power_w = 420
+exchange_w_per_k = 1300
+store_units = 2
+
+[[cooling_unit]]
+id = "wall_unit_35"
+name = "Polarbox 3.5 kW through-wall unit"
+description = "A complete air conditioner in one case, through an outside wall."
+price = 950
+lead_hours = 24
+regions = ["base:region/na", "base:region/eu"]
+role = "wall_unit"
+cooling_w = 3500
+power_w = 1300
+store_units = 2
+
+[[cooling_unit]]
+id = "wall_unit_5"
+name = "Polarbox 5 kW through-wall unit"
+description = "A complete air conditioner in one case, through an outside wall. About enough for one modest rack."
+price = 1500
+lead_hours = 24
+regions = ["base:region/na", "base:region/eu"]
+role = "wall_unit"
+cooling_w = 5000
+power_w = 1850
+starter = true
+store_units = 3
+
+[[cooling_unit]]
+id = "indoor_7"
+name = "Northwind 7 kW wall coil"
+description = "The indoor half of a split system. Needs lines to a condenser."
+price = 900
+lead_hours = 24
+regions = ["base:region/na", "base:region/eu"]
+role = "indoor_unit"
+cooling_w = 7000
+power_w = 1900
+store_units = 2
+
+[[cooling_unit]]
+id = "indoor_14"
+name = "Northwind 14 kW wall coil"
+description = "A large indoor coil. Needs lines to a condenser."
+price = 1700
+lead_hours = 36
+regions = ["base:region/na", "base:region/eu"]
+role = "indoor_unit"
+cooling_w = 14000
+power_w = 3800
+store_units = 3
+
+[[cooling_unit]]
+id = "crac_30"
+name = "Glacier 30 kW CRAC"
+description = "A floor standing computer room air conditioner. Needs lines to a condenser. On a raised floor it blows through the perforated tiles."
+price = 10500
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "crac"
+cooling_w = 30000
+power_w = 8600
+store_units = 8
+
+[[cooling_unit]]
+id = "crac_60"
+name = "Glacier 60 kW CRAC"
+description = "A large computer room air conditioner. Needs lines to a condenser."
+price = 18000
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "crac"
+cooling_w = 60000
+power_w = 16500
+store_units = 12
+
+[[cooling_unit]]
+id = "crac_100"
+name = "Glacier 100 kW CRAC"
+description = "The biggest direct expansion unit sold. Needs lines to a condenser."
+price = 28000
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "crac"
+cooling_w = 100000
+power_w = 27000
+store_units = 16
+
+[[cooling_unit]]
+id = "condenser_8"
+name = "Northwind 8 kW condenser"
+description = "Stands in the yard and gives off the heat."
+price = 800
+lead_hours = 24
+regions = ["base:region/na", "base:region/eu"]
+role = "condenser"
+cooling_w = 8000
+circuits = 1
+store_units = 3
+
+[[cooling_unit]]
+id = "condenser_18"
+name = "Northwind 18 kW condenser"
+description = "Stands in the yard and gives off the heat."
+price = 1600
+lead_hours = 48
+regions = ["base:region/na", "base:region/eu"]
+role = "condenser"
+cooling_w = 18000
+circuits = 2
+store_units = 3
+
+[[cooling_unit]]
+id = "condenser_45"
+name = "Northwind 45 kW condenser"
+description = "Stands in the yard and gives off the heat."
+price = 3800
+lead_hours = 120
+regions = ["base:region/na", "base:region/eu"]
+role = "condenser"
+cooling_w = 45000
+circuits = 2
+store_units = 6
+
+[[cooling_unit]]
+id = "condenser_130"
+name = "Northwind 130 kW condenser"
+description = "Stands in the yard and gives off the heat."
+price = 9500
+lead_hours = 240
+regions = ["base:region/na", "base:region/eu"]
+role = "condenser"
+cooling_w = 130000
+circuits = 4
+store_units = 6
+
+[[cooling_unit]]
+id = "roof_condenser_18"
+name = "Northwind 18 kW rooftop condenser"
+description = "For a roof, where it takes no ground. The price covers the curb and the crane."
+price = 2700
+lead_hours = 96
+regions = ["base:region/na", "base:region/eu"]
+role = "condenser"
+cooling_w = 18000
+circuits = 2
+roof = true
+store_units = 3
+
+[[cooling_unit]]
+id = "roof_condenser_45"
+name = "Northwind 45 kW rooftop condenser"
+description = "For a roof, where it takes no ground. The price covers the curb and the crane."
+price = 5900
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "condenser"
+cooling_w = 45000
+circuits = 2
+roof = true
+store_units = 6
+
+[[cooling_unit]]
+id = "roof_condenser_130"
+name = "Northwind 130 kW rooftop condenser"
+description = "For a roof, where it takes no ground. The price covers the curb and the crane."
+price = 13800
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "condenser"
+cooling_w = 130000
+circuits = 4
+roof = true
+store_units = 6
+
+[[cooling_unit]]
+id = "rooftop_10"
+name = "Skyline 10 kW rooftop unit"
+description = "Everything in one case on the roof, blowing cold air down into the room below. Simple, but you get less than from separate parts."
+price = 5200
+lead_hours = 168
+regions = ["base:region/na", "base:region/eu"]
+role = "rooftop"
+cooling_w = 10000
+power_w = 3900
+roof = true
+store_units = 6
+
+[[cooling_unit]]
+id = "rooftop_35"
+name = "Skyline 35 kW rooftop unit"
+description = "A large packaged unit for a roof. Takes no floor and no ground."
+price = 14500
+lead_hours = 336
+regions = ["base:region/na", "base:region/eu"]
+role = "rooftop"
+cooling_w = 35000
+power_w = 13200
+roof = true
+store_units = 10

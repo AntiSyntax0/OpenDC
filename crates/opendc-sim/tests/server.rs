@@ -378,6 +378,7 @@ fn new_game(registry: &Registry) -> GameState {
             late_percent: 0,
             terms: Default::default(),
             complexity: Default::default(),
+            levels: None,
             seed: 7,
         },
     )
@@ -396,6 +397,8 @@ fn order(design: &Design, count: u8) -> Command {
 fn ordered_servers_arrive_when_their_slowest_part_does() {
     let registry = registry();
     let mut game = new_game(&registry);
+    // What the start gave is in the store already.
+    let given = game.plant().stored().count();
     let design = preset(&registry, "web");
     let each = price(&registry, &design).unwrap();
     let cash = game.company().cash;
@@ -417,7 +420,7 @@ fn ordered_servers_arrive_when_their_slowest_part_does() {
             game.shop().orders().len(),
             game.plant().stored().collect::<Vec<_>>().len()
         ),
-        (1, 0)
+        (1, given)
     );
     game.step(&registry);
     assert_eq!(
@@ -425,9 +428,14 @@ fn ordered_servers_arrive_when_their_slowest_part_does() {
             game.shop().orders().len(),
             game.plant().stored().collect::<Vec<_>>().len()
         ),
-        (0, 2)
+        (0, given + 2)
     );
-    let numbers: Vec<u32> = game.plant().stored().map(|(number, _)| number).collect();
+    let numbers: Vec<u32> = game
+        .plant()
+        .stored()
+        .filter(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Server { .. }))
+        .map(|(number, _)| number)
+        .collect();
     assert_ne!(numbers[0], numbers[1]);
 
     // Large or high-end parts take days.

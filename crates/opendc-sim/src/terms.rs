@@ -108,3 +108,81 @@ pub enum Complexity {
 impl Complexity {
     pub const ALL: [Self; 3] = [Self::Technician, Self::Engineer, Self::Expert];
 }
+
+/// A part of the game that has a level of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Skill {
+    /// Circuits, breakers, the power chain and phases.
+    Power,
+    /// Heat, airflow and the equipment that takes heat away.
+    Cooling,
+    /// Cables and the network.
+    Cabling,
+    /// Server designs and drives.
+    Hardware,
+    /// Tickets, upkeep, spares and fuel.
+    Chores,
+}
+
+impl Skill {
+    pub const ALL: [Self; 5] = [
+        Self::Power,
+        Self::Cooling,
+        Self::Cabling,
+        Self::Hardware,
+        Self::Chores,
+    ];
+}
+
+/// The level of each part of the game.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Levels {
+    pub power: Complexity,
+    pub cooling: Complexity,
+    pub cabling: Complexity,
+    pub hardware: Complexity,
+    pub chores: Complexity,
+}
+
+impl Levels {
+    /// One level for everything.
+    pub const fn all(level: Complexity) -> Self {
+        Self {
+            power: level,
+            cooling: level,
+            cabling: level,
+            hardware: level,
+            chores: level,
+        }
+    }
+
+    pub const fn of(&self, skill: Skill) -> Complexity {
+        match skill {
+            Skill::Power => self.power,
+            Skill::Cooling => self.cooling,
+            Skill::Cabling => self.cabling,
+            Skill::Hardware => self.hardware,
+            Skill::Chores => self.chores,
+        }
+    }
+
+    /// These levels with one of them changed.
+    #[must_use]
+    pub const fn with(mut self, skill: Skill, level: Complexity) -> Self {
+        match skill {
+            Skill::Power => self.power = level,
+            Skill::Cooling => self.cooling = level,
+            Skill::Cabling => self.cabling = level,
+            Skill::Hardware => self.hardware = level,
+            Skill::Chores => self.chores = level,
+        }
+        self
+    }
+
+    /// The level everything is at, if it is all the same.
+    pub fn overall(&self) -> Option<Complexity> {
+        Complexity::ALL
+            .into_iter()
+            .find(|&level| *self == Self::all(level))
+    }
+}

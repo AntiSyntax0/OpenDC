@@ -55,6 +55,14 @@ enum Replace {
     Open(Entry),
 }
 
+impl ServersState {
+    /// Turns to ordering parts of one kind.
+    pub fn show_parts(&mut self, kind: &str) {
+        self.tab = Tab::Parts;
+        self.parts.show(kind);
+    }
+}
+
 #[derive(Default)]
 pub struct ServersState {
     pub tab: Tab,

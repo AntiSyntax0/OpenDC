@@ -67,7 +67,7 @@ Asked for after playing 0.2.0, built in this order:
 7. [x] Monitor graphs for power and internet, and an uptime (SLA) panel
 8. [x] More than one RAID array in a server, and drives set aside for backups
 9. [ ] Hot-swap bays, management controllers (IPMI), consumer and server cases
-       (not scheduled: the owner will decide when)
+       (bays and controllers are part of 0.4.0; the tower cases wait)
 10. [x] More providers, and cable faults, to make redundancy matter (built as
     part of M2)
 
@@ -94,10 +94,23 @@ stage:
 8. [x] Rack blueprints, with their own window
 9. [x] Copying, pasting and moving areas
 
+## 0.4.0 (M3): cooling
+
+Test builds, one after each stage. The answers behind it are in
+[the design notes](DESIGN.md#m3-cooling-040).
+
+1. [x] An air temperature on every tile with a map overlay, what too much heat
+       does, a level for each area of the game, fans, split and CRAC units,
+       aisles, blanking panels, containment, a raised floor and room
+       temperatures. PUE
+2. [ ] Hot-swap bays, power supplies and fans, and management controllers
+       (0.2.1, item 9, without the tower cases)
+3. [ ] Chilled water with pipes, cooling towers and a water supply, free
+       cooling and heat waves
+4. [ ] Cooling in the row and on rack doors, liquid cooling, and humidity
+
 ## Later milestones
 
-- **M3:** Cooling: heat, airflow, aisles and containment, CRAC units, chillers,
-  raised floor, humidity, PUE.
 - **M4:** Networking and software depth: VLANs, trunks, link aggregation,
   spanning tree, redundant uplinks, hypervisors, RAID rebuilds, replication,
   hardware faults.

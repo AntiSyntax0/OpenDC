@@ -39,6 +39,7 @@ fn filters_of(kind: &str) -> &'static [&'static str] {
         "power_unit" => &["role", "mains"],
         "cable" => &["medium"],
         "transceiver" => &["speed", "fiber"],
+        "cooling_unit" => &["role", "mains"],
         _ => &[],
     }
 }
@@ -60,6 +61,7 @@ fn figure_of(kind: &str) -> Option<&'static str> {
         "panel" | "breaker" => "amps",
         "power_unit" => "rating",
         "transceiver" => "bandwidth",
+        "cooling_unit" => "cooling",
         _ => return None,
     })
 }
@@ -324,6 +326,11 @@ fn figures(
                 .find(|&n: &u64| n > 0)
                 .unwrap_or(0);
             (vec![value("role"), regions(&u.regions)], rating)
+        }),
+        "cooling_unit" => registry.cooling_unit.get(id).map(|e| {
+            let c = &e.spec.item;
+            let rating = c.cooling_w.max(c.exchange_w_per_k);
+            (vec![value("role"), regions(&c.regions)], rating.into())
         }),
         "cable" => Some((vec![value("medium")], 0)),
         "transceiver" => registry.transceiver.get(id).map(|e| {

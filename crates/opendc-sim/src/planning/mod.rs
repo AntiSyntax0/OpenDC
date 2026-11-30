@@ -189,11 +189,14 @@ impl Planned {
             Self::Tray { .. } | Self::Shelf { .. } => 8,
             Self::NewLine { .. } | Self::MoveLine { .. } | Self::ChangeLine { .. } => 9,
             Self::New { gear, .. } => match **gear {
-                Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => 10,
+                Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => 10,
                 _ => 12,
             },
             Self::Place { place, .. } => match place {
-                Place::Floor { .. } | Place::Yard { .. } | Place::Wall { .. } => 11,
+                Place::Floor { .. }
+                | Place::Yard { .. }
+                | Place::Wall { .. }
+                | Place::Roof { .. } => 11,
                 _ => 12,
             },
             Self::Slot { .. } => 13,

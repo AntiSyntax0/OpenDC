@@ -27,7 +27,7 @@ use crate::{GameState, Money};
 
 const MARK: &[u8; 8] = b"OPENDCSV";
 /// Raised whenever the layout of a save changes.
-pub const SAVE_VERSION: u16 = 17;
+pub const SAVE_VERSION: u16 = 18;
 /// The oldest layout that can still be read: that of OpenDC 0.1.
 pub const OLDEST_SAVE_VERSION: u16 = 2;
 /// The first layout that names its fields.
@@ -121,6 +121,8 @@ impl SaveHeader {
 pub struct Loaded {
     pub header: SaveHeader,
     pub game: GameState,
+    /// The layout the save was written in.
+    pub version: u16,
     /// Whether the mods or data differ from those it was saved with.
     pub other_content: bool,
 }
@@ -196,6 +198,7 @@ pub fn decode(registry: &Registry, bytes: &[u8]) -> Result<Loaded, SaveError> {
         other_content: header.content != registry.fingerprint(),
         header,
         game,
+        version,
     })
 }
 
@@ -220,5 +223,11 @@ fn bring_up_to_date(registry: &Registry, version: u16, game: &mut GameState) {
     // Version 13 began to keep the wear of each drive.
     if version < 13 {
         game.guess_drive_wear(registry);
+    }
+    // Version 18 gave each part of the game a level of its own.
+    if version < 18 {
+        game.business.spread_complexity();
+        // And began to warm the air: see `give_old_save_cooling`.
+        game.give_old_save_cooling(registry);
     }
 }

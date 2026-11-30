@@ -136,3 +136,45 @@ pub fn mesh(axis: Axis, height: i32, door: bool) -> Drawing {
     });
     canvas.finish()
 }
+
+/// What closes in an aisle: clear strips that can be walked through, or rigid
+/// panels, both in thin frames.
+pub fn containment(axis: Axis, height: i32, strips: bool) -> Drawing {
+    let thin = (-0.02, 0.02);
+    let span = (-0.02, 1.02);
+    let footprint = match axis {
+        Axis::X => (span.0, span.1, thin.0, thin.1),
+        Axis::Y => (thin.0, thin.1, span.0, span.1),
+    };
+    let long_side = match axis {
+        Axis::X => Side::Left,
+        Axis::Y => Side::Right,
+    };
+    let mut canvas = Canvas::new();
+    canvas.extrude(footprint, 0, height, |surface| match surface {
+        Surface::Top { .. } => Some(rgb(0xd0e4ec)),
+        Surface::Side { side, along, up, x } => {
+            if side != long_side {
+                return Some(rgb(0x7894a0));
+            }
+            let frame = !(0.04..0.96).contains(&along)
+                || up < 2
+                || up >= height - 3
+                || height == LOW_HEIGHT;
+            if frame {
+                Some(rgb(0x88a8b8))
+            } else if strips {
+                // Clear strips with gaps to see through.
+                (x.rem_euclid(4) < 2).then_some([0xa8, 0xd8, 0xe8, 110])
+            } else {
+                let rail = up == height / 2;
+                Some(if rail {
+                    rgb(0x88a8b8)
+                } else {
+                    [0xc0, 0xe0, 0xec, 120]
+                })
+            }
+        }
+    });
+    canvas.finish()
+}

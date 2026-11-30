@@ -2,7 +2,9 @@
 
 use opendc_data::defs::UnitRole;
 use opendc_sim::business::{ClientState, DEBT_DAYS, DriveAlert};
-use opendc_sim::plant::{DeviceState, End, Kind, LONG_PERCENT, Task};
+use opendc_sim::plant::{
+    DeviceState, End, HeatStage, Kind, LONG_PERCENT, Plant, PowerFlow, Task, UnitState,
+};
 use opendc_sim::{CommandError, Complexity, Money};
 
 use super::super::business::contracts::standing;
@@ -98,10 +100,10 @@ fn cables(list: &mut List<'_>) {
     let (world, strings) = (list.world, list.strings);
     let (game, plant) = (world.game, world.game.plant());
     // The technician sees to these without being asked.
-    if game.complexity() == Complexity::Technician {
+    if game.level_of(opendc_sim::Skill::Cabling) == Complexity::Technician {
         return;
     }
-    let expert = game.complexity() == Complexity::Expert;
+    let expert = game.level_of(opendc_sim::Skill::Cabling) == Complexity::Expert;
     let mut told: Vec<(u32, &str)> = Vec::new();
     for (number, link) in plant.failed_cables() {
         let flapping = link.fault.is_some_and(|f| f.flapping);
@@ -181,6 +183,58 @@ fn upkeep(list: &mut List<'_>) {
     }
 }
 
+/// Machines that are too warm, and fans and units that do nothing.
+fn heat(list: &mut List<'_>, power: &PowerFlow) {
+    let (world, strings) = (list.world, list.strings);
+    let plant = world.game.plant();
+    let mut hot = false;
+    for (&id, load) in &power.devices {
+        let Some(gear) = plant.item(id) else {
+            continue;
+        };
+        let climate = gear.climate;
+        let level = match (climate.stage, load.state) {
+            (HeatStage::Off, _) | (_, DeviceState::Overheated) => Level::Broken,
+            (HeatStage::Fine, _) => continue,
+            _ => Level::Warning,
+        };
+        hot = true;
+        let air = crate::locale::temperature(climate.inlet);
+        let text = strings.with(crate::hud::cooling::stage_key(climate.stage), &air);
+        list.gear(level, id, text);
+    }
+    for (id, gear) in plant.gear() {
+        if !gear.installed {
+            continue;
+        }
+        let Some(role) = Plant::cooler_of(world.registry, gear).map(|u| u.role) else {
+            continue;
+        };
+        let unfed = role.takes_power() && plant.link_at(End::Input { pdu: id }).is_none();
+        if let Some((number, link)) = plant.link_at(End::Input { pdu: id })
+            && link.trip.tripped
+        {
+            list.found.push(Problem {
+                level: Level::Broken,
+                subject: label_of(strings, world.game, id),
+                text: strings.get("ui.state.tripped"),
+                gear: Some(id),
+                goto: Goto::Circuit(number),
+            });
+            continue;
+        }
+        let (level, key) = match gear.climate.state {
+            _ if unfed => (Level::Warning, "ui.cooling.no_circuit"),
+            UnitState::NoPower => (Level::Broken, "ui.cooling.state.no_power"),
+            UnitState::NoLines => (Level::Warning, "ui.cooling.state.no_lines"),
+            // Flat out is no trouble while it is enough.
+            UnitState::Full if hot => (Level::Warning, "ui.cooling.state.full"),
+            _ => continue,
+        };
+        list.gear(level, id, strings.get(key));
+    }
+}
+
 /// Everything that is wrong, the worst first.
 pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
     let (registry, game) = (world.registry, world.game);
@@ -248,7 +302,7 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
         let text = say("ui.problems.outage");
         list.company(Level::Warning, Goto::Window(Screen::Utilities), text);
     }
-    if game.complexity() == Complexity::Expert {
+    if game.level_of(opendc_sim::Skill::Power) == Complexity::Expert {
         for panel in power.panels.iter().filter(|p| p.live && p.unbalanced()) {
             let percent = panel.imbalance_percent().to_string();
             let text = strings.with("ui.power.unbalanced", &percent);
@@ -329,9 +383,12 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
             DeviceState::SupplyOverload => "ui.state.supply_overload",
             DeviceState::Shed => "ui.state.shed",
             DeviceState::Booting => "ui.state.booting",
+            // The heat is told of below, with the temperature.
+            DeviceState::Overheated => continue,
         };
         list.gear(Level::Broken, id, say(key));
     }
+    heat(&mut list, &power);
 
     // The way to the internet, for whatever is running.
     for (id, gear) in plant.gear() {

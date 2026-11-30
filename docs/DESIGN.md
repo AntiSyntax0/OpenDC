@@ -916,6 +916,144 @@ settings in M1 step 8. Until then everything plays in full detail.
   breakers, can cable a racked server by itself, and only warns about overloads
   instead of tripping.
 
+## M3: cooling (0.4.0)
+
+Asked and answered on 2026-11-30, before any of it was built.
+
+- **Heat model:** an air temperature on every tile. Heat spreads and walls stop
+  it, so hot spots, the way racks face and aisles matter. A map overlay shows it.
+- **Too hot:** warnings first, then fans speed up (using more power), servers
+  slow down, and at last equipment shuts off to protect itself. Long heat makes
+  failures likelier. Heat destroys nothing outright.
+- **Outside:** a temperature that follows the season and the hour in each
+  region, with occasional heat waves. (Weather had been listed as not planned.)
+- **Equipment:** wall fans, split units and CRAC units; a chilled water plant
+  with chillers, pumps, pipes, CRAH units and free cooling; cooling in the row
+  and on rack doors; and direct-to-chip liquid cooling.
+- **Rooftop** (asked while stage 1 was being built): outdoor parts may go on a
+  roof, where they take no ground and cost more; at first the condensers, later
+  chillers, towers and radiators. There are also packaged rooftop units, all in
+  one. A packaged unit is weaker than the roof fan or radiator of a system
+  built from separate parts, so that building a loop of one's own pays.
+- **Airflow:** hot and cold aisles, blanking panels, containment, a raised floor
+  with perforated tiles, and humidity.
+- **Levels:** five areas each have their own level of Technician, Engineer or
+  Expert: power; cooling; cabling and networking; servers and drives; business
+  chores (tickets, upkeep, fuel). One overall choice sets all five, and each can
+  then be changed. Higher levels ask for more detail.
+- **Pipes:** run by themselves at Technician; routed by hand at Engineer and
+  Expert.
+- **Water:** charged for. A water supply and its bill, with cooling towers and
+  evaporative cooling that save power and use water.
+- **PUE:** shown, and it matters only through the power bill.
+- **New games:** all begin on 1 January. In the starter room only, Technician
+  cooling begins with a ready-to-run split unit; Engineer with the fewest parts
+  that make a cooling loop, of whichever kind is less powerful (taken to mean a
+  refrigerant split: indoor unit, outdoor condenser and their lines); Expert with
+  nothing. The empty land start includes no cooling.
+- **Old saves:** every level gets one free ready-to-run split unit in storage,
+  good for about one rack. No grace period: heat applies at once, and the game
+  opens paused with a notice.
+- **Stages,** each ending in a test build:
+  1. The heat map and overlay, what heat does, levels for each area, fans, split
+     and CRAC units, and all the airflow features but humidity.
+  2. Chilled water and pipes, cooling towers and the water supply, free cooling
+     and heat waves.
+  3. Cooling in the row and on rack doors, liquid cooling, and humidity.
+
+### Asked before building went on overnight
+
+The owner then left Claude to finish M3 and the two additions below without
+stopping for testing between stages.
+
+- **Pushing:** each stage is pushed as a public test build once it passes every
+  check. A later change of the save layout raises the save version again, so
+  saves from earlier test builds keep loading. No stable release until the owner
+  asks. If there is not time for everything, quality comes before breadth.
+- **0.3.0 bug** (Expert power: a feeder on power trays was never installed): the
+  fix goes into 0.4.0. No 0.3.1.
+- **Order,** all in 0.4.0: cooling stage 1; then hot-swap and management
+  controllers (0.2.1, item 9, without consumer and server tower cases, which
+  wait); then cooling stages 2 and 3.
+- **Room settings** (asked for during the night): temperature and humidity are
+  set **for each walled room**. Expert cooling sets a temperature and a humidity
+  percentage; Engineer picks cold, colder or coldest, and each preset has its
+  own humidity target; Technician is automatic. Humidity comes with stage 3.
+
+**Hot-swap and management controllers:**
+
+- A management controller (IPMI) gives all of: servers that sometimes hang are
+  restarted at once, not when the technician gets there; reinstalls and
+  requests for a console or rescue system are quicker and need no technician;
+  live temperature and part health, with earlier warnings (without it, less is
+  seen); and some dedicated server clients require it.
+- **Wiring:** depending on the board, the controller has its own port or shares
+  the server's second port.
+- **Hot-swap covers drives, power supplies and case fans.** Supplies and fans
+  can now fail; a failed fan makes a server run hot until it is changed.
+- **Existing saves:** servers keep what their parts have. Claude decides for
+  each case and board whether it has hot-swap bays or a controller, as real
+  equivalents would. Without hot-swap, changing a drive means shutting down.
+
+**Stage 2:**
+
+- **Water** is a utility line from a provider, as power and internet are (monthly
+  fee, price for the water, outages), **plus a storage tank** that keeps towers
+  running through an outage.
+- **Chilled water pipes:** at Engineer and Expert, supply and return are each
+  run, as separate pipes.
+- **Pumps** are equipment of their own: they draw power, can fail, and a spare
+  gives redundancy. Technician joins them up automatically.
+- **Heat waves** are forecast in the news some days ahead and are really
+  dangerous for cooling with no margin.
+
+**Stage 3:**
+
+- **Direct-to-chip liquid** is a part in the server: a cold plate kit in place of
+  the cooler. The rack needs a manifold and a coolant distribution unit fed by
+  the chilled water loop. Other parts still need some air cooling.
+- **A few very hot top parts** are practical only with liquid (or very strong
+  air in a cold room), with business that pays for them.
+- **Humidity:** too dry (static) and too damp (condensation, corrosion) both
+  raise the chance of failure, gently. CRAC and CRAH units and humidifiers and
+  dehumidifiers hold the range. Nothing is destroyed outright.
+- **In-row coolers** come in chilled water and refrigerant models. **Rear door
+  heat exchangers** need chilled water.
+
+### Cooling stage 1 as built (Claude's choices)
+
+The figures are in [the cooling values](COOLING.md).
+
+- Warnings start at an intake of 27 °C, fast fans at 32, slowing at 37 and
+  switching off at 42. A slowed machine gives hosted clients half the service.
+  Heat wears drives two or three times as fast. Nothing else fails from heat yet.
+- The building heats itself to 18 °C. Cooling gear needs no upkeep and does not
+  wear out yet.
+- The technician cooling start is the 5 kW through-wall unit (a complete unit
+  through an outside wall). The engineer start is the 7 kW coil and 8 kW
+  condenser, with no lines or circuit run; it needs at least one pipe hanger.
+- A unit's circuit has its own breaker and runs on power trays, as a power
+  strip's does. A 100 A three-pole breaker was added for the largest units.
+- Who runs circuits for you follows the **cabling** level, as for other cables.
+  Lines follow the **cooling** level.
+- Fans and through-wall units need an outside wall. Roof models go on the roof,
+  other condensers in the yard. Roof equipment is drawn faintly unless walls are
+  shown in full, and cannot be clicked on the map.
+- A **Cooling** window (`F3`, or the snowflake button) has Equipment, Racks and
+  Rooms tabs. `F2` shows the heat map. PUE is in that window.
+- A room is what walls and doors close in; containment does not divide it. A new
+  room, and any room not set, is held at 22 °C. If walls join rooms with
+  different settings, the setting of the first tile goes.
+- Blanking panels cost $8 for each empty rack unit each time they are fitted.
+- Blanking and room settings cannot be planned. Blueprints and copied areas do
+  not take fans, air conditioners, blanking or room settings with them.
+- A game saved before 0.4.0 opens paused, with the Cooling window and a free
+  starting unit in storage.
+- The save layout changed (version 18). Older saves load. Builds from before
+  this cannot load a version 18 save.
+- Also fixed: at the expert power level of 0.3.0, a feeder run along power trays
+  was never put in unless data trays happened to share its tiles.
+
 ## Rules that are expensive to change later
 
 - All state changes are serializable commands applied on a fixed tick. The

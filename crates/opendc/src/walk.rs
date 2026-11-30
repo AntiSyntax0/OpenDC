@@ -253,6 +253,7 @@ mod tests {
             late_percent: 100,
             terms: Default::default(),
             complexity: Default::default(),
+            levels: None,
             seed: 1,
             region: crate::usual_region(),
         };

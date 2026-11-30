@@ -320,6 +320,16 @@ pub fn millimetres(mm: u64) -> String {
     current(|f| f.millimetres(mm))
 }
 
+/// A temperature given in thousandths of a degree Celsius, to the degree.
+pub fn temperature(milli: i32) -> String {
+    let (milli, unit) = if imperial() {
+        (i64::from(milli) * 9 / 5 + 32_000, "F")
+    } else {
+        (i64::from(milli), "C")
+    };
+    format!("{} °{unit}", (milli + 500).div_euclid(1000))
+}
+
 pub fn imperial() -> bool {
     current(|f| f.units == Units::Imperial)
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use opendc_data::defs::{Service, UnitRole};
+use opendc_data::defs::{CoolingRole, Service, TrayCarries, UnitRole};
 use opendc_data::geom::Axis;
 use opendc_data::{Id, RACK_SPRITES, Registry, SHELF_SPRITES, TRAY_SPRITES, WALL_SPRITES};
 use opendc_render::{Atlas, AtlasBuilder, Frame, Image, Rgba, SpriteId};
@@ -61,9 +61,10 @@ pub struct Icons {
     pub problems: SpriteId,
     pub planning: SpriteId,
     pub blueprints: SpriteId,
+    pub cooling: SpriteId,
 }
 
-const ICON_NAMES: [&str; 27] = [
+const ICON_NAMES: [&str; 28] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -91,6 +92,7 @@ const ICON_NAMES: [&str; 27] = [
     "music",
     "planning",
     "blueprints",
+    "cooling",
 ];
 
 /// The roles of the power chain, in the order they are numbered.
@@ -101,6 +103,20 @@ const UNIT_ROLES: [UnitRole; 6] = [
     UnitRole::BatteryCabinet,
     UnitRole::Generator,
     UnitRole::FuelTank,
+];
+
+const HUNG_COOLERS: [CoolingRole; 3] = [
+    CoolingRole::ExhaustFan,
+    CoolingRole::WallUnit,
+    CoolingRole::IndoorUnit,
+];
+
+/// What stands, whether on a roof, and the name of its pictures.
+const STANDING_COOLERS: [(CoolingRole, bool, &str); 4] = [
+    (CoolingRole::Crac, false, "crac"),
+    (CoolingRole::Condenser, false, "condenser"),
+    (CoolingRole::Condenser, true, "roof_condenser"),
+    (CoolingRole::Rooftop, true, "rooftop"),
 ];
 
 /// The names of the pictures of equipment in a rack, without the side.
@@ -182,6 +198,7 @@ pub struct Sprites {
     pub pull_over: Placed,
     lane_lines: [Placed; 2],
     pub highlight: Placed,
+    pub tile_fill: Placed,
     /// Pointing toward +x on screen, then +y, -x and -y.
     pub front_arrows: [Placed; 4],
     pub trench: Placed,
@@ -199,12 +216,17 @@ pub struct Sprites {
     panels: [Placed; 2],
     /// The floor and yard units, by role and by the way each faces.
     plant: Vec<[Placed; 4]>,
+    /// Fans and units hung on walls: [`HUNG_COOLERS`], each along x and y.
+    hung: [[Placed; 2]; 3],
+    /// [`STANDING_COOLERS`], by the way each faces.
+    coolers: [[Placed; 4]; 4],
     /// By name, as seen on the left and right faces.
     units: BTreeMap<&'static str, [Placed; 2]>,
     /// A single white pixel, for status lights.
     pub led: Placed,
-    /// White, to be tinted: data then power, each overhead then underfloor.
-    bundles: [[TrayLook; 2]; 2],
+    /// White, to be tinted: data, power then pipes, each overhead then
+    /// underfloor.
+    bundles: [[TrayLook; 2]; 3],
     /// Stands in for content that is not in the registry.
     unknown: Placed,
     pub trees: [Placed; 2],
@@ -257,6 +279,22 @@ impl Sprites {
             .map_or(self.unknown, |r| r[facing % 4])
     }
 
+    /// A fan or unit that hangs on a wall.
+    pub fn hung(&self, role: CoolingRole, axis: Axis) -> Placed {
+        HUNG_COOLERS
+            .iter()
+            .position(|&r| r == role)
+            .map_or(self.unknown, |i| self.hung[i][along(axis)])
+    }
+
+    /// A fan or unit that stands on a floor, in the yard or on a roof.
+    pub fn cooler(&self, role: CoolingRole, roof: bool, facing: usize) -> Placed {
+        STANDING_COOLERS
+            .iter()
+            .position(|&(r, on_roof, _)| r == role && on_roof == roof)
+            .map_or(self.unknown, |i| self.coolers[i][facing % 4])
+    }
+
     pub fn panel(&self, axis: Axis) -> Placed {
         self.panels[along(axis)]
     }
@@ -268,8 +306,13 @@ impl Sprites {
             .map_or(self.unknown, |u| u[usize::from(right)])
     }
 
-    pub fn bundle(&self, power: bool, overhead: bool) -> TrayLook {
-        self.bundles[usize::from(power)][usize::from(!overhead)]
+    pub fn bundle(&self, carries: TrayCarries, overhead: bool) -> TrayLook {
+        let kind = match carries {
+            TrayCarries::Data => 0,
+            TrayCarries::Power => 1,
+            TrayCarries::Pipe => 2,
+        };
+        self.bundles[kind][usize::from(!overhead)]
     }
 
     pub fn entry(&self, service: Service, axis: Axis) -> Placed {
@@ -365,6 +408,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
     let grass = [get("grass_0"), get("grass_1"), get("grass_2")];
     let [asphalt, highlight, trench] = ["asphalt", "highlight", "trench"].map(&mut get);
     let pull_over = get("pull_over");
+    let tile_fill = get("tile_fill");
     let front_arrows = [0, 1, 2, 3].map(|d| get(&format!("front_arrow_{d}")));
     let lane_lines = ["lane_line_x", "lane_line_y"].map(&mut get);
     let boundaries = ["boundary_x", "boundary_y"].map(&mut get);
@@ -387,10 +431,16 @@ pub fn build(registry: &Registry) -> Result<Art> {
         .iter()
         .map(|role| [0, 1, 2, 3].map(|way| get(&format!("plant_{}_{way}", role.name()))))
         .collect();
+    let hung = HUNG_COOLERS
+        .map(|role| ["x", "y"].map(|axis| get(&format!("cool_{}_{axis}", role.name()))));
+    let coolers = STANDING_COOLERS
+        .map(|(_, _, name)| [0, 1, 2, 3].map(|way| get(&format!("cool_{name}_{way}"))));
     let units = UNIT_SPRITES.map(|name| ["l", "r"].map(|side| get(&format!("unit_{name}_{side}"))));
     let led = get("led");
-    let bundles = ["data", "power"].map(|carries| {
+    let bundles = ["data", "power", "pipe"].map(|carries| {
         ["overhead", "underfloor"].map(|mount| {
+            // Pipes only hang overhead.
+            let mount = if carries == "pipe" { "overhead" } else { mount };
             let start = format!("bundle_{carries}_{mount}");
             ["hub", "arm_0", "arm_1", "arm_2", "arm_3"].map(|part| get(&format!("{start}_{part}")))
         })
@@ -440,7 +490,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         })
         .collect();
 
-    let icons: [usize; 27] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    let icons: [usize; 28] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -487,6 +537,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         pull_over: placed(pull_over),
         lane_lines: lane_lines.map(placed),
         highlight: placed(highlight),
+        tile_fill: placed(tile_fill),
         front_arrows: front_arrows.map(placed),
         trench: placed(trench),
         crew: CrewSprites {
@@ -530,6 +581,8 @@ pub fn build(registry: &Registry) -> Result<Art> {
             .map(|(id, i)| (id, i.map(placed)))
             .collect(),
         panels: panels.map(placed),
+        hung: hung.map(|pair| pair.map(placed)),
+        coolers: coolers.map(|four| four.map(placed)),
         units: UNIT_SPRITES
             .into_iter()
             .zip(units)
@@ -579,6 +632,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         music,
         planning,
         blueprints,
+        cooling,
     ] = rest;
     let glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
@@ -622,6 +676,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             music,
             planning,
             blueprints,
+            cooling,
         },
     };
     Ok(Art {

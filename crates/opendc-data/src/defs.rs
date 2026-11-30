@@ -54,7 +54,7 @@ choice! {
 }
 choice! {
     /// What a cable tray holds. Power and data cables are kept apart.
-    pub enum TrayCarries { Power, Data, }
+    pub enum TrayCarries { Power, Data, Pipe, }
 }
 choice! { pub enum TrayMount { Overhead, Underfloor, } }
 choice! {
@@ -66,7 +66,7 @@ choice! {
     /// What a cable is made for. `Copper`, `Dac`, `Multimode` and
     /// `Singlemode` carry data, a `Cord` joins a device to a PDU outlet and a
     /// `Feed` joins a breaker to a PDU.
-    pub enum Medium { Copper, Dac, Multimode, Singlemode, Cord, Feed, Feeder, }
+    pub enum Medium { Copper, Dac, Multimode, Singlemode, Cord, Feed, Feeder, Refrigerant, }
 }
 
 spec! {
@@ -554,6 +554,101 @@ spec! {
         pub continuous_percent: u16,
         /// A breaker never trips at or below this share of its rating.
         pub hold_percent: u16,
+        /// What the air outside is like.
+        #[serde(default)]
+        pub climate: Weather,
+    }
+}
+
+/// The usual temperature outside through a year, in tenths of a degree
+/// Celsius.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Weather {
+    /// The mean of each month, from January.
+    pub month_tenths: [i16; 12],
+    /// How far the warmest and coldest hours of a day are from its mean.
+    pub swing_tenths: u16,
+}
+
+impl Default for Weather {
+    fn default() -> Self {
+        Self {
+            month_tenths: [20, 30, 70, 110, 150, 190, 210, 210, 170, 120, 70, 30],
+            swing_tenths: 40,
+        }
+    }
+}
+
+choice! {
+    /// What a piece of cooling equipment does, and with that where it goes.
+    pub enum CoolingRole {
+        ExhaustFan,
+        WallUnit,
+        IndoorUnit,
+        Crac,
+        Condenser,
+        Rooftop,
+    }
+}
+
+impl CoolingRole {
+    /// Whether it hangs on a wall.
+    pub const fn hangs(self) -> bool {
+        matches!(self, Self::ExhaustFan | Self::WallUnit | Self::IndoorUnit)
+    }
+
+    /// What it is called in data files.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::ExhaustFan => "exhaust_fan",
+            Self::WallUnit => "wall_unit",
+            Self::IndoorUnit => "indoor_unit",
+            Self::Crac => "crac",
+            Self::Condenser => "condenser",
+            Self::Rooftop => "rooftop",
+        }
+    }
+
+    /// Whether it takes a circuit of its own from a panel. A condenser is
+    /// powered along its lines by the unit it serves.
+    pub const fn takes_power(self) -> bool {
+        !matches!(self, Self::Condenser)
+    }
+
+    /// Whether lines join it to a condenser.
+    pub const fn needs_condenser(self) -> bool {
+        matches!(self, Self::IndoorUnit | Self::Crac)
+    }
+}
+
+spec! {
+    /// A fan, an air conditioner or a part of one.
+    pub struct CoolingUnit {
+        pub regions: Vec<Id>,
+        pub role: CoolingRole,
+        /// The most heat it takes away, in watts. For a condenser, the most
+        /// it can give off. A fan has none: what it moves depends on how much
+        /// colder it is outside.
+        #[serde(default)]
+        pub cooling_w: u32,
+        /// What it draws working flat out.
+        #[serde(default)]
+        pub power_w: u32,
+        /// What a fan carries off for each degree between inside and out, in
+        /// watts.
+        #[serde(default)]
+        pub exchange_w_per_k: u32,
+        /// How many units can share a condenser's coil.
+        #[serde(default)]
+        pub circuits: u8,
+        /// Made to stand on a roof, over a room, and nowhere else.
+        #[serde(default)]
+        pub roof: bool,
+        /// The unit given free to companies saved before there was cooling.
+        #[serde(default)]
+        pub starter: bool,
+        pub store_units: u16,
     }
 }
 
@@ -606,6 +701,9 @@ spec! {
         pub price: i64,
         /// Leaves room below for cable trays.
         pub raised: bool,
+        /// A raised floor panel with holes that lets cold air up.
+        #[serde(default)]
+        pub perforated: bool,
         pub sprite: Id,
         /// How long the builders take over one tile. Zero is at once.
         pub build_minutes: u16,
@@ -621,6 +719,14 @@ spec! {
         /// Mesh that closes off a private cage.
         #[serde(default)]
         pub cage: bool,
+        /// Closes in an aisle: it holds air in as a wall does, but is only a
+        /// curtain or panel, and no wall to hang things on.
+        #[serde(default)]
+        pub containment: bool,
+        /// How much air gets past it, in watts for each degree between the
+        /// two sides. Left out, a solid wall lets almost none past.
+        #[serde(default)]
+        pub air_w_per_k: Option<u16>,
         /// The start of four sprite names, which end in `_x_full`, `_y_full`,
         /// `_x_low` and `_y_low`.
         pub sprite: Id,
@@ -743,7 +849,29 @@ spec! {
         /// Things that fit in the building without shelves, in store units.
         #[serde(default = "usual_floor_store")]
         pub free_store_units: u16,
+        /// Cooling waiting in the store for a company whose cooling is at the
+        /// technician level,
+        #[serde(default)]
+        pub technician_cooling: Vec<Gift>,
+        /// and at the engineer level.
+        #[serde(default)]
+        pub engineer_cooling: Vec<Gift>,
     }
+}
+
+/// Something a start gives a company: a part, and for cable a length.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gift {
+    pub part: Id,
+    #[serde(default)]
+    pub length_m: u16,
+    #[serde(default = "one_gift")]
+    pub count: u16,
+}
+
+const fn one_gift() -> u16 {
+    1
 }
 
 fn usual_floor_store() -> u16 {

@@ -3,6 +3,7 @@
 //! builders or for a provider is passed over.
 
 use opendc_data::Registry;
+use opendc_data::defs::CoolingRole;
 use opendc_data::geom::Tile;
 use serde::{Deserialize, Serialize};
 
@@ -121,6 +122,20 @@ impl Plant {
                             }
                         })
                 }
+                Some(Kind::Cooler(part)) => {
+                    registry
+                        .cooling_unit
+                        .get(part)
+                        .map_or(INSTALL_MINUTES_PANEL, |u| match u.spec.item.role {
+                            CoolingRole::ExhaustFan => INSTALL_MINUTES_DEVICE,
+                            CoolingRole::WallUnit | CoolingRole::IndoorUnit => {
+                                INSTALL_MINUTES_PANEL
+                            }
+                            CoolingRole::Crac | CoolingRole::Condenser | CoolingRole::Rooftop => {
+                                INSTALL_MINUTES_YARD
+                            }
+                        })
+                }
                 _ => INSTALL_MINUTES_DEVICE,
             },
             Task::Cable(id) | Task::Replace(id) | Task::Recable(id) => {
@@ -225,6 +240,10 @@ impl Plant {
                 }
                 Place::Rack { rack, .. } | Place::Side { rack, .. } => {
                     (!installed(rack)).then_some(Wait::Equipment)
+                }
+                Place::Roof { tile, .. } => {
+                    let built = campus.floor(tile).is_some_and(|f| f.todo == 0);
+                    (!built).then_some(Wait::Builders)
                 }
                 Place::Yard { .. } | Place::Store => None,
             },

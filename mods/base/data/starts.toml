@@ -11,6 +11,12 @@ cash = 40000
 loan = 0
 loan_limit = 100000
 loan_rate_bps = 800
+technician_cooling = [{ part = "base:cooling_unit/wall_unit_5" }]
+engineer_cooling = [
+    { part = "base:cooling_unit/indoor_7" },
+    { part = "base:cooling_unit/condenser_8" },
+    { part = "base:cable/line_set", length_m = 15 },
+]
 
 [[start]]
 id = "empty_land"

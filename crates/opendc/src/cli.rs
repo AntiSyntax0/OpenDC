@@ -33,11 +33,12 @@ Usage: opendc [OPTIONS]
   --no-day-night          keep daylight around the clock
   --ui-scale <SIZE>       interface size, as 1 to 5 times or as 50% to 500%
                           [default: automatic]
+  --heat                  show the heat map over the floor
   --open <WINDOW>         start with a window open: build, utilities, servers,
                           rack, inventory, power, business, monitor, catalog,
                           mods,
                           settings, saves, tutorial, new_game, plans or
-                          blueprints (may be repeated)
+                          blueprints or cooling (may be repeated)
   --plan <NUMBER>         show this plan of the site in planning mode
   --why <NUMBER>          open the Why? window on a piece of equipment
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
@@ -101,6 +102,8 @@ pub struct Options {
     pub time: Option<u32>,
     pub walls: WallMode,
     pub day_night: bool,
+    /// Colors the floor by how warm the air is.
+    pub heat: bool,
     /// The size of the interface in percent.
     pub ui_scale: Option<u16>,
     /// Windows open at the start.
@@ -183,6 +186,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         time: None,
         walls: WallMode::default(),
         day_night: true,
+        heat: false,
         ui_scale: None,
         open: Vec::new(),
         design: None,
@@ -275,6 +279,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                     .context("--walls expects cutaway, full or hidden")?;
             }
             "--no-day-night" => options.day_night = false,
+            "--heat" => options.heat = true,
             "--ui-scale" => {
                 let scale =
                     scale(&value()?).context("--ui-scale expects 1 to 5, or 50% to 500%")?;

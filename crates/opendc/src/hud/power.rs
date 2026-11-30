@@ -13,7 +13,7 @@ use opendc_data::Id;
 use opendc_sim::Command;
 use opendc_sim::Complexity;
 use opendc_sim::plant::{
-    End, Kind, LONG_PERCENT, LinkSpec, Place, PowerFlow, STRAIN_MINUTES, Task,
+    CircuitLoad, End, Kind, LONG_PERCENT, LinkSpec, Place, PowerFlow, STRAIN_MINUTES, Task,
 };
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -343,7 +343,7 @@ impl Hud {
             theme::WARNING
         };
         pass.text(area.x + 2, area.y + 23, &state, color);
-        if world.game.complexity() == Complexity::Expert
+        if world.game.level_of(opendc_sim::Skill::Power) == Complexity::Expert
             && let Some(load) = load.filter(|l| l.live && l.unbalanced())
         {
             let percent = load.imbalance_percent().to_string();
@@ -380,7 +380,7 @@ impl Hud {
         }
         y = area.y + 73;
 
-        let expert = world.game.complexity() == Complexity::Expert;
+        let expert = world.game.level_of(opendc_sim::Skill::Power) == Complexity::Expert;
         let circuits: Vec<Circuit> = plant
             .links()
             .filter_map(|(number, link)| {
@@ -407,7 +407,17 @@ impl Hud {
                     strip = format!("{strip}, {}", label_of(strings, world.game, rack));
                 }
                 let title = format!("{slots}: {} > {strip}", name_of(registry, breaker));
-                let circuit = flow.circuits.get(&pdu);
+                // A fan or unit has its circuit to itself, and no strip.
+                let cooler = flow.coolers.get(&pdu).map(|c| CircuitLoad {
+                    feed: c.feed,
+                    live: c.live,
+                    watts: c.watts,
+                    phase_ma: [c.current_ma, 0, 0],
+                    rating_ma: c.rating_ma,
+                    strip_ma: c.rating_ma,
+                    ..CircuitLoad::default()
+                });
+                let circuit = flow.circuits.get(&pdu).or(cooler.as_ref());
                 let mut warn = false;
                 let under = if !link.installed {
                     match plant.waits_for(world.game.campus(), Task::Cable(number)) {
@@ -732,7 +742,7 @@ impl Hud {
             .breaker
             .get(breaker)
             .map_or(1, |b| b.spec.item.poles);
-        let slot = if world.game.complexity() == Complexity::Expert {
+        let slot = if world.game.level_of(opendc_sim::Skill::Power) == Complexity::Expert {
             let taken = plant.pole_spaces(registry, panel);
             let free: Vec<u8> = (0..board.slots.saturating_sub(poles - 1))
                 .filter(|&s| (s..s + poles).all(|space| !taken.contains_key(&space)))

@@ -228,7 +228,7 @@ impl Plant {
         registry: &Registry,
         id: u32,
         job: Job,
-        (now, complexity): (u64, Complexity),
+        (now, power): (u64, Complexity),
     ) -> Option<CareNews> {
         let sort = self.sort_of(registry, id).ok()?;
         let part = self.item(id)?.kind.part()?.clone();
@@ -255,7 +255,7 @@ impl Plant {
                 if job == Job::Test {
                     if sort == Sort::Unit(UnitRole::Generator) {
                         self.fuel.level_ml = self.fuel.level_ml.saturating_sub(TEST_RUN_ML);
-                    } else if found && complexity != Complexity::Technician {
+                    } else if found && power != Complexity::Technician {
                         self.drop_for_test(sort, feeds.unwrap_or(id));
                     }
                 }
@@ -414,13 +414,8 @@ impl Plant {
 
     /// The jobs the schedules call for today. At the technician level every
     /// piece is serviced each quarter and what is found is put right.
-    pub fn upkeep_due(
-        &self,
-        registry: &Registry,
-        now: u64,
-        complexity: Complexity,
-    ) -> Vec<(u32, Job)> {
-        let automatic = complexity == Complexity::Technician;
+    pub fn upkeep_due(&self, registry: &Registry, now: u64, chores: Complexity) -> Vec<(u32, Job)> {
+        let automatic = chores == Complexity::Technician;
         self.gear()
             .filter(|(_, g)| g.installed && !g.care.contract)
             .filter(|(_, g)| Self::care_sort(registry, g).is_some())

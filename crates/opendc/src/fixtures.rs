@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use opendc_data::defs::{SlotKind, TrayMount, UnitRole};
+use opendc_data::defs::{CoolingRole, SlotKind, TrayCarries, TrayMount, UnitRole};
 use opendc_data::geom::{Edge, Tile};
 use opendc_data::{Id, Registry};
 use opendc_render::Rgba;
@@ -70,6 +70,15 @@ pub struct Bundle {
     pub joined: BTreeSet<Heading>,
 }
 
+/// A fan or an air conditioner, or a part of one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cooler {
+    pub role: CoolingRole,
+    /// For one that stands, the way it faces.
+    pub facing: Facing,
+    pub installed: bool,
+}
+
 /// A transformer, switch, UPS, battery cabinet, generator or tank.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unit {
@@ -86,8 +95,12 @@ pub struct Fixtures {
     pub units: BTreeMap<Tile, Unit>,
     /// Panels, by the wall they hang on, and whether they are wired in.
     pub panels: BTreeMap<Edge, bool>,
-    /// By tile, whether the tray is overhead, and whether it carries power.
-    pub bundles: BTreeMap<(Tile, bool, bool), Bundle>,
+    /// Fans and units on a floor, in the yard or on a roof.
+    pub coolers: BTreeMap<(Tile, bool), Cooler>,
+    /// Fans and units hung on walls, by the wall.
+    pub hung: BTreeMap<Edge, Cooler>,
+    /// By tile, whether the tray is overhead, and what it carries.
+    pub bundles: BTreeMap<(Tile, bool, TrayCarries), Bundle>,
 }
 
 /// The sprite name for a front, going by the drives or cards that show.
@@ -151,7 +164,9 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                         };
                         let light = power.devices.get(&inside).and_then(|d| match d.state {
                             DeviceState::Running => Some(Light::Good),
-                            DeviceState::SupplyOverload => Some(Light::Bad),
+                            DeviceState::SupplyOverload | DeviceState::Overheated => {
+                                Some(Light::Bad)
+                            }
                             DeviceState::Booting => Some(Light::Waiting),
                             DeviceState::NoPower | DeviceState::Shed => None,
                         });
@@ -189,6 +204,28 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
             (Kind::Panel(_), Place::Wall { tile, side }) => {
                 found.panels.insert(side.edge_of(tile), gear.installed);
             }
+            (Kind::Cooler(_), place) => {
+                let Some(unit) = Plant::cooler_of(registry, gear) else {
+                    continue;
+                };
+                let cooler = |facing| Cooler {
+                    role: unit.role,
+                    facing,
+                    installed: gear.installed,
+                };
+                match place {
+                    Place::Wall { tile, side } => {
+                        found.hung.insert(side.edge_of(tile), cooler(side));
+                    }
+                    Place::Floor { tile, facing } | Place::Yard { tile, facing } => {
+                        found.coolers.insert((tile, false), cooler(facing));
+                    }
+                    Place::Roof { tile, facing } => {
+                        found.coolers.insert((tile, true), cooler(facing));
+                    }
+                    Place::Store | Place::Rack { .. } | Place::Side { .. } => {}
+                }
+            }
             _ => {}
         }
     }
@@ -209,15 +246,19 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
 
     // Count the cables of each color in each tray before piling them up.
     type Counted = (BTreeMap<Rgba, usize>, BTreeSet<Heading>);
-    let mut trays: BTreeMap<(Tile, bool, bool), Counted> = BTreeMap::new();
+    let mut trays: BTreeMap<(Tile, bool, TrayCarries), Counted> = BTreeMap::new();
     for (_, link) in plant.links().filter(|(_, l)| l.installed) {
         let Some(mount) = link.mount else {
             continue;
         };
         let medium = medium_of(registry, &link.cable);
-        let powered = LinkClass::of(medium) != LinkClass::Data;
+        let carries = match LinkClass::of(medium) {
+            LinkClass::Data => TrayCarries::Data,
+            LinkClass::Lines => TrayCarries::Pipe,
+            LinkClass::Cord | LinkClass::Feed | LinkClass::Feeder => TrayCarries::Power,
+        };
         for (i, &tile) in link.route.iter().enumerate() {
-            let slot = (tile, mount == TrayMount::Overhead, powered);
+            let slot = (tile, mount == TrayMount::Overhead, carries);
             let (colors, joined) = trays.entry(slot).or_default();
             *colors.entry(cable_color(medium)).or_default() += 1;
             let before = i.checked_sub(1).and_then(|j| link.route.get(j));

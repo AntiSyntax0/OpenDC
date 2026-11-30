@@ -20,6 +20,16 @@ build_minutes = 5
 raised = true
 sprite = "base:sprite/floor"
 
+[[flooring]]
+id = "perforated"
+name = "Perforated floor tile"
+description = "A raised floor panel full of holes, to let cold air up in front of the racks."
+price = 220
+build_minutes = 5
+raised = true
+perforated = true
+sprite = "base:sprite/floor_perforated"
+
 [[wall]]
 id = "block"
 name = "Block wall"
@@ -54,6 +64,39 @@ build_minutes = 20
 door = true
 cage = true
 sprite = "base:sprite/mesh_door"
+
+[[wall]]
+id = "curtain"
+name = "Aisle curtain"
+description = "Clear plastic strips that close off a hot or cold aisle. People walk through."
+price = 45
+build_minutes = 5
+door = true
+containment = true
+air_w_per_k = 25
+sprite = "base:sprite/curtain"
+
+[[wall]]
+id = "aisle_panel"
+name = "Containment panel"
+description = "Rigid panels and a roof section that close in an aisle tightly."
+price = 130
+build_minutes = 12
+door = false
+containment = true
+air_w_per_k = 4
+sprite = "base:sprite/aisle_panel"
+
+[[tray]]
+id = "pipe_overhead"
+name = "Overhead pipe hanger"
+description = "Hangers that carry cooling lines above the racks."
+price = 40
+build_minutes = 5
+carries = "pipe"
+mount = "overhead"
+capacity = 8
+sprite = "base:sprite/tray_pipe_overhead"
 
 [[tray]]
 id = "power_overhead"

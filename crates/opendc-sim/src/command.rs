@@ -12,11 +12,11 @@ use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
-    CableChange, Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant,
+    CableChange, Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant, RoomClimate,
 };
 use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, Shop};
-use crate::{Complexity, GameState, Money, ScriptAction};
+use crate::{Complexity, GameState, Levels, Money, ScriptAction, Skill};
 
 pub const MAX_NAME_CHARS: usize = 40;
 
@@ -350,6 +350,21 @@ pub enum Command {
     SetComplexity {
         complexity: Complexity,
     },
+    /// Changes the level of one part of the game.
+    SetLevel {
+        skill: Skill,
+        level: Complexity,
+    },
+    /// Closes a rack's empty spaces with blanking panels, or takes them out.
+    SetBlanking {
+        rack: u32,
+        fitted: bool,
+    },
+    /// Sets the temperature and humidity of the room that a tile is in.
+    SetRoomClimate {
+        tile: Tile,
+        climate: RoomClimate,
+    },
     /// Has new cables put in where some are, as one job.
     ReplaceCables {
         links: Vec<u32>,
@@ -453,6 +468,11 @@ pub enum CommandError {
     NeedsRack,
     NeedsWall,
     NeedsYard,
+    NeedsRoof,
+    ClimateIsAutomatic,
+    NeedsExpertCooling,
+    BadClimate,
+    NeedsOutsideWall,
     NeedsTransformer,
     FuelOnTheWay,
     TooLittleFuel,
@@ -586,6 +606,11 @@ impl CommandError {
             Self::NeedsRack => "error.needs_rack",
             Self::NeedsWall => "error.needs_wall",
             Self::NeedsYard => "error.needs_yard",
+            Self::NeedsRoof => "error.needs_roof",
+            Self::ClimateIsAutomatic => "error.climate_is_automatic",
+            Self::NeedsExpertCooling => "error.needs_expert_cooling",
+            Self::BadClimate => "error.bad_climate",
+            Self::NeedsOutsideWall => "error.needs_outside_wall",
             Self::NeedsTransformer => "error.needs_transformer",
             Self::FuelOnTheWay => "error.fuel_on_the_way",
             Self::TooLittleFuel => "error.too_little_fuel",
@@ -758,7 +783,18 @@ impl GameState {
 
     /// What the technician level does for the player once a command is done.
     fn after(&mut self, registry: &Registry, command: &Command) {
-        if self.complexity() != Complexity::Technician {
+        if self.level_of(Skill::Cooling) == Complexity::Technician
+            && matches!(
+                command,
+                Command::Install { .. }
+                    | Command::Move { .. }
+                    | Command::SetComplexity { .. }
+                    | Command::SetLevel { .. }
+            )
+        {
+            self.auto_lines(registry);
+        }
+        if self.level_of(Skill::Cabling) != Complexity::Technician {
             return;
         }
         match command {
@@ -766,7 +802,9 @@ impl GameState {
                 self.plant.want_cables(items.iter().map(|p| p.gear));
             }
             Command::Move { gear, .. } => self.plant.want_cables([*gear]),
-            Command::SetComplexity { .. } | Command::MoveHookup { .. } => {
+            Command::SetComplexity { .. }
+            | Command::SetLevel { .. }
+            | Command::MoveHookup { .. } => {
                 self.plant.want_cables_for_all();
             }
             _ => return,
@@ -798,6 +836,25 @@ impl GameState {
         }
     }
 
+    /// Runs the lines of indoor units, as the technician level of cooling
+    /// does.
+    pub(crate) fn auto_lines(&mut self, registry: &Registry) {
+        for unit in self.plant.wanting_lines(registry) {
+            for spec in self.plant.plan_lines(registry, unit) {
+                let (mut plant, mut shop) = (self.plant.clone(), self.shop.clone());
+                let when = (self.date(), self.tick());
+                let run = plant.connect(registry, &self.campus, &mut shop, when, &[spec]);
+                if let Ok(cost) = run
+                    && self.company.can_pay(cost)
+                {
+                    (self.plant, self.shop) = (plant, shop);
+                    self.company.cash = self.company.cash.minus(cost);
+                    break;
+                }
+            }
+        }
+    }
+
     /// Joins the power chain up as the technician level would.
     fn auto_chain(&mut self, registry: &Registry) {
         let (out, run) = self.plant.plan_chain(registry);
@@ -826,21 +883,24 @@ impl GameState {
         }
     }
 
-    /// Whether the complexity can be changed, and if so changes it.
-    fn set_complexity(&mut self, registry: &Registry, to: Complexity) -> Result<(), CommandError> {
+    /// Whether the levels can be changed, and if so changes them.
+    fn set_levels(&mut self, registry: &Registry, to: Levels) -> Result<(), CommandError> {
         use CommandError as E;
-        let from = self.complexity();
+        let from = self.levels();
         require(from != to, E::NothingToDo)?;
-        if to == Complexity::Expert {
-            // What is built and bought must not stop working over it.
+        // What is built and bought must not stop working over it.
+        if to.chores == Complexity::Expert && from.chores != Complexity::Expert {
             require(!self.business.has_automation(), E::ExpertAutomation)?;
+        }
+        if to.power == Complexity::Expert && from.power != Complexity::Expert {
             let flow = self.power_flow(registry);
             require(!self.plant.over_long_limit(&flow), E::ExpertOverload)?;
         }
         let (business, mut ground) = self.ground(registry);
-        business.change_complexity(&mut ground, to);
-        self.plant.leave_complexity(from);
-        self.plant.feeders_on_trays = to == Complexity::Expert;
+        business.change_levels(&mut ground, to);
+        self.plant.leave_levels(from, to);
+        self.plant.feeders_on_trays = to.power == Complexity::Expert;
+        self.plant.lines_on_trays = to.cooling != Complexity::Technician;
         Ok(())
     }
 
@@ -957,9 +1017,14 @@ impl GameState {
         if let Some(work) = self.prepare_planning(registry, command)? {
             return Ok(work);
         }
-        if let &Command::SetComplexity { complexity } = command {
+        let levels = match *command {
+            Command::SetComplexity { complexity } => Some(Levels::all(complexity)),
+            Command::SetLevel { skill, level } => Some(self.levels().with(skill, level)),
+            _ => None,
+        };
+        if let Some(levels) = levels {
             let mut state = self.clone();
-            state.set_complexity(registry, complexity)?;
+            state.set_levels(registry, levels)?;
             return Ok(Work {
                 change: Change::Whole(Box::new(state)),
                 cost: Money::ZERO,
@@ -1045,6 +1110,8 @@ impl GameState {
             | Command::TestCable { .. }
             | Command::MoveCircuit { .. }
             | Command::ReplaceCables { .. }
+            | Command::SetBlanking { .. }
+            | Command::SetRoomClimate { .. }
             | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
@@ -1073,7 +1140,9 @@ impl GameState {
             | Command::Dismiss { .. }
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. } => unreachable!("handled by the business"),
-            Command::SetComplexity { .. } => unreachable!("handled above"),
+            Command::SetComplexity { .. } | Command::SetLevel { .. } => {
+                unreachable!("handled above")
+            }
         };
         // Nothing may be built over, or taken from under, what is installed.
         self.plant.check_campus(&campus)?;
@@ -1292,7 +1361,7 @@ impl GameState {
             } => {
                 let when = (self.date(), self.tick());
                 let reputation = self.business.unlock_reputation();
-                let strict = self.complexity() == Complexity::Expert;
+                let strict = self.level_of(Skill::Hardware) == Complexity::Expert;
                 require(
                     !strict || server::risks(registry, design).next().is_none(),
                     CommandError::RiskyDesign,
@@ -1345,7 +1414,13 @@ impl GameState {
             .map(|p| &p.spec.item.regions)
             .or_else(|| registry.panel.get(part).map(|p| &p.spec.item.regions))
             .or_else(|| registry.breaker.get(part).map(|p| &p.spec.item.regions))
-            .or_else(|| registry.power_unit.get(part).map(|p| &p.spec.item.regions));
+            .or_else(|| registry.power_unit.get(part).map(|p| &p.spec.item.regions))
+            .or_else(|| {
+                registry
+                    .cooling_unit
+                    .get(part)
+                    .map(|p| &p.spec.item.regions)
+            });
         require(
             regions.is_none_or(|r| r.contains(self.plant.region())),
             CommandError::WrongRegion,
@@ -1401,6 +1476,8 @@ impl GameState {
             | Command::TestCable { .. }
             | Command::MoveCircuit { .. }
             | Command::ReplaceCables { .. }
+            | Command::SetBlanking { .. }
+            | Command::SetRoomClimate { .. }
             | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
@@ -1464,7 +1541,19 @@ impl GameState {
                 plant.claim();
             }
             &Command::TestCable { link } => plant.test_cable(link)?,
+            &Command::SetBlanking { rack, fitted } => {
+                // The panels are paid for as they go in, and kept.
+                if fitted {
+                    cost = Money::from_units(plant.blanking_price(registry, rack));
+                    business.record_upkeep(cost);
+                }
+                plant.set_blanking(rack, fitted)?;
+            }
             &Command::MoveCircuit { link, slot } => plant.move_circuit(registry, link, slot)?,
+            &Command::SetRoomClimate { tile, climate } => {
+                let level = self.level_of(Skill::Cooling);
+                plant.set_room_climate(registry, &self.campus, tile, climate, level)?;
+            }
             _ => unreachable!("matched above"),
         }
         business.check_tickets(&plant);

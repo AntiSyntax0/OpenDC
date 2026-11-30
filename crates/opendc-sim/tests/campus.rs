@@ -40,6 +40,7 @@ fn options(start: &str) -> NewGame {
         late_percent: 0,
         terms: Default::default(),
         complexity: Default::default(),
+        levels: None,
         seed: 1,
     }
 }
@@ -782,6 +783,8 @@ fn a_connection_waits_for_its_wall_to_be_built() {
 fn trucks_take_turns_at_the_front_spot_and_the_wait_is_real() {
     let r = registry();
     let mut state = game(&r, "starter_room");
+    // What the start gave is in the store already.
+    let given = state.plant().stored().count();
     let preset = &r.server_design[&id("base:server_design/web")].spec;
     let design = Design::from_preset(&r, preset).unwrap();
     // Three orders placed together are all due at the same moment.
@@ -824,9 +827,9 @@ fn trucks_take_turns_at_the_front_spot_and_the_wait_is_real() {
 
     // Each has to wait for the ones ahead, and is that much later.
     assert_eq!(state.tick(), due);
-    assert_eq!(state.plant().stored().count(), 1);
+    assert_eq!(state.plant().stored().count(), given + 1);
     let mut arrived = vec![due];
-    while state.plant().stored().count() < 3 {
+    while state.plant().stored().count() < given + 3 {
         let before = state.plant().stored().count();
         state.step(content());
         if state.plant().stored().count() > before {

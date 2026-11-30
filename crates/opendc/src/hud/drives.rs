@@ -163,7 +163,7 @@ impl Hud {
         let area = pass.window(Screen::Drives.id(), &title, theme::TITLE_BROWN);
         let strings = &self.strings;
         let business = world.game.business();
-        let expert = world.game.complexity() == Complexity::Expert;
+        let expert = world.game.level_of(opendc_sim::Skill::Hardware) == Complexity::Expert;
         let found = entries(strings, world, self.drives.gear);
 
         let dead = |at: &At| match *at {
@@ -298,7 +298,7 @@ impl Hud {
 
         let x = area.x + LIST_WIDTH + 6;
         // The company's limits are at the foot, for those who are warned.
-        let limits = match world.game.complexity() {
+        let limits = match world.game.level_of(opendc_sim::Skill::Hardware) {
             Complexity::Technician => 3,
             Complexity::Engineer => 2,
             Complexity::Expert => 0,
@@ -349,7 +349,7 @@ fn about(
         let written = strings.with("ui.drives.written", &wear.percent().to_string());
         column.text(pass, &written, theme::TEXT);
     }
-    if world.game.complexity() != Complexity::Expert {
+    if world.game.level_of(opendc_sim::Skill::Hardware) != Complexity::Expert {
         if wear.bad_sectors > 0 {
             let bad = strings.with("ui.drives.bad", &thousands(wear.bad_sectors));
             column.text(pass, &bad, theme::WARNING);
@@ -531,7 +531,7 @@ fn care_buttons(
         }
         y += BUTTON + 2;
     }
-    if world.game.complexity() == Complexity::Technician {
+    if world.game.level_of(opendc_sim::Skill::Hardware) == Complexity::Technician {
         let rect = Rect::new(area.x, y, area.w, BUTTON);
         let text = strings.get("ui.drives.auto");
         let tip = strings.get("ui.drives.auto_tip");

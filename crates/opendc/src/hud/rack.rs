@@ -761,7 +761,7 @@ fn led_color(live: &Live, id: u32, gear: &Gear) -> opendc_render::Rgba {
         return match device.state {
             DeviceState::Running => LED_GOOD,
             DeviceState::Booting => LED_WAIT,
-            DeviceState::SupplyOverload => LED_BAD,
+            DeviceState::SupplyOverload | DeviceState::Overheated => LED_BAD,
             DeviceState::NoPower | DeviceState::Shed => LED_OFF,
         };
     }
@@ -809,6 +809,8 @@ fn port_text(world: &World<'_>, strings: &crate::strings::Strings, end: End) -> 
             _ => None,
         },
         End::Input { .. }
+        | End::Coil { .. }
+        | End::Condenser { .. }
         | End::Breaker { .. }
         | End::Utility { .. }
         | End::PowerOut { .. }
@@ -909,7 +911,7 @@ fn ports_of(
                 ports.push(("rack.outlet", end, look(end, face)));
             }
         }
-        Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) => {}
+        Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => {}
     }
     let gap = if gap_after > 0 { 6 } else { 0 };
     let count = (ports.len() as i32).max(1);
@@ -966,6 +968,11 @@ fn index_of(end: End) -> u16 {
         End::Outlet { outlet, .. } => outlet,
         End::Inlet { inlet, .. } => inlet.into(),
         End::Breaker { slot, .. } => slot.into(),
-        End::Input { .. } | End::Utility { .. } | End::PowerOut { .. } | End::PowerIn { .. } => 0,
+        End::Condenser { port, .. } => port.into(),
+        End::Input { .. }
+        | End::Coil { .. }
+        | End::Utility { .. }
+        | End::PowerOut { .. }
+        | End::PowerIn { .. } => 0,
     }
 }
