@@ -14,8 +14,9 @@ and a downloadable build to play-test.
 - [x] Updating from inside the game, from testing or stable releases
 
 Versions: 0.1.1 adds typed plan prices, the inventory window, placement
-previews and moving equipment, as test builds. 0.2.0 is the finished M1, released as stable on 2026-11-28. 0.2.1 and 0.3.0 build on
-it as test builds.
+previews and moving equipment, as test builds. 0.2.0 is the finished M1,
+released as stable on 2026-11-28. 0.2.1 came out as test builds only. 0.3.0 is
+the finished M2, released as stable on 2026-11-30.
 
 ## M1: Playable vertical slice
 
@@ -66,12 +67,14 @@ Asked for after playing 0.2.0, built in this order:
 7. [x] Monitor graphs for power and internet, and an uptime (SLA) panel
 8. [x] More than one RAID array in a server, and drives set aside for backups
 9. [ ] Hot-swap bays, management controllers (IPMI), consumer and server cases
+       (not scheduled: the owner will decide when)
 10. [x] More providers, and cable faults, to make redundancy matter (built as
     part of M2)
 
 ## 0.3.0 (M2)
 
-Test builds, one after each stage:
+Released as stable on 2026-11-30. It was built as test builds, one after each
+stage:
 
 1. [x] The power chain: transformers, transfer switches, floor and rack UPS,
        generators, fuel and deliveries, several panels (A and B sides), outages

@@ -970,6 +970,10 @@ One test build after each stage, in this order:
 After stage 4, stop: the owner tests, then decides about a stable release and
 what comes next.
 
+On 2026-11-30 the owner asked for the stable release of 0.3.0. When hot-swap
+bays and management controllers (0.2.1, item 9) are built is left for the owner
+to decide later.
+
 Asked for on 2026-11-29, after stage 2: do stages 3 and 4. Once they are fully
 done and ready, 0.3.0 should be able to ship as stable, and work on the next
 milestone starts as version 0.4.0.

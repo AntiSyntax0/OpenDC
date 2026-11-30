@@ -11,9 +11,9 @@ is meant to be moddable.
 > power and cable your equipment, sell dedicated servers, virtual servers,
 > services and colocation to clients, deal with drive failures and support
 > tickets, take and bid for contracts, hire staff, save your game and add mods.
-> The first playable milestone (M1) is released as 0.2.0. Cooling is not
-> simulated yet. All prices are placeholders and the economy is not balanced.
-> See the
+> The second milestone (M2: backup power, sound, blueprints and more) is
+> released as 0.3.0. Cooling is not simulated yet. All prices are placeholders
+> and the economy is not balanced. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -473,9 +473,10 @@ Get the newest build from the
 [Releases page](https://github.com/AntiSyntax0/OpenDC/releases). No sign-in is
 needed. Builds marked **Pre-release** (such as `OpenDC 0.1.1, test build N`) are
 made from every change that passes its checks, so expect rough edges. Only the
-ten newest are kept. Stable releases will follow once the game is further along:
-versions ending in `.0`, such as 0.2.0. The versions in between, such as 0.1.1,
-come out as test builds only.
+ten newest are kept. For something steadier, take the
+[latest stable release](https://github.com/AntiSyntax0/OpenDC/releases/latest).
+Stable releases are versions ending in `.0`, such as 0.3.0. The versions in
+between, such as 0.2.1, come out as test builds only.
 
 ### Windows (x86-64)
 
@@ -525,8 +526,7 @@ The game updates itself. Open **Settings → Updates**.
 - **Check:** at start and ask first (the default), install by itself, or only
   when you press **Check now**. A check asks GitHub for the list of releases.
 - **Channel:** *Testing* (the default) offers the newest build, whether a test
-  build or a stable release. *Stable* offers only stable releases, and until
-  there is one it has nothing.
+  build or a stable release. *Stable* offers only stable releases.
 - **From GitHub:** to follow a fork, enter its `owner/name`. Updates are programs
   that run with your access, so **only use a repository you trust**. Downloads
   are checked against the release's SHA-256, but releases have no signature of
