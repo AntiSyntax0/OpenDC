@@ -47,6 +47,9 @@ const OPEN_AIR: i64 = 500;
 /// Racks are in the way of the air.
 const PAST_RACK: i64 = 120;
 const THROUGH_RACK: i64 = 40;
+/// An open frame hinders air far less.
+const PAST_FRAME: i64 = 300;
+const THROUGH_FRAME: i64 = 200;
 const INSIDE_DOOR: i64 = 100;
 const INSIDE_WALL: i64 = 4;
 const OUTSIDE_OPEN: i64 = 60;
@@ -60,6 +63,12 @@ const ROOF_MW: i64 = 600;
 const RECIRC_SEALED: u32 = 3;
 const RECIRC_BASE: u32 = 5;
 const RECIRC_EMPTY: u32 = 35;
+/// Round an open frame much more of the hot air comes, blanked or not.
+const RECIRC_OPEN: u32 = 20;
+const RECIRC_OPEN_BLANKED: u32 = 18;
+/// What a unit blows is taken to be this cold in sharing it out: the warmer a
+/// tile's air, the more of the unit it takes.
+const SHARE_FROM: i32 = 14_000;
 /// What a blanking panel costs for each rack unit, in whole units of money.
 pub const BLANKING_PRICE: i64 = 8;
 
@@ -410,6 +419,14 @@ fn vents(registry: &Registry, campus: &Campus, from: Tile) -> Vec<Tile> {
     found
 }
 
+/// Whether a rack of this part is a closed cabinet.
+fn enclosed(registry: &Registry, part: &Id) -> bool {
+    registry
+        .rack
+        .get(part)
+        .is_some_and(|r| r.spec.item.enclosed)
+}
+
 /// A fan or unit at work during a minute.
 struct Worker {
     id: u32,
@@ -420,6 +437,10 @@ struct Worker {
     delivers: Vec<Tile>,
     around: Vec<Tile>,
     under_floor: bool,
+    /// For a computer room unit: each of the tiles it delivers to, with how
+    /// much of the unit it draws and how much of that does good. Empty for
+    /// the others, which share alike.
+    shares: Vec<(u32, u32, bool)>,
     /// The most it moves: watts, or for a fan watts for each degree.
     most: i64,
     powered: bool,
@@ -442,7 +463,26 @@ fn sensed_by<T: Copy>(
         let sum: i64 = places.iter().map(|&t| i64::from(air(t))).sum();
         (sum / places.len().max(1) as i64) as i32
     };
-    let here = mean(around);
+    let here = if worker.shares.is_empty() || worker.under_floor {
+        mean(around)
+    } else {
+        // A computer room unit goes by all the air it reaches, what is near
+        // counting for the most. What only a grille or a duct gets it to is
+        // looked at apart, so that cool air round the unit does not hide a
+        // hot room or aisle.
+        let mut sums = [(0i64, 0i64); 2];
+        for (&at, &(weight, percent, away)) in delivers.iter().zip(&worker.shares) {
+            let weight = i64::from(weight * percent / 100);
+            let (sum, weights) = &mut sums[usize::from(away)];
+            *sum += i64::from(air(at)) * weight;
+            *weights += weight;
+        }
+        sums.into_iter()
+            .filter(|&(_, weights)| weights > 0)
+            .map(|(sum, weights)| (sum / weights) as i32)
+            .max()
+            .unwrap_or_else(|| mean(around))
+    };
     if worker.under_floor {
         // What blows through the floor should stay cool where it comes out as
         // well.
@@ -821,16 +861,27 @@ impl Plant {
 
     /// The air that equipment in a rack takes in.
     pub fn rack_inlet(&self, registry: &Registry, campus: &Campus, rack: u32) -> Option<i32> {
-        self.inlet_of(campus, rack, self.empty_units(registry, rack))
+        self.inlet_of(registry, campus, rack, self.empty_units(registry, rack))
     }
 
     /// As [`Plant::rack_inlet`], for a rack that has been measured already.
-    fn inlet_of(&self, campus: &Campus, rack: u32, (empty, units): (u32, u32)) -> Option<i32> {
+    fn inlet_of(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        rack: u32,
+        (empty, units): (u32, u32),
+    ) -> Option<i32> {
         let (front, back) = self.rack_air(campus, rack)?;
-        let round = if self.item(rack).is_some_and(|g| g.climate.blanked) {
-            RECIRC_SEALED
-        } else {
-            RECIRC_BASE + RECIRC_EMPTY * empty / units.max(1)
+        let gear = self.item(rack)?;
+        let closed = matches!(&gear.kind, Kind::Rack(part) if enclosed(registry, part));
+        let round = match (gear.climate.blanked, closed) {
+            (true, true) => RECIRC_SEALED,
+            (true, false) => RECIRC_OPEN_BLANKED,
+            (false, _) => {
+                let base = if closed { RECIRC_BASE } else { RECIRC_OPEN };
+                base + RECIRC_EMPTY * empty / units.max(1)
+            }
         };
         let (cold, hot) = (self.air_at(front), self.air_at(back));
         Some(cold + (hot - cold).max(0) * round as i32 / 100)
@@ -980,16 +1031,24 @@ impl Plant {
                     None => lines = false,
                 }
             }
+            let under_floor = !under.is_empty();
+            let (delivers, shares) = if super::is_room_unit(unit.role) {
+                self.air_shares(registry, campus, tile, &under)
+                    .into_iter()
+                    .map(|s| (s.tile, (s.weight, s.percent, s.away)))
+                    .unzip()
+            } else if under.is_empty() {
+                (around.clone(), Vec::new())
+            } else {
+                (under, Vec::new())
+            };
             workers.push(Worker {
                 id,
                 role: unit.role,
                 set,
-                under_floor: !under.is_empty(),
-                delivers: if under.is_empty() {
-                    around.clone()
-                } else {
-                    under
-                },
+                under_floor,
+                delivers,
+                shares,
                 around,
                 most,
                 powered: flow.coolers.get(&id).is_some_and(|c| c.live)
@@ -1118,11 +1177,13 @@ impl Plant {
             .collect();
         // The tiles come in order, so each is found by searching.
         let index = |tile: Tile| tiles.binary_search(&tile).ok();
-        let racks: BTreeMap<Tile, Facing> = self
+        // Each rack's tile, with the way it faces and whether it is closed.
+        let racks: BTreeMap<Tile, (Facing, bool)> = self
             .gear()
-            .filter(|(_, g)| matches!(g.kind, Kind::Rack(_)))
-            .filter_map(|(_, g)| match g.place {
-                Place::Floor { tile, facing } => Some((tile, facing)),
+            .filter_map(|(_, g)| match (&g.kind, g.place) {
+                (Kind::Rack(part), Place::Floor { tile, facing }) => {
+                    Some((tile, (facing, enclosed(registry, part))))
+                }
                 _ => None,
             })
             .collect();
@@ -1143,7 +1204,7 @@ impl Plant {
                     continue;
                 }
                 let mut passes = through(registry, campus, edge, false);
-                for (rack, facing) in [tile, to]
+                for (rack, (facing, closed)) in [tile, to]
                     .into_iter()
                     .filter_map(|t| racks.get(&t).map(|&f| (t, f)))
                 {
@@ -1154,10 +1215,11 @@ impl Plant {
                     } else {
                         tile.1 == to.1
                     };
-                    passes = passes.min(if front_to_back {
-                        THROUGH_RACK
-                    } else {
-                        PAST_RACK
+                    passes = passes.min(match (front_to_back, closed) {
+                        (true, true) => THROUGH_RACK,
+                        (false, true) => PAST_RACK,
+                        (true, false) => THROUGH_FRAME,
+                        (false, false) => PAST_FRAME,
                     });
                 }
                 pairs.push((i, j, passes * 1000));
@@ -1210,8 +1272,25 @@ impl Plant {
                 let count = delivers.iter().flatten().count().max(1) as i64;
                 let most = worker.most * wanted / 100;
                 let mut moved = 0;
-                for &i in delivers.iter().flatten() {
-                    let q = if swaps {
+                // How much of a computer room unit each tile takes, by how
+                // near it is and how warm.
+                let pull = |i: usize, weight: u32| {
+                    i64::from(weight) * i64::from((air[i] - SHARE_FROM).max(500)) / 100
+                };
+                let pulls: i64 = delivers
+                    .iter()
+                    .zip(&worker.shares)
+                    .filter_map(|(i, &(weight, ..))| Some(pull((*i)?, weight)))
+                    .sum();
+                for (n, i) in delivers.iter().enumerate() {
+                    let Some(i) = *i else {
+                        continue;
+                    };
+                    let q = if let Some(&(weight, percent, _)) = worker.shares.get(n) {
+                        let room = i64::from((air[i] - COLDEST_SUPPLY).max(0)) * MASS;
+                        let part = most * 1000 * pull(i, weight) / pulls.max(1);
+                        part.min(room) * i64::from(percent) / 100
+                    } else if swaps {
                         // It swaps the air for what comes in from outside.
                         most * i64::from((air[i] - worker.supply).max(0)) / count
                     } else {
@@ -1257,7 +1336,7 @@ impl Plant {
                 let units = u32::from(self.rack_spec(registry, id).ok()?.units);
                 let used = filled.get(&id).copied().unwrap_or(0);
                 let empty = (units.saturating_sub(used), units);
-                Some((id, self.inlet_of(campus, id, empty)?))
+                Some((id, self.inlet_of(registry, campus, id, empty)?))
             })
             .collect();
         let felt: Vec<(u32, i32)> = flow

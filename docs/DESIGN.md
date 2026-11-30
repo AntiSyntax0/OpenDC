@@ -1585,6 +1585,27 @@ and is built once they are out.
 - **Old saves:** they keep loading. All equipment counts as just serviced, the
   new airflow rules apply at once, and the game opens paused with a notice.
 
+### Room cooling, ducts and cabinets as built (Claude's choices)
+
+- Only CRACs and CRAHs cool a whole room and take ducts. Fans, through-wall,
+  rooftop, wall coil and in-row units keep their reach of two tiles.
+- A CRAC in the same room as the racks needs no ducts: its raised floor or the
+  room itself carries the cold air, and the hot air finds its way back.
+- Curtains and containment panels stop a room unit's air, though they do not make
+  a new room. An aisle closed in needs perforated tiles (a cold aisle) or a vent.
+  In the unit's own room one vent is enough; another room needs supply and
+  return, and gets 40% with only one.
+- Ducts are two new kinds of overhead tray, and vents are lengths of duct, so
+  they are built, planned, copied and removed like trays. A unit is joined by a
+  duct over its tile. Ducts have no capacity limit.
+- The wall with a grille from the other option offered is in too: it lets a CRAC
+  or CRAH reach the next room without ducts.
+- A unit shares its work between the tiles it reaches by distance and warmth.
+- The eight cabinets are enclosed; the six open frames, the used one among them,
+  are not. An open frame lets 15 points more of its hot air round, and aisles
+  mix through and past it much more.
+- Mods' racks are open frames unless they say `enclosed = true`.
+
 ### Added to 0.4.0: selling from the inventory
 
 For 0.4.0, built after the two stages above, since resale depends on wear.

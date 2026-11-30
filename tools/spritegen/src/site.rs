@@ -86,6 +86,58 @@ pub fn tray(cable: Cable, overhead: bool, arm: Option<u8>) -> Drawing {
     canvas.finish()
 }
 
+/// How far above the other trays ducts hang.
+const DUCT_ABOVE: i32 = 7;
+const DUCT_THICK: i32 = 5;
+const DUCT_HALF: f32 = 0.13;
+
+/// A stretch of sheet metal duct with a stripe along it, blue for cold air
+/// and red for hot. `grille` hangs a vent under the middle of it.
+pub fn duct(hot: bool, grille: bool, arm: Option<u8>) -> Drawing {
+    let stripe = if hot { rgb(0xd05840) } else { rgb(0x4090d8) };
+    let metal = rgb(0xc4ccd0);
+    // Cold and hot run side by side.
+    let c: f32 = if hot { 0.7 } else { 0.3 };
+    let (low, high) = (c - DUCT_HALF, c + DUCT_HALF);
+    let footprint = match arm {
+        None => (low, high, low, high),
+        Some(0) => (high, 1.0, low, high),
+        Some(1) => (low, high, high, 1.0),
+        Some(2) => (0.0, low, low, high),
+        _ => (low, high, 0.0, low),
+    };
+    // A vent reaches lower than the duct.
+    let from = TRAY_UP + DUCT_ABOVE - if grille { 4 } else { 0 };
+    let to = TRAY_UP + DUCT_ABOVE + DUCT_THICK;
+    let mut canvas = Canvas::new();
+    canvas.extrude(footprint, from, to, |surface| match surface {
+        Surface::Top { u, v } => {
+            let across = match arm {
+                Some(1 | 3) => u - c,
+                _ => v - c,
+            };
+            Some(if grille {
+                let slat = (((u + v) * 16.0) as i32) % 2 == 0;
+                if slat { stripe } else { rgb(0x40484c) }
+            } else if across.abs() < 0.035 {
+                stripe
+            } else {
+                metal
+            })
+        }
+        Surface::Side { side, up, .. } => {
+            let light = if side == Side::Left { 82 } else { 64 };
+            let color = if grille && up < from + 4 {
+                stripe
+            } else {
+                metal
+            };
+            Some(shade(color, light))
+        }
+    });
+    canvas.finish()
+}
+
 /// Under-floor trays show faintly through the panels.
 fn faded(color: Rgba, edge: bool) -> Rgba {
     [color[0], color[1], color[2], if edge { 190 } else { 110 }]

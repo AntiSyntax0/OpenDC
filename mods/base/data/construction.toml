@@ -87,6 +87,63 @@ containment = true
 air_w_per_k = 4
 sprite = "base:sprite/aisle_panel"
 
+[[wall]]
+id = "vent_wall"
+name = "Wall with grille"
+description = "A wall with a transfer grille in it. A computer room unit's air gets through to the next room."
+price = 140
+build_minutes = 20
+door = false
+air_w_per_k = 300
+passes_air = true
+sprite = "base:sprite/vent_wall"
+
+[[tray]]
+id = "cold_duct"
+name = "Cold air duct"
+description = "Carries cold air from a computer room unit under it to supply vents."
+price = 90
+build_minutes = 8
+carries = "cold_duct"
+mount = "overhead"
+capacity = 1
+sprite = "base:sprite/tray_cold_duct"
+
+[[tray]]
+id = "supply_vent"
+name = "Supply vent"
+description = "A length of cold duct that blows into the room below."
+price = 160
+build_minutes = 10
+carries = "cold_duct"
+mount = "overhead"
+capacity = 1
+vent = true
+sprite = "base:sprite/tray_supply_vent"
+
+[[tray]]
+id = "hot_duct"
+name = "Hot return duct"
+description = "Carries hot air back to a computer room unit under it from return vents."
+price = 90
+build_minutes = 8
+carries = "hot_duct"
+mount = "overhead"
+capacity = 1
+sprite = "base:sprite/tray_hot_duct"
+
+[[tray]]
+id = "return_vent"
+name = "Return vent"
+description = "A length of hot duct that draws air out of the room or aisle below."
+price = 160
+build_minutes = 10
+carries = "hot_duct"
+mount = "overhead"
+capacity = 1
+vent = true
+sprite = "base:sprite/tray_return_vent"
+
 [[tray]]
 id = "pipe_overhead"
 name = "Overhead pipe hanger"

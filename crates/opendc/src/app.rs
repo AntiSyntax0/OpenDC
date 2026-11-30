@@ -76,6 +76,9 @@ fn window_icon() -> Option<winit::window::Icon> {
 const FIRST_WITH_COOLING: u16 = 18;
 /// The first layout whose gear all wants looking after.
 const FIRST_WITH_UPKEEP: u16 = 22;
+/// The first layout in which a computer room unit cools its whole room, and
+/// open frames let hot air round.
+const FIRST_WITH_DUCTS: u16 = 23;
 
 struct Graphics {
     window: Arc<Window>,
@@ -789,8 +792,8 @@ impl App {
                 self.start_scripts();
                 if loaded.version < FIRST_WITH_COOLING {
                     self.meet_cooling();
-                } else if loaded.version < FIRST_WITH_UPKEEP {
-                    self.meet_upkeep();
+                } else if loaded.version < FIRST_WITH_DUCTS {
+                    self.meet_changes(loaded.version);
                 }
             }
             Err((error, text)) => {
@@ -810,12 +813,13 @@ impl App {
         Screen::Cooling.open(&mut self.ui);
     }
 
-    /// A company saved before cooling equipment wore opens paused, and is
-    /// told what is new.
-    fn meet_upkeep(&mut self) {
+    /// A company saved before cooling equipment wore, or before air got about
+    /// as it does now, opens paused and is told what is new.
+    fn meet_changes(&mut self, version: u16) {
         self.clock
             .set_speed(&self.registry, Speed::Paused, Instant::now());
-        self.hud.cooling.new_upkeep = true;
+        self.hud.cooling.new_upkeep = version < FIRST_WITH_UPKEEP;
+        self.hud.cooling.new_airflow = true;
         Screen::Cooling.open(&mut self.ui);
     }
 

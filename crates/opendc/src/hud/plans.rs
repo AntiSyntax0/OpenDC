@@ -573,6 +573,8 @@ fn describe(strings: &Strings, world: &World<'_>, shown: &GameState, change: &Pl
                 TrayCarries::Power => "ui.plans.item.no_power_tray",
                 TrayCarries::Data => "ui.plans.item.no_data_tray",
                 TrayCarries::Pipe => "ui.plans.item.no_pipe_tray",
+                TrayCarries::ColdDuct => "ui.plans.item.no_cold_duct",
+                TrayCarries::HotDuct => "ui.plans.item.no_hot_duct",
             };
             built("ui.plans.item.tray", take, what)
         }

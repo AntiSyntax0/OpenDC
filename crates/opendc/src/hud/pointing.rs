@@ -203,17 +203,23 @@ fn overhead_tray(world: &World<'_>, point: (f32, f32)) -> Option<Tile> {
         return None;
     }
     let tile = tile_at(point);
-    [TrayCarries::Power, TrayCarries::Data, TrayCarries::Pipe]
-        .into_iter()
-        .any(|carries| {
-            let slot = TraySlot {
-                tile,
-                mount: TrayMount::Overhead,
-                carries,
-            };
-            world.game.campus().tray(slot).is_some()
-        })
-        .then_some(tile)
+    [
+        TrayCarries::Power,
+        TrayCarries::Data,
+        TrayCarries::Pipe,
+        TrayCarries::ColdDuct,
+        TrayCarries::HotDuct,
+    ]
+    .into_iter()
+    .any(|carries| {
+        let slot = TraySlot {
+            tile,
+            mount: TrayMount::Overhead,
+            carries,
+        };
+        world.game.campus().tray(slot).is_some()
+    })
+    .then_some(tile)
 }
 
 /// The rack drawn at the pointer. The nearest to the viewer wins, so the

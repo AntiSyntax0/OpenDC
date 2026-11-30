@@ -71,6 +71,12 @@ fn wall_drawings() -> Vec<(String, Drawing)> {
                     format!("{mesh}_{axis_name}_{height_name}"),
                     walls::mesh(axis, height, door),
                 ));
+                if !door {
+                    list.push((
+                        format!("vent_wall_{axis_name}_{height_name}"),
+                        walls::grille(axis, height),
+                    ));
+                }
                 // A curtain is walked through, and panels are not.
                 let closed = if door { "curtain" } else { "aisle_panel" };
                 list.push((
@@ -188,6 +194,20 @@ fn site_drawings() -> Vec<(String, Drawing)> {
             format!("bundle_pipe_overhead_arm_{arm}"),
             site::bundle(Cable::Pipe, true, Some(arm)),
         ));
+    }
+    for (hot, duct, vent) in [
+        (false, "cold_duct", "supply_vent"),
+        (true, "hot_duct", "return_vent"),
+    ] {
+        for (name, grille) in [(duct, false), (vent, true)] {
+            list.push((format!("tray_{name}_hub"), site::duct(hot, grille, None)));
+            for arm in 0..4 {
+                list.push((
+                    format!("tray_{name}_arm_{arm}"),
+                    site::duct(hot, false, Some(arm)),
+                ));
+            }
+        }
     }
     for (cable, cable_name) in [(Cable::Power, "power"), (Cable::Data, "data")] {
         for (overhead, mount) in [(true, "overhead"), (false, "underfloor")] {

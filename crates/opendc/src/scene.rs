@@ -361,7 +361,14 @@ impl Painter<'_> {
         } else {
             TrayMount::Underfloor
         };
-        for carries in [TrayCarries::Power, TrayCarries::Pipe, TrayCarries::Data] {
+        // Ducts hang above the rest, so they come last.
+        for carries in [
+            TrayCarries::Power,
+            TrayCarries::Pipe,
+            TrayCarries::Data,
+            TrayCarries::ColdDuct,
+            TrayCarries::HotDuct,
+        ] {
             let slot = TraySlot {
                 tile,
                 mount,

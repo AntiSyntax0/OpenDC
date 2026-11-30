@@ -8,6 +8,7 @@ mod care;
 mod chain;
 mod cooling;
 mod drives;
+mod ducts;
 mod edit;
 mod fuel;
 mod health;
@@ -57,6 +58,7 @@ pub use cooling::{
 };
 pub(crate) use drives::delivered as delivered_drive;
 pub use drives::{DriveWear, WORN_OUT_PPM};
+pub use ducts::{ONE_SIDED_PERCENT, Vents, is_room_unit};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};
 pub use health::{Component, FAN_PRICE, Failing, Health, management_of, management_port, psus_of};

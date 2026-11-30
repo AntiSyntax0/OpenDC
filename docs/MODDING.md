@@ -204,10 +204,10 @@ basis points (hundredths of a percent).
 | `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?`, `technician_cooling?` and `engineer_cooling?` (cooling waiting in the store at those cooling levels: each a `part`, a `length_m?` and a `count?`) |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `pull_overs?` (one-tile-wide rectangles beside a road, where trucks stop), `plot` (a rectangle), `building?` |
 | `flooring` | `price`, `raised`, `perforated?` (a raised floor tile that lets the air of a CRAC unit up), `build_minutes`, `sprite` |
-| `wall` | `price`, `door`, `cage?` (a fence: floor closed in with one can be rented as a private cage), `containment?` (closes off an aisle without making a new room), `air_w_per_k?` (how much heat passes it; walls and doors have their usual figures), `build_minutes`, `sprite` (a name prefix) |
-| `tray` | `price`, `carries` (`power`, `data`, `pipe`), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
+| `wall` | `price`, `door`, `cage?` (a fence: floor closed in with one can be rented as a private cage), `containment?` (closes off an aisle without making a new room), `passes_air?` (a grille, which the air of a CRAC or CRAH gets through), `air_w_per_k?` (how much heat passes it; walls and doors have their usual figures), `build_minutes`, `sprite` (a name prefix) |
+| `tray` | `price`, `carries` (`power`, `data`, `pipe`, `cold_duct`, `hot_duct`), `vent?` (a length of duct that is a vent), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
 | `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
-| `rack` | `units`, `side_slots?`, `store_units`, `sprite` (a name prefix) |
+| `rack` | `units`, `side_slots?`, `enclosed?` (a cabinet; without it an open frame, which lets hot air round), `store_units`, `sprite` (a name prefix) |
 | `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`) |
 | `pdu` | `regions`, `amps`, `poles`, `c13_outlets?`, `c19_outlets?`, `rack_units` (0 hangs in a side slot), `battery_wh?` (makes it a rack UPS) |
 | `panel` | `regions`, `main_amps`, `slots` (pole spaces), `store_units` |

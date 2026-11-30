@@ -59,7 +59,7 @@ choice! {
 }
 choice! {
     /// What a cable tray holds. Power and data cables are kept apart.
-    pub enum TrayCarries { Power, Data, Pipe, }
+    pub enum TrayCarries { Power, Data, Pipe, ColdDuct, HotDuct, }
 }
 choice! { pub enum TrayMount { Overhead, Underfloor, } }
 choice! {
@@ -397,6 +397,10 @@ spec! {
         /// Places beside the rails for power strips that take no rack units.
         #[serde(default)]
         pub side_slots: u8,
+        /// A cabinet, closed at the sides, which keeps the hot air behind it
+        /// from coming round to the front. An open frame lets much of it by.
+        #[serde(default)]
+        pub enclosed: bool,
         /// Room taken in the store.
         pub store_units: u16,
         /// The start of four sprite names, which end in `_0` to `_3` for the
@@ -873,6 +877,9 @@ spec! {
         /// two sides. Left out, a solid wall lets almost none past.
         #[serde(default)]
         pub air_w_per_k: Option<u16>,
+        /// A grille: the air of a room's cooling units gets through it.
+        #[serde(default)]
+        pub passes_air: bool,
         /// The start of four sprite names, which end in `_x_full`, `_y_full`,
         /// `_x_low` and `_y_low`.
         pub sprite: Id,
@@ -889,6 +896,10 @@ spec! {
         pub mount: TrayMount,
         /// The number of cables that fit.
         pub capacity: u16,
+        /// A duct with a vent in it, which lets air out of a cold duct or
+        /// into a hot one.
+        #[serde(default)]
+        pub vent: bool,
         /// The start of five sprite names, which end in `_hub` and `_arm_0` to
         /// `_arm_3`. Arm 0 points toward +x as the view is rotated, then +y, -x
         /// and -y.

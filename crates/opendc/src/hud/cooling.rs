@@ -24,7 +24,7 @@ use crate::locale::{self, temperature, temperature_rise};
 use crate::scene::Mark;
 use crate::strings::Strings;
 use crate::tools::Tool;
-use opendc_sim::plant::{RunMode, may_stand_by};
+use opendc_sim::plant::{ONE_SIDED_PERCENT, RunMode, is_room_unit, may_stand_by};
 
 const BUTTON: i32 = 16;
 const LIST_WIDTH: i32 = 300;
@@ -73,6 +73,8 @@ pub struct CoolingState {
     pub arrived: Option<String>,
     /// Whether to tell a game saved before gear wore what is new.
     pub new_upkeep: bool,
+    /// Whether to say what is new about how air gets about.
+    pub new_airflow: bool,
 }
 
 impl CoolingState {
@@ -339,16 +341,22 @@ impl Hud {
                 self.cooling.arrived = None;
             }
         }
-        if self.cooling.new_upkeep {
-            let text = self.strings.get("ui.upkeep.new_text");
-            for line in pass.font().wrap(&text, area.w - 4) {
-                pass.text(area.x + 2, top, &line, theme::HEADING);
-                top += Font::LINE;
+        let news = [
+            (self.cooling.new_upkeep, "ui.upkeep.new_text"),
+            (self.cooling.new_airflow, "ui.cooling.new_airflow"),
+        ];
+        if news.iter().any(|&(new, _)| new) {
+            for (_, key) in news.into_iter().filter(|&(new, _)| new) {
+                for line in pass.font().wrap(&self.strings.get(key), area.w - 4) {
+                    pass.text(area.x + 2, top, &line, theme::HEADING);
+                    top += Font::LINE;
+                }
             }
             let rect = Rect::new(area.x, top + 1, 80, BUTTON);
             let text = self.strings.get("ui.upkeep.new_close");
             if pass.button(WidgetId("cooling.got_it", 0), rect, &text, false, "") {
                 self.cooling.new_upkeep = false;
+                self.cooling.new_airflow = false;
             }
             top += BUTTON + 4;
         }
@@ -495,6 +503,29 @@ impl Hud {
             if unit.role.moves_air() {
                 let text = strings.with("ui.cooling.senses", &temperature(gear.climate.inlet));
                 column.text(pass, &text, theme::TEXT);
+            }
+        }
+        if gear.installed
+            && is_room_unit(unit.role)
+            && let Some(tile) = plant.tile_of(id)
+        {
+            let vents = plant.duct_vents(registry, game.campus(), tile);
+            let key = if vents.supply.is_empty() && vents.returns.is_empty() {
+                "ui.cooling.reach_room"
+            } else {
+                "ui.cooling.reach_ducts"
+            };
+            let counts = [vents.supply.len(), vents.returns.len()].map(|n| n.to_string());
+            let text = fill(strings, key, &[&counts[0], &counts[1]]);
+            for line in pass.font().wrap(&text, area.w) {
+                column.text(pass, &line, theme::TEXT_SOFT);
+            }
+            if vents.one_sided > 0 {
+                let percent = ONE_SIDED_PERCENT.to_string();
+                let text = strings.with("ui.cooling.one_sided", &percent);
+                for line in pass.font().wrap(&text, area.w) {
+                    column.text(pass, &line, theme::WARNING);
+                }
             }
         }
         column.gap();
@@ -1009,6 +1040,14 @@ impl Hud {
         if let Some(inlet) = plant.rack_inlet(registry, game.campus(), id) {
             let text = strings.with("ui.cooling.rack_inlet", &temperature(inlet));
             column.text(pass, &text, theme::TEXT);
+        }
+        let framed = matches!(&gear.kind, Kind::Rack(part)
+            if registry.rack.get(part).is_some_and(|r| !r.spec.item.enclosed));
+        if framed {
+            let text = strings.get("ui.cooling.open_frame");
+            for line in pass.font().wrap(&text, area.w) {
+                column.text(pass, &line, theme::TEXT_SOFT);
+            }
         }
         column.gap();
         column.text(

@@ -34,6 +34,15 @@ pub fn wall(axis: Axis, height: i32, door: bool) -> Drawing {
 
 /// A wall in colors of its own, as the example mod uses.
 pub fn painted(axis: Axis, height: i32, door: bool, paint: Paint) -> Drawing {
+    built(axis, height, door, false, paint)
+}
+
+/// A block wall with a transfer grille in it.
+pub fn grille(axis: Axis, height: i32) -> Drawing {
+    built(axis, height, false, true, BLOCK)
+}
+
+fn built(axis: Axis, height: i32, door: bool, grille: bool, paint: Paint) -> Drawing {
     let span = (-HALF, 1.0 + HALF);
     let thin = (-HALF, HALF);
     let (footprint, long_side) = match axis {
@@ -71,6 +80,20 @@ pub fn painted(axis: Axis, height: i32, door: bool, paint: Paint) -> Drawing {
                             }
                         } else {
                             rgb(0x5c5850)
+                        }
+                    } else if grille
+                        && side == long_side
+                        && height == FULL_HEIGHT
+                        && (0.2..0.8).contains(&along)
+                        && (22..42).contains(&up)
+                    {
+                        let frame = !(0.24..0.76).contains(&along) || !(24..40).contains(&up);
+                        if frame {
+                            rgb(0x7c8488)
+                        } else if up % 3 == 0 {
+                            rgb(0xc8d0d4)
+                        } else {
+                            rgb(0x3c4448)
                         }
                     } else if up < 3 {
                         rgb(0x8c8474)

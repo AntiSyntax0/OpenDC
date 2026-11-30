@@ -179,6 +179,7 @@ pub enum Event {
     AirTooDamp,
     CoolerBroke,
     UpkeepArrives,
+    AirflowChanges,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {

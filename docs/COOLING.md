@@ -15,12 +15,15 @@ have not been checked against references.
 | Between two tiles | W/K |
 |---|---|
 | Nothing in the way | 500 |
-| Past a rack, along its sides | 120 |
-| Through a rack, front to back | 40 |
+| Past a cabinet, along its sides | 120 |
+| Through a cabinet, front to back | 40 |
+| Past an open frame, along its sides | 300 |
+| Through an open frame, front to back | 200 |
 | A door | 100 |
 | A curtain (containment) | 25 |
 | A containment panel | 4 |
 | A wall | 4 |
+| A wall with a grille | 300 |
 
 - Out of the building: 60 W/K through a missing wall, 8 through a door, 2 through
   a wall, and 0.6 through the roof over each tile.
@@ -32,8 +35,17 @@ have not been checked against references.
 ## What a machine takes in
 
 A rack takes air from the tile in front of it. Some of the hot air behind comes
-round: 5% of the difference with a full rack, up to 40% with an empty one, and
-3% with **blanking panels** fitted ($8 for each empty rack unit).
+round, as a share of the difference between the two:
+
+| | Cabinet | Open frame |
+|---|---|---|
+| Full | 5% | 20% |
+| Empty | 40% | 55% |
+| With **blanking panels** ($8 for each empty rack unit) | 3% | 18% |
+
+**Cabinets** are closed at the sides, so hot and cold aisles and containment pay
+off with them. **Open frames** mix the air. They do well enough with a light load
+or in a cold room.
 
 | Intake above | What happens |
 |---|---|
@@ -84,7 +96,10 @@ in-row coolers and rear doors [after them](#liquid-and-close-cooling).
 
 - A unit starts to work above the temperature its room is set to and works flat
   out 3 °C above that. A fan starts 1 °C sooner.
-- A unit takes heat from the tiles up to two steps away with no wall in between.
+- A fan, and any unit but a CRAC or CRAH, takes heat from the tiles up to two
+  steps away with no wall in between.
+- A **CRAC** or **CRAH** unit cools its whole walled room, and past a curtain or
+  panel only by a [vent](#ducts-and-vents). See below.
 - A CRAC unit on a raised floor blows through the **perforated tiles** that share
   the space under the floor with it, wherever they are. The space is open under
   curtains and panels but not under walls or doors.
@@ -100,6 +115,36 @@ in-row coolers and rear doors [after them](#liquid-and-close-cooling).
   rating.
 - A rooftop unit gives less than a roof condenser and coil of its price. It is
   meant to: a system built from parts pays off.
+
+### How far a room unit reaches
+
+- A CRAC or CRAH with no raised floor reaches every tile of its room that air can
+  walk to: nothing with a wall, curtain or panel across it. A **wall with a
+  grille** lets it through, and counts as three tiles of the way.
+- What it takes off is shared out between those tiles. A tile's share falls
+  with its distance (in proportion to 1 / (3 + tiles)), so far corners lag, and
+  grows with how warm it is above 14 °C, so a hot spot gets more.
+- It works as hard as the air it reaches asks, near tiles counting for the most.
+  Air that it gets to only through a grille or a duct is looked at by itself, so
+  that a cool room round the unit does not hide a hot one next door.
+
+### Ducts and vents
+
+- **Cold ducts** with **supply vents**, and **hot ducts** with **return vents**,
+  hang overhead. A finished duct that runs over a unit's tile joins that unit to
+  every vent on it. Ducts touching tile to tile are one duct, and cross walls.
+- Round each vent the unit reaches as it does round itself, but no further than
+  walls, curtains and panels allow.
+- A room other than the unit's own needs **both** a supply and a return that
+  reach the same unit. With only one sort it gets 40% of the good.
+- In the unit's own room, such as a hot aisle closed in with panels, one vent is
+  enough: the rest of the way the air goes through the room.
+- At the Technician level of cooling you place vents and the ducts run
+  themselves, at the price of the ducts. A vent goes to the same unit as the
+  other sort of vent in its room, or else to the nearest. Engineer and Expert
+  lay every length.
+- Ducts do not wear, and the game leaves out their size, their pressure and any
+  extra fan power.
 
 ### Room settings
 

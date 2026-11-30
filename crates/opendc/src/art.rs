@@ -326,7 +326,8 @@ impl Sprites {
         let kind = match carries {
             TrayCarries::Data => 0,
             TrayCarries::Power => 1,
-            TrayCarries::Pipe => 2,
+            // Nothing lies in a duct.
+            TrayCarries::Pipe | TrayCarries::ColdDuct | TrayCarries::HotDuct => 2,
         };
         self.bundles[kind][usize::from(!overhead)]
     }

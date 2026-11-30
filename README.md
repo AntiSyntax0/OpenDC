@@ -259,9 +259,16 @@ the **Cooling** window.
   themselves; otherwise lay **pipe hangers** from the coil to an outside wall.
   The same goes for water pipes. A unit in the yard is fed along the power
   trays to an outside wall.
+- **CRAC** and CRAH units cool their whole walled room, the nearest tiles first,
+  and no other. **Cold ducts** with supply vents and **hot ducts** with return
+  vents take their air further: another room wants both. A **wall with a
+  grille** lets their air through too. At the Technician level of cooling you
+  place the vents and the ducts run themselves.
 - Face racks into **cold and hot aisles**, close empty rack spaces with
   **blanking panels**, close off aisles with **curtains** or **panels**, or have
-  a CRAC blow through **perforated tiles** in a raised floor.
+  a CRAC blow through **perforated tiles** in a raised floor. This pays off with
+  **cabinets**: **open frames** let much of their hot air back to the front. An
+  aisle you close in wants a vent or perforated tiles of its own.
 - Each walled room is held at a temperature and humidity. Technician is
   automatic; Engineer picks cold, colder or coldest; Expert may also set the
   figures. Colder leaves more margin and costs more power.
@@ -294,7 +301,8 @@ the **Cooling** window.
 
 The figures and what they leave out are in [the cooling values](docs/COOLING.md).
 `--commands docs/examples/water.toml` shows a chilled water loop, and
-`docs/examples/liquid.toml` a manifold, a rear door and an in-row cooler.
+`docs/examples/liquid.toml` a manifold, a rear door and an in-row cooler, and
+`docs/examples/ducts.toml` ducts into a second room.
 
 ### Servers that go wrong: IPMI and hot-swap
 

@@ -611,6 +611,7 @@ impl GameState {
             if self.level_of(Skill::Cooling) == Complexity::Technician {
                 self.auto_lines(registry);
                 self.auto_pipes(registry);
+                self.auto_ducts(registry);
             }
             if self.level_of(Skill::Cabling) == Complexity::Technician {
                 self.auto_cable(registry);
@@ -660,6 +661,12 @@ impl GameState {
     pub(crate) fn give_old_save_upkeep(&mut self) {
         self.plant.freshen_gear(self.tick);
         self.business.tell(self.date, "", "", Event::UpkeepArrives);
+    }
+
+    /// For a game saved before computer room units cooled whole rooms, ducts
+    /// came and open frames let hot air by.
+    pub(crate) fn give_old_save_airflow(&mut self) {
+        self.business.tell(self.date, "", "", Event::AirflowChanges);
     }
 
     /// For a game saved before drives had any wear.

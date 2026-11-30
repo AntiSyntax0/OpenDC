@@ -1958,6 +1958,7 @@ fn maintenance_and_spare_units_have_all_of_their_text() {
     let see_all = |h: &mut Harness| {
         Screen::Cooling.open(&mut h.ui);
         h.hud.cooling.new_upkeep = true;
+        h.hud.cooling.new_airflow = true;
         for &unit in &units {
             h.hud.cooling.show_unit(unit);
             h.pass(Event::Idle, 0);
@@ -2041,5 +2042,48 @@ fn maintenance_and_spare_units_have_all_of_their_text() {
     ] {
         h.hud.strings.get(key);
     }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn ducts_and_open_frames_have_all_of_their_text() {
+    use opendc_sim::plant::{Plant, is_room_unit};
+
+    let mut h = built(include_str!("../../../../docs/examples/ducts.toml"), 3000);
+    let game = h.clock.game();
+    let units: Vec<u32> = game
+        .plant()
+        .gear()
+        .filter(|(_, g)| Plant::cooler_of(&h.registry, g).is_some_and(|u| is_room_unit(u.role)))
+        .map(|(n, _)| n)
+        .collect();
+    // The technician has joined both vents to the same unit.
+    let ducted = units.iter().any(|&unit| {
+        let tile = game.plant().tile_of(unit).unwrap();
+        let vents = game.plant().duct_vents(&h.registry, game.campus(), tile);
+        !vents.supply.is_empty() && !vents.returns.is_empty() && vents.one_sided == 0
+    });
+    assert!(ducted);
+    // No other unit has been given half of the run on the way past.
+    assert!(units.iter().all(|&unit| {
+        let tile = game.plant().tile_of(unit).unwrap();
+        let vents = game.plant().duct_vents(&h.registry, game.campus(), tile);
+        vents.one_sided == 0
+    }));
+    Screen::Cooling.open(&mut h.ui);
+    for &unit in &units {
+        h.hud.cooling.show_unit(unit);
+        h.pass(Event::Idle, 0);
+    }
+    for screen in [Screen::Business, Screen::Build] {
+        screen.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    // The racks of the liquid example: an open frame and a cabinet.
+    let mut h = built(include_str!("../../../../docs/examples/liquid.toml"), 3000);
+    Screen::Cooling.open(&mut h.ui);
+    h.hud.cooling.tab = super::cooling::Tab::Racks;
+    h.pass(Event::Idle, 0);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }

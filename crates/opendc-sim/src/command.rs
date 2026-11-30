@@ -823,10 +823,12 @@ impl GameState {
                     | Command::Move { .. }
                     | Command::SetComplexity { .. }
                     | Command::SetLevel { .. }
+                    | Command::LayTrays { .. }
             )
         {
             self.auto_lines(registry);
             self.auto_pipes(registry);
+            self.auto_ducts(registry);
         }
         if self.level_of(Skill::Cabling) != Complexity::Technician {
             return;
@@ -922,6 +924,30 @@ impl GameState {
                 }
             }
             if !joined {
+                return;
+            }
+        }
+    }
+
+    /// Runs ducts to the vents that have none, as the technician level of
+    /// cooling does, as far as there is money for them.
+    pub(crate) fn auto_ducts(&mut self, registry: &Registry) {
+        // Each duct run may be what the next one joins.
+        for _ in 0..64 {
+            let mut run = false;
+            for (kind, tiles) in self.plant.plan_ducts(registry, &self.campus) {
+                let mut campus = self.campus.clone();
+                if let Ok(cost) = campus.lay_trays(registry, &tiles, &kind)
+                    && self.company.can_pay(cost)
+                {
+                    self.campus = campus;
+                    self.company.cash = self.company.cash.minus(cost);
+                    self.business.record_upkeep(cost);
+                    run = true;
+                    break;
+                }
+            }
+            if !run {
                 return;
             }
         }

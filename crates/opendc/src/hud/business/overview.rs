@@ -70,6 +70,7 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::FanFailed => ("fan_failed", theme::WARNING),
         Event::PartReplaced => ("part_replaced", theme::MONEY),
         Event::HardwareArrives => ("hardware_arrives", theme::HEADING),
+        Event::AirflowChanges => ("airflow_changes", theme::HEADING),
         Event::HeatWaveForecast => ("heat_wave_forecast", theme::WARNING),
         Event::HeatWaveBegins => ("heat_wave_begins", theme::WARNING),
         Event::HeatWaveEnds => ("heat_wave_ends", theme::TEXT),

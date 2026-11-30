@@ -1,6 +1,7 @@
 //! The build window: what to build, or take away.
 
 use opendc_data::Registry;
+use opendc_data::defs::TrayCarries;
 use opendc_sim::Money;
 use opendc_sim::campus::Caller;
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -178,6 +179,13 @@ impl Hud {
                     }
                     Tool::Wall(_) => "ui.build.hint_wall",
                     Tool::Shelving(_) => "ui.build.hint_shelving",
+                    Tool::Tray(id)
+                        if world.registry.tray.get(id).is_some_and(|t| {
+                            matches!(t.spec.carries, TrayCarries::ColdDuct | TrayCarries::HotDuct)
+                        }) =>
+                    {
+                        "ui.build.hint_duct"
+                    }
                     _ => "ui.build.hint_tray",
                 };
                 wrapped(pass, about, &strings.get(hint), theme::HEADING, &mut rows);

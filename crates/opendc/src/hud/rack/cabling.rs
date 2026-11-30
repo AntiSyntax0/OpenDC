@@ -269,7 +269,11 @@ pub fn route_trouble(
     let key = match (carries, problem) {
         (TrayCarries::Data, RouteProblem::NoTray(_)) => "ui.route.no_data_tray",
         (TrayCarries::Power, RouteProblem::NoTray(_)) => "ui.route.no_power_tray",
-        (TrayCarries::Pipe, RouteProblem::NoTray(_)) => "ui.route.no_pipe_tray",
+        // No cable is routed through a duct.
+        (
+            TrayCarries::Pipe | TrayCarries::ColdDuct | TrayCarries::HotDuct,
+            RouteProblem::NoTray(_),
+        ) => "ui.route.no_pipe_tray",
         (_, RouteProblem::Gap(_)) => "ui.route.gap",
         (_, RouteProblem::Full(_)) => "ui.route.full",
     };

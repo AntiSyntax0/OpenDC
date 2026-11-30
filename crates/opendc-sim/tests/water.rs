@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use opendc_data::defs::Service;
+use opendc_data::defs::{Service, TrayCarries};
 use opendc_data::geom::{Axis, Edge};
 use opendc_sim::business::Event;
 use opendc_sim::plant::{
@@ -467,4 +467,128 @@ fn a_cracked_water_tank_uses_more_water() {
         water.tank_ml as i64 - water.drawn_ml as i64
     };
     assert_eq!(left(false) - left(true), 30 * WATER_LEAK_ML as i64);
+}
+
+/// The west end of the room, which `wall_off` makes a room of its own.
+fn west_end() -> Vec<(i32, i32)> {
+    (19..21)
+        .flat_map(|x| (29..37).map(move |y| (x, y)))
+        .collect()
+}
+
+fn wall_off(built: &mut Loop) {
+    built.world.apply(Command::BuildWalls {
+        edges: (29..37).map(|y| Edge::new(21, y, Axis::Y)).collect(),
+        kind: id("wall/block"),
+    });
+    built.world.settle();
+}
+
+/// How warm the west end is after an hour that it starts hot.
+fn west_after_an_hour(built: &Loop) -> i32 {
+    let mut game = built.world.game().clone();
+    for tile in west_end() {
+        game.plant_mut().set_air(tile, 40_000);
+    }
+    for _ in 0..60 {
+        game.step(&built.world.registry);
+    }
+    let tiles = west_end();
+    let sum: i32 = tiles.iter().map(|&t| game.plant().air_at(t)).sum();
+    sum / tiles.len() as i32
+}
+
+/// Lays a vent, for which a technician at once runs a duct, and pays for it.
+fn lay_vent(built: &mut Loop, kind: &str, tile: (i32, i32)) {
+    built.world.apply_any(Command::LayTrays {
+        tiles: vec![tile],
+        kind: id(&format!("tray/{kind}")),
+    });
+}
+
+fn duct_tiles(built: &Loop, carries: TrayCarries) -> usize {
+    let campus = built.world.game().campus();
+    campus
+        .trays()
+        .filter(|(slot, t)| slot.carries == carries && t.todo == 0)
+        .count()
+}
+
+#[test]
+fn another_room_is_cooled_through_ducts_and_best_through_both() {
+    let mut built = install(Complexity::Technician, &PACKAGED);
+    wall_off(&mut built);
+    let unducted = west_after_an_hour(&built);
+    lay_vent(&mut built, "supply_vent", (19, 32));
+    built.world.run(DAY);
+    // The technician ran a duct to the vent from a unit.
+    assert!(duct_tiles(&built, TrayCarries::ColdDuct) > 5);
+    assert_eq!(duct_tiles(&built, TrayCarries::HotDuct), 0);
+    let supplied = west_after_an_hour(&built);
+    let vents = |built: &Loop| {
+        let game = built.world.game();
+        built
+            .units
+            .clone()
+            .into_iter()
+            .fold((0, 0, 0), |sum, unit| {
+                let plant = game.plant();
+                let tile = plant.tile_of(unit).unwrap();
+                let found = plant.duct_vents(&built.world.registry, game.campus(), tile);
+                (
+                    sum.0 + found.supply.len(),
+                    sum.1 + found.returns.len(),
+                    sum.2 + found.one_sided,
+                )
+            })
+    };
+    assert_eq!(vents(&built), (1, 0, 1));
+    lay_vent(&mut built, "return_vent", (19, 33));
+    built.world.run(DAY);
+    assert!(duct_tiles(&built, TrayCarries::HotDuct) > 5);
+    // Both went to the same unit, so the room gets all the good of it.
+    assert_eq!(vents(&built), (1, 1, 0));
+    let both = west_after_an_hour(&built);
+    assert!(
+        unducted > supplied + 500 && supplied > both + 500,
+        "{unducted} {supplied} {both}"
+    );
+}
+
+#[test]
+fn by_hand_a_vent_has_no_duct_until_one_is_laid() {
+    let mut built = install(Complexity::Engineer, &PACKAGED);
+    built.world.lay("supply_vent", &[(19, 32)]);
+    built.world.run(DAY);
+    assert_eq!(duct_tiles(&built, TrayCarries::ColdDuct), 1);
+}
+
+#[test]
+fn a_grille_lets_a_units_air_into_the_next_room() {
+    let mut built = install(Complexity::Technician, &PACKAGED);
+    wall_off(&mut built);
+    let walled = west_after_an_hour(&built);
+    built.world.apply(Command::BuildWalls {
+        edges: vec![Edge::new(21, 32, Axis::Y)],
+        kind: id("wall/vent_wall"),
+    });
+    built.world.settle();
+    let grilled = west_after_an_hour(&built);
+    assert!(walled > grilled + 500, "{walled} {grilled}");
+}
+
+#[test]
+fn a_contained_aisle_needs_a_vent() {
+    let mut built = install(Complexity::Technician, &PACKAGED);
+    built.world.apply(Command::BuildWalls {
+        edges: (29..37).map(|y| Edge::new(21, y, Axis::Y)).collect(),
+        kind: id("wall/aisle_panel"),
+    });
+    built.world.settle();
+    let closed = west_after_an_hour(&built);
+    // It is in the same room, so one return is all it takes.
+    lay_vent(&mut built, "return_vent", (19, 32));
+    built.world.run(DAY);
+    let vented = west_after_an_hour(&built);
+    assert!(closed > vented + 2_000, "{closed} {vented}");
 }

@@ -27,7 +27,7 @@ use crate::{GameState, Money};
 
 const MARK: &[u8; 8] = b"OPENDCSV";
 /// Raised whenever the layout of a save changes.
-pub const SAVE_VERSION: u16 = 22;
+pub const SAVE_VERSION: u16 = 23;
 /// The oldest layout that can still be read: that of OpenDC 0.1.
 pub const OLDEST_SAVE_VERSION: u16 = 2;
 /// The first layout that names its fields.
@@ -242,5 +242,9 @@ fn bring_up_to_date(registry: &Registry, version: u16, game: &mut GameState) {
     // Version 22 had cooling equipment wear, and tanks want checks.
     if version < 22 {
         game.give_old_save_upkeep();
+    }
+    // Version 23 changed how air gets about, and brought ducts.
+    if version < 23 {
+        game.give_old_save_airflow();
     }
 }

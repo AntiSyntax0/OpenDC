@@ -452,3 +452,30 @@ fn a_colder_room_costs_more_to_hold() {
     }
     assert!(drawn[1] > drawn[0], "{drawn:?}");
 }
+
+#[test]
+fn an_open_frame_lets_more_hot_air_round_than_a_cabinet() {
+    let mut room = room("na");
+    let rack = room.rack;
+    let part = id("rack/open_42");
+    let behind = |room: &Room, registry: &opendc_data::Registry| {
+        let mut game = room.world.game().clone();
+        let (front, back) = game.plant().rack_air(game.campus(), rack).unwrap();
+        game.plant_mut().set_air(front, 20_000);
+        game.plant_mut().set_air(back, 40_000);
+        game.plant()
+            .rack_inlet(registry, game.campus(), rack)
+            .unwrap()
+    };
+    let mut closed = room.world.registry.clone();
+    closed.rack.get_mut(&part).unwrap().spec.item.enclosed = true;
+    let frame = behind(&room, &room.world.registry);
+    let cabinet = behind(&room, &closed);
+    assert!(frame > cabinet + 2_000, "{frame} {cabinet}");
+    // Blanking panels help either, and the cabinet more.
+    room.world
+        .apply(Command::SetBlanking { rack, fitted: true });
+    let frame_blanked = behind(&room, &room.world.registry);
+    assert!(frame_blanked < frame);
+    assert!(frame_blanked > behind(&room, &closed) + 2_000);
+}
