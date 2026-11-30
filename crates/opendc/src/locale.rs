@@ -330,6 +330,13 @@ pub fn temperature(milli: i32) -> String {
     format!("{} °{unit}", (milli + 500).div_euclid(1000))
 }
 
+/// The same without the unit's letter, where room is short.
+pub fn degrees(milli: i32) -> String {
+    let full = temperature(milli);
+    let number = full.split(' ').next().unwrap_or_default();
+    format!("{number}°")
+}
+
 /// A difference between two temperatures, to the degree.
 pub fn temperature_rise(milli: i32) -> String {
     let (milli, unit) = if imperial() {

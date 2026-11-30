@@ -115,6 +115,14 @@ stage. The answers behind it are in
 6. [x] A room unit cools its whole room; ducts and vents; enclosed racks
 7. [x] Selling what is in the inventory
 
+## 0.4.1
+
+Small additions, as test builds.
+
+1. [x] The temperature beside the pointer on the heat map, hourly Monitor graphs
+       with PUE, wall fans that leave humidity alone, and weather in the bottom
+       bar
+
 ## Later milestones
 
 - **M4:** Networking and software depth: VLANs, trunks, link aggregation,

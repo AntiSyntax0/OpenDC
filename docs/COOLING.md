@@ -71,6 +71,12 @@ far the **wet bulb** is below the air at 25 °C (6 °C in North America, 5 °C i
 Europe). It is the temperature a wet surface can cool to. The gap is smaller in
 cold air.
 
+### Warmer and colder days
+
+- Days differ from what is usual for the season by up to 4 °C: spells drift up
+  to 3 °C either way, taking a new course every 3 days, and each day is up to 1
+  °C off that. The weather bar's forecast for the next 3 days is what happens.
+
 ### Heat waves
 
 - Each year has one or two, in the warm months. A year's wave that would have
@@ -265,8 +271,8 @@ Each room has a humidity, worked out once an hour.
 - A building leaks: each hour a room goes 4% of the way to the humidity
   outdoors, which follows the month in each region. Winter air is dry in North
   America.
-- **Wall fans** bring the room quickly towards the outdoor humidity, and
-  **evaporative coolers** make it damp.
+- **Wall fans** move heat only. They leave the humidity alone.
+  **Evaporative coolers** make a room damp.
 - Any cold coil dries air above 45% a little.
 - **CRAC, CRAH and in-row units** hold the room at its set humidity, as far as
   their strength goes. **Humidifiers** raise it and **dehumidifiers** lower it,

@@ -53,9 +53,9 @@ pub(crate) use cooling::Conditions;
 pub(crate) use cooling::HeatNews;
 pub use cooling::derate;
 pub use cooling::{
-    AUTOMATIC, BLANKING_PRICE, FANS_FROM, GearClimate, HeatStage, OFF_FROM, RoomClimate,
-    RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, THROTTLE_FROM, UnitState, WARM_FROM,
-    outside_temperature, room_of, rooms,
+    AUTOMATIC, BLANKING_PRICE, COLDEST_MINUTE, FANS_FROM, GearClimate, HeatStage, OFF_FROM,
+    RoomClimate, RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, THROTTLE_FROM, UnitState,
+    WARM_FROM, WARMEST_MINUTE, outside_temperature, room_of, rooms,
 };
 pub(crate) use drives::delivered as delivered_drive;
 pub use drives::{DriveWear, WORN_OUT_PPM};

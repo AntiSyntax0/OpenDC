@@ -306,6 +306,10 @@ fn compressor_effort(set: i32) -> u32 {
     (100 + (AUTOMATIC.temperature - set) * 3 / 1000).clamp(70, 130) as u32
 }
 
+/// The times of day at which it is coldest and warmest outdoors.
+pub const COLDEST_MINUTE: u32 = 5 * 60;
+pub const WARMEST_MINUTE: u32 = 15 * 60;
+
 /// The temperature outside at a time of day, going by the monthly means and
 /// the swing between night and afternoon.
 pub fn outside_temperature(registry: &Registry, region: &Id, date: Date, minute: u32) -> i32 {

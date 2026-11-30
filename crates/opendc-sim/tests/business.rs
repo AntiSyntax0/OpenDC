@@ -807,3 +807,43 @@ fn each_day_remembers_what_it_used_and_whether_clients_were_served() {
     world.run(24 * 60);
     assert!(world.game().service_record().1 > 0);
 }
+
+#[test]
+fn the_hours_kept_add_up_to_the_days() {
+    let mut room = room("na");
+    let world = &mut room.world;
+    // Everything earned since the start, by the books.
+    let earned = |world: &World| {
+        let game = world.game();
+        let days = game.history().map(|d| d.ledger.net());
+        days.fold(game.business().today().net(), Money::plus)
+    };
+    let to_the_hour = 60 - world.game().tick() % 60;
+    world.run(to_the_hour);
+    let before = earned(world);
+    // Over two midnights.
+    world.run(2 * DAY);
+    let game = world.game();
+    let hours: Vec<_> = game.business().hours().copied().collect();
+    let sum = hours[hours.len() - 48..]
+        .iter()
+        .fold(Money::ZERO, |sum, h| sum.plus(h.net));
+    assert_eq!(sum, earned(world).minus(before));
+    assert!(sum != Money::ZERO);
+    let pue = hours.last().unwrap().pue.unwrap();
+    assert!((100..400).contains(&pue), "{pue}");
+    assert_eq!(hours.last().unwrap().cash, game.company().cash);
+}
+
+#[test]
+fn the_outlook_agrees_with_the_weather() {
+    let mut room = room("na");
+    let (low, high) = room.world.game().outlook(&room.world.registry, 1);
+    assert!(low < high);
+    // Tomorrow afternoon is as warm as forecast.
+    let tick = room.world.game().tick();
+    let to_three = DAY - tick % DAY + 15 * 60;
+    room.world.run(to_three);
+    let now = room.world.game().outside_temperature(&room.world.registry);
+    assert_eq!(now, high);
+}

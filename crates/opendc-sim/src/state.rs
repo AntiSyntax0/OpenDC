@@ -14,10 +14,10 @@ use crate::command::valid_name;
 use crate::grid::{Grid, NEW_QUIET_DAYS};
 use crate::moves::Moves;
 use crate::planning::Planning;
+use crate::plant::{COLDEST_MINUTE, Conditions, HeatNews, WARMEST_MINUTE, outside_temperature};
 use crate::plant::{
     CareNews, Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Job, Network, Plant, PowerFlow,
 };
-use crate::plant::{Conditions, HeatNews, outside_temperature};
 use crate::server::Shop;
 use crate::weather::{Weather, WeatherNews};
 use crate::{Complexity, Difficulty, Levels, Money, Rng, Skill, Terms};
@@ -484,14 +484,25 @@ impl GameState {
         }
     }
 
+    /// How cold and how warm it gets outdoors on a day so many from today,
+    /// in thousandths of a degree Celsius. The next few days are as good as
+    /// certain: heat waves are forecast before that.
+    pub fn outlook(&self, registry: &Registry, days_ahead: u16) -> (i32, i32) {
+        let date = (0..days_ahead).fold(self.date, |date, _| date.next());
+        let region = self.plant.region();
+        let day = self.day_number() + u64::from(days_ahead);
+        let at = |minute| {
+            let usual = outside_temperature(registry, region, date, minute);
+            usual + self.weather.above_usual(day, minute)
+        };
+        (at(COLDEST_MINUTE), at(WARMEST_MINUTE))
+    }
+
     /// The temperature outdoors now, in thousandths of a degree Celsius.
     pub fn outside_temperature(&self, registry: &Registry) -> i32 {
-        outside_temperature(
-            registry,
-            self.plant.region(),
-            self.date,
-            self.minute_of_day(),
-        ) + self.weather.extra(self.day_number())
+        let minute = self.minute_of_day();
+        let usual = outside_temperature(registry, self.plant.region(), self.date, minute);
+        usual + self.weather.above_usual(self.day_number(), minute)
     }
 
     fn tell_care(&mut self, registry: &Registry, news: Vec<CareNews>) {

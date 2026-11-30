@@ -479,3 +479,53 @@ fn an_open_frame_lets_more_hot_air_round_than_a_cabinet() {
     assert!(frame_blanked < frame);
     assert!(frame_blanked > behind(&room, &closed) + 2_000);
 }
+
+#[test]
+fn a_wall_fan_leaves_the_humidity_alone() {
+    let mut room = room_with(at_level(Complexity::Engineer));
+    room.world.part("cooling_unit/fan_large", 1);
+    room.world.lay("power_overhead", &run_of((22, 29), NORTH));
+    room.world.run(30 * DAY);
+    let fan = room.world.all("cooling_unit/fan_large")[0];
+    room.world.place(
+        fan,
+        Place::Wall {
+            tile: NORTH,
+            side: Facing::NegY,
+        },
+    );
+    room.world.settle();
+    // The same room before the fan has any power.
+    let registry = room.world.registry.clone();
+    let without = from_air(&room, 35_000);
+    let mut feed = LinkSpec::new(
+        End::Breaker {
+            panel: room.panel,
+            slot: 2,
+        },
+        End::Input { pdu: fan },
+        id("cable/feed"),
+    );
+    feed.breaker = Some(id("breaker/na_20a_1p"));
+    room.world.connect(vec![feed]);
+    room.world.settle();
+    let with = from_air(&room, 35_000);
+    // Hours pass in both, in damp air and then in dry.
+    for start in [900, 150] {
+        let damp_after = |mut game: opendc_sim::GameState| {
+            let campus = game.campus().clone();
+            game.plant_mut().set_damp(&campus, start);
+            let mut most_load = 0;
+            for _ in 0..180 {
+                game.step(&registry);
+                most_load = most_load.max(game.plant().item(fan).unwrap().climate.load);
+            }
+            (game.plant().damp_at((24, 32)), most_load)
+        };
+        let (still, idle) = damp_after(without.clone());
+        let (blown, load) = damp_after(with.clone());
+        assert_eq!(idle, 0);
+        assert!(load > 0);
+        assert_eq!(blown, still, "from {start}");
+    }
+}

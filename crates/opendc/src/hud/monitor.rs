@@ -1,10 +1,11 @@
 //! The monitor: how the company and the site are doing, on one screen.
 
-use opendc_sim::business::{ClientState, LEVEL_POINTS};
+use opendc_sim::business::{ClientState, HOURS_SHOWN, HourSummary, LEVEL_POINTS};
 use opendc_sim::plant::Kind;
 use opendc_sim::{DaySummary, Money};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
+use super::cooling::hundredths;
 use super::trouble::{self, Level};
 use super::words::fill;
 use super::{Hud, Screen, World, text_area, wrapped};
@@ -16,8 +17,6 @@ const TILE: i32 = 30;
 /// How wide each of the two columns of charts is.
 const CHARTS: i32 = 204;
 const SIDE: WidgetId = WidgetId("monitor.side", 0);
-/// The days a chart reaches back.
-const DAYS: usize = 90;
 /// Satisfaction at which clients are content, out of this.
 const SATISFIED: u32 = 1000;
 
@@ -96,7 +95,29 @@ fn uptime_panel(pass: &mut Pass<'_>, strings: &Strings, rect: Rect, record: (u64
     }
 }
 
-/// A chart of one figure a day, the newest at the right. The top of the chart
+/// How far above 1.00 the top of the PUE chart is at least, in hundredths.
+const PUE_CHART: i64 = 100;
+
+/// A PUE as it is charted: what is over 1.00, since no site does better.
+fn over_one(pue: Option<u32>) -> i64 {
+    pue.map_or(0, |p| i64::from(p.saturating_sub(100)))
+}
+
+/// For each hour shown, what the day ending with it netted. Bills are settled
+/// once a day, so single hours say little.
+fn day_by_hour(hours: &[HourSummary]) -> Vec<i64> {
+    let first = hours.len().saturating_sub(HOURS_SHOWN);
+    (first..hours.len())
+        .map(|end| {
+            let day = &hours[end.saturating_sub(23)..=end];
+            day.iter()
+                .fold(Money::ZERO, |sum, h| sum.plus(h.net))
+                .cents()
+        })
+        .collect()
+}
+
+/// A chart of one figure an hour, the newest at the right. The top of the chart
 /// is `full`, or the highest figure if that is more.
 fn chart(pass: &mut Pass<'_>, rect: Rect, title: &str, latest: &str, values: &[i64], full: i64) {
     pass.text(rect.x + 2, rect.y, title, theme::HEADING);
@@ -116,8 +137,9 @@ fn chart(pass: &mut Pass<'_>, rect: Rect, title: &str, latest: &str, values: &[i
         (above * i128::from(inner.h - 1) / span) as i32
     };
     let zero = inner.bottom() - 1 - height(0);
-    let step = (inner.w / DAYS as i32).max(1);
-    let first = inner.right() - step * values.len() as i32;
+    // The hours share the width between them, the newest at the right.
+    let at = |hour: usize| inner.x + inner.w * hour as i32 / HOURS_SHOWN as i32;
+    let first = HOURS_SHOWN.saturating_sub(values.len());
     for (i, &value) in values.iter().enumerate() {
         let y = inner.bottom() - 1 - height(value);
         let (top, bottom, color) = if value < 0 {
@@ -125,12 +147,8 @@ fn chart(pass: &mut Pass<'_>, rect: Rect, title: &str, latest: &str, values: &[i
         } else {
             (y, zero, theme::MONEY)
         };
-        let bar = Rect::new(
-            first + step * i as i32,
-            top,
-            (step - 1).max(1),
-            bottom - top + 1,
-        );
+        let (left, right) = (at(first + i), at(first + i + 1));
+        let bar = Rect::new(left, top, (right - left - 1).max(1), bottom - top + 1);
         pass.fill(bar, color);
     }
     pass.fill(Rect::new(inner.x, zero, inner.w, 1), theme::DARK);
@@ -200,47 +218,45 @@ impl Hud {
             pass.text(rect.x + 4, rect.y + 6 + Font::LINE, &value, color);
         }
 
-        // The charts.
+        // The charts, hour by hour.
         let top = area.y + TILE + 5;
         let each = (area.bottom() - top) / 3;
         let rect = |i: i32| Rect::new(area.x, top + each * i, CHARTS, each - 3);
-        let cash: Vec<i64> = history.iter().map(|d| d.closing_cash.cents()).collect();
-        let daily: Vec<i64> = history.iter().map(|d| d.ledger.net().cents()).collect();
-        let clients: Vec<i64> = history.iter().map(|d| d.clients.into()).collect();
+        let hours: Vec<HourSummary> = business.hours().copied().collect();
+        let shown = &hours[hours.len().saturating_sub(HOURS_SHOWN)..];
+        let cash: Vec<i64> = shown.iter().map(|h| h.cash.cents()).collect();
+        let daily = day_by_hour(&hours);
+        let pue: Vec<i64> = shown.iter().map(|h| over_one(h.pue)).collect();
         let last_money = |v: &[i64]| {
             v.last()
                 .map_or_else(|| "-".to_owned(), |&c| money(Money::from_cents(c)))
         };
-        let days = history.len().to_string();
-        for (i, key, latest, values) in [
-            (0, "chart_cash", last_money(&cash), &cash),
-            (1, "chart_net", last_money(&daily), &daily),
-            (
-                2,
-                "chart_clients",
-                clients
-                    .last()
-                    .map_or_else(|| "-".to_owned(), ToString::to_string),
-                &clients,
-            ),
+        let pue_latest = shown
+            .last()
+            .and_then(|h| h.pue)
+            .map_or_else(|| "-".to_owned(), hundredths);
+        for (i, key, latest, values, full) in [
+            (0, "chart_cash", last_money(&cash), &cash, 0),
+            (1, "chart_net", last_money(&daily), &daily, 0),
+            (2, "chart_pue", pue_latest, &pue, PUE_CHART),
         ] {
-            let title = strings.with(&format!("ui.monitor.{key}"), &days);
-            chart(pass, rect(i), &title, &latest, values, 0);
+            let title = strings.get(&format!("ui.monitor.{key}"));
+            chart(pass, rect(i), &title, &latest, values, full);
         }
 
         // The utilities, as shares of what they can carry.
         let beside = |i: i32| Rect::new(area.x + CHARTS + 4, top + each * i, CHARTS, each - 3);
-        let used: Vec<_> = history.iter().filter_map(|d| d.usage).collect();
-        let power_share: Vec<i64> = used.iter().map(|u| u.power_percent.into()).collect();
-        let net_share: Vec<i64> = used.iter().map(|u| u.internet_percent.into()).collect();
+        let power_share: Vec<i64> = shown.iter().map(|h| h.power_percent.into()).collect();
+        let net_share: Vec<i64> = shown.iter().map(|h| h.internet_percent.into()).collect();
         let latest = |text: Option<String>| text.unwrap_or_else(|| "-".to_owned());
         let power_latest = latest(
-            used.last()
-                .map(|u| format!("{} W, {}%", u.watts, u.power_percent)),
+            shown
+                .last()
+                .map(|h| format!("{} W, {}%", h.watts, h.power_percent)),
         );
-        let net_latest = latest(used.last().map(|u| {
-            let mbps = u32::try_from(u.internet_kbps.div_ceil(1000)).unwrap_or(u32::MAX);
-            format!("{}, {}%", bandwidth(mbps.into()), u.internet_percent)
+        let net_latest = latest(shown.last().map(|h| {
+            let mbps = u32::try_from(h.internet_kbps.div_ceil(1000)).unwrap_or(u32::MAX);
+            format!("{}, {}%", bandwidth(mbps.into()), h.internet_percent)
         }));
         for (i, key, latest, values) in [
             (0, "chart_power", power_latest, &power_share),
@@ -251,7 +267,7 @@ impl Hud {
         }
         uptime_panel(pass, strings, beside(2), game.service_record());
 
-        if history.is_empty() {
+        if hours.is_empty() {
             let text = strings.get("ui.monitor.no_history");
             pass.text(area.x + 8, top + Font::LINE + 8, &text, theme::TEXT_SOFT);
         }

@@ -1,10 +1,13 @@
-//! Heat waves. Each year brings one or two in the warm months. They are
-//! forecast a few days ahead, and are hot enough to catch out cooling that has
-//! nothing to spare. Temperatures are in thousandths of a degree Celsius.
+//! How each day differs from what is usual for the time of year: some are
+//! warmer and some colder. And heat waves: each year brings one or two in the
+//! warm months. They are forecast a few days ahead, and are hot enough to catch
+//! out cooling that has nothing to spare. Temperatures are in thousandths of a
+//! degree Celsius.
 
 use opendc_data::{Date, defs::Region};
 use serde::{Deserialize, Serialize};
 
+use crate::TICKS_PER_DAY;
 use crate::rng::Rng;
 
 /// How many days ahead a heat wave is forecast.
@@ -15,6 +18,25 @@ const LEAST_NOTICE: u64 = 6;
 const LEAST_EXTRA: i32 = 8_000;
 /// and less than this much more.
 const EXTRA_SPREAD: u32 = 4_001;
+/// A warm or cold spell drifts up to this far from the usual, with a new
+/// course every so many days,
+const SPELL: i32 = 3_000;
+const SPELL_DAYS: u64 = 3;
+/// and each day is up to this much off that course.
+const DAY_TO_DAY: i32 = 1_000;
+
+/// A figure from `-most` to `most` that is always the same for one seed, one
+/// number and one use. (The mixing is that of SplitMix64.)
+fn fixed(seed: u64, number: u64, use_: u64, most: i32) -> i32 {
+    let mut x = seed
+        .wrapping_add(number.wrapping_mul(0x9e37_79b9_7f4a_7c15))
+        .wrapping_add(use_.wrapping_mul(0xd1b5_4a32_d192_ed03));
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^= x >> 31;
+    let span = 2 * most as u64 + 1;
+    (x % span) as i32 - most
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeatWave {
@@ -61,6 +83,10 @@ pub enum WeatherNews {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Weather {
     rng: Rng,
+    /// What the warmer and colder days follow from. Games saved by older
+    /// builds have none, and all follow the same.
+    #[serde(default)]
+    seed: u64,
     /// The last year whose waves have been settled.
     planned_year: i32,
     waves: Vec<HeatWave>,
@@ -84,6 +110,7 @@ impl Weather {
         Self {
             // A stream of its own, so that the weather shifts nothing else.
             rng: Rng::new(seed, 3),
+            seed,
             planned_year: 0,
             waves: Vec::new(),
         }
@@ -111,6 +138,28 @@ impl Weather {
             told: true,
             begun: true,
         });
+    }
+
+    /// How much warmer or colder than usual a day is.
+    fn spell(&self, day: u64) -> i32 {
+        let course = |n| fixed(self.seed, n, 1, SPELL);
+        let n = day / SPELL_DAYS;
+        let along = (day % SPELL_DAYS) as i32;
+        let drift = course(n) + (course(n + 1) - course(n)) * along / SPELL_DAYS as i32;
+        drift + fixed(self.seed, day, 2, DAY_TO_DAY)
+    }
+
+    /// How far above what is usual for the time of year it is, at a minute of
+    /// a day: the warmer and colder days, and any heat wave. No day of a heat
+    /// wave is a cold one.
+    pub fn above_usual(&self, day: u64, minute: u32) -> i32 {
+        // One day goes over into the next without a jump.
+        let (today, next) = (self.spell(day), self.spell(day + 1));
+        let spell = today + (next - today) * minute as i32 / TICKS_PER_DAY as i32;
+        match self.extra(day) {
+            0 => spell,
+            wave => wave + spell.max(0),
+        }
     }
 
     /// A new day: settles the year's waves if that is still to be done, and
@@ -234,6 +283,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn days_differ_a_little_and_pass_into_one_another() {
+        let weather = Weather::new(7);
+        let at_three = |day| weather.above_usual(day, 15 * 60);
+        let all: Vec<i32> = (0..400).map(at_three).collect();
+        let most = SPELL + DAY_TO_DAY;
+        assert!(all.iter().all(|t| t.abs() <= most), "{all:?}");
+        // Some warm, some cold, and seldom the same two days running.
+        assert!(all.iter().any(|&t| t > 2_000));
+        assert!(all.iter().any(|&t| t < -2_000));
+        let same = all.windows(2).filter(|w| (w[0] - w[1]).abs() < 100).count();
+        assert!(same < 60, "{same}");
+        for day in 0..400 {
+            let before = weather.above_usual(day, TICKS_PER_DAY - 1);
+            let after = weather.above_usual(day + 1, 0);
+            assert!((before - after).abs() < 20, "{before} {after}");
+        }
+        // The same seed gives the same days.
+        assert_eq!(all, (0..400).map(at_three).collect::<Vec<_>>());
+        assert_ne!(Weather::new(8).above_usual(5, 0), weather.above_usual(5, 0));
     }
 
     #[test]

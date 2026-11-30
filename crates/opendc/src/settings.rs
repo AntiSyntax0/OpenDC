@@ -52,6 +52,8 @@ pub struct Settings {
     pub turn_with: TurnWith,
     /// Whether planned things show over the site when not planning.
     pub show_plans: bool,
+    /// Whether the weather shows in the bottom bar.
+    pub weather: bool,
     /// The width of the names in the rack window, or none to fit the longest.
     pub rack_names: Option<u16>,
     /// The currency money is shown in, or none to follow the computer.
@@ -75,6 +77,7 @@ impl Default for Settings {
             day_night: true,
             turn_with: TurnWith::default(),
             show_plans: true,
+            weather: true,
             rack_names: None,
             currency: None,
             units: None,
@@ -214,6 +217,9 @@ impl Settings {
         if let Some(on) = table.get("show_plans").and_then(toml::Value::as_bool) {
             settings.show_plans = on;
         }
+        if let Some(on) = table.get("weather").and_then(toml::Value::as_bool) {
+            settings.weather = on;
+        }
         if let Some(width) = table.get("rack_names").and_then(toml::Value::as_integer) {
             settings.rack_names = u16::try_from(width).ok();
         }
@@ -267,6 +273,7 @@ impl Settings {
         table.insert("walls".into(), self.walls.name().into());
         table.insert("day_night".into(), self.day_night.into());
         table.insert("show_plans".into(), self.show_plans.into());
+        table.insert("weather".into(), self.weather.into());
         table.insert("turn_with".into(), self.turn_with.name().into());
         if let Some(width) = self.rack_names {
             table.insert("rack_names".into(), i64::from(width).into());
@@ -335,6 +342,7 @@ mod tests {
             turn_with: TurnWith::QAndE,
             rack_names: Some(130),
             show_plans: false,
+            weather: false,
             currency: Some("base:currency/eur".into()),
             units: Some(Units::Imperial),
             saves_folder: Some(r"G:\My Drive\OpenDC saves".into()),

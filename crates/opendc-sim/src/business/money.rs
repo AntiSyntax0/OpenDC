@@ -374,6 +374,7 @@ impl Business {
     /// Hands over the day's ledger and starts a new one.
     pub(crate) fn close_day(&mut self) -> Ledger {
         let day = std::mem::take(&mut self.books.today);
+        self.hours.day_closed(day.net());
         if !std::mem::take(&mut self.books.filed) {
             self.books.month.add(&day);
         }

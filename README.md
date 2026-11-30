@@ -245,8 +245,11 @@ Add `--commands docs/examples/power.toml` for backup power in front of them.
 
 *New in 0.4.0.* Servers heat the room. Every tile has air of its
 own temperature, which walls hold back and equipment warms, and each region has
-its weather. Press `F2` for the heat map and `F3` (or the snowflake button) for
-the **Cooling** window.
+its weather. Press `F2` for the heat map, where the tile under the pointer
+shows its temperature, and `F3` (or the snowflake button) for the **Cooling**
+window. The bottom bar shows the temperature outside, the highs and lows of the
+next 3 days and any heat wave on the way; turn it off in Settings. Days are
+warmer or colder than usual for the season, by up to 4 °C.
 
 - A machine that takes in warm air first complains (above 27 °C; a server only
   through IPMI), then runs its
@@ -395,9 +398,9 @@ computer. Saves are not moved for you. Keep the game up to date on both, with th
 same mods, play on one at a time, and let the folder finish updating before you
 switch. If the folder cannot be found, the game uses the usual one and says so.
 
-The **Monitor** (`I`) charts cash, daily profit and clients, and the busiest
-moment of each day on the electricity supply and the internet lines, as shares of
-what they can carry. It shows **client uptime** over the last 30 days: how much of
+The **Monitor** (`I`) charts the last 3 days hour by hour: cash, profit over the
+past 24 hours, PUE, and the load on the electricity supply and the internet
+lines as shares of what they can carry. It shows **client uptime** over the last 30 days: how much of
 the time owed to clients they were served, and how long a day, month and year of
 that would be down. It also lists what needs attention and each server's load.
 

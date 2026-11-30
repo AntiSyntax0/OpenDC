@@ -1678,3 +1678,51 @@ while building, open to change:
   when the load grows.
 - **The Power window's Upkeep tab** now lists power gear only. Cooling gear,
   pumps among it, is looked after in the Cooling window.
+
+## 0.4.1
+
+### Asked for, with the answers
+
+Asked for with the release of 0.4.0:
+
+- On the heat map (`F2`), hovering over a tile shows its temperature below the
+  pointer.
+- A PUE graph on the Monitor in place of the client count graph.
+- Wall fans must not take away humidity.
+- A weather widget that can be turned off.
+
+Asked before building, since wall fans did move humidity towards the weather:
+
+- **Wall fans** have no effect on humidity at all. The building's own slow leak
+  to the weather stays.
+- **The widget** shows the temperature now, heat wave warnings and the next 3
+  days. It sits **in the bottom bar** and is turned on and off in Settings.
+- **All the Monitor's graphs** are hourly, over the last 3 days.
+
+The weather bar showed the same highs and lows for all 3 days, since only the
+season and heat waves changed the weather. **Days now vary**, warmer and
+colder, and the forecast matches what then happens.
+
+### 0.4.1 as built (Claude's choices)
+
+- **Day to day:** a warm or cold spell drifts up to 3 °C either side of the
+  usual, taking a new course every 3 days, and each day is up to 1 °C off it:
+  4 °C at the most. One day passes into the next without a jump. During a heat
+  wave no day is colder than usual before the wave's own heat is added. The
+  pattern follows from the game's seed; saves from before 0.4.1 all follow one.
+
+- **Hourly figures** are recorded from this version on, so the graphs of an older
+  save start empty. Daily figures are still kept for the other numbers.
+- **Profit or loss** is drawn as the sum of the 24 hours ending at each point.
+  Most bills are settled at midnight, so single hours would show nothing but a
+  spike a day.
+- **PUE** is the whole hour's power from the supply over what the equipment
+  used. Its bars start at 1.00, the best there can be, and the chart reaches at
+  least 2.00. An hour in which the equipment used nothing is blank.
+- **Power** is the hour's peak. **Internet** is the load as the hour was
+  settled.
+- **The temperature label** shows only over indoor floor, which is what the heat
+  map colors. It takes the place of the temperature in the bottom bar.
+- **The weather** is shown at first. Each day is shown as high/low. Where the
+  bar is too narrow beside a message, the coming days go first, then the heat
+  wave warning.

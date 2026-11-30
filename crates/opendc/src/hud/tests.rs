@@ -14,6 +14,8 @@ pub(super) struct Harness {
     pub clock: Clock,
     tool: Option<Tool>,
     pub picking: bool,
+    /// The tile that the pointer is over on the heat map.
+    heat_over: Option<(i32, i32)>,
     jukebox: crate::audio::Jukebox,
 }
 
@@ -36,6 +38,7 @@ impl Harness {
             clock,
             tool: None,
             picking: false,
+            heat_over: None,
             jukebox: Default::default(),
         }
     }
@@ -77,13 +80,13 @@ fn plain_info(h: &Harness) -> Info {
         speed: Speed::Normal,
         walls: WallMode::Cutaway,
         day_night: true,
-        heat: false,
+        heat: h.heat_over.is_some(),
         scale_choice: None,
         turn_with: TurnWith::default(),
         rack_names: None,
         scale_percent: 100,
         scale_trial: Some(9),
-        tile: None,
+        tile: h.heat_over,
         tool: h.tool.clone(),
         remove: false,
         shown: None,
@@ -92,10 +95,11 @@ fn plain_info(h: &Harness) -> Info {
         refused: None,
         planning: None,
         show_plans: true,
+        show_weather: true,
         plan_tags: Vec::new(),
         notice: None,
         picking: h.picking,
-        pointer: None,
+        pointer: h.heat_over.map(|_| (200, 100)),
     }
 }
 
@@ -2085,5 +2089,44 @@ fn ducts_and_open_frames_have_all_of_their_text() {
     Screen::Cooling.open(&mut h.ui);
     h.hud.cooling.tab = super::cooling::Tab::Racks;
     h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_weather_heat_label_and_hourly_charts_have_their_text() {
+    use opendc_sim::business::HOURS_SHOWN;
+
+    let mut h = Harness::new();
+    // On the heat map, over the floor and over the grass.
+    for over in [(20, 30), (1, 1)] {
+        h.heat_over = Some(over);
+        h.pass(Event::Idle, 0);
+    }
+    h.heat_over = None;
+    // Charts before the first hour, and after some days.
+    Screen::Monitor.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    h.clock.skip(&h.registry, 5 * 24 * 60);
+    assert!(h.clock.game().business().hours().len() >= HOURS_SHOWN);
+    h.pass(Event::Idle, 0);
+    // A heat wave on its way, and the setting.
+    Screen::Settings.open(&mut h.ui);
+    let mut game = h.clock.game().clone();
+    let today = game.day_number();
+    game.weather_mut().bring_now(today + 2, 3, 9_000);
+    let info = plain_info(&h);
+    let world = World {
+        registry: &h.registry,
+        game: &game,
+        real: &game,
+    };
+    let mut frame = Frame::new([0; 4], 1);
+    let (hud, art) = (&mut h.hud, &h.art);
+    h.ui.pass(Event::Idle, 0, &art.skin, &mut frame, |pass| {
+        hud.build(pass, art, &info, &world)
+    });
+    for key in ["ui.weather.wave_now", "ui.weather.wave_help"] {
+        h.hud.strings.get(key);
+    }
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }

@@ -8,6 +8,7 @@ mod contracts;
 mod drives;
 mod earnings;
 mod hardware;
+mod hours;
 mod market;
 mod money;
 mod plans;
@@ -42,6 +43,8 @@ pub use drives::{
     Replacement,
 };
 pub use earnings::Earnings;
+use hours::Hours;
+pub use hours::{HOURS_SHOWN, HourSummary};
 pub use market::{Lost, Unmet, buy_chance};
 pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
 pub use plans::{
@@ -233,6 +236,9 @@ pub struct Business {
     /// What the day under way has used so far.
     #[serde(default)]
     usage: DayUsage,
+    /// The last days hour by hour.
+    #[serde(default)]
+    hours: Hours,
     /// Days since the game began.
     day: u32,
     standing: i64,
@@ -325,6 +331,7 @@ impl Business {
     pub(crate) fn new(seed: u64) -> Self {
         Self {
             usage: DayUsage::default(),
+            hours: Hours::default(),
             day: 0,
             standing: i64::from(standing::START_REPUTATION) * 1000,
             level: standing::first_level(),
@@ -448,9 +455,18 @@ impl Business {
                 self.hang_servers(ground, &power);
                 self.hour(ground, &network, minute / 60);
                 self.usage.meter_internet(self.traffic.internet);
+                let today = self.books.today.net();
+                let internet = self.traffic.internet;
+                self.hours.close(ground.company.cash, today, internet);
             }
         }
         self.work_support(ground, minute);
+    }
+
+    /// The hours gone by, oldest first. Games saved by older builds start
+    /// with none.
+    pub fn hours(&self) -> impl DoubleEndedIterator<Item = &HourSummary> + ExactSizeIterator {
+        self.hours.past()
     }
 
     /// What the day under way has used so far.
@@ -466,6 +482,7 @@ impl Business {
     fn sample(&mut self, ground: &mut Ground<'_>, power: &PowerFlow, network: &Network) {
         self.meter(power);
         self.usage.meter_power(power);
+        self.hours.meter(power);
         self.install_systems(ground.registry, ground.plant, network);
         self.rebuild(ground, network);
         self.copy_drives(ground);

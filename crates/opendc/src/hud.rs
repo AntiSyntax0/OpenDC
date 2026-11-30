@@ -31,6 +31,7 @@ mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub use updates::problem as update_problem;
 mod utilities;
+mod weather;
 
 pub use servers::words;
 
@@ -63,6 +64,8 @@ pub use utilities::Tab;
 
 pub const TOOLBAR_HEIGHT: i32 = 22;
 pub const STATUS_HEIGHT: i32 = 14;
+/// Space kept between the message and what is beside it in the bottom bar.
+const GAP: i32 = 10;
 /// The largest size chosen without being asked.
 const MAX_AUTOMATIC: u32 = 4;
 /// The least room, in interface pixels, that every window fits in.
@@ -263,6 +266,7 @@ pub enum Action {
     TogglePlanning,
     /// Whether planned things show over the site when not planning.
     SetShowPlans(bool),
+    SetShowWeather(bool),
     Toggle(Screen),
     Close(Screen),
     /// Opens a window, or brings it to the front.
@@ -357,6 +361,8 @@ pub struct Info {
     /// The name of the plan in hand, while in planning mode.
     pub planning: Option<String>,
     pub show_plans: bool,
+    /// Whether the weather shows in the bottom bar.
+    pub show_weather: bool,
     /// Where on the screen to label each plan, in interface pixels.
     pub plan_tags: Vec<(u32, (i32, i32))>,
     /// The tile under the pointer.
@@ -628,6 +634,7 @@ impl Hud {
         self.show_arrays(&mut actions);
         self.show_drives(&mut actions);
         self.cost_label(pass, info);
+        self.heat_label(pass, info, world);
         actions
     }
 
@@ -895,13 +902,6 @@ impl Hud {
                 theme::MONEY
             };
             Some((text.clone(), color))
-        } else if let Some(tile) = info
-            .tile
-            .filter(|&t| info.heat && world.game.campus().floor(t).is_some())
-        {
-            let air = crate::locale::temperature(world.game.plant().air_at(tile));
-            let text = self.strings.with("ui.status.air", &air);
-            Some((text, theme::HEADING))
         } else if world.game.campus().suspended() {
             Some((self.strings.get("ui.status.cut_off"), theme::WARNING))
         } else if let Some(text) = self.tutorial_line() {
@@ -920,8 +920,20 @@ impl Hud {
                 (self.strings.with("ui.status.tile", &tile), theme::TEXT_SOFT)
             })
         };
+        // The weather follows the date, and a message that would run into it
+        // moves along.
+        let wanted = message
+            .as_ref()
+            .map_or(0, |(text, _)| pass.font().width(text) + 2 * GAP);
+        let mut left = 6 + pass.font().width(&info.date);
+        if info.show_weather {
+            let span = (left + 2 * GAP, cash_x - GAP);
+            left = self.weather_line(pass, world, span, wanted, y);
+        }
         if let Some((text, color)) = message {
-            let x = (width - pass.font().width(&text)) / 2;
+            let w = pass.font().width(&text);
+            let x = ((width - w) / 2).max(left + 2 * GAP);
+            let text = pass.font().fit(&text, (cash_x - GAP - x).max(0));
             pass.text(x, y, &text, color);
         }
     }
@@ -1141,13 +1153,14 @@ impl Hud {
         }
 
         self.money_rows(pass, area, info, actions);
+        self.weather_row(pass, area, info, actions);
         let strings = &self.strings;
 
         // A browser tab keeps nothing, brings itself up to date and is closed
         // by the browser.
         if self.demo {
             let note = strings.get("ui.settings.not_saved");
-            pass.text(area.x + 3, area.y + 148, &note, theme::TEXT_SOFT);
+            pass.text(area.x + 3, area.y + 166, &note, theme::TEXT_SOFT);
             return;
         }
         let updates = Rect::new(area.x, area.bottom() - 18, 110, 16);

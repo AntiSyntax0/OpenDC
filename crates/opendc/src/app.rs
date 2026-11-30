@@ -929,6 +929,7 @@ impl App {
                 .and_then(|p| self.clock.game().plan(p))
                 .map(|p| p.name.clone()),
             show_plans: self.prefs.kept.show_plans,
+            show_weather: self.prefs.kept.weather,
             plan_tags: if self.prefs.kept.show_plans && !self.planner.on {
                 self.plan_tags()
             } else {
@@ -1016,6 +1017,10 @@ impl App {
     fn apply(&mut self, action: Action) {
         match action {
             Action::TogglePlanning => self.toggle_planning(),
+            Action::SetShowWeather(show) => {
+                self.prefs.kept.weather = show;
+                self.keep_settings();
+            }
             Action::SetShowPlans(show) => {
                 self.prefs.kept.show_plans = show;
                 self.keep_settings();

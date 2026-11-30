@@ -24,8 +24,7 @@ const ROOM: i64 = 80;
 /// How far a room goes towards the weather in an hour by itself, in percent
 /// of the gap.
 const LEAKS: i64 = 4;
-/// And with a full-sized room's worth of wall fans or wet pads flat out.
-const FANS: i64 = 20;
+/// And with a full-sized room's worth of wet pads flat out.
 const PADS: i64 = 25;
 /// What wet pads take the air towards.
 const PAD_DAMP: i64 = 900;
@@ -138,7 +137,8 @@ impl Plant {
                 let load = i64::from(gear.climate.load);
                 let share = |percent: i64| percent * load * ROOM / (100 * area);
                 damp = match unit.role {
-                    CoolingRole::ExhaustFan => towards(damp, outdoors, share(FANS)),
+                    // A wall fan moves heat, and leaves the humidity be.
+                    CoolingRole::ExhaustFan => damp,
                     CoolingRole::Evaporative => towards(damp, PAD_DAMP, share(PADS)),
                     role if role.moves_air() && damp > COIL_DAMP => {
                         towards(damp, COIL_DAMP, share(COILS))

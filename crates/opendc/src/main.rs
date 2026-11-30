@@ -315,6 +315,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
             .and_then(|p| real.plan(p))
             .map(|p| p.name.clone()),
         show_plans: true,
+        show_weather: true,
         plan_tags: plan_tags
             .into_iter()
             .map(|(id, (x, y))| (id, interface_point((x as i32, y as i32))))
@@ -344,7 +345,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         refused: None,
         notice: None,
         picking: false,
-        pointer: drag_end,
+        pointer: drag_end.or_else(|| options.pointer.map(interface_point)),
     };
     let mut draw = |now, frame: &mut Frame| {
         ui.pass(Event::Idle, now, &art.interface.skin, frame, |pass| {
