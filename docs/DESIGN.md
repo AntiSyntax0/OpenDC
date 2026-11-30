@@ -1626,6 +1626,35 @@ more worn they are.
 - **Payment after pickup:** a buyer collects it a day or two later by truck, and
   pays then.
 
+**As built (Claude's choices):**
+
+- **Offer and payment.** The offer is made on what the company knows: known
+  faults, and the wear last seen unless the technician or a contract watches it.
+  Drive wear always shows. The buyer tests what they collect. A fault nobody
+  knew of lowers what they pay, and the news says so.
+- **The shares:** 75% of today's price as it should be, 5% as scrap. Broken
+  equipment, failed drives, drives that are failing or have bad sectors, and
+  dead power supplies are scrap. A known or found fault leaves 40% of the 75%.
+  A dead fan halves what a server's case fetches.
+- **Cooling wear** takes up to 20% off by the time a service is due, and at most
+  40%. **Batteries** take off up to 30% by their four years.
+- **Drives.** A spinning drive loses value with its hours, down to a fifth at
+  60,000 hours. A solid state drive loses what has been written to it and 1% for
+  every 2,000 hours (at most 30%), down to a tenth. A model sold as used is
+  priced as worn already, so only wear beyond a typical used one counts, and it
+  never fetches more than 75%.
+- **A whole server** fetches the sum of its parts, each as it is. A rack with a
+  fitting adds 75% of the fitting's price.
+- **Not sold:** cable (all of it, as it is cut to length), clients' equipment,
+  a server that is in a pool (take it out first), and anything installed.
+- **The truck** comes a day or two later. What is sold before it sets out goes
+  with it. Sold things leave the store at once, and a sale cannot be cancelled,
+  so each button is pressed twice. **Sell all** takes up to 100 spare drives at
+  a time.
+- **Plans** cannot sell. A plan that meant to use something since sold can no
+  longer do that step.
+- The books have a **Resale** line.
+
 ### Maintenance and spare units as built (Claude's choices)
 
 The figures are in [the cooling values](COOLING.md#maintenance). Choices made

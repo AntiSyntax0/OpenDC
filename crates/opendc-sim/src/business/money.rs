@@ -61,6 +61,9 @@ pub struct Ledger {
     /// Water from the water line.
     #[serde(default)]
     pub water: Money,
+    /// What buyers paid for things sold out of the store.
+    #[serde(default)]
+    pub resale: Money,
 }
 
 impl Ledger {
@@ -72,6 +75,7 @@ impl Ledger {
             self.contracts,
             self.late_fees,
             self.mods,
+            self.resale,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
@@ -90,6 +94,7 @@ impl Ledger {
             self.bounced,
             self.fuel,
             self.water,
+            self.upkeep,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
@@ -118,6 +123,9 @@ impl Ledger {
         sum(&mut self.interest, other.interest);
         sum(&mut self.fuel, other.fuel);
         sum(&mut self.water, other.water);
+        sum(&mut self.resale, other.resale);
+        sum(&mut self.upkeep, other.upkeep);
+        sum(&mut self.late_fees, other.late_fees);
     }
 }
 
@@ -282,6 +290,10 @@ impl Business {
 
     pub(crate) fn record_water(&mut self, cost: Money) {
         self.books.today.water = self.books.today.water.plus(cost);
+    }
+
+    pub(crate) fn record_resale(&mut self, paid: Money) {
+        self.books.today.resale = self.books.today.resale.plus(paid);
     }
 
     pub(crate) fn record_upkeep(&mut self, cost: Money) {

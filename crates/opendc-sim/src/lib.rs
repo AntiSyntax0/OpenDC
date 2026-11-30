@@ -25,7 +25,7 @@ mod state;
 mod terms;
 mod weather;
 
-pub use command::{Command, CommandError, MAX_NAME_CHARS, Quote};
+pub use command::{Command, CommandError, MAX_NAME_CHARS, MAX_SALE_ITEMS, Quote};
 pub use money::Money;
 pub use replay::{RecordedCommand, Replay, ReplayError, Session};
 pub use rng::Rng;

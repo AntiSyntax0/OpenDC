@@ -1,10 +1,10 @@
 //! The inventory: what the store holds and what is on its way to it.
 
 use opendc_data::{Id, Registry};
-use opendc_sim::Command;
 use opendc_sim::campus::Caller;
-use opendc_sim::plant::{Kind, Plant, SMALL_PER_UNIT, Stock};
-use opendc_sim::server::{Goods, Order, report};
+use opendc_sim::plant::{Kind, Plant, SMALL_PER_UNIT, SaleItem, Stock};
+use opendc_sim::server::{Goods, Order, Sale, report};
+use opendc_sim::{Command, CommandError, GameState, MAX_SALE_ITEMS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::finder;
@@ -62,6 +62,8 @@ pub enum Entry {
     Spare(Stock, u32),
     /// An order that has not arrived, by its number.
     Order(u32),
+    /// Something sold that waits for its buyer, by the sale's number.
+    Sale(u32),
 }
 
 impl Entry {
@@ -78,6 +80,8 @@ impl Entry {
 pub struct InventoryState {
     pub filter: Filter,
     pub chosen: Option<Entry>,
+    /// A sale that has been asked for once, and wants asking again.
+    pub confirm: Option<Vec<SaleItem>>,
 }
 
 /// What an order is called in a list.
@@ -175,7 +179,14 @@ pub fn entries(world: &World<'_>, filter: Filter) -> Vec<Entry> {
         .iter()
         .filter(|_| matches!(filter, F::All | F::Coming))
         .map(|o| Entry::Order(o.number));
-    gear.chain(spares).chain(orders).collect()
+    let sales = world
+        .game
+        .shop()
+        .sales()
+        .iter()
+        .filter(|_| matches!(filter, F::All | F::Coming))
+        .map(|s| Entry::Sale(s.number));
+    gear.chain(spares).chain(orders).chain(sales).collect()
 }
 
 impl Hud {
@@ -258,6 +269,12 @@ impl Hud {
                             let name = order_name(strings, registry, order);
                             (name, order_lines(registry, order).join(" "))
                         }),
+                    Entry::Sale(number) => {
+                        find_sale(game, *number).map_or_else(Default::default, |sale| {
+                            let name = sale_name(strings, sale);
+                            (name, sale_lines(registry, sale).join(" "))
+                        })
+                    }
                 };
                 finder::Card {
                     name,
@@ -332,6 +349,14 @@ impl Hud {
                         let under = arrival(strings, world, order);
                         tall_row(pass, row, colors, [&name, ""], &under);
                     }
+                    Entry::Sale(number) => {
+                        let Some(sale) = find_sale(game, *number) else {
+                            return;
+                        };
+                        let name = sale_name(strings, sale);
+                        let under = collection(strings, world, sale);
+                        tall_row(pass, row, colors, [&name, ""], &under);
+                    }
                 }
             },
         );
@@ -342,6 +367,7 @@ impl Hud {
         let at = clicked.unwrap_or(chosen);
         if let Some(index) = clicked {
             self.inventory.chosen = Some(found[index].clone());
+            self.inventory.confirm = None;
             pass.scroll_to_top(DETAILS);
         }
 
@@ -370,8 +396,10 @@ impl Hud {
 
         let x = list.right() + 4;
         let side = Rect::new(x, top, area.right() - x, area.bottom() - top);
-        let details = Rect::new(side.x, side.y, side.w, side.h - BUTTON - 3);
-        let button = Rect::new(side.x, details.bottom() + 3, side.w, BUTTON);
+        // Under the details, a row to sell with and one for the rest.
+        let details = Rect::new(side.x, side.y, side.w, side.h - 2 * (BUTTON + 3));
+        let selling = Rect::new(side.x, details.bottom() + 3, side.w, BUTTON);
+        let button = Rect::new(side.x, selling.bottom() + 3, side.w, BUTTON);
         let Some(entry) = found.get(at) else {
             let key = match self.inventory.filter {
                 Filter::Coming => "ui.servers.no_orders",
@@ -451,8 +479,27 @@ impl Hud {
                     wrapped(pass, details, &line, theme::TEXT, &mut rows);
                 }
             }
+            Entry::Sale(number) => {
+                let Some(sale) = find_sale(game, *number) else {
+                    return;
+                };
+                let name = sale_name(strings, sale);
+                wrapped(pass, details, &name, theme::HEADING, &mut rows);
+                let when = collection(strings, world, sale);
+                wrapped(pass, details, &when, theme::TEXT, &mut rows);
+                let offered = strings.with("ui.inventory.offered", &money(sale.quoted()));
+                wrapped(pass, details, &offered, theme::MONEY, &mut rows);
+                let about = strings.get("ui.inventory.pays_on_collecting");
+                wrapped(pass, details, &about, theme::TEXT_SOFT, &mut rows);
+                rows.push((String::new(), theme::TEXT));
+                for line in sale_lines(registry, sale) {
+                    wrapped(pass, details, &line, theme::TEXT, &mut rows);
+                }
+            }
         }
         text_area(pass, DETAILS, details, &rows);
+        let confirm = &mut self.inventory.confirm;
+        sell_buttons(pass, strings, world, entry, selling, confirm, actions);
 
         // What can be done with it.
         if let Entry::Spare(stock, _) = entry
@@ -503,7 +550,7 @@ impl Hud {
                     }
                 }
             }
-            Entry::Spare(..) => {}
+            Entry::Spare(..) | Entry::Sale(_) => {}
             Entry::Order(number) => {
                 let order = game.shop().orders().iter().find(|o| o.number == *number);
                 match order {
@@ -522,6 +569,127 @@ impl Hud {
                     }
                     None => {}
                 }
+            }
+        }
+    }
+}
+
+fn find_sale(game: &GameState, number: u32) -> Option<&Sale> {
+    game.shop().sales().iter().find(|s| s.number == number)
+}
+
+fn sale_name(strings: &Strings, sale: &Sale) -> String {
+    strings.with("ui.inventory.sold_name", &sale.count().to_string())
+}
+
+/// How long until a buyer collects, in words.
+fn collection(strings: &Strings, world: &World<'_>, sale: &Sale) -> String {
+    let wait = duration(
+        strings,
+        sale.collects_tick.saturating_sub(world.game.tick()),
+    );
+    strings.with("ui.inventory.collected_in", &wait)
+}
+
+/// What a sale holds, a line for each thing.
+fn sale_lines(registry: &Registry, sale: &Sale) -> Vec<String> {
+    sale.lines
+        .iter()
+        .map(|line| {
+            let name = match &line.goods {
+                Goods::Part { part, .. } => name_of(registry, part),
+                Goods::Server(_) | Goods::Client(_) => &line.name,
+            };
+            format!("{} \u{d7} {name}: {}", line.count, money(line.quoted))
+        })
+        .collect()
+}
+
+/// What can be sold of an entry: one of it, and where there are several, all
+/// of them. A buyer is offered the most worn drive first.
+pub fn offers(world: &World<'_>, entry: &Entry) -> Vec<(&'static str, Vec<SaleItem>)> {
+    let (registry, game) = (world.registry, world.game);
+    match entry {
+        &Entry::Gear(id) => vec![("ui.inventory.sell", vec![SaleItem::Gear(id)])],
+        Entry::Spare(stock, count) => {
+            let part = &stock.part;
+            let (one, all) = if registry.drive.contains_key(part) {
+                let spares = game.plant().spare_drives(part).len() as u32;
+                let worth = |index: u32| {
+                    let part = part.clone();
+                    game.sale_quote(registry, &SaleItem::Drive { part, index })
+                        .unwrap_or(Money::ZERO)
+                };
+                let least = (0..spares).min_by_key(|&i| worth(i)).unwrap_or(0);
+                let drive = |index| SaleItem::Drive {
+                    part: part.clone(),
+                    index,
+                };
+                // From the last, so that the rest keep their places.
+                let all = (0..spares).rev().take(MAX_SALE_ITEMS).map(drive);
+                (vec![drive(least)], all.collect())
+            } else {
+                let spare = |count| SaleItem::Spare {
+                    part: part.clone(),
+                    count,
+                };
+                let all = u16::try_from(*count).unwrap_or(u16::MAX);
+                (vec![spare(1)], vec![spare(all)])
+            };
+            let mut found = vec![("ui.inventory.sell_one", one)];
+            if *count > 1 {
+                found.push(("ui.inventory.sell_all", all));
+            }
+            found
+        }
+        Entry::Order(_) | Entry::Sale(_) => Vec::new(),
+    }
+}
+
+/// What the offered things would fetch together.
+fn offered(world: &World<'_>, items: &[SaleItem]) -> Result<Money, CommandError> {
+    items.iter().try_fold(Money::ZERO, |sum, item| {
+        Ok(sum.plus(world.game.sale_quote(world.registry, item)?))
+    })
+}
+
+/// The buttons that sell. A sale cannot be taken back, so each is pressed
+/// twice.
+fn sell_buttons(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    entry: &Entry,
+    row: Rect,
+    confirm: &mut Option<Vec<SaleItem>>,
+    actions: &mut Vec<Action>,
+) {
+    let found = offers(world, entry);
+    if found.is_empty() {
+        return;
+    }
+    let width = (row.w - 2 * (found.len() as i32 - 1)) / found.len() as i32;
+    for (i, (key, items)) in found.into_iter().enumerate() {
+        let rect = Rect::new(row.x + i as i32 * (width + 2), row.y, width, row.h);
+        let id = WidgetId("inventory.sell", i as u32);
+        match offered(world, &items) {
+            Ok(worth) => {
+                let asked = confirm.as_ref() == Some(&items);
+                let key = if asked { "ui.inventory.sell_sure" } else { key };
+                let text = strings.with(key, &money(worth));
+                let tip = strings.get("ui.inventory.sell_tip");
+                if pass.button(id, rect, &text, asked, &tip) {
+                    if asked {
+                        *confirm = None;
+                        actions.push(Action::Issue(Command::Sell { items }));
+                    } else {
+                        *confirm = Some(items);
+                    }
+                }
+            }
+            Err(error) => {
+                let text = strings.get("ui.inventory.cannot_sell");
+                action_button(pass, id, rect, &text, false, &strings.get(error.key()));
             }
         }
     }

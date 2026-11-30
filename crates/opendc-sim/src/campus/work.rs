@@ -139,7 +139,7 @@ impl Campus {
                 .get(&id)
                 .is_some_and(|h| h.pending.is_some() || truck.leaving_tick.is_some()),
             Caller::Builders => self.crew.is_some(),
-            Caller::Delivery(_) | Caller::Technician => true,
+            Caller::Delivery(_) | Caller::Technician | Caller::Collection(_) => true,
         });
         for (&id, hookup) in &self.hookups {
             if hookup.pending.as_ref().is_some_and(|o| due_to_call(o, now)) {

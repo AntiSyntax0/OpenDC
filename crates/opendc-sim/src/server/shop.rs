@@ -82,10 +82,56 @@ impl Order {
     }
 }
 
+/// Something sold, waiting for its buyer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaleLine {
+    pub goods: Goods,
+    /// What a server is called.
+    pub name: String,
+    pub count: u16,
+    /// What was offered for all of it,
+    pub quoted: Money,
+    /// and what the buyer will pay once they have tested it.
+    pub price: Money,
+}
+
+/// What one buyer will collect and pay for. One truck takes it all.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sale {
+    pub number: u32,
+    pub lines: Vec<SaleLine>,
+    pub sold_tick: u64,
+    pub collects_tick: u64,
+}
+
+impl Sale {
+    /// The number of things in it.
+    pub fn count(&self) -> u32 {
+        self.lines.iter().map(|l| u32::from(l.count)).sum()
+    }
+
+    /// What was offered for all of it. What is paid may be less.
+    pub fn quoted(&self) -> Money {
+        self.lines
+            .iter()
+            .fold(Money::ZERO, |sum, l| sum.plus(l.quoted))
+    }
+
+    /// What the buyer pays on collecting it.
+    pub fn price(&self) -> Money {
+        self.lines
+            .iter()
+            .fold(Money::ZERO, |sum, l| sum.plus(l.price))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shop {
     designs: Vec<SavedDesign>,
     orders: Vec<Order>,
+    /// What has been sold and not yet collected.
+    #[serde(default)]
+    sales: Vec<Sale>,
     /// The last number given to a design or an order.
     numbered: u32,
     /// Percent taken off the wait for deliveries.
@@ -104,6 +150,7 @@ impl Default for Shop {
         Self {
             designs: Vec::new(),
             orders: Vec::new(),
+            sales: Vec::new(),
             numbered: 0,
             haste: 0,
             parts_percent: list_price(),
@@ -282,6 +329,49 @@ impl Shop {
     /// Orders on the way, oldest first.
     pub fn orders(&self) -> &[Order] {
         &self.orders
+    }
+
+    /// What has been sold and waits to be collected, oldest first.
+    pub fn sales(&self) -> &[Sale] {
+        &self.sales
+    }
+
+    /// Takes in something sold. A buyer comes a day or two later, and takes
+    /// with them what else is sold before their truck sets out.
+    pub(crate) fn add_sale(&mut self, now: u64, line: SaleLine) {
+        let open = self.sales.last_mut().filter(|s| !collects_soon(s, now));
+        if let Some(sale) = open {
+            sale.lines.push(line);
+            return;
+        }
+        let number = self.next_number();
+        let day = u64::from(crate::TICKS_PER_DAY);
+        self.sales.push(Sale {
+            number,
+            lines: vec![line],
+            sold_tick: now,
+            collects_tick: now + day + u64::from(number % 24) * 60,
+        });
+    }
+
+    /// Hands over to buyers whose trucks have come.
+    pub(crate) fn step_sales(&mut self, now: u64, street: &mut Street) -> Vec<Sale> {
+        for sale in &mut self.sales {
+            let caller = Caller::Collection(sale.number);
+            let there = street.truck(caller).is_some_and(|t| t.space.is_some());
+            if !there && collects_soon(sale, now) {
+                let left = CREW_ARRIVAL_MINUTES - street.progress(caller);
+                let soonest = now + u64::from(left) + CARRY_MINUTES;
+                sale.collects_tick = sale.collects_tick.max(soonest);
+            }
+        }
+        let mut collected = Vec::new();
+        while let Some(index) = self.sales.iter().position(|s| s.collects_tick <= now) {
+            let sale = self.sales.remove(index);
+            street.leave(Caller::Collection(sale.number), now);
+            collected.push(sale);
+        }
+        collected
     }
 
     /// Takes away every order but those numbered, and returns them.
@@ -547,10 +637,16 @@ impl Shop {
             Caller::Delivery(number) => {
                 truck.leaving_tick.is_some() || self.orders.iter().any(|o| o.number == number)
             }
+            Caller::Collection(number) => {
+                truck.leaving_tick.is_some() || self.sales.iter().any(|s| s.number == number)
+            }
             _ => true,
         });
         for order in self.orders.iter().filter(|o| due_to_call(o, now)) {
             street.call(Caller::Delivery(order.number));
+        }
+        for sale in self.sales.iter().filter(|s| collects_soon(s, now)) {
+            street.call(Caller::Collection(sale.number));
         }
     }
 
@@ -574,6 +670,11 @@ impl Shop {
         }
         delivered
     }
+}
+
+/// Whether it is time for a buyer's truck to set out.
+fn collects_soon(sale: &Sale, now: u64) -> bool {
+    now + u64::from(CREW_ARRIVAL_MINUTES) + CARRY_MINUTES > sale.collects_tick
 }
 
 /// Whether it is time for an order's truck to set out.

@@ -585,6 +585,18 @@ impl GameState {
         if !delivered.is_empty() {
             self.plant.claim();
         }
+        for sale in self.shop.step_sales(now, &mut self.street) {
+            let paid = sale.price();
+            self.company.cash = self.company.cash.plus(paid);
+            self.business.record_resale(paid);
+            let event = if paid < sale.quoted() {
+                Event::SoldForLess
+            } else {
+                Event::Sold
+            };
+            let count = sale.count().to_string();
+            self.business.tell(self.date, "", &count, event);
+        }
         self.step_plans(registry, !delivered.is_empty());
         self.step_moves(registry);
         let helpers = self.business.staff_power(registry, StaffJob::Technician);

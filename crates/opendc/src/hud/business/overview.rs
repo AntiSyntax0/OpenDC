@@ -19,12 +19,13 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 18] = [
+const LINES: [Line; 19] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
     ("contracts", |l| l.contracts, true),
     ("late_fees", |l| l.late_fees, true),
+    ("resale", |l| l.resale, true),
     // Only shown once a mod has paid or charged something.
     ("mods", |l| l.mods, true),
     ("power", |l| l.power, false),
@@ -71,6 +72,8 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::PartReplaced => ("part_replaced", theme::MONEY),
         Event::HardwareArrives => ("hardware_arrives", theme::HEADING),
         Event::AirflowChanges => ("airflow_changes", theme::HEADING),
+        Event::Sold => ("sold", theme::MONEY),
+        Event::SoldForLess => ("sold_for_less", theme::WARNING),
         Event::HeatWaveForecast => ("heat_wave_forecast", theme::WARNING),
         Event::HeatWaveBegins => ("heat_wave_begins", theme::WARNING),
         Event::HeatWaveEnds => ("heat_wave_ends", theme::TEXT),

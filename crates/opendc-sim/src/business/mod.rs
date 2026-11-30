@@ -180,6 +180,10 @@ pub enum Event {
     CoolerBroke,
     UpkeepArrives,
     AirflowChanges,
+    /// A buyer collected what was sold, and paid what was offered,
+    Sold,
+    /// or less, having found something wrong.
+    SoldForLess,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {

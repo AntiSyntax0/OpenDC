@@ -12,14 +12,16 @@ use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
-    CableChange, Every, Job, LinkSpec, MAX_GEAR, MoveReport, Place, Placement, Plant, RoomClimate,
-    RunMode,
+    CableChange, Every, Job, LinkSpec, Look, MAX_GEAR, MoveReport, Place, Placement, Plant,
+    RoomClimate, RunMode, SaleItem,
 };
 use crate::server::Slot;
-use crate::server::{self, ArraySetup, Design, Shop};
+use crate::server::{self, ArraySetup, Design, SaleLine, Shop};
 use crate::{Complexity, GameState, Levels, Money, ScriptAction, Skill};
 
 pub const MAX_NAME_CHARS: usize = 40;
+/// Things sold by one command.
+pub const MAX_SALE_ITEMS: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
@@ -280,6 +282,11 @@ pub enum Command {
     /// Takes someone on.
     Hire {
         role: Id,
+    },
+    /// Sells things out of the store. A buyer collects them a day or two
+    /// later, and pays then.
+    Sell {
+        items: Vec<SaleItem>,
     },
     /// Lets someone go, by their number.
     Dismiss {
@@ -583,6 +590,9 @@ pub enum CommandError {
     DriveDead,
     AlreadyReplacing,
     NoSpareDrive,
+    CannotSell,
+    NoSuchSpare,
+    SellFromPool,
     BadDriveLimit,
     NoAutoDrives,
 }
@@ -712,6 +722,9 @@ impl CommandError {
             Self::DriveDead => "error.drive_dead",
             Self::AlreadyReplacing => "error.already_replacing",
             Self::NoSpareDrive => "error.no_spare_drive",
+            Self::CannotSell => "error.cannot_sell",
+            Self::NoSuchSpare => "error.no_such_spare",
+            Self::SellFromPool => "error.sell_from_pool",
             Self::BadDriveLimit => "error.bad_drive_limit",
             Self::NoAutoDrives => "error.no_auto_drives",
             Self::UpkeepWaiting => "error.upkeep_waiting",
@@ -1134,6 +1147,9 @@ impl GameState {
         if let Some(work) = self.prepare_business(registry, command)? {
             return Ok(work);
         }
+        if let Command::Sell { items } = command {
+            return self.prepare_sale(registry, items);
+        }
         if let Some(work) = self.prepare_shop(registry, command)? {
             return Ok(work);
         }
@@ -1242,6 +1258,7 @@ impl GameState {
             | Command::Dismiss { .. }
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. } => unreachable!("handled by the business"),
+            Command::Sell { .. } => unreachable!("handled above"),
             Command::SetComplexity { .. } | Command::SetLevel { .. } => {
                 unreachable!("handled above")
             }
@@ -1491,6 +1508,58 @@ impl GameState {
             change: Change::Shop(Box::new(shop)),
             cost,
         }))
+    }
+
+    /// What something in the store would fetch if sold now, as far as the
+    /// company knows its condition.
+    pub fn sale_quote(&self, registry: &Registry, item: &SaleItem) -> Result<Money, CommandError> {
+        let contract = matches!(item, &SaleItem::Gear(id)
+            if self.plant.item(id).is_some_and(|g| g.care.contract));
+        let live = contract || self.level_of(Skill::Chores) == Complexity::Technician;
+        self.valued(registry, item, Look::Quote { live })
+    }
+
+    fn valued(
+        &self,
+        registry: &Registry,
+        item: &SaleItem,
+        look: Look,
+    ) -> Result<Money, CommandError> {
+        let (dead, pooled) = match *item {
+            SaleItem::Gear(id) => (self.business.dead_drives(id), self.business.pooled(id)),
+            _ => (Vec::new(), false),
+        };
+        require(!pooled, CommandError::SellFromPool)?;
+        self.plant
+            .resale(registry, &self.shop, item, look, self.tick(), &dead)
+    }
+
+    /// Takes what is sold out of the store, one thing at a time.
+    fn prepare_sale(&self, registry: &Registry, items: &[SaleItem]) -> Result<Work, CommandError> {
+        require(!items.is_empty(), CommandError::NothingToDo)?;
+        require(items.len() <= MAX_SALE_ITEMS, CommandError::TooMuchAtOnce)?;
+        let mut state = self.clone();
+        for item in items {
+            let quoted = state.sale_quote(registry, item)?;
+            // The buyer's tests find what the company may not know of.
+            let price = state.valued(registry, item, Look::Tested)?.min(quoted);
+            let (goods, name, count) = state.plant.hand_over(registry, item)?;
+            if let &SaleItem::Gear(id) = item {
+                state.business.forget_server(id);
+            }
+            let line = SaleLine {
+                goods,
+                name,
+                count,
+                quoted,
+                price,
+            };
+            state.shop.add_sale(state.tick(), line);
+        }
+        Ok(Work {
+            change: Change::Whole(Box::new(state)),
+            cost: Money::ZERO,
+        })
     }
 
     /// Orders count against the store's room as soon as they are placed.

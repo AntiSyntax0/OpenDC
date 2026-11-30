@@ -672,7 +672,7 @@ fn trucks(site: Site<'_>, out: &mut Vec<Actor>) {
     for truck in street.trucks() {
         let trade = match truck.caller {
             Caller::Builders => Trade::Builders,
-            Caller::Delivery(_) => Trade::Delivery,
+            Caller::Delivery(_) | Caller::Collection(_) => Trade::Delivery,
             Caller::Technician => Trade::Technician,
             Caller::Provider(number) => match site.campus.hookup(number) {
                 Some(hookup) => Trade::of(hookup.service()),

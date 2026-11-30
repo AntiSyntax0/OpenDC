@@ -29,6 +29,8 @@ pub enum Caller {
     Delivery(u32),
     /// Who mounts equipment and runs cables.
     Technician,
+    /// A buyer collecting what was sold, by the sale's number.
+    Collection(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

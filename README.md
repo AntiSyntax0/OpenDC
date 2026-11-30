@@ -97,7 +97,10 @@ Open **Servers** (`V`).
   brings the goods after hours or days, depending on the slowest part, and they
   wait in the store. You can cancel until they arrive.
 - **Inventory** (`J`): equipment, cables and spare parts in the store, what is
-  on the way, and how much room is left.
+  on the way, and how much room is left. **Sell** what you no longer want: a
+  buyer collects it by truck a day or two later and pays then, 75% of what the
+  shop asks today. Worn drives and equipment fetch less, and broken things only
+  scrap value. Cable cannot be sold.
 
 ### Racks, power and cables
 

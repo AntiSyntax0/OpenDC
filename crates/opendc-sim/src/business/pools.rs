@@ -620,6 +620,26 @@ impl Business {
         Ok(())
     }
 
+    /// Whether a server is in a pool.
+    pub fn pooled(&self, gear: u32) -> bool {
+        self.members.contains_key(&gear)
+    }
+
+    /// Forgets all that was kept about a server that has been sold.
+    pub(crate) fn forget_server(&mut self, gear: u32) {
+        self.failed.retain(|&(of, _), _| of != gear);
+        self.replacing.retain(|&(of, _), _| of != gear);
+        self.supplies_out.retain(|&(of, _), _| of != gear);
+        self.born.remove(&gear);
+        self.colo_racks.remove(&gear);
+    }
+
+    /// The drive slots of a server whose drives have died.
+    pub(crate) fn dead_drives(&self, gear: u32) -> Vec<crate::server::Slot> {
+        let of = self.failed.keys().filter(|&&(g, _)| g == gear);
+        of.map(|&(_, slot)| slot).collect()
+    }
+
     /// Whether anyone's service or backups are on a server.
     pub fn occupied(&self, gear: u32) -> bool {
         self.clients

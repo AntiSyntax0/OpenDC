@@ -20,6 +20,7 @@ mod power;
 mod relocate;
 mod route;
 mod run;
+mod sell;
 mod specs;
 mod staged;
 mod tech;
@@ -72,6 +73,7 @@ pub use power::{
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
 pub use run::{ROTATE_DAYS, RunMode, may_stand_by};
+pub use sell::{Look, RESALE_PERCENT, SCRAP_PERCENT, SaleItem};
 pub(crate) use specs::nodes_of;
 pub use specs::{
     DevicePort, InletInfo, LinkClass, Outlet, cage_fits, device_inlets, device_outlets,
@@ -727,6 +729,14 @@ impl Plant {
                 mode: RunMode::On,
             },
         );
+    }
+
+    /// Forgets a piece of gear that has been taken out and is gone for good.
+    fn forget_gear(&mut self, id: u32) {
+        self.gear.remove(&id);
+        self.wear.retain(|&(gear, _), _| gear != id);
+        self.to_cable.remove(&id);
+        self.claim();
     }
 
     /// Forgets a planned piece of gear altogether.
