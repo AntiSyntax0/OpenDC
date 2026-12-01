@@ -794,6 +794,26 @@ impl GameState {
                     devices.push((alike, same, ends));
                 }
             }
+            // What needs a router goes into one, where the blueprint's own
+            // went straight to a line.
+            BlueprintEnd::Uplink
+                if inner.iter().any(|e| {
+                    e.gear()
+                        .is_some_and(|g| self.plant().behind_a_router(registry, g))
+                }) =>
+            {
+                for (gear, _) in self.plant().gear() {
+                    if ours.contains(&gear) || !self.plant().is_router(registry, gear) {
+                        continue;
+                    }
+                    let ports = self.plant().free_ports(registry, gear);
+                    let ends = ports
+                        .iter()
+                        .map(|&(port, ..)| End::Net { gear, port })
+                        .collect();
+                    devices.push((true, true, ends));
+                }
+            }
             BlueprintEnd::Uplink => {
                 for (hookup, _) in self.campus().hookups() {
                     let Some((count, _)) = self.campus().handoff(registry, hookup) else {

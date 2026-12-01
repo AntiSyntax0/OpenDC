@@ -15,6 +15,7 @@ pub fn skill_key(skill: Skill) -> &'static str {
         Skill::Power => "power",
         Skill::Cooling => "cooling",
         Skill::Cabling => "cabling",
+        Skill::Network => "network",
         Skill::Hardware => "hardware",
         Skill::Chores => "chores",
     }

@@ -6,7 +6,7 @@ mod chain;
 mod find;
 
 pub use chain::{Mark, chain};
-pub use find::{Goto, Level, find};
+pub use find::{Goto, Level, find, has_router};
 
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 

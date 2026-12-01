@@ -427,6 +427,16 @@ impl Chain<'_> {
                 };
                 let speed = bandwidth(speed.into());
                 self.with(mark, "ui.why.hop", &[&from, &to, &speed]);
+                let registry = self.world.registry;
+                let device = next.filter(|&d| plant.capacity_limit(registry, d).is_some());
+                if let Some(device) = device
+                    && let Some(load) = game.business().traffic().devices.get(&device)
+                    && load.peak_percent() > 100
+                {
+                    let name = self.name(device);
+                    let percent = load.peak_percent().to_string();
+                    self.with(Mark::Bad, "ui.why.device_full", &[&name, &percent]);
+                }
                 at = next;
             }
             let speed = bandwidth(speed.into());

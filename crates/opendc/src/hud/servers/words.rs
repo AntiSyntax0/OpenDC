@@ -1,6 +1,6 @@
 //! Parts, slots, figures and reasons in words.
 
-use opendc_data::defs::{Management, Media, SlotKind};
+use opendc_data::defs::{Management, Media, Routing, SlotKind};
 use opendc_data::{Id, Registry};
 use opendc_sim::Money;
 use opendc_sim::server::{Design, Figures, Reason, Slot, cpu_of_dimm};
@@ -237,7 +237,14 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
             .iter()
             .map(|p| u64::from(p.count) * u64::from(p.speed_mbps))
             .sum();
-        return (ports.join(", "), total);
+        let capacity = bandwidth(u64::from(s.switching_gbps()) * 1000);
+        let key = match s.routing {
+            Some(Routing::Edge) => "ui.spec.edge_router",
+            Some(Routing::Core) => "ui.spec.core_router",
+            None => "ui.spec.switch",
+        };
+        let text = fill(strings, key, &[&capacity, &ports.join(", ")]);
+        return (text, total);
     }
     if let Some(e) = registry.pdu.get(id) {
         let p = &e.spec.item;

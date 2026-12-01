@@ -22,6 +22,10 @@ pub struct Network {
     pub toward: BTreeMap<u32, (u32, Option<u32>)>,
 }
 
+/// A way to equipment: its speed, the equipment, the last cable of the way and
+/// the switch before it.
+type Way = (u32, u32, u32, Option<u32>);
+
 /// What keeps a server or switch off the internet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Fault {
@@ -42,6 +46,8 @@ pub enum Fault {
     NoUplink,
     /// The internet line it is plugged into is not in service.
     NoService,
+    /// Its way to the internet line passes no router, and it needs one.
+    NoRouter,
     /// It has stopped answering and waits to be restarted.
     Hung,
     /// It is switched off while the technician works inside it.
@@ -208,6 +214,17 @@ impl Plant {
                                 queue.push(gear);
                             }
                         }
+                        End::Uplink { hookup, .. } => {
+                            let served = campus.capacity(Service::Internet) > 0
+                                && campus.hookup(hookup).is_some_and(|h| h.active.is_some());
+                            // The line works, so what is wrong is that no
+                            // router stands on it.
+                            if served && !self.is_router(registry, at) && self.router_rule() {
+                                wrong(Fault::NoRouter);
+                            } else {
+                                wrong(Fault::NoService);
+                            }
+                        }
                         _ => wrong(Fault::NoService),
                     }
                 }
@@ -235,7 +252,7 @@ impl Plant {
     pub fn network(&self, registry: &Registry, campus: &Campus, power: &PowerFlow) -> Network {
         let mut network = Network::default();
         let mut beside: BTreeMap<u32, Vec<(u32, u32, u32)>> = BTreeMap::new();
-        let mut reached: BinaryHeap<(u32, u32, u32, Option<u32>)> = BinaryHeap::new();
+        let mut lines: Vec<Way> = Vec::new();
         let internet_in = campus.capacity(Service::Internet) > 0;
         for (&id, link) in self.links.iter().filter(|(_, l)| l.works()) {
             let up = |end: End| match end {
@@ -264,7 +281,7 @@ impl Plant {
                         .hookup(hookup)
                         .and_then(|h| h.active.as_ref())
                         .map_or(0, |s| s.capacity);
-                    reached.push((speed.min(plan), gear, id, None));
+                    lines.push((speed.min(plan), gear, id, None));
                 }
                 (End::Net { gear: a, .. }, End::Net { gear: b, .. }) => {
                     beside.entry(a).or_default().push((b, speed, id));
@@ -273,8 +290,41 @@ impl Plant {
                 _ => {}
             }
         }
+        // First the ways through a router on a line, which serve everything.
+        // Whatever can go that way does.
+        if self.router_rule() {
+            let routed = lines
+                .iter()
+                .copied()
+                .filter(|&(_, gear, ..)| self.is_router(registry, gear))
+                .collect();
+            self.spread(registry, campus, &mut network, &beside, routed, false);
+        }
+        // Then the ways without one, for what needs none. Nothing that does
+        // need one passes traffic on along them.
+        let open = lines
+            .into_iter()
+            .filter(|&(_, gear, ..)| !self.needs_router(gear))
+            .collect();
+        self.spread(registry, campus, &mut network, &beside, open, true);
+        network.managed = self.reached_controllers(registry, campus, power, &network);
+        network
+    }
+
+    /// Follows the ways in from some lines, the widest first, so that each
+    /// piece of equipment is settled the first time it is met. With `open`,
+    /// the ways have no router, and only what needs none is reached.
+    fn spread(
+        &self,
+        registry: &Registry,
+        campus: &Campus,
+        network: &mut Network,
+        beside: &BTreeMap<u32, Vec<(u32, u32, u32)>>,
+        lines: Vec<Way>,
+        open: bool,
+    ) {
         let busy = self.down_for_work(registry, campus);
-        // The widest way first, so each is settled the first time it is met.
+        let mut reached: BinaryHeap<Way> = lines.into();
         while let Some((speed, gear, cable, parent)) = reached.pop() {
             if network.online.contains_key(&gear)
                 || busy == Some(gear)
@@ -288,13 +338,11 @@ impl Plant {
                 continue;
             }
             for &(next, along, cable) in beside.get(&gear).map_or(&[][..], Vec::as_slice) {
-                if !network.online.contains_key(&next) {
+                if !network.online.contains_key(&next) && !(open && self.needs_router(next)) {
                     reached.push((speed.min(along), next, cable, Some(gear)));
                 }
             }
         }
-        network.managed = self.reached_controllers(registry, campus, power, &network);
-        network
     }
 
     /// The servers whose management controllers can be reached: through a

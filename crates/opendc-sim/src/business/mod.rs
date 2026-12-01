@@ -57,7 +57,7 @@ pub use standing::LEVEL_POINTS;
 pub use storage::{DriveFault, Group, check_arrays, drive_kind, fewest, holds, layout};
 pub use support::Case;
 pub use support::{CARED_PER_DESK, Priority, SUPPORT_HOURS, Ticket};
-pub use traffic::{HostLoad, LinkLoad, Traffic, hour_percent};
+pub use traffic::{HostLoad, LinkLoad, Traffic, everyday_kpps, hour_percent};
 
 /// Game minutes between looks at what is up and what is down.
 pub const SAMPLE_MINUTES: u32 = 10;
@@ -183,6 +183,8 @@ pub enum Event {
     CoolerBroke,
     UpkeepArrives,
     AirflowChanges,
+    /// An older company learns that new equipment needs a router.
+    RoutersArrive,
     /// A buyer collected what was sold, and paid what was offered,
     Sold,
     /// or less, having found something wrong.
@@ -399,6 +401,11 @@ impl Business {
     /// An older save had one level for everything.
     pub(crate) fn spread_complexity(&mut self) {
         self.levels = Levels::all(self.complexity);
+    }
+
+    /// The network took the level that cabling had, which used to cover it.
+    pub(crate) fn split_off_network_level(&mut self) {
+        self.levels.network = self.levels.cabling;
     }
 
     pub(crate) fn set_starting_levels(&mut self, levels: Levels) {

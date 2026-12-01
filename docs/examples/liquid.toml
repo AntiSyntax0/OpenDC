@@ -48,9 +48,16 @@ name = "Web"
 [[command]]
 wait = 10080
 
+# The router comes last, so that it is numbered after the rest.
+[[command]]
+OrderParts = { part = "base:switch/wren_r4", length_m = 0, count = 1 }
+
+[[command]]
+wait = 1440
+
 # Equipment is numbered in the order it arrived: 1 and 2 are the power strips,
 # 3 the panel, 4 and 5 the switches, 6 the open rack, 7 to 10 the servers and
-# 11 the cabinet.
+# 11 the cabinet. 12 is the router.
 [[command]]
 Install = { items = [
     { gear = 11, place = { Floor = { tile = [21, 31], facing = "PosY" } } },
@@ -60,6 +67,7 @@ Install = { items = [
     { gear = 8, place = { Rack = { rack = 11, unit = 2 } } },
     { gear = 9, place = { Rack = { rack = 11, unit = 3 } } },
     { gear = 4, place = { Rack = { rack = 11, unit = 6 } } },
+    { gear = 12, place = { Rack = { rack = 11, unit = 10 } } },
     { gear = 1, place = { Rack = { rack = 11, unit = 8 } } },
     { gear = 10, place = { Rack = { rack = 6, unit = 1 } } },
     { gear = 5, place = { Rack = { rack = 6, unit = 6 } } },
@@ -83,12 +91,14 @@ Connect = { links = [
     { a = { Outlet = { pdu = 1, outlet = 4 } }, b = { Inlet = { gear = 9, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
     { a = { Outlet = { pdu = 1, outlet = 5 } }, b = { Inlet = { gear = 9, inlet = 1 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
     { a = { Outlet = { pdu = 1, outlet = 6 } }, b = { Inlet = { gear = 4, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
+    { a = { Outlet = { pdu = 1, outlet = 7 } }, b = { Inlet = { gear = 12, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
     { a = { Outlet = { pdu = 2, outlet = 0 } }, b = { Inlet = { gear = 10, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
     { a = { Outlet = { pdu = 2, outlet = 1 } }, b = { Inlet = { gear = 10, inlet = 1 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
     { a = { Outlet = { pdu = 2, outlet = 2 } }, b = { Inlet = { gear = 5, inlet = 0 } }, cable = "base:cable/cord_c13", modules = [], via = [] },
 ] }
 
-# Servers to their switch, one switch to the other, and out to the internet.
+# Servers to their switch, one switch to the other, and through the router out
+# to the internet.
 [[command]]
 Connect = { links = [
     { a = { Net = { gear = 7, port = 0 } }, b = { Net = { gear = 4, port = 0 } }, cable = "base:cable/cat6", modules = [], via = [] },
@@ -96,7 +106,8 @@ Connect = { links = [
     { a = { Net = { gear = 9, port = 0 } }, b = { Net = { gear = 4, port = 2 } }, cable = "base:cable/cat6", modules = [], via = [] },
     { a = { Net = { gear = 10, port = 0 } }, b = { Net = { gear = 5, port = 0 } }, cable = "base:cable/cat6", modules = [], via = [] },
     { a = { Net = { gear = 4, port = 24 } }, b = { Net = { gear = 5, port = 24 } }, cable = "base:cable/dac_10g", modules = [], via = [] },
-    { a = { Net = { gear = 4, port = 23 } }, b = { Uplink = { hookup = 2, port = 0 } }, cable = "base:cable/cat6", modules = [], via = [] },
+    { a = { Net = { gear = 4, port = 23 } }, b = { Net = { gear = 12, port = 1 } }, cable = "base:cable/cat6", modules = [], via = [] },
+    { a = { Net = { gear = 12, port = 0 } }, b = { Uplink = { hookup = 2, port = 0 } }, cable = "base:cable/cat6", modules = [], via = [] },
 ] }
 
 [[command]]
@@ -157,14 +168,14 @@ SetRackWater = { rack = 6, part = "base:cooling_unit/manifold" }
 [[command]]
 SetRackWater = { rack = 11, part = "base:cooling_unit/rear_door_35" }
 
-# The new units are numbered 34 to 38, after the cables run so far.
+# The new units are numbered 37 to 41, after the cables run so far.
 [[command]]
 Install = { items = [
-    { gear = 34, place = { Floor = { tile = [27, 33], facing = "PosY" } } },
-    { gear = 35, place = { Yard = { tile = [23, 27], facing = "PosY" } } },
-    { gear = 36, place = { Floor = { tile = [25, 35], facing = "PosY" } } },
-    { gear = 38, place = { Floor = { tile = [22, 31], facing = "PosY" } } },
-    { gear = 39, place = { Floor = { tile = [27, 35], facing = "PosY" } } },
+    { gear = 37, place = { Floor = { tile = [27, 33], facing = "PosY" } } },
+    { gear = 38, place = { Yard = { tile = [23, 27], facing = "PosY" } } },
+    { gear = 39, place = { Floor = { tile = [25, 35], facing = "PosY" } } },
+    { gear = 40, place = { Floor = { tile = [22, 31], facing = "PosY" } } },
+    { gear = 41, place = { Floor = { tile = [27, 35], facing = "PosY" } } },
 ] }
 
 [[command]]

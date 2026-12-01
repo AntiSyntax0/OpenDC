@@ -12,7 +12,8 @@ is meant to be moddable.
 > services and colocation to clients, deal with drive failures and support
 > tickets, take and bid for contracts, hire staff, save your game and add mods.
 > The second milestone (M2: backup power, sound, blueprints and more) is
-> released as 0.3.0, and the third (M3: cooling) as 0.4.0. All prices are
+> released as 0.3.0, and the third (M3: cooling) as 0.4.0. The fourth (M4:
+> networking and software) has begun in 0.5.0 test builds. All prices are
 > placeholders and the economy is not balanced. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
@@ -107,7 +108,7 @@ Open **Servers** (`V`).
 2. **Run trays** for power and data from where the lines come in to where the
    racks will stand. Cables between racks only go along trays.
 3. **Order** what you need in Servers: a rack, a wall panel, breakers, power
-   strips (PDUs), a switch and servers.
+   strips (PDUs), a router, a switch and servers.
 4. **Place** a rack on the floor and the panel on a wall: open the
    **Inventory** (`J`), pick it and press **Place**. A see-through copy follows
    the pointer, green where it can go and red where it cannot, and an arrow
@@ -116,8 +117,23 @@ Open **Servers** (`V`).
 5. **Power:** open the panel (`P`, or click it) to give each strip a breaker.
    Then, on a rack's rear, plug each server and switch into an outlet.
 6. **Network:** on the rear, click a port, then a port that lights up, and pick
-   a cable. Link servers to a switch, and a switch to the internet. Buttons
-   repeat a job across the rack.
+   a cable. Link servers to a switch, the switch to a router, and the router to
+   the internet. Buttons repeat a job across the rack.
+
+**Routers** *(new in 0.5.0 test builds)*: a new server or switch gets online
+only through a router that sits on the internet line, with switches behind it.
+There are small edge routers for now; modular core routers are to come. Every
+switch and router has a **switching capacity**, counted both ways, and traffic
+through one that is asked for more is slow. Most switches keep up with all their
+ports; some budget and used ones do not. The Network level adds packets a second
+at Expert.
+
+In a game saved before routers, everything you own or have on order **works as
+before**, with no router and no capacity limit, even after you move or cable it
+again. It also works behind a router. What you buy afterwards needs one. Once a
+router is on each line, **Use new rules for all**, in the rack window of any
+older equipment, brings the whole site under one set of rules. A sandbox can
+turn the need for routers off.
 
 **Bulk cabling:** press **Cable this rack** in the rack window, or hold `Ctrl`
 (`Cmd` on a Mac) and click or drag a box over equipment there, or over racks on
@@ -298,7 +314,8 @@ warmer or colder than usual for the season, by up to 4 °C.
   looks after itself.
 - Power use effectiveness (**PUE**) is shown; you pay for it in the power bill.
 - The levels (Technician, Engineer, Expert) can now be set apart for power,
-  cooling, cabling and networking, servers and drives, and business chores.
+  cooling, cabling, the network (since 0.5.0), servers and drives, and business
+  chores.
 - In the starter room, a Technician begins with a through-wall unit in the store,
   an Engineer with a coil and condenser, and an Expert with nothing. A game saved
   before 0.4.0 gets one free unit in the store and opens paused: heat counts at
@@ -434,7 +451,7 @@ yet.
 For **colocation**, open a rack, switch on *Rent out free space* and sell a
 colocation plan. The client's equipment comes by truck, and the technician racks
 and cables it if a free power outlet, a free switch port, trays and cable money
-allow. For a private cage, close in floor with the cage fence and its door, put
+allow. Their equipment is new, so it needs a router to get online. For a private cage, close in floor with the cage fence and its door, put
 empty racks inside and rent them out.
 
 ### Finding things

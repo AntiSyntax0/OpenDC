@@ -24,8 +24,8 @@ either.
 | Audio | Original 8-bit effects and 16-bit style music, made by the game's code |
 | Servers | Real parts in sockets with compatibility rules; fictional, realistic hardware |
 | Cabling | The player picks ports and cable type; routes follow trays; length limits and cost |
-| Networking | VLANs, trunks, link aggregation, redundancy, loops and spanning tree, bandwidth; IP addressing is automatic |
-| Software | OS and hypervisor roles, RAID, replication, VM and job placement; no in-game terminal |
+| Networking | Routers, firewalls, switching capacity, link aggregation, redundancy, loops and spanning tree, VLANs and trunks, bandwidth; IP ranges set by the player at Engineer and Expert (planned for M4; until then addressing is automatic) |
+| Software | OS and hypervisor roles, RAID, replication, VM and job placement; no in-game terminal. Deeper hypervisor features were left out of M4 |
 | World | The player builds a campus: land, walls, rooms, floors, buildings, yard |
 | Power regions | North American and European; units and currency are player settings |
 | Play | Real time with pause (building allowed while paused), reputation and research career, sandbox, adjustable difficulty, market-only rivals |
@@ -33,9 +33,10 @@ either.
 | Mods | Data, sprites and sandboxed Luau scripts; folders or zips; in-game manager; the base game is a mod |
 | Multiplayer | Not yet, but the simulation is deterministic and command driven |
 
-Not planned unless requested later: cyberattacks, fire, weather and insurance;
-custom circuit board trace design; IP routing and BGP; simulated rival
-facilities; an online mod browser.
+Not planned unless requested later: fire, weather damage and insurance;
+custom circuit board trace design; IP routing and BGP setup; simulated rival
+facilities; an online mod browser. Attacks on the network (DDoS and security
+vulnerabilities) were asked for on 2026-11-30 and are part of M4.
 
 ## Architecture
 
@@ -1726,3 +1727,118 @@ colder, and the forecast matches what then happens.
 - **The weather** is shown at first. Each day is shown as high/low. Where the
   bar is too narrow beside a message, the coming days go first, then the heat
   wave warning.
+
+## M4: networking (0.5.0)
+
+In progress: routers and switching capacity are built (the first part of stage
+1). Modular chassis and network operating systems are next.
+
+Asked for: routers and firewalls; VLANs, trunks and link aggregation; core,
+distribution, access and edge equipment; replication and more hardware faults;
+denial of service attacks that can overload a server, a switch or the internet
+line, with null routing of a client's address; extra addresses and attack
+filtering that matter; RAID build status; security vulnerabilities; switching
+capacity; and modular core switches and routers. Deeper hypervisor features were
+on the list and were then left out.
+
+### Stages
+
+A test build after each. The version is 0.5.0.
+
+1. Network equipment: routers, switching capacity and modular chassis.
+2. Redundancy and traffic: link aggregation, redundant uplinks, loops and
+   spanning tree.
+3. VLANs and trunks.
+4. Security: firewalls, addresses, attacks, null routing, filtering and
+   vulnerabilities.
+5. Replication, RAID build status and more hardware faults.
+
+### Answers: the plan and network equipment
+
+- **Levels:** VLANs, link aggregation and the like are for Expert, on switches
+  and routers. At Technician the player places a router and a switch and the
+  rest is done for them. At Engineer cables are run by hand, with no VLANs
+  needed.
+- **Older saves** keep loading, and the equipment in them keeps working. What is
+  already racked is exempt from the new rules. A server, switch or router placed
+  after the update follows them and needs a router.
+- **A router is required.** A core router costs more and does more; an edge
+  router is cheaper, simpler and less powerful.
+- **Addresses:** at Engineer and Expert the player sets IP ranges (a subnet and
+  a number of addresses) and gives clients static addresses, or sets up DHCP.
+  At Technician DHCP is handled out of sight.
+- **No routing or BGP setup.** Routers matter for capacity, packet handling,
+  several internet lines, failover and null routing.
+- **Firewalls** are optional equipment in the traffic path. They stop some
+  attacks and exploits and can be overwhelmed. Some clients can require one.
+  Physical and virtual firewalls can be sold to clients.
+- **Roles** such as access, distribution and core are not enforced. They follow
+  from what the equipment can do.
+- **Switching capacity** is in Gb/s at Technician and Engineer. Expert adds
+  packets per second.
+- **Modular equipment:** core switches and routers have swappable modules:
+  chassis, supervisor, fabric modules, line cards, power supplies and fan trays,
+  with optional spare supervisors and fabric modules. They are put together in a
+  builder like the server builder, with saved designs and reasons when a part
+  does not fit. Parts can be added or changed after installation, some while it
+  runs.
+- **Network operating systems:** a few fictional ones, free or bundled and paid,
+  which differ in features, reliability, support and how often they have
+  security vulnerabilities. Patching can need a reboot.
+
+### Answers: levels, stages and the router rule
+
+Asked and answered on 2026-11-30.
+
+- **Networking has a level of its own**, beside cabling, power and the others.
+- **Replication** moves into the last stage, which leaves five stages: network
+  equipment; redundancy and traffic; VLANs and trunks; security, with address
+  setup; then replication, RAID build status and hardware faults. Hypervisor
+  work, restarting virtual servers elsewhere included, is left out.
+- **The router goes between the internet line and the switches.**
+- **Older equipment stays excused when moved or cabled again,** and must work
+  within a network that has a router, so that a site can be brought to one style
+  over time.
+- **A new server on an older switch** waits for a router above that switch.
+  **New colocation equipment** needs one too, said before it is offered.
+- **No free router** in a new game.
+- **Excused equipment has no capacity limit.** Most switches keep up with all
+  their ports; some budget and used ones do not.
+- **Modular routers and modular core switches** have chassis of their own, built
+  in one builder. Edge routers are small fixed units.
+- **Changing modules:** line cards, power supplies and fan trays change while
+  the device runs, and only a changed card's ports drop. So do supervisors and
+  fabric modules with a spare in place. Changing the only supervisor takes the
+  device down until it restarts.
+- **Operating system choice** is offered on routers and modular equipment.
+  Fixed switches use their maker's. Vulnerabilities come with security.
+
+### Routers and capacity as built (Claude's choices)
+
+- **The rule:** equipment that needs a router is online only along a way whose
+  first device on the internet line is a router. Anything that can go that way
+  does, older equipment included, even where a faster way without a router is
+  still cabled. So adding a router to an older site can move traffic onto the
+  router's line.
+- **Excused** is everything owned or on order when an older save is first
+  loaded. It is a mark on each piece of equipment.
+- **Use new rules for all**, a button on excused equipment, ends every excuse at
+  once, for good. It is refused while it would take anything offline. This is
+  the way to bring an older site under one set of rules.
+- A sandbox has a switch, **Routers needed**, on by default.
+- **Capacity** counts traffic both ways, as makers quote it. A switch or router
+  asked for more slows the clients and contracts whose traffic goes through it.
+  Traffic between servers that stays inside the site is not modeled.
+- **Packets** assume 800 bytes each for everyday traffic, which never reaches a
+  limit by itself. Expert of the network level sees and enforces them. Attacks
+  are what will press on them.
+- Four edge routers, one of them used. Core routers come with the modular
+  chassis. The figures are placeholders.
+- Routers are in the parts list under **Network**, with a Device filter.
+- An older save's network level starts at its cabling level.
+- The technician level cables new switches only to routers or to switches that
+  lead to one, and keeps a router's ports for switches while others are free.
+  It does not move an older line over to a new router by itself.
+- A blueprint cable to the internet goes into a router where the equipment
+  needs one.
+

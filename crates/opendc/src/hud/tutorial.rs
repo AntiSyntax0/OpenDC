@@ -110,11 +110,8 @@ impl Step {
                     game,
                     |k| matches!(k, Kind::Pdu(_)),
                     |id| registry.pdu.contains_key(id),
-                ) && has(
-                    game,
-                    |k| matches!(k, Kind::Switch(_)),
-                    |id| registry.switch.contains_key(id),
-                )
+                ) && has_network(registry, game, false)
+                    && (!game.plant().router_rule() || has_network(registry, game, true))
             }
             Self::Server => {
                 game.plant()
@@ -134,6 +131,13 @@ impl Step {
             Self::Mount => {
                 installed(game, |g| matches!(g, Kind::Pdu(_)))
                     && installed(game, |g| matches!(g, Kind::Switch(_)))
+                    && (!game.plant().router_rule() || {
+                        game.plant().gear().any(|(id, g)| {
+                            g.installed
+                                && g.place != Place::Store
+                                && game.plant().is_router(registry, id)
+                        })
+                    })
                     && installed(game, |g| matches!(g, Kind::Server { .. }))
             }
             Self::Trays => [TrayCarries::Power, TrayCarries::Data].iter().all(|&sort| {
@@ -167,6 +171,25 @@ impl Step {
             Self::Sale => business.clients().next().is_some(),
         }
     }
+}
+
+/// Whether a switch, or with `router` a router, is owned or on its way.
+fn has_network(registry: &opendc_data::Registry, game: &GameState, router: bool) -> bool {
+    let is = |id: &opendc_data::Id| {
+        registry
+            .switch
+            .get(id)
+            .is_some_and(|s| s.spec.item.routing.is_some() == router)
+    };
+    game.plant()
+        .gear()
+        .any(|(_, g)| matches!(&g.kind, Kind::Switch(part) if is(part)))
+        || game
+            .shop()
+            .orders()
+            .iter()
+            .flat_map(|o| &o.lines)
+            .any(|l| matches!(&l.goods, Goods::Part { part, .. } if is(part)))
 }
 
 /// Whether something is owned or on its way.

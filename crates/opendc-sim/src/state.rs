@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::business::DayUsage;
 use crate::business::{Business, Event, Ground, Ledger};
 use crate::campus::{Campus, Street};
+use crate::command::CommandError;
 use crate::command::valid_name;
 use crate::grid::{Grid, NEW_QUIET_DAYS};
 use crate::moves::Moves;
@@ -209,6 +210,7 @@ impl GameState {
                 let mut plant = Plant::new(options.region.clone(), start.free_store_units);
                 plant.feeders_on_trays = levels.power == Complexity::Expert;
                 plant.lines_on_trays = levels.cooling != Complexity::Technician;
+                plant.no_router_rule = !terms.router_rule;
                 plant
             },
             business,
@@ -316,6 +318,36 @@ impl GameState {
     #[doc(hidden)]
     pub fn grid_mut(&mut self) -> &mut Grid {
         &mut self.grid
+    }
+
+    /// The game with nothing excused from needing a router. Refused if that
+    /// would take anything offline.
+    pub(crate) fn adopt_network_rules(&self, registry: &Registry) -> Result<Self, CommandError> {
+        if !self.plant.has_exempt() {
+            return Err(CommandError::NothingToDo);
+        }
+        let before = self.network(registry);
+        let mut state = self.clone();
+        state.plant.exempt_all(false);
+        state.shop.end_exemptions();
+        let after = state.network(registry);
+        if before
+            .online
+            .keys()
+            .any(|id| !after.online.contains_key(id))
+        {
+            return Err(CommandError::WouldGoOffline);
+        }
+        Ok(state)
+    }
+
+    /// For a game saved before routers: all that it owns or has ordered goes
+    /// on working without one.
+    pub(crate) fn give_old_save_network(&mut self) {
+        self.business.split_off_network_level();
+        self.plant.exempt_all(true);
+        self.shop.exempt_pending();
+        self.business.tell(self.date, "", "", Event::RoutersArrive);
     }
 
     /// Sets up the outages of a game saved before there were any.

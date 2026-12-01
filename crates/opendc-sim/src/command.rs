@@ -373,6 +373,9 @@ pub enum Command {
     SetComplexity {
         complexity: Complexity,
     },
+    /// Brings all equipment bought before routers were needed under the newer
+    /// rules, for good.
+    AdoptNetworkRules,
     /// Changes the level of one part of the game.
     SetLevel {
         skill: Skill,
@@ -459,6 +462,8 @@ pub enum CommandError {
     NotEnoughCash,
     NotForTheDesk,
     NothingToDo,
+    /// Something now online would be left without a way there.
+    WouldGoOffline,
     TooMuchAtOnce,
     UnknownItem,
     OutsideSite,
@@ -608,6 +613,7 @@ impl CommandError {
             Self::NotEnoughCash => "error.not_enough_cash",
             Self::NotForTheDesk => "error.not_for_the_desk",
             Self::NothingToDo => "error.nothing_to_do",
+            Self::WouldGoOffline => "error.would_go_offline",
             Self::TooMuchAtOnce => "error.too_much_at_once",
             Self::UnknownItem => "error.unknown_item",
             Self::OutsideSite => "error.outside_site",
@@ -865,7 +871,7 @@ impl GameState {
     /// far as there is money for them.
     pub(crate) fn auto_cable(&mut self, registry: &Registry) {
         self.auto_chain(registry);
-        let wanting = self.plant.wanting_cables();
+        let wanting = self.plant.wanting_cables(registry);
         for &gear in &wanting {
             self.plant.drop_satisfied(registry, gear);
             for spec in self
@@ -1141,6 +1147,12 @@ impl GameState {
                 cost: Money::ZERO,
             });
         }
+        if let Command::AdoptNetworkRules = command {
+            return Ok(Work {
+                change: Change::Whole(Box::new(self.adopt_network_rules(registry)?)),
+                cost: Money::ZERO,
+            });
+        }
         if let Some(work) = self.prepare_move_hookup(registry, command)? {
             return Ok(work);
         }
@@ -1259,9 +1271,9 @@ impl GameState {
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. } => unreachable!("handled by the business"),
             Command::Sell { .. } => unreachable!("handled above"),
-            Command::SetComplexity { .. } | Command::SetLevel { .. } => {
-                unreachable!("handled above")
-            }
+            Command::SetComplexity { .. }
+            | Command::SetLevel { .. }
+            | Command::AdoptNetworkRules => unreachable!("handled above"),
         };
         // Nothing may be built over, or taken from under, what is installed.
         self.plant.check_campus(&campus)?;

@@ -7,7 +7,7 @@ pub mod context;
 use opendc_data::defs::Inlet;
 use opendc_data::geom::Tile;
 use opendc_sim::plant::{
-    DeviceState, End, Gear, Kind, Network, Place, PowerFlow, device_inlets, device_outlets,
+    DeviceState, End, Gear, Kind, Network, Place, PowerFlow, ROUTER, device_inlets, device_outlets,
     device_ports,
 };
 use opendc_sim::{Command, GameState};
@@ -746,6 +746,7 @@ fn touches(a: Rect, b: Rect) -> bool {
 
 fn face_color(gear: &Gear) -> opendc_render::Rgba {
     match gear.kind {
+        Kind::Switch(_) if gear.name == ROUTER => [86, 54, 92, 255],
         Kind::Switch(_) => [44, 76, 92, 255],
         Kind::Pdu(_) => [44, 44, 48, 255],
         Kind::Client(_) => [96, 74, 58, 255],

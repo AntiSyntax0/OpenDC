@@ -208,7 +208,7 @@ basis points (hundredths of a percent).
 | `tray` | `price`, `carries` (`power`, `data`, `pipe`, `cold_duct`, `hot_duct`), `vent?` (a length of duct that is a vent), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
 | `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
 | `rack` | `units`, `side_slots?`, `enclosed?` (a cabinet; without it an open frame, which lets hot air round), `store_units`, `sprite` (a name prefix) |
-| `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`) |
+| `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`), `routing?` (`edge` or `core`, which makes it a router), `capacity_gbps?` (switching capacity, counting traffic both ways; without it, all ports at once), `mpps?` (million packets a second; without it, 0.744 for each Gb/s of capacity) |
 | `pdu` | `regions`, `amps`, `poles`, `c13_outlets?`, `c19_outlets?`, `rack_units` (0 hangs in a side slot), `battery_wh?` (makes it a rack UPS) |
 | `panel` | `regions`, `main_amps`, `slots` (pole spaces), `store_units` |
 | `breaker` | `regions`, `amps`, `poles` |

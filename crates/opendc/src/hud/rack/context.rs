@@ -2,9 +2,10 @@
 
 use opendc_data::defs::PortType;
 use opendc_data::geom::Tile;
+use opendc_sim::business::everyday_kpps;
 use opendc_sim::plant::HeatStage;
 use opendc_sim::plant::{DeviceState, End, Gear, Kind, Link, LinkClass, Place, Placement, Task};
-use opendc_sim::{Command, CommandError, GameState, Money};
+use opendc_sim::{Command, CommandError, Complexity, GameState, Money, Skill};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::cabling::{self, Choices};
@@ -519,6 +520,7 @@ impl Hud {
                 None => column.text(pass, &strings.get("ui.state.offline"), theme::TEXT_SOFT),
             }
         }
+        about_network(pass, strings, world, column, id, actions);
         column.gap();
         if is_device && own {
             let id_widget = WidgetId("rack.load", 0);
@@ -943,6 +945,58 @@ fn short_port(strings: &crate::strings::Strings, end: End) -> String {
 
 fn shape(port: PortType) -> &'static str {
     super::shape_name(port)
+}
+
+/// What a switch or router can carry and does, and whether the rules for
+/// routers pass it by.
+fn about_network(
+    pass: &mut Pass<'_>,
+    strings: &crate::strings::Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    id: u32,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    let plant = game.plant();
+    let Some(item) = plant.item(id) else {
+        return;
+    };
+    if let Some(spec) = plant.switch_spec(registry, id) {
+        let expert = game.level_of(Skill::Network) == Complexity::Expert;
+        let capacity = bandwidth(u64::from(spec.switching_gbps()) * 1000);
+        let load = game.business().traffic().devices.get(&id).copied();
+        let kbps = load.map_or(0, |l| l.kbps);
+        let carried = bandwidth(kbps / 1000);
+        let text = fill(strings, "ui.net.capacity", &[&carried, &capacity]);
+        column.text(pass, &text, theme::TEXT);
+        if expert {
+            let now = format!("{}", everyday_kpps(kbps));
+            let most = format!("{}", spec.forwarding_kpps() / 1000);
+            let text = fill(strings, "ui.net.packets", &[&now, &most]);
+            column.text(pass, &text, theme::TEXT);
+        }
+        let limited = plant.capacity_limit(registry, id).is_some();
+        if limited && load.is_some_and(|l| l.percent() > 100) {
+            column.text(pass, &strings.get("ui.net.overloaded"), theme::WARNING);
+        }
+    }
+    if !item.exempt || !item.kind.is_device() || !plant.router_rule() {
+        return;
+    }
+    column.text(pass, &strings.get("ui.net.exempt"), theme::TEXT_SOFT);
+    // Offered on the equipment it concerns, for all of it at once.
+    let command = Command::AdoptNetworkRules;
+    let error = game.quote(registry, &command).error;
+    let tip = match error {
+        Some(error) => strings.get(error.key()),
+        None => strings.get("ui.net.adopt_tip"),
+    };
+    let text = strings.get("ui.net.adopt");
+    let widget = WidgetId("rack.adopt", 0);
+    if column.button(pass, widget, &text, error.is_none(), &tip) {
+        actions.push(Action::Issue(command));
+    }
 }
 
 /// Says which mod a piece of bought equipment comes from. For a server that

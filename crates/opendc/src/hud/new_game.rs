@@ -10,7 +10,7 @@ use crate::catalog::money;
 const STARTS: WidgetId = WidgetId("new_game.starts", 0);
 const ROW: i32 = 52;
 /// The switches of a sandbox, by their names in the language files.
-const SWITCHES: [&str; 4] = ["money", "unlocked", "failures", "late"];
+const SWITCHES: [&str; 5] = ["money", "unlocked", "failures", "late", "routers"];
 
 /// How a new game is to be played.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,8 +20,9 @@ pub struct Setup {
     /// A level for each area, where they were chosen apart.
     pub levels: Option<Levels>,
     /// A sandbox's switches: unlimited money, everything unlocked, drive
-    /// failures and late payments. Other difficulties pay them no heed.
-    pub switches: [bool; 4],
+    /// failures, late payments and the need for routers. Other difficulties
+    /// pay them no heed.
+    pub switches: [bool; 5],
 }
 
 impl Default for Setup {
@@ -30,7 +31,7 @@ impl Default for Setup {
             difficulty: Difficulty::Normal,
             complexity: Complexity::Engineer,
             levels: None,
-            switches: [true, true, false, false],
+            switches: [true, true, false, false, true],
         }
     }
 }
@@ -52,8 +53,9 @@ impl Setup {
                 terms,
             );
         }
-        let [money, unlocked, failures, late] = self.switches;
+        let [money, unlocked, failures, late, routers] = self.switches;
         (terms.unlimited_money, terms.all_unlocked) = (money, unlocked);
+        terms.router_rule = routers;
         let usual = |on: bool| if on { 100 } else { 0 };
         (usual(failures), usual(late), terms)
     }
@@ -192,7 +194,9 @@ impl Hud {
                 pass.text(area.x + 70, y, text, theme::TEXT_SOFT);
             }
         }
-        y += 31;
+        // A sandbox has a third row of switches.
+        let sandbox = self.setup.difficulty == Difficulty::Sandbox;
+        y += if sandbox { 45 } else { 31 };
         let label = strings.get("ui.new_game.complexity");
         pass.text(area.x + 3, y + 3, &label, theme::TEXT);
         let mixed = self.setup.starting_levels().overall().is_none();

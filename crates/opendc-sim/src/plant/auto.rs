@@ -32,7 +32,7 @@ impl Plant {
 
     /// What is waiting for cables. Clients' own equipment, which arrives by
     /// itself, always is until it has them.
-    pub(crate) fn wanting_cables(&self) -> Vec<u32> {
+    pub(crate) fn wanting_cables(&self, registry: &Registry) -> Vec<u32> {
         let theirs = self
             .gear()
             .filter(|(_, g)| matches!(g.kind, Kind::Client(_)) && g.place != Place::Store)
@@ -46,6 +46,8 @@ impl Plant {
             (
                 !matches!(kind, Some(Kind::Pdu(_))),
                 !matches!(kind, Some(Kind::Switch(_))),
+                // Routers go on the lines before anything hangs off them.
+                !matches!(kind, Some(Kind::Switch(_))) || !self.is_router(registry, id),
                 id,
             )
         });
@@ -102,7 +104,16 @@ impl Plant {
             return false;
         }
         match gear.kind {
-            // A switch wants a way out: to a provider, or to another switch.
+            // A router wants a line, and a switch that needs a router a way
+            // to one. An older switch makes do with any way out.
+            Kind::Switch(_) if self.is_router(registry, id) => !self.links.values().any(|l| {
+                let (a, b) = (l.a, l.b);
+                [(a, b), (b, a)].into_iter().any(|(near, far)| {
+                    matches!(near, End::Net { gear, .. } if gear == id)
+                        && matches!(far, End::Uplink { .. })
+                })
+            }),
+            Kind::Switch(_) if self.needs_router(id) => !self.reaches_provider(registry, id, true),
             Kind::Switch(_) => !self.links.values().any(|l| {
                 let (a, b) = (l.a, l.b);
                 [(a, b), (b, a)].into_iter().any(|(near, far)| {
@@ -167,7 +178,13 @@ impl Plant {
     }
 
     /// Whether a switch's cables lead, through other switches, to a provider.
-    fn reaches_provider(&self, switch: u32) -> bool {
+    /// With `by_router`, only a way through a router on the line counts.
+    pub(super) fn reaches_provider(
+        &self,
+        registry: &Registry,
+        switch: u32,
+        by_router: bool,
+    ) -> bool {
         let mut seen = BTreeSet::from([switch]);
         let mut next = vec![switch];
         while let Some(at) = next.pop() {
@@ -177,7 +194,9 @@ impl Plant {
                         continue;
                     }
                     match far {
-                        End::Uplink { .. } => return true,
+                        End::Uplink { .. } if !by_router || self.is_router(registry, at) => {
+                            return true;
+                        }
                         End::Net { gear, .. }
                             if matches!(
                                 self.item(gear).map(|g| &g.kind),
@@ -626,7 +645,11 @@ impl Plant {
     ) -> Option<LinkSpec> {
         let kind = &self.item(id)?.kind;
         let mut far: Vec<(bool, End, u32, PortType)> = Vec::new();
-        if matches!(kind, Kind::Switch(_)) {
+        let switch = matches!(kind, Kind::Switch(_));
+        let router = self.is_router(registry, id);
+        let by_router = self.needs_router(id);
+        // Only a router goes straight onto a line, once one is needed.
+        if switch && (router || !by_router) {
             for (hookup, _) in campus.hookups() {
                 let Some((count, port)) = campus.handoff(registry, hookup) else {
                     continue;
@@ -644,7 +667,9 @@ impl Plant {
                 && matches!(g.kind, Kind::Switch(_))
                 && g.place != Place::Store
                 // Between switches, only towards a way out, so no loop forms.
-                && (!matches!(kind, Kind::Switch(_)) || self.reaches_provider(other))
+                // What needs a router goes only towards one.
+                && !router
+                && (!(switch || by_router) || self.reaches_provider(registry, other, by_router))
         });
         for (other, _) in switches {
             let away = self.rack_of(other) != rack;
@@ -662,15 +687,20 @@ impl Plant {
             .collect();
         cables.sort_by_key(|&(price, id, _)| (price, id));
 
-        // The best pairing first: nearest, then fastest.
-        let mut pairs: Vec<(bool, std::cmp::Reverse<u32>, usize, usize)> = Vec::new();
+        // The best pairing first. A router's few ports are kept for switches;
+        // then nearest, then fastest.
+        let spared = |end: End| {
+            !switch && matches!(end, End::Net { gear, .. } if self.is_router(registry, gear))
+        };
+        let mut pairs: Vec<(bool, bool, std::cmp::Reverse<u32>, usize, usize)> = Vec::new();
         for (i, &(_, speed, _)) in own.iter().enumerate() {
-            for (j, &(away, _, other, _)) in far.iter().enumerate() {
-                pairs.push((away, std::cmp::Reverse(speed.min(other)), i, j));
+            for (j, &(away, end, other, _)) in far.iter().enumerate() {
+                let speed = std::cmp::Reverse(speed.min(other));
+                pairs.push((spared(end), away, speed, i, j));
             }
         }
         pairs.sort_unstable();
-        for (_, _, i, j) in pairs {
+        for (_, _, _, i, j) in pairs {
             let (port, _, near_shape) = own[i];
             let (_, end, _, far_shape) = far[j];
             for &(_, cable, medium) in &cables {
@@ -692,7 +722,7 @@ impl Plant {
     }
 
     /// The first free port of each speed and shape, which stand for the rest.
-    pub(super) fn free_ports(&self, registry: &Registry, gear: u32) -> Vec<(u16, u32, PortType)> {
+    pub(crate) fn free_ports(&self, registry: &Registry, gear: u32) -> Vec<(u16, u32, PortType)> {
         let Some(item) = self.item(gear) else {
             return Vec::new();
         };

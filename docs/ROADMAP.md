@@ -125,9 +125,12 @@ Small additions, as test builds.
 
 ## Later milestones
 
-- **M4:** Networking and software depth: VLANs, trunks, link aggregation,
-  spanning tree, redundant uplinks, hypervisors, RAID rebuilds, replication,
-  hardware faults.
+- **M4 (0.5.0):** Networking and software depth, in stages: routers, switching
+  capacity and modular core equipment; link aggregation, redundant uplinks, loops
+  and spanning tree; VLANs and trunks; firewalls, addresses, attacks and
+  vulnerabilities; replication; RAID build status and more hardware faults.
+  Routers and switching capacity are built; modular chassis come next. See
+  [the design notes](DESIGN.md#m4-networking-050).
 - **M5:** Career: research tree, reputation tiers, much more hardware, market
   rivals, placement rules, difficulty settings, balance pass.
 - **M6:** Staff and operations: technicians, shifts, skills, tickets, spares,

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::pools::demand_of;
 use super::{Business, Client, ClientState, GB_PER_MBPS, Ground};
+use crate::Complexity;
 use crate::campus::Campus;
 use crate::plant::{End, Network, Plant};
 
@@ -77,6 +78,10 @@ pub struct Traffic {
     pub links: BTreeMap<u32, LinkLoad>,
     /// All internet lines together.
     pub internet: LinkLoad,
+    /// What passes through each switch and router, counted both ways, against
+    /// its switching capacity.
+    #[serde(default)]
+    pub devices: BTreeMap<u32, LinkLoad>,
     pub hosts: BTreeMap<u32, HostLoad>,
 }
 
@@ -98,6 +103,26 @@ fn monthly_gb(client: &Client) -> u64 {
         gb => gb.into(),
     };
     said.max(20) * u64::from(client.appetite) / 100
+}
+
+/// The bytes in a packet of everyday traffic, on average.
+const PACKET_BYTES: u64 = 800;
+
+/// The packets a second, in thousands, of everyday traffic going through at a
+/// rate that counts both ways, in kilobits per second. Each packet is counted
+/// once.
+pub fn everyday_kpps(both_ways_kbps: u64) -> u64 {
+    both_ways_kbps / 2 / (PACKET_BYTES * 8)
+}
+
+/// The switches and routers between a machine and the internet, nearest first.
+fn through(network: &Network, gear: u32) -> impl Iterator<Item = u32> {
+    let mut at = network.toward.get(&gear).and_then(|w| w.1);
+    std::iter::from_fn(move || {
+        let device = at?;
+        at = network.toward.get(&device).and_then(|w| w.1);
+        Some(device)
+    })
 }
 
 /// The cables between a machine and the internet, nearest first.
@@ -166,12 +191,21 @@ impl Business {
         }
         let contracted = self.contract_flows(registry, network, hour);
         let mut cables: BTreeMap<u32, u64> = BTreeMap::new();
+        let mut devices: BTreeMap<u32, u64> = BTreeMap::new();
         for &(_, gear, kbps) in flows.iter().chain(&contracted) {
             for cable in path(network, gear) {
                 *cables.entry(cable).or_default() += kbps;
             }
+            for device in through(network, gear) {
+                *devices.entry(device).or_default() += kbps * 2;
+            }
         }
-        let slowed = self.load_lines(registry, plant, campus, network, &cables);
+        let mut slowed = self.load_lines(registry, plant, campus, network, &cables);
+        let by_packets = self.levels.network == Complexity::Expert;
+        // Everything behind a device that cannot keep up goes out by its way.
+        for device in self.load_devices(registry, plant, network, &devices, by_packets) {
+            slowed.extend(network.toward.get(&device).map(|w| w.0));
+        }
         let crowded: Vec<u32> = flows
             .iter()
             .filter(|&&(_, gear, _)| path(network, gear).any(|c| slowed.contains(&c)))
@@ -194,6 +228,37 @@ impl Business {
                 client.slow_hours = (client.slow_hours + 1).min(24);
             }
         }
+    }
+
+    /// Records what each switch and router passes, and says which are asked
+    /// for more than they can do. Packets count only where `by_packets` says.
+    fn load_devices(
+        &mut self,
+        registry: &Registry,
+        plant: &Plant,
+        network: &Network,
+        devices: &BTreeMap<u32, u64>,
+        by_packets: bool,
+    ) -> Vec<u32> {
+        let mut over = Vec::new();
+        self.traffic.devices.retain(|&id, _| {
+            network.online.contains_key(&id) && plant.switch_spec(registry, id).is_some()
+        });
+        for &id in network.online.keys() {
+            let Some(spec) = plant.switch_spec(registry, id) else {
+                continue;
+            };
+            let kbps = devices.get(&id).copied().unwrap_or(0);
+            let load = self.traffic.devices.entry(id).or_default();
+            load.capacity_mbps = spec.switching_gbps().saturating_mul(1000);
+            load.measure(kbps);
+            if let Some((mbps, kpps)) = plant.capacity_limit(registry, id)
+                && (kbps > mbps * 1000 || (by_packets && everyday_kpps(kbps) > kpps))
+            {
+                over.push(id);
+            }
+        }
+        over
     }
 
     /// Records the load on each data cable, and says which carry more than

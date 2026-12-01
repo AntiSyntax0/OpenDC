@@ -292,7 +292,7 @@ fn the_scripted_game_has_the_same_hash_everywhere() {
 
 // If this changes because the layout of the state did, so that earlier saves no
 // longer load, raise `SAVE_VERSION` too: the updater warns players by it.
-const GOLDEN_HASH: u64 = 0x8ff4_ad78_782f_4deb;
+const GOLDEN_HASH: u64 = 0xe687_0f9f_2d90_4bfa;
 
 #[test]
 fn tampered_replays_are_detected() {

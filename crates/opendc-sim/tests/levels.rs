@@ -94,6 +94,7 @@ fn a_technician_cables_what_is_mounted() {
         "panel/na_100",
         "pdu/na_120v_20a",
         "switch/gig_24",
+        "switch/wren_r4",
     ] {
         world.part(part, 1);
     }
@@ -107,6 +108,7 @@ fn a_technician_cables_what_is_mounted() {
     let panel = world.all("panel/na_100")[0];
     let pdu = world.all("pdu/na_120v_20a")[0];
     let switch = world.all("switch/gig_24")[0];
+    let router = world.all("switch/wren_r4")[0];
     let servers = world.servers();
     world
         .session
@@ -128,7 +130,7 @@ fn a_technician_cables_what_is_mounted() {
         &world.registry,
         world.game().campus(),
         rack,
-        &[servers[0], servers[1], switch, pdu],
+        &[servers[0], servers[1], switch, router, pdu],
         &[],
     );
     world
@@ -161,6 +163,9 @@ fn a_technician_cables_what_is_mounted() {
         assert!(network.online.contains_key(&server), "{network:?}");
     }
     assert!(world.game().plant().link_at(End::Input { pdu }).is_some());
+    // The router is on the line and the switch hangs off it.
+    assert_eq!(network.toward[&router].1, None);
+    assert_eq!(network.toward[&switch].1, Some(router));
 }
 
 #[test]

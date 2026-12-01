@@ -410,8 +410,24 @@ spec! {
     }
 }
 
+choice! {
+    /// What sort of router a piece of network equipment is.
+    pub enum Routing { Edge, Core, }
+}
+
 spec! {
     pub struct Switch {
+        /// Set for a router. A server or switch that is new to the rules gets
+        /// online only through a router on the internet line.
+        #[serde(default)]
+        pub routing: Option<Routing>,
+        /// The most it can switch, in Gb/s, counting traffic both ways as
+        /// makers do. Without it, it keeps up with all its ports.
+        #[serde(default)]
+        pub capacity_gbps: Option<u32>,
+        /// The most packets it can forward, in millions a second.
+        #[serde(default)]
+        pub mpps: Option<u32>,
         pub rack_units: u8,
         pub ports: Vec<NetPorts>,
         pub idle_w: u16,
@@ -1558,5 +1574,32 @@ spec! {
         /// The pixel of the rectangle that is placed on the drawing position.
         #[serde(default)]
         pub anchor: [i32; 2],
+    }
+}
+
+impl Switch {
+    /// The traffic of all its ports at once, both ways, in Gb/s.
+    pub fn port_gbps(&self) -> u32 {
+        let mbps: u64 = self
+            .ports
+            .iter()
+            .map(|p| u64::from(p.count) * u64::from(p.speed_mbps))
+            .sum();
+        u32::try_from(mbps * 2 / 1000).unwrap_or(u32::MAX).max(1)
+    }
+
+    /// Its switching capacity in Gb/s.
+    pub fn switching_gbps(&self) -> u32 {
+        self.capacity_gbps.unwrap_or_else(|| self.port_gbps())
+    }
+
+    /// The packets it forwards at most, in thousands a second. Unless it says
+    /// otherwise, it keeps up with the smallest packets at its capacity.
+    pub fn forwarding_kpps(&self) -> u64 {
+        match self.mpps {
+            Some(mpps) => u64::from(mpps) * 1000,
+            // 1.488 million 64 byte packets fill a gigabit each way.
+            None => u64::from(self.switching_gbps()) * 744,
+        }
     }
 }

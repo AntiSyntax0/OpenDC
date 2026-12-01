@@ -1,5 +1,7 @@
-# Network switches. They only pass traffic on: VLANs, link groups and loops come
-# later.
+# Network switches and routers. VLANs, link groups and loops come later.
+# `capacity_gbps` is the switching capacity, counting traffic both ways. Without
+# it, a device keeps up with all its ports at once. `mpps` is millions of
+# packets a second. `routing` makes a device a router.
 
 [[switch]]
 id = "gig_24"
@@ -76,6 +78,7 @@ inlets = 1
 
 [[switch]]
 id = "plover_24g"
+capacity_gbps = 56
 name = "Plover 24G"
 description = "The budget twenty-four port. Cheaper, thirstier, slower to arrive, and one power socket."
 price = 250
@@ -88,6 +91,7 @@ inlets = 1
 
 [[switch]]
 id = "plover_48g"
+capacity_gbps = 96
 name = "Plover 48G"
 description = "Forty-eight gigabit ports on the cheap. Only two uplinks and one supply."
 price = 420
@@ -100,6 +104,7 @@ inlets = 1
 
 [[switch]]
 id = "plover_24x"
+capacity_gbps = 320
 name = "Plover 24X"
 description = "Ten gigabit on a budget. It hums, and it runs warm."
 price = 1450
@@ -112,6 +117,7 @@ inlets = 1
 
 [[switch]]
 id = "plover_48y"
+capacity_gbps = 2000
 name = "Plover 48Y"
 description = "25 gigabit for less, with fewer uplinks and a bigger appetite."
 price = 6900
@@ -178,6 +184,7 @@ inlets = 2
 
 [[switch]]
 id = "gig_24_used"
+capacity_gbps = 88
 name = "Tern 24G, used"
 description = "Pulled from an office refit. Works, draws more, and one power socket."
 price = 190
@@ -191,6 +198,7 @@ inlets = 1
 
 [[switch]]
 id = "gig_48_used"
+capacity_gbps = 104
 name = "Tern 48G, used"
 description = "An older revision with a tired fan. Cheap, and here this afternoon."
 price = 300
@@ -204,6 +212,7 @@ inlets = 1
 
 [[switch]]
 id = "ten_48_used"
+capacity_gbps = 960
 name = "Tern 48X, used"
 description = "Three years in someone else's core. The uplinks are 40 gigabit."
 price = 1700
@@ -212,5 +221,69 @@ used = true
 rack_units = 1
 ports = [{ count = 48, speed_mbps = 10000, port = "sfp_plus" }, { count = 4, speed_mbps = 40000, port = "qsfp28" }]
 idle_w = 165
+max_w = 340
+inlets = 2
+
+# Routers. The internet line goes into one, and switches hang off it.
+
+[[switch]]
+id = "wren_r4"
+name = "Wren Edge R4"
+description = "A small edge router: four gigabit ports and two SFP+. Enough for a first rack on a gigabit line."
+routing = "edge"
+capacity_gbps = 12
+mpps = 3
+price = 340
+lead_hours = 8
+rack_units = 1
+ports = [{ count = 4, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 18
+max_w = 36
+inlets = 1
+
+[[switch]]
+id = "wren_r4_used"
+name = "Wren Edge R4, used"
+description = "An older Wren from a closed branch office. Slower than a new one, and here this afternoon."
+routing = "edge"
+capacity_gbps = 6
+mpps = 1
+used = true
+price = 140
+lead_hours = 4
+rack_units = 1
+ports = [{ count = 4, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 24
+max_w = 45
+inlets = 1
+
+[[switch]]
+id = "tern_e8"
+name = "Tern Edge 8X"
+description = "Eight SFP+ and four gigabit ports with two supplies. Takes two 10 gigabit lines and has room to grow."
+routing = "edge"
+capacity_gbps = 80
+mpps = 30
+price = 2100
+lead_hours = 24
+rack_units = 1
+ports = [{ count = 4, speed_mbps = 1000, port = "rj45" }, { count = 8, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 55
+max_w = 120
+inlets = 2
+
+[[switch]]
+id = "aurelian_e4c"
+name = "Aurelian Edge 4C"
+description = "A fixed edge router for 100 gigabit lines: four QSFP28 and eight SFP28 ports, two supplies."
+routing = "edge"
+capacity_gbps = 800
+mpps = 300
+reputation = 1000
+price = 11500
+lead_hours = 48
+rack_units = 1
+ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }, { count = 4, speed_mbps = 100000, port = "qsfp28" }]
+idle_w = 150
 max_w = 340
 inlets = 2

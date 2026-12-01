@@ -710,7 +710,9 @@ impl Plant {
                 None => far.push((owner, shape, speed, vec![end])),
             }
         };
-        if matches!(item.kind, Kind::Switch(_)) {
+        let router = self.is_router(registry, gear);
+        let behind = self.behind_a_router(registry, gear);
+        if matches!(item.kind, Kind::Switch(_)) && !behind {
             for (hookup, _) in campus.hookups() {
                 let Some((count, port)) = campus.handoff(registry, hookup) else {
                     continue;
@@ -727,8 +729,25 @@ impl Plant {
                 }
             }
         }
+        // What needs a router goes to switches that have a way through one,
+        // once any has.
+        let routed: BTreeSet<u32> = if self.needs_router(gear) {
+            self.gear()
+                .filter(|(id, g)| {
+                    matches!(g.kind, Kind::Switch(_)) && self.reaches_provider(registry, *id, true)
+                })
+                .map(|(id, _)| id)
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         for (other, g) in self.gear() {
-            if other == gear || !matches!(g.kind, Kind::Switch(_)) || g.place == Place::Store {
+            if other == gear
+                || router
+                || !matches!(g.kind, Kind::Switch(_))
+                || g.place == Place::Store
+                || (!routed.is_empty() && !routed.contains(&other))
+            {
                 continue;
             }
             for (port, spec) in device_ports(registry, &g.kind).iter().enumerate() {

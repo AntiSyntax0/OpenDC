@@ -4,7 +4,7 @@ use opendc_data::Registry;
 use opendc_data::defs::{Medium, PortType};
 use opendc_render::Rgba;
 use opendc_sim::GameState;
-use opendc_sim::plant::{Component, End, Gear, Kind, Task, Wait};
+use opendc_sim::plant::{Component, End, Gear, Kind, ROUTER, Task, Wait};
 
 use crate::hud::words::{fill, name_of};
 use crate::strings::Strings;
@@ -53,6 +53,7 @@ pub fn label(strings: &Strings, gear: &Gear) -> String {
         Kind::Server { .. } | Kind::Client(_) => return format!("{} {number}", gear.name),
         Kind::Rack(_) if !gear.name.is_empty() => return gear.name.clone(),
         Kind::Rack(_) => "ui.gear.rack",
+        Kind::Switch(_) if gear.name == ROUTER => "ui.gear.router",
         Kind::Switch(_) => "ui.gear.switch",
         Kind::Pdu(_) => "ui.gear.pdu",
         Kind::Panel(_) if number == "1" => return strings.get("ui.gear.panel"),

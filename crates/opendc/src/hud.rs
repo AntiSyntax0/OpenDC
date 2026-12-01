@@ -24,7 +24,7 @@ mod rack;
 mod saves;
 mod servers;
 mod shelf;
-mod trouble;
+pub(crate) mod trouble;
 mod tutorial;
 mod updates;
 
@@ -185,7 +185,7 @@ impl Screen {
             Self::Power => (632, 322),
             Self::Business => (632, 322),
             Self::Monitor => (632, 322),
-            Self::NewGame => (330, 264),
+            Self::NewGame => (330, 278),
             Self::Saves => (520, 270),
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),

@@ -13,6 +13,7 @@ use crate::catalog::{bandwidth, money, parse_money, quantity};
 use crate::hud::column::Column;
 use crate::hud::finder;
 use crate::hud::servers::{row_colors, tall_row};
+use crate::hud::trouble::has_router;
 use crate::hud::words::{fill, name_of};
 use crate::hud::{Action, Hud, World};
 use crate::strings::Strings;
@@ -919,7 +920,15 @@ impl Hud {
                 };
                 column.text(pass, &text, theme::TEXT);
             }
-            None => column.text(pass, &strings.get("ui.business.colo_help"), theme::TEXT),
+            None => {
+                column.text(pass, &strings.get("ui.business.colo_help"), theme::TEXT);
+                // Said before it is offered: what clients bring is new.
+                let network = world.game.network(world.registry);
+                if world.game.plant().router_rule() && !has_router(world, &network) {
+                    let text = strings.get("ui.business.colo_router");
+                    column.text(pass, &text, theme::WARNING);
+                }
+            }
         }
         let rect = Rect::new(x, area.bottom() - BUTTON, area.right() - x, BUTTON);
         let label = strings.get("ui.business.offer_plan");

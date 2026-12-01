@@ -32,7 +32,7 @@ fn filters_of(kind: &str) -> &'static [&'static str] {
         "psu" => &["supply"],
         "cooler" => &["socket"],
         "rack" => &["height", "sides"],
-        "switch" => &["speed", "port", "ports"],
+        "switch" => &["device", "speed", "port", "ports"],
         "pdu" => &["strip", "amps", "mains"],
         "panel" => &["amps", "mains"],
         "breaker" => &["amps", "poles", "mains"],
@@ -281,7 +281,15 @@ fn figures(
                 .iter()
                 .map(|p| u64::from(p.speed_mbps) * u64::from(p.count))
                 .sum();
-            (vec![speeds, shapes, plain(most.into(), ports)], total)
+            let device = if s.routing.is_some() {
+                strings.get("ui.find.router")
+            } else {
+                strings.get("ui.find.switch")
+            };
+            (
+                vec![word(device), speeds, shapes, plain(most.into(), ports)],
+                total,
+            )
         }),
         "pdu" => registry.pdu.get(id).map(|e| {
             let p = &e.spec.item;

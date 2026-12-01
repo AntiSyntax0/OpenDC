@@ -19,6 +19,7 @@ mod plan;
 mod power;
 mod relocate;
 mod route;
+mod routers;
 mod run;
 mod sell;
 mod specs;
@@ -95,6 +96,9 @@ pub struct ClientGear {
     pub watts: u32,
     pub port_mbps: u32,
 }
+
+/// The name that routers are numbered under.
+pub const ROUTER: &str = "router";
 
 /// Pieces of equipment the company can own.
 pub const MAX_GEAR: usize = 2000;
@@ -275,6 +279,10 @@ pub struct Gear {
     /// Whether a cooling unit is to run.
     #[serde(default)]
     pub mode: RunMode,
+    /// Bought before routers were required. It gets online without one and
+    /// has no limit on what it switches, wherever it is moved.
+    #[serde(default)]
+    pub exempt: bool,
 }
 
 /// One end of a cable.
@@ -432,6 +440,9 @@ pub struct Plant {
     /// The water in the tanks, and what has been used.
     #[serde(default)]
     pub(crate) water: water::Water,
+    /// Whether nothing needs a router, as a sandbox may choose.
+    #[serde(default)]
+    pub(crate) no_router_rule: bool,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -530,6 +541,7 @@ impl Plant {
             damp_seen: [None; 2],
             room_climates: BTreeMap::new(),
             rotating: BTreeSet::new(),
+            no_router_rule: false,
         }
     }
 
@@ -727,6 +739,7 @@ impl Plant {
                 health: Health::default(),
                 fitting: None,
                 mode: RunMode::On,
+                exempt: false,
             },
         );
     }
@@ -775,7 +788,11 @@ impl Plant {
             .values()
             .filter(|g| std::mem::discriminant(&g.kind) == same)
             // Each role in the power chain is numbered by itself.
-            .filter(|g| !matches!(g.kind, Kind::Unit(_) | Kind::Cooler(_)) || g.name == name)
+            // So are routers, apart from switches.
+            .filter(|g| {
+                !matches!(g.kind, Kind::Unit(_) | Kind::Cooler(_) | Kind::Switch(_))
+                    || g.name == name
+            })
             .map(|g| g.number)
             .max();
         highest.unwrap_or(0) + 1
@@ -804,6 +821,7 @@ impl Plant {
             ordered_tick: 0,
             arrives_tick: 0,
             supplies: false,
+            exempt: false,
         };
         self.receive(registry, rng, &order);
         self.claim();
@@ -872,6 +890,10 @@ impl Plant {
                             .get(part)
                             .map(|u| u.spec.item.role.name())
                             .or_else(|| {
+                                let switch = registry.switch.get(part)?;
+                                switch.spec.item.routing.map(|_| ROUTER)
+                            })
+                            .or_else(|| {
                                 let cooler = registry.cooling_unit.get(part);
                                 cooler.map(|c| c.spec.item.role.name())
                             })
@@ -908,6 +930,7 @@ impl Plant {
                         health: Health::default(),
                         fitting: None,
                         mode: RunMode::On,
+                        exempt: order.exempt,
                     },
                 );
             }

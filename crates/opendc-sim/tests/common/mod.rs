@@ -40,6 +40,8 @@ pub fn options(region: &str) -> NewGame {
         // Tests bring about the outages they want.
         terms: Terms {
             outage_percent: 0,
+            // Tests of anything but routers cable switches straight to a line.
+            router_rule: false,
             ..Terms::default()
         },
         complexity: Default::default(),

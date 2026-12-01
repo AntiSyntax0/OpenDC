@@ -271,6 +271,15 @@ fn heat(list: &mut List<'_>, power: &PowerFlow) {
     }
 }
 
+/// Whether a router is online, for equipment that needs one.
+pub fn has_router(world: &World<'_>, network: &opendc_sim::plant::Network) -> bool {
+    let plant = world.game.plant();
+    network
+        .online
+        .keys()
+        .any(|&id| plant.is_router(world.registry, id))
+}
+
 /// Everything that is wrong, the worst first.
 pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
     let (registry, game) = (world.registry, world.game);
@@ -518,6 +527,25 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
             );
             list.gear(Level::Warning, id, text);
         }
+    }
+    // Switches and routers asked for more than they can switch.
+    for (&id, load) in &business.traffic().devices {
+        if load.peak_percent() > 100 && plant.capacity_limit(registry, id).is_some() {
+            let percent = load.peak_percent().to_string();
+            let text = strings.with("ui.problems.device_full", &percent);
+            list.gear(Level::Warning, id, text);
+        }
+    }
+    // Colocation on offer in a company with no router for what would arrive.
+    if plant.router_rule()
+        && !has_router(world, &network)
+        && business
+            .plans()
+            .iter()
+            .any(|p| p.terms.on_sale && p.terms.product == opendc_data::defs::ProductKind::Colo)
+    {
+        let text = say("ui.problems.colo_no_router");
+        list.company(Level::Warning, Goto::Business(Tab::Plans), text);
     }
     let internet = business.traffic().internet;
     if internet.capacity_mbps > 0 && internet.peak_percent() > 100 {

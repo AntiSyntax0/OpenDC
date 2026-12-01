@@ -66,6 +66,9 @@ pub struct Order {
     /// Parts the game ordered for a cabling job. Such an order cannot be
     /// cancelled, as the job counts on it.
     pub supplies: bool,
+    /// Ordered before routers were required: what comes is exempt.
+    #[serde(default)]
+    pub exempt: bool,
 }
 
 impl Order {
@@ -326,6 +329,19 @@ impl Shop {
         self.parts_percent = percent;
     }
 
+    /// Marks what is already on its way as bought before routers were needed.
+    pub(crate) fn exempt_pending(&mut self) {
+        for order in &mut self.orders {
+            order.exempt = true;
+        }
+    }
+
+    pub(crate) fn end_exemptions(&mut self) {
+        for order in &mut self.orders {
+            order.exempt = false;
+        }
+    }
+
     /// Orders on the way, oldest first.
     pub fn orders(&self) -> &[Order] {
         &self.orders
@@ -527,6 +543,7 @@ impl Shop {
             ordered_tick: now,
             arrives_tick,
             supplies: false,
+            exempt: false,
         });
         Ok(times(paid_each, count))
     }
@@ -585,6 +602,7 @@ impl Shop {
                     ordered_tick: now,
                     arrives_tick: arrives,
                     supplies: true,
+                    exempt: false,
                 });
             }
         }
@@ -610,6 +628,7 @@ impl Shop {
             ordered_tick: now,
             arrives_tick: now.saturating_add(minutes),
             supplies: true,
+            exempt: false,
         });
     }
 

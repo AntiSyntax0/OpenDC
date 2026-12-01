@@ -119,6 +119,7 @@ impl GameState {
             ordered_tick: self.tick(),
             arrives_tick: self.tick(),
             supplies: false,
+            exempt: false,
         };
         self.plant.receive(registry, &mut self.rng, &order);
         self.plant.claim();

@@ -126,9 +126,9 @@ mod tests {
         assert!(game.plant().jobs().next().is_none());
         assert!(game.plant().links().all(|(_, l)| l.installed));
         let power = game.power_flow(&registry);
-        assert_eq!(power.devices.len(), 6);
+        assert_eq!(power.devices.len(), 7);
         assert!(power.devices.keys().all(|&d| power.running(d)));
-        assert_eq!(game.network(&registry).online.len(), 6);
+        assert_eq!(game.network(&registry).online.len(), 7);
     }
 
     /// The planning example leaves the site alone and can be carried out.

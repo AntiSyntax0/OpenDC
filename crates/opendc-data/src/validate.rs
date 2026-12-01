@@ -542,6 +542,8 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         for ports in &s.ports {
             check.ports(ports);
         }
+        check.require(s.capacity_gbps != Some(0), "'capacity_gbps' is zero");
+        check.require(s.mpps != Some(0), "'mpps' is zero");
     });
     each!(pdu, |check, p| {
         check.positive(&[("amps", p.amps.into())]);

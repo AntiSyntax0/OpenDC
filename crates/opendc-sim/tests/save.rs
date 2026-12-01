@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use opendc_sim::business::Event;
-use opendc_sim::{Loaded, SAVE_VERSION, SaveError, SaveHeader, decode, encode, read_header};
+use opendc_sim::{Loaded, SAVE_VERSION, SaveError, SaveHeader, Skill, decode, encode, read_header};
 
 #[test]
 fn a_saved_game_comes_back_the_same_and_carries_on_the_same() {
@@ -137,28 +137,41 @@ fn saves_from_every_published_layout_still_load() {
         // which takes a number, and the news says so.
         // Saves from before gear wanted looking after are given all of it
         // just serviced, and told so.
+        // Saves from before routers keep all they own working without one,
+        // and are told so.
+        if version < 26 {
+            let told = loaded.game.business().news().last().unwrap();
+            assert_eq!(told.event, Event::RoutersArrive);
+            assert!(loaded.game.plant().gear().all(|(_, g)| g.exempt));
+            assert!(loaded.game.shop().orders().iter().all(|o| o.exempt));
+            assert_eq!(
+                loaded.game.level_of(Skill::Network),
+                loaded.game.level_of(Skill::Cabling)
+            );
+            drop_field(&mut then, "news");
+        }
         // Saves from before ducts are told how air gets about now.
         if version < 23 {
-            let told = loaded.game.business().news().last().unwrap();
-            assert_eq!(told.event, Event::AirflowChanges);
+            let mut news = loaded.game.business().news().rev();
+            assert_eq!(news.nth(1).unwrap().event, Event::AirflowChanges);
             drop_field(&mut then, "news");
         }
         if version < 22 {
             let mut news = loaded.game.business().news().rev();
-            assert_eq!(news.nth(1).unwrap().event, Event::UpkeepArrives);
+            assert_eq!(news.nth(2).unwrap().event, Event::UpkeepArrives);
             drop_field(&mut then, "news");
             drop_field(&mut then, "serviced");
         }
         if version < 19 {
             let mut news = loaded.game.business().news().rev();
-            assert_eq!(news.nth(2).unwrap().event, Event::HardwareArrives);
+            assert_eq!(news.nth(3).unwrap().event, Event::HardwareArrives);
             drop_field(&mut then, "news");
             // Where cables run by themselves, servers wait for one more.
             drop_field(&mut then, "to_cable");
         }
         if version < 18 {
             let mut news = loaded.game.business().news().rev();
-            assert_eq!(news.nth(3).unwrap().event, Event::CoolingArrives);
+            assert_eq!(news.nth(4).unwrap().event, Event::CoolingArrives);
             drop_field(&mut then, "numbered");
         }
         assert_kept(&then, &now, &version.to_string());

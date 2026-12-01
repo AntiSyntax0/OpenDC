@@ -39,6 +39,7 @@ impl Difficulty {
                 Self::Hard => 160,
                 Self::Sandbox => 0,
             },
+            router_rule: true,
         }
     }
 
@@ -80,6 +81,13 @@ pub struct Terms {
     /// How often utility lines fail, in percent of usual. Zero for never.
     #[serde(default = "usual_outages")]
     pub outage_percent: u16,
+    /// Whether new servers and switches need a router to get online.
+    #[serde(default = "routers_needed")]
+    pub router_rule: bool,
+}
+
+const fn routers_needed() -> bool {
+    true
 }
 
 const fn usual_outages() -> u16 {
@@ -116,8 +124,10 @@ pub enum Skill {
     Power,
     /// Heat, airflow and the equipment that takes heat away.
     Cooling,
-    /// Cables and the network.
+    /// Cables: which ports they join and how they are run.
     Cabling,
+    /// Routers, capacity and how the network is set up.
+    Network,
     /// Server designs and drives.
     Hardware,
     /// Tickets, upkeep, spares and fuel.
@@ -125,10 +135,11 @@ pub enum Skill {
 }
 
 impl Skill {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Power,
         Self::Cooling,
         Self::Cabling,
+        Self::Network,
         Self::Hardware,
         Self::Chores,
     ];
@@ -140,6 +151,8 @@ pub struct Levels {
     pub power: Complexity,
     pub cooling: Complexity,
     pub cabling: Complexity,
+    #[serde(default)]
+    pub network: Complexity,
     pub hardware: Complexity,
     pub chores: Complexity,
 }
@@ -151,6 +164,7 @@ impl Levels {
             power: level,
             cooling: level,
             cabling: level,
+            network: level,
             hardware: level,
             chores: level,
         }
@@ -161,6 +175,7 @@ impl Levels {
             Skill::Power => self.power,
             Skill::Cooling => self.cooling,
             Skill::Cabling => self.cabling,
+            Skill::Network => self.network,
             Skill::Hardware => self.hardware,
             Skill::Chores => self.chores,
         }
@@ -173,6 +188,7 @@ impl Levels {
             Skill::Power => self.power = level,
             Skill::Cooling => self.cooling = level,
             Skill::Cabling => self.cabling = level,
+            Skill::Network => self.network = level,
             Skill::Hardware => self.hardware = level,
             Skill::Chores => self.chores = level,
         }

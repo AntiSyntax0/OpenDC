@@ -878,6 +878,7 @@ pub fn offline_reason(
         Fault::NoSwitch => "no_switch",
         Fault::NoUplink => "no_uplink",
         Fault::NoService => "no_service",
+        Fault::NoRouter => "no_router",
         Fault::Hung => "hung",
         Fault::Repairs => "repairs",
     };
