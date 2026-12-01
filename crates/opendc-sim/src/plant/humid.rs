@@ -239,7 +239,10 @@ impl Plant {
             news.dry |= damp < *HARMLESS_DAMP.start();
             news.damp |= damp > *HARMLESS_DAMP.end();
             if let Some(gear) = self.gear.get_mut(&id)
-                && matches!(gear.kind, Kind::Server { .. } | Kind::Switch(_))
+                && matches!(
+                    gear.kind,
+                    Kind::Server { .. } | Kind::Switch(_) | Kind::Chassis(_)
+                )
             {
                 gear.climate.damp_today = gear.climate.damp_today.saturating_add(60);
             }

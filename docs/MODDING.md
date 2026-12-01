@@ -209,6 +209,9 @@ basis points (hundredths of a percent).
 | `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
 | `rack` | `units`, `side_slots?`, `enclosed?` (a cabinet; without it an open frame, which lets hot air round), `store_units`, `sprite` (a name prefix) |
 | `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`), `routing?` (`edge` or `core`, which makes it a router), `capacity_gbps?` (switching capacity, counting traffic both ways; without it, all ports at once), `mpps?` (million packets a second; without it, 0.744 for each Gb/s of capacity) |
+| `net_chassis` | the case of a modular switch or router, for sale: `family` (`switch` or `router`), `rack_units` (more than `card_slots`, at most 20), `supervisor_slots` (1 or 2), `fabric_slots` and `supply_slots` (up to 8), `card_slots` (up to 16), `fan_slots` (up to 8), `fans_needed`, `idle_w` |
+| `net_module` | a module for such a chassis, for sale: `role` (`supervisor`, `fabric`, `line_card`, `power_supply`, `fan_tray`), `families?` (which chassis it fits; both if left out), `idle_w?`, `max_w?`, and by role: `mpps` (supervisors: million packets a second), `capacity_gbps` (fabric: added up over those fitted), `ports` (line cards: port groups, at most 64 ports), `watts` and `inlet?` (power supplies) |
+| `net_os` | a system for routers and modular devices, not for sale by itself: `runs_on` (`edge_router`, `core_router`, `core_switch`), `fee_cents?` (a month, for each device), `restart_minutes`, `forwarding_percent` (packets forwarded, against the maker's system) |
 | `pdu` | `regions`, `amps`, `poles`, `c13_outlets?`, `c19_outlets?`, `rack_units` (0 hangs in a side slot), `battery_wh?` (makes it a rack UPS) |
 | `panel` | `regions`, `main_amps`, `slots` (pole spaces), `store_units` |
 | `breaker` | `regions`, `amps`, `poles` |
@@ -510,8 +513,8 @@ door = false
 sprite = "painted-walls:sprite/blue"
 ```
 
-Floors, cable trays, shelving, racks, switches, PDUs, panels, breakers, cables,
-modules, cooling units and every server part work the same way. Fans and air
+Floors, cable trays, shelving, racks, switches, modular chassis and their
+modules, PDUs, panels, breakers, cables, transceivers, cooling units and every server part work the same way. Fans and air
 conditioners are drawn with the base game's art for their kind. How heat works is
 in [the cooling values](COOLING.md). What a mod cannot do is add a
 new *kind* of thing with behavior of its own, such as a machine that does

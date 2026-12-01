@@ -356,6 +356,7 @@ impl GameState {
                         | Kind::Panel(id)
                         | Kind::Unit(id)
                         | Kind::Cooler(id) => vec![id],
+                        Kind::Chassis(build) => build.parts().collect(),
                         Kind::Client(_) => Vec::new(),
                     };
                     (land, parts)

@@ -7,8 +7,8 @@ pub mod context;
 use opendc_data::defs::Inlet;
 use opendc_data::geom::Tile;
 use opendc_sim::plant::{
-    DeviceState, End, Gear, Kind, Network, Place, PowerFlow, ROUTER, device_inlets, device_outlets,
-    device_ports,
+    DeviceState, End, Gear, Kind, Network, Place, PowerFlow, ROUTER, card_ports, device_inlets,
+    device_outlets, device_ports,
 };
 use opendc_sim::{Command, GameState};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
@@ -587,6 +587,26 @@ impl Hud {
                     pass.fill(Rect::new(x, row.y, 2, row.h - trim), PLAN_MARK);
                 }
                 if unit != top {
+                    // The lower rows of a modular device show its cards.
+                    if let Kind::Chassis(build) = &gear.kind {
+                        let line = top - unit;
+                        if state.front {
+                            let slot = usize::from(line - 1);
+                            if let Some(card) = build.card(slot) {
+                                let name = name_of(world.registry, card);
+                                let name = pass.font().fit(name, slab.w - 8);
+                                pass.text(row.x + NAME_AT + 6, row.y + 3, &name, theme::WELL);
+                            }
+                        } else {
+                            let ports =
+                                Rect::new(row.x + ports_from, row.y + 1, ports_width, row.h - 3);
+                            if let Some(end) =
+                                ports_of(pass, world, state, strings, ports, (id, gear), Some(line))
+                            {
+                                clicked_port = Some(end);
+                            }
+                        }
+                    }
                     return;
                 }
                 let name = pass.font().fit(&label(strings, gear), names);
@@ -615,7 +635,9 @@ impl Hud {
                     pass.text(row.x + ports_from, row.y + 3, &text, ink);
                 } else {
                     let ports = Rect::new(row.x + ports_from, row.y + 1, ports_width, row.h - 3);
-                    if let Some(end) = ports_of(pass, world, state, strings, ports, id, gear) {
+                    if let Some(end) =
+                        ports_of(pass, world, state, strings, ports, (id, gear), Some(0))
+                    {
                         clicked_port = Some(end);
                     }
                 }
@@ -669,7 +691,9 @@ impl Hud {
                         let ports =
                             Rect::new(row.x + ports_from, row.y + 1, ports_width, row.h - 2);
                         let state = &self.racks;
-                        if let Some(end) = ports_of(pass, world, state, strings, ports, id, gear) {
+                        if let Some(end) =
+                            ports_of(pass, world, state, strings, ports, (id, gear), None)
+                        {
                             clicked_port = Some(end);
                         }
                     }
@@ -746,8 +770,8 @@ fn touches(a: Rect, b: Rect) -> bool {
 
 fn face_color(gear: &Gear) -> opendc_render::Rgba {
     match gear.kind {
-        Kind::Switch(_) if gear.name == ROUTER => [86, 54, 92, 255],
-        Kind::Switch(_) => [44, 76, 92, 255],
+        Kind::Switch(_) | Kind::Chassis(_) if gear.name == ROUTER => [86, 54, 92, 255],
+        Kind::Switch(_) | Kind::Chassis(_) => [44, 76, 92, 255],
         Kind::Pdu(_) => [44, 44, 48, 255],
         Kind::Client(_) => [96, 74, 58, 255],
         _ => [70, 72, 80, 255],
@@ -880,8 +904,8 @@ fn ports_of(
     state: &RackState,
     strings: &crate::strings::Strings,
     area: Rect,
-    id: u32,
-    gear: &Gear,
+    (id, gear): (u32, &Gear),
+    line: Option<u8>,
 ) -> Option<End> {
     let (registry, plant) = (world.registry, world.game.plant());
     let look = |end: End, face| PortLook {
@@ -896,7 +920,7 @@ fn ports_of(
     // Where the network ports start, after a gap.
     let mut gap_after = 0;
     match &gear.kind {
-        Kind::Server { .. } | Kind::Switch(_) | Kind::Client(_) => {
+        Kind::Server { .. } | Kind::Switch(_) | Kind::Chassis(_) | Kind::Client(_) => {
             for (i, _) in device_inlets(registry, &gear.kind).iter().enumerate() {
                 let end = End::Inlet {
                     gear: id,
@@ -936,6 +960,18 @@ fn ports_of(
             }
         }
         Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => {}
+    }
+    // A modular device has a row for each line card, under one for power.
+    if let (Kind::Chassis(build), Some(line)) = (&gear.kind, line) {
+        let (first, count) = match line.checked_sub(1) {
+            Some(slot) => card_ports(registry, build, slot.into()),
+            None => (0, 0),
+        };
+        ports.retain(|(_, end, _)| match *end {
+            End::Net { port, .. } => (first..first + count).contains(&port),
+            _ => line == 0,
+        });
+        gap_after = if line == 0 { ports.len() } else { 0 };
     }
     let gap = if gap_after > 0 { 6 } else { 0 };
     let count = (ports.len() as i32).max(1);

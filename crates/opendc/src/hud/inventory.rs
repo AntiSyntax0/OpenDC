@@ -93,6 +93,12 @@ pub fn order_name(strings: &Strings, registry: &Registry, order: &Order) -> Stri
     match order.lines.as_slice() {
         [line] => match &line.goods {
             Goods::Part { part, .. } => format!("{count} \u{d7} {}", name_of(registry, part)),
+            Goods::Chassis(design) => {
+                format!(
+                    "{count} \u{d7} {}",
+                    name_of(registry, &design.build.chassis)
+                )
+            }
             Goods::Server(_) | Goods::Client(_) => count,
         },
         _ => strings.with("ui.servers.supplies", &count),
@@ -136,6 +142,7 @@ pub fn order_lines(registry: &Registry, order: &Order) -> Vec<String> {
         .map(|line| {
             let name = match &line.goods {
                 Goods::Part { part, length_m } => stock_name(registry, part, *length_m),
+                Goods::Chassis(design) => name_of(registry, &design.build.chassis).to_owned(),
                 Goods::Server(_) | Goods::Client(_) => order.name.clone(),
             };
             format!("{} \u{d7} {name}", line.count)
@@ -598,6 +605,7 @@ fn sale_lines(registry: &Registry, sale: &Sale) -> Vec<String> {
         .map(|line| {
             let name = match &line.goods {
                 Goods::Part { part, .. } => name_of(registry, part),
+                Goods::Chassis(design) => name_of(registry, &design.build.chassis),
                 Goods::Server(_) | Goods::Client(_) => &line.name,
             };
             format!("{} \u{d7} {name}: {}", line.count, money(line.quoted))

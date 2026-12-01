@@ -411,6 +411,82 @@ spec! {
 }
 
 choice! {
+    /// Which sort of modular chassis: a core switch or a core router.
+    pub enum NetFamily { Switch, Router, }
+}
+choice! {
+    /// What a module of a modular chassis does.
+    pub enum NetRole { Supervisor, Fabric, LineCard, PowerSupply, FanTray, }
+}
+choice! {
+    /// What a network operating system can run on.
+    pub enum NetPlatform { EdgeRouter, CoreRouter, CoreSwitch, }
+}
+
+spec! {
+    /// The case of a modular core switch or router, with its slots. It does
+    /// nothing until modules are fitted.
+    pub struct NetChassis {
+        pub family: NetFamily,
+        /// At least one for each line card slot, which is drawn as a row.
+        pub rack_units: u8,
+        pub supervisor_slots: u8,
+        pub fabric_slots: u8,
+        pub card_slots: u8,
+        pub supply_slots: u8,
+        pub fan_slots: u8,
+        /// The fan trays it takes to keep it cool. Any more are spares.
+        pub fans_needed: u8,
+        /// What the empty case draws.
+        pub idle_w: u16,
+    }
+}
+
+spec! {
+    /// A part that goes into a modular chassis.
+    pub struct NetModule {
+        pub role: NetRole,
+        /// The sorts of chassis it fits. Empty fits both.
+        #[serde(default)]
+        pub families: Vec<NetFamily>,
+        #[serde(default)]
+        pub idle_w: u16,
+        #[serde(default)]
+        pub max_w: u16,
+        /// A line card's ports.
+        #[serde(default)]
+        pub ports: Vec<NetPorts>,
+        /// What a fabric module switches, in Gb/s, counting both ways.
+        #[serde(default)]
+        pub capacity_gbps: u32,
+        /// What a supervisor forwards, in millions of packets a second.
+        #[serde(default)]
+        pub mpps: u32,
+        /// What a power supply gives.
+        #[serde(default)]
+        pub watts: u16,
+        /// A power supply's socket.
+        #[serde(default = "usual_inlet")]
+        pub inlet: Inlet,
+    }
+}
+
+spec! {
+    /// An operating system for routers and modular equipment, other than the
+    /// maker's own.
+    pub struct NetOs {
+        pub runs_on: Vec<NetPlatform>,
+        /// The licence and support fee a month for each device, in hundredths.
+        #[serde(default)]
+        pub fee_cents: i64,
+        /// How long a device is down while it restarts.
+        pub restart_minutes: u8,
+        /// Packets it forwards, in percent of what the maker's system does.
+        pub forwarding_percent: u16,
+    }
+}
+
+choice! {
     /// What sort of router a piece of network equipment is.
     pub enum Routing { Edge, Core, }
 }

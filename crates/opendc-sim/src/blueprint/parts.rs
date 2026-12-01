@@ -42,6 +42,9 @@ enum Use {
     // Breakers are chosen to suit the strips, so come after them.
     Breaker,
     Chassis,
+    /// The case of a modular switch or router.
+    NetChassis,
+    NetModule,
     Board,
     Fitted(SlotKind),
     Cable,
@@ -81,6 +84,7 @@ impl BlueprintGear {
         match self {
             Self::Server { design, .. } => design.named_parts().collect(),
             Self::Switch(id) | Self::Pdu(id) => vec![id],
+            Self::Chassis(design) => design.build.parts().collect(),
         }
     }
 }
@@ -101,6 +105,12 @@ impl Blueprint {
                 }
                 BlueprintGear::Pdu(id) => {
                     uses.insert((Use::Pdu, id.clone()));
+                }
+                BlueprintGear::Chassis(design) => {
+                    uses.insert((Use::NetChassis, design.build.chassis.clone()));
+                    for module in design.build.modules() {
+                        uses.insert((Use::NetModule, module.clone()));
+                    }
                 }
                 BlueprintGear::Server { design, .. } => {
                     uses.insert((Use::Chassis, design.chassis.clone()));
@@ -148,6 +158,20 @@ impl Blueprint {
                 match &mut unit.gear {
                     BlueprintGear::Server { design, .. } => design.replace(from, to),
                     BlueprintGear::Switch(id) | BlueprintGear::Pdu(id) => swap(id),
+                    BlueprintGear::Chassis(design) => {
+                        let build = &mut design.build;
+                        swap(&mut build.chassis);
+                        let lists = [
+                            &mut build.supervisors,
+                            &mut build.fabrics,
+                            &mut build.supplies,
+                            &mut build.fans,
+                        ];
+                        for list in lists {
+                            list.iter_mut().for_each(swap);
+                        }
+                        build.cards.iter_mut().flatten().for_each(swap);
+                    }
                 }
             }
         }
@@ -237,6 +261,7 @@ impl BlueprintGear {
                 max_w: 0,
             },
             Self::Switch(id) => Kind::Switch(id.clone()),
+            Self::Chassis(design) => Kind::Chassis(Box::new(design.build.clone())),
             Self::Pdu(id) => Kind::Pdu(id.clone()),
         }
     }
@@ -461,6 +486,17 @@ impl GameState {
                     was.speed_mbps,
                     was.fiber
                 ))
+            }
+            // Another case would take other modules, so none stands in.
+            Use::NetChassis => None,
+            Use::NetModule => {
+                let was = registry.net_module.get(part).map(|m| &m.spec.item);
+                best!(net_module, |id, other| was.is_none_or(|was| {
+                    other.role == was.role
+                        && other.families == was.families
+                        && other.inlet == was.inlet
+                        && other.ports == was.ports
+                }) && was.is_some())
             }
             Use::Chassis | Use::Board | Use::Fitted(_) => {
                 self.server_stand_in(registry, blueprint, as_what, part)

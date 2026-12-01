@@ -1,18 +1,17 @@
 //! Which equipment is a router, what must have one in front of it to get
 //! online, and how much each switch and router can carry.
 
+use std::borrow::Cow;
+
 use opendc_data::Registry;
 use opendc_data::defs::Switch;
 
-use super::{Kind, Plant};
+use super::{Plant, spec_of};
 
 impl Plant {
     /// The figures of a piece of network equipment.
-    pub fn switch_spec<'a>(&self, registry: &'a Registry, id: u32) -> Option<&'a Switch> {
-        match &self.item(id)?.kind {
-            Kind::Switch(part) => registry.switch.get(part).map(|e| &e.spec.item),
-            _ => None,
-        }
+    pub fn switch_spec<'a>(&self, registry: &'a Registry, id: u32) -> Option<Cow<'a, Switch>> {
+        spec_of(registry, &self.item(id)?.kind)
     }
 
     pub fn is_router(&self, registry: &Registry, id: u32) -> bool {
@@ -51,13 +50,20 @@ impl Plant {
     /// thousands of packets a second. Equipment bought before routers were
     /// needed has no limit.
     pub fn capacity_limit(&self, registry: &Registry, id: u32) -> Option<(u64, u64)> {
-        if self.item(id)?.exempt {
+        let item = self.item(id)?;
+        if item.exempt {
             return None;
         }
         let spec = self.switch_spec(registry, id)?;
+        // Another operating system may forward more packets, or fewer.
+        let percent = item
+            .net_os
+            .as_ref()
+            .and_then(|os| registry.net_os.get(os))
+            .map_or(100, |os| os.spec.forwarding_percent);
         Some((
             u64::from(spec.switching_gbps()) * 1000,
-            spec.forwarding_kpps(),
+            spec.forwarding_kpps() * u64::from(percent) / 100,
         ))
     }
 }

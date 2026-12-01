@@ -1,0 +1,336 @@
+# Modular core switches and routers. A chassis takes supervisors, fabric
+# modules, line cards, power supplies and fan trays. Power supplies and fan
+# trays fit both sorts of chassis. The figures are placeholders.
+
+[[net_chassis]]
+id = "tern_c4"
+name = "Tern C4"
+description = "A core switch with room for four line cards."
+price = 3200
+lead_hours = 48
+family = "switch"
+rack_units = 5
+supervisor_slots = 2
+fabric_slots = 3
+card_slots = 4
+supply_slots = 4
+fan_slots = 2
+fans_needed = 1
+idle_w = 60
+
+[[net_chassis]]
+id = "tern_c8"
+name = "Tern C8"
+description = "A core switch with room for eight line cards."
+price = 6800
+lead_hours = 72
+reputation = 1000
+family = "switch"
+rack_units = 9
+supervisor_slots = 2
+fabric_slots = 5
+card_slots = 8
+supply_slots = 6
+fan_slots = 3
+fans_needed = 2
+idle_w = 100
+
+[[net_chassis]]
+id = "aurelian_m3"
+name = "Aurelian M3"
+description = "A core router with room for three line cards."
+price = 7500
+lead_hours = 72
+family = "router"
+rack_units = 4
+supervisor_slots = 2
+fabric_slots = 2
+card_slots = 3
+supply_slots = 4
+fan_slots = 2
+fans_needed = 1
+idle_w = 70
+
+[[net_chassis]]
+id = "aurelian_m6"
+name = "Aurelian M6"
+description = "A core router with room for six line cards."
+price = 18000
+lead_hours = 96
+reputation = 1000
+family = "router"
+rack_units = 8
+supervisor_slots = 2
+fabric_slots = 4
+card_slots = 6
+supply_slots = 6
+fan_slots = 3
+fans_needed = 2
+idle_w = 120
+
+[[net_module]]
+id = "tern_sup1"
+name = "Tern SUP-1"
+description = "A core switch supervisor with a four core processor."
+price = 2400
+lead_hours = 48
+role = "supervisor"
+families = ["switch"]
+idle_w = 40
+max_w = 60
+mpps = 480
+
+[[net_module]]
+id = "tern_sup2"
+name = "Tern SUP-2"
+description = "A core switch supervisor with an eight core processor. Forwards three times the packets."
+price = 6500
+lead_hours = 72
+role = "supervisor"
+families = ["switch"]
+idle_w = 55
+max_w = 80
+mpps = 1440
+
+[[net_module]]
+id = "aurelian_re1"
+name = "Aurelian RE-1"
+description = "A routing engine with a six core processor."
+price = 4800
+lead_hours = 72
+role = "supervisor"
+families = ["router"]
+idle_w = 60
+max_w = 90
+mpps = 120
+
+[[net_module]]
+id = "aurelian_re2"
+name = "Aurelian RE-2"
+description = "A routing engine with a sixteen core processor and far more room for packets."
+price = 14000
+lead_hours = 96
+reputation = 1000
+role = "supervisor"
+families = ["router"]
+idle_w = 80
+max_w = 120
+mpps = 600
+
+[[net_module]]
+id = "tern_fab480"
+name = "Tern F480 fabric"
+description = "Switches 480 Gb/s. Add more for more."
+price = 900
+lead_hours = 48
+role = "fabric"
+families = ["switch"]
+idle_w = 25
+max_w = 40
+capacity_gbps = 480
+
+[[net_module]]
+id = "tern_fab2000"
+name = "Tern F2000 fabric"
+description = "Switches 2 Tb/s. Add more for more."
+price = 3800
+lead_hours = 72
+role = "fabric"
+families = ["switch"]
+idle_w = 50
+max_w = 90
+capacity_gbps = 2000
+
+[[net_module]]
+id = "aurelian_sf200"
+name = "Aurelian SF-200 fabric"
+description = "Switches 200 Gb/s. Add more for more."
+price = 1500
+lead_hours = 72
+role = "fabric"
+families = ["router"]
+idle_w = 30
+max_w = 45
+capacity_gbps = 200
+
+[[net_module]]
+id = "aurelian_sf800"
+name = "Aurelian SF-800 fabric"
+description = "Switches 800 Gb/s. Add more for more."
+price = 5200
+lead_hours = 96
+role = "fabric"
+families = ["router"]
+idle_w = 50
+max_w = 85
+capacity_gbps = 800
+
+[[net_module]]
+id = "tern_lc48g"
+name = "Tern 48G card"
+description = "Forty-eight gigabit copper ports."
+price = 1100
+lead_hours = 48
+role = "line_card"
+families = ["switch"]
+idle_w = 30
+max_w = 55
+ports = [{ count = 48, speed_mbps = 1000, port = "rj45" }]
+
+[[net_module]]
+id = "tern_lc48x"
+name = "Tern 48X card"
+description = "Forty-eight SFP+ ports."
+price = 3600
+lead_hours = 48
+role = "line_card"
+families = ["switch"]
+idle_w = 60
+max_w = 120
+ports = [{ count = 48, speed_mbps = 10000, port = "sfp_plus" }]
+
+[[net_module]]
+id = "tern_lc24y"
+name = "Tern 24Y card"
+description = "Twenty-four 25 gigabit ports."
+price = 4200
+lead_hours = 72
+role = "line_card"
+families = ["switch"]
+idle_w = 65
+max_w = 130
+ports = [{ count = 24, speed_mbps = 25000, port = "sfp28" }]
+
+[[net_module]]
+id = "tern_lc12q"
+name = "Tern 12Q card"
+description = "Twelve 100 gigabit ports."
+price = 6500
+lead_hours = 72
+reputation = 1000
+role = "line_card"
+families = ["switch"]
+idle_w = 80
+max_w = 160
+ports = [{ count = 12, speed_mbps = 100000, port = "qsfp28" }]
+
+[[net_module]]
+id = "aurelian_lc16g"
+name = "Aurelian 16G card"
+description = "Sixteen gigabit copper ports."
+price = 1200
+lead_hours = 72
+role = "line_card"
+families = ["router"]
+idle_w = 25
+max_w = 45
+ports = [{ count = 16, speed_mbps = 1000, port = "rj45" }]
+
+[[net_module]]
+id = "aurelian_lc8x"
+name = "Aurelian 8X card"
+description = "Eight SFP+ ports."
+price = 2800
+lead_hours = 72
+role = "line_card"
+families = ["router"]
+idle_w = 40
+max_w = 70
+ports = [{ count = 8, speed_mbps = 10000, port = "sfp_plus" }]
+
+[[net_module]]
+id = "aurelian_lc8y"
+name = "Aurelian 8Y card"
+description = "Eight 25 gigabit ports."
+price = 4600
+lead_hours = 96
+role = "line_card"
+families = ["router"]
+idle_w = 55
+max_w = 100
+ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }]
+
+[[net_module]]
+id = "aurelian_lc4q"
+name = "Aurelian 4Q card"
+description = "Four 100 gigabit ports."
+price = 7800
+lead_hours = 96
+reputation = 1000
+role = "line_card"
+families = ["router"]
+idle_w = 80
+max_w = 150
+ports = [{ count = 4, speed_mbps = 100000, port = "qsfp28" }]
+
+[[net_module]]
+id = "volt_800"
+name = "Ironclad CP-800"
+description = "An 800 W supply for a modular chassis. C14 socket."
+price = 320
+lead_hours = 24
+role = "power_supply"
+idle_w = 0
+max_w = 0
+watts = 800
+
+[[net_module]]
+id = "volt_1600"
+name = "Ironclad CP-1600"
+description = "A 1600 W supply for a modular chassis. C20 socket."
+price = 650
+lead_hours = 48
+role = "power_supply"
+idle_w = 0
+max_w = 0
+watts = 1600
+inlet = "c20"
+
+[[net_module]]
+id = "volt_3000"
+name = "Ironclad CP-3000"
+description = "A 3000 W supply for a modular chassis. C20 socket."
+price = 1200
+lead_hours = 72
+role = "power_supply"
+idle_w = 0
+max_w = 0
+watts = 3000
+inlet = "c20"
+
+[[net_module]]
+id = "fan_tray"
+name = "Ironclad fan tray"
+description = "A tray of fans for a modular chassis."
+price = 240
+lead_hours = 24
+role = "fan_tray"
+idle_w = 25
+max_w = 60
+
+[[net_os]]
+id = "openweft"
+name = "OpenWeft"
+description = "A free community system. It runs on most things, and forwards fewer packets than a maker's own."
+runs_on = ["edge_router", "core_router", "core_switch"]
+fee_cents = 0
+restart_minutes = 8
+forwarding_percent = 85
+
+[[net_os]]
+id = "meridian"
+name = "Meridian NOS"
+description = "A paid system from a software house. More packets from the same hardware, and a quicker restart."
+runs_on = ["edge_router", "core_router", "core_switch"]
+fee_cents = 4500
+restart_minutes = 6
+forwarding_percent = 115
+
+[[net_os]]
+id = "meridian_carrier"
+name = "Meridian Carrier"
+description = "The edition for the core. The most packets and the quickest restart, at a price."
+runs_on = ["core_router", "core_switch"]
+fee_cents = 18000
+restart_minutes = 3
+forwarding_percent = 130

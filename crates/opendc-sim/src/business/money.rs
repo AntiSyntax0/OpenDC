@@ -296,6 +296,10 @@ impl Business {
         self.books.today.resale = self.books.today.resale.plus(paid);
     }
 
+    pub(crate) fn record_licences(&mut self, cost: Money) {
+        self.books.today.licences = self.books.today.licences.plus(cost);
+    }
+
     pub(crate) fn record_upkeep(&mut self, cost: Money) {
         self.books.today.upkeep = self.books.today.upkeep.plus(cost);
     }

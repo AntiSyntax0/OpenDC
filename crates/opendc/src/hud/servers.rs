@@ -257,6 +257,7 @@ impl Hud {
         self.power = super::power::PowerState::default();
         self.arrays = Default::default();
         self.drives = Default::default();
+        self.netbuild = Default::default();
         self.shown_link = None;
     }
 
@@ -269,6 +270,7 @@ impl Hud {
         self.power = super::power::PowerState::default();
         self.arrays = Default::default();
         self.drives = Default::default();
+        self.netbuild = Default::default();
         self.business = super::business::BusinessState::default();
         self.shown_link = None;
         self.tutorial = Default::default();
@@ -381,7 +383,15 @@ impl Hud {
         let entries: Vec<(Entry, String, Design)> = saved.chain(ready).collect();
 
         let list = Rect::new(area.x, area.y, LIST_WIDTH, area.h - BUTTON - 3);
-        let new = Rect::new(area.x, list.bottom() + 3, LIST_WIDTH, BUTTON);
+        let half = (LIST_WIDTH - 3) / 2;
+        let new = Rect::new(area.x, list.bottom() + 3, half, BUTTON);
+        let network = Rect::new(new.right() + 3, new.y, LIST_WIDTH - half - 3, BUTTON);
+        let text = self.strings.get("ui.servers.network");
+        let tip = self.strings.get("ui.servers.network_tip");
+        if pass.button(WidgetId("servers.network", 0), network, &text, false, &tip) {
+            self.netbuild.show(None);
+            actions.push(Action::Open(Screen::NetBuild));
+        }
         let label = if self.servers.armed == Some(Replace::New) {
             self.strings.get("ui.servers.discard")
         } else {

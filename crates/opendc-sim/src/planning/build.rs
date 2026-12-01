@@ -13,6 +13,9 @@ use opendc_data::geom::{Rect, Tile};
 
 use super::needs::closure;
 use super::{PlanItem, Planned, SitePlan, already, is_planned};
+use opendc_data::Id;
+
+use crate::plant::NetDesign;
 use crate::plant::{CableChange, End, Kind, Place, Placement};
 use crate::server::{Goods, MAX_ORDER_COUNT, MAX_PART_COUNT};
 use crate::{Command, CommandError as E, GameState};
@@ -25,6 +28,7 @@ const LOOK_EVERY: u64 = 10;
 fn same_article(a: &Kind, b: &Kind) -> bool {
     match (a, b) {
         (Kind::Server { design: a, .. }, Kind::Server { design: b, .. }) => a == b,
+        (Kind::Chassis(a), Kind::Chassis(b)) => a == b,
         (a, b) => a == b,
     }
 }
@@ -113,11 +117,11 @@ impl GameState {
             coming.push((line.goods.clone(), line.count.into()));
         }
         let mut spoken_for = BTreeSet::new();
-        let mut short: Vec<(Kind, String, u32)> = Vec::new();
+        let mut short: Vec<(Kind, String, Option<Id>, u32)> = Vec::new();
         let theirs = self.planning.plans.values().map(|p| (p, false));
         for (site, ours) in theirs.chain([(plan, true)]) {
             for item in site.items.values().filter(|i| i.carried) {
-                let Planned::New { gear, name, .. } = &item.change else {
+                let Planned::New { gear, name, os, .. } = &item.change else {
                     continue;
                 };
                 if let Some(stored) = self.stored_like(site, gear, name, &spoken_for) {
@@ -128,6 +132,7 @@ impl GameState {
                     *left > 0
                         && match (goods, &**gear) {
                             (Goods::Server(a), Kind::Server { design: b, .. }) => **a == *b,
+                            (Goods::Chassis(a), Kind::Chassis(b)) => a.build == **b,
                             (
                                 Goods::Part { part, .. },
                                 Kind::Rack(id)
@@ -149,14 +154,14 @@ impl GameState {
                 }
                 let alike = short
                     .iter_mut()
-                    .find(|(k, n, _)| same_article(k, gear) && n == name);
+                    .find(|(k, n, o, _)| same_article(k, gear) && n == name && o == os);
                 match alike {
-                    Some((_, _, count)) => *count += 1,
-                    None => short.push(((**gear).clone(), name.clone(), 1)),
+                    Some((.., count)) => *count += 1,
+                    None => short.push(((**gear).clone(), name.clone(), os.clone(), 1)),
                 }
             }
         }
-        for (kind, name, mut count) in short {
+        for (kind, name, os, mut count) in short {
             while count > 0 {
                 let (command, taken) = match &kind {
                     Kind::Server { design, .. } => {
@@ -179,6 +184,17 @@ impl GameState {
                             part: id.clone(),
                             length_m: 0,
                             count: u16::try_from(taken).unwrap_or(MAX_PART_COUNT),
+                        };
+                        (command, taken)
+                    }
+                    Kind::Chassis(build) => {
+                        let taken = count.min(MAX_ORDER_COUNT.into());
+                        let command = Command::OrderChassis {
+                            design: Box::new(NetDesign {
+                                build: build.as_ref().clone(),
+                                os: os.clone(),
+                            }),
+                            count: u8::try_from(taken).unwrap_or(MAX_ORDER_COUNT),
                         };
                         (command, taken)
                     }

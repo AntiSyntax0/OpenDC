@@ -487,7 +487,7 @@ fn plug_in(ground: &mut Ground<'_>, gear: u32) -> Result<(), Waiting> {
     let rack = plant.rack_of(gear);
     let mut switches: Vec<(bool, u32)> = plant
         .gear()
-        .filter(|(_, g)| matches!(g.kind, Kind::Switch(_)) && g.place != Place::Store)
+        .filter(|(_, g)| g.kind.is_switch() && g.place != Place::Store)
         .map(|(id, _)| (plant.rack_of(id) != rack, id))
         .collect();
     switches.sort_unstable();

@@ -1730,8 +1730,8 @@ colder, and the forecast matches what then happens.
 
 ## M4: networking (0.5.0)
 
-In progress: routers and switching capacity are built (the first part of stage
-1). Modular chassis and network operating systems are next.
+In progress: stage 1, network equipment, is built: routers and switching
+capacity, then modular chassis and network operating systems. Stage 2 is next.
 
 Asked for: routers and firewalls; VLANs, trunks and link aggregation; core,
 distribution, access and edge equipment; replication and more hardware faults;
@@ -1832,8 +1832,8 @@ Asked and answered on 2026-11-30.
 - **Packets** assume 800 bytes each for everyday traffic, which never reaches a
   limit by itself. Expert of the network level sees and enforces them. Attacks
   are what will press on them.
-- Four edge routers, one of them used. Core routers come with the modular
-  chassis. The figures are placeholders.
+- Four edge routers, one of them used. Core routers are the modular chassis
+  below. The figures are placeholders.
 - Routers are in the parts list under **Network**, with a Device filter.
 - An older save's network level starts at its cabling level.
 - The technician level cables new switches only to routers or to switches that
@@ -1842,3 +1842,43 @@ Asked and answered on 2026-11-30.
 - A blueprint cable to the internet goes into a router where the equipment
   needs one.
 
+### Modular equipment and systems as built (Claude's choices)
+
+- **Four chassis:** core switches with four and eight line cards, core routers
+  with three and six. The larger ones need level 2. Power supplies and fan trays
+  fit both sorts; supervisors, fabric modules and line cards fit one.
+- **What the parts do:** switching capacity is the fabric modules added up.
+  Packets a second are one supervisor's; a spare adds none. Ports are the line
+  cards', numbered from the top slot down.
+- **Rules:** at least one supervisor, fabric module, line card and power supply,
+  and the fan trays the chassis needs. Spare supervisors, fabric modules and
+  power supplies must match. The supplies fitted must give the most it can draw.
+- **Warnings, not refusals:** a single supervisor or fabric module, no spare
+  power, and less switching than the ports can ask.
+- **Power while running:** the supplies that are fed must together carry what the
+  device draws, or it stops.
+- **Fan trays** are required and use power. They do not fail yet; hardware faults
+  are a later stage.
+- **The builder** is a window of its own, opened from the Servers window, and
+  from the rack window for a device. Choosing another model for a spare changes
+  all of that sort, since they must match. A new chassis begins with the
+  cheapest parts that work and two power supplies.
+- **Changing modules** is a job for the technician, on a mounted device only.
+  Parts come from spares, and what is missing is ordered. Parts taken out become
+  spares. A waiting change can be cancelled. Modules can also be bought as
+  spares in the parts list.
+- **Cables** stay on their card's port when other slots change. On a changed
+  card, a cable stays if the new card has the same sort of port in that place,
+  and is down for ten minutes. Otherwise it comes out. Cords come out of supply
+  slots that are emptied, and all come out if the new supplies take another cord.
+- **Restarts** come only from changing the only supervisor or fabric module for
+  another model. A pair of spares is changed one at a time, without stopping.
+- **Systems:** the maker's own (free, 10 minutes to restart) and three others:
+  a free open one that forwards fewer packets, a paid one, and a dear one for
+  carriers that runs on core equipment only. Changing the system of a mounted
+  device restarts it at once. The fee is charged by the day for equipment out of
+  the store. Features, reliability, support and vulnerabilities do nothing yet.
+- Blueprints and plans keep a modular device's modules and system. A blueprint
+  does not keep a fixed router's system. Another chassis cannot stand in for a
+  missing one.
+- The figures and prices are placeholders.

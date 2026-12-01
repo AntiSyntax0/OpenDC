@@ -274,6 +274,7 @@ registry! {
         plan_template: PlanTemplate,
         sla: Sla,
         contract: Contract,
+        net_os: NetOs,
     }
     parts {
         chassis: Chassis,
@@ -288,6 +289,8 @@ registry! {
         cooler: Cooler,
         rack: Rack,
         switch: Switch,
+        net_chassis: NetChassis,
+        net_module: NetModule,
         pdu: Pdu,
         panel: Panel,
         breaker: Breaker,

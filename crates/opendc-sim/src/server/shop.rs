@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::{Design, part_listing, report, unavailable};
 use crate::campus::{CREW_ARRIVAL_MINUTES, Caller, FRONT_MINUTES, Street};
 use crate::command::valid_name;
-use crate::plant::ClientGear;
+use crate::plant::{ClientGear, NetBuild, NetDesign, net_report};
 use crate::{CommandError, Money};
 
 pub const MAX_DESIGNS: usize = 100;
@@ -31,6 +31,13 @@ pub struct SavedDesign {
     pub design: Design,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedNetDesign {
+    pub number: u32,
+    pub name: String,
+    pub design: NetDesign,
+}
+
 /// Something that can be ordered.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Goods {
@@ -44,6 +51,8 @@ pub enum Goods {
         /// For cable, the length. Otherwise zero.
         length_m: u16,
     },
+    /// A modular core switch or router, put together to order.
+    Chassis(Box<NetDesign>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +151,9 @@ pub struct Shop {
     /// What servers and parts cost, in percent of list price.
     #[serde(default = "list_price")]
     parts_percent: u16,
+    /// Saved designs of modular switches and routers.
+    #[serde(default)]
+    net_designs: Vec<SavedNetDesign>,
 }
 
 const fn list_price() -> u16 {
@@ -157,6 +169,7 @@ impl Default for Shop {
             numbered: 0,
             haste: 0,
             parts_percent: list_price(),
+            net_designs: Vec::new(),
         }
     }
 }
@@ -170,6 +183,7 @@ pub fn goods_price(registry: &Registry, goods: &Goods) -> Option<Money> {
     match goods {
         Goods::Server(design) => price(registry, design),
         Goods::Client(_) => Some(Money::ZERO),
+        Goods::Chassis(design) => net_price(registry, &design.build),
         Goods::Part { part, length_m } => {
             let listing = registry.listing(part)?;
             let per_metre = registry
@@ -184,12 +198,33 @@ pub fn goods_price(registry: &Registry, goods: &Goods) -> Option<Money> {
     }
 }
 
+/// What a chassis and all its modules cost together, if all of them exist.
+pub fn net_price(registry: &Registry, build: &NetBuild) -> Option<Money> {
+    build.parts().try_fold(Money::ZERO, |sum, id| {
+        let listing = registry.listing(id)?;
+        Some(sum.plus(Money::from_units(listing.price)))
+    })
+}
+
+/// How long from ordering a modular device to its delivery: the slowest part
+/// sets the date, and then it is put together.
+pub fn net_delivery_minutes(registry: &Registry, build: &NetBuild) -> u64 {
+    let slowest = build
+        .parts()
+        .filter_map(|id| registry.listing(id))
+        .map(|listing| listing.lead_hours)
+        .max()
+        .unwrap_or(0);
+    u64::from(slowest) * 60 + ASSEMBLY_MINUTES
+}
+
 /// How long from ordering some goods to their delivery.
 pub fn goods_minutes(registry: &Registry, goods: &Goods) -> u64 {
     match goods {
         Goods::Server(design) => delivery_minutes(registry, design),
         // The client says when it will come.
         Goods::Client(_) => HANDLING_MINUTES,
+        Goods::Chassis(design) => net_delivery_minutes(registry, &design.build),
         Goods::Part { part, .. } => {
             let hours = registry.listing(part).map_or(0, |l| l.lead_hours);
             u64::from(hours) * 60 + HANDLING_MINUTES
@@ -240,6 +275,8 @@ pub(crate) fn check_stock(
             .get(part)
             .is_some_and(|u| !u.spec.item.role.fits_a_rack()),
         registry.cable.contains_key(part),
+        // Modules of a modular switch or router, to change or to add.
+        registry.net_module.contains_key(part),
         registry.transceiver.contains_key(part),
         // Spares, for when one dies.
         registry.drive.contains_key(part),
@@ -488,6 +525,86 @@ impl Shop {
             return Err(CommandError::NeedsReputation);
         }
         let goods = Goods::Server(Box::new(design.clone()));
+        self.place(registry, now, name, goods, count.into())
+    }
+
+    /// Saved designs of modular switches and routers, oldest first.
+    pub fn net_designs(&self) -> &[SavedNetDesign] {
+        &self.net_designs
+    }
+
+    /// Saves a new design of a modular device, or replaces one. It need not be
+    /// finished to be saved.
+    pub(crate) fn save_net(
+        &mut self,
+        number: Option<u32>,
+        name: &str,
+        design: &NetDesign,
+    ) -> Result<(), CommandError> {
+        if !valid_name(name) {
+            return Err(CommandError::InvalidName);
+        }
+        if !design.build.is_tidy() {
+            return Err(CommandError::BadDesign);
+        }
+        match number {
+            Some(number) => {
+                let saved = self.net_designs.iter_mut().find(|d| d.number == number);
+                let saved = saved.ok_or(CommandError::UnknownDesign)?;
+                name.clone_into(&mut saved.name);
+                saved.design.clone_from(design);
+            }
+            None => {
+                if self.net_designs.len() >= MAX_DESIGNS {
+                    return Err(CommandError::TooManyDesigns);
+                }
+                let number = self.next_number();
+                self.net_designs.push(SavedNetDesign {
+                    number,
+                    name: name.to_owned(),
+                    design: design.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn delete_net(&mut self, number: u32) -> Result<(), CommandError> {
+        let before = self.net_designs.len();
+        self.net_designs.retain(|d| d.number != number);
+        if self.net_designs.len() == before {
+            return Err(CommandError::UnknownDesign);
+        }
+        Ok(())
+    }
+
+    /// Places an order for modular switches or routers of one design.
+    pub(crate) fn order_chassis(
+        &mut self,
+        registry: &Registry,
+        (date, now): (Date, u64),
+        design: &NetDesign,
+        count: u8,
+        reputation: u32,
+    ) -> Result<Money, CommandError> {
+        if count == 0 {
+            return Err(CommandError::NothingToDo);
+        }
+        if count > MAX_ORDER_COUNT || self.orders.len() >= MAX_ORDERS {
+            return Err(CommandError::TooMuchAtOnce);
+        }
+        if !design.build.is_tidy() || !net_report(registry, design).complete() {
+            return Err(CommandError::BadDesign);
+        }
+        let parts = || design.build.parts();
+        if parts().any(|id| unavailable(registry, id, date).is_some()) {
+            return Err(CommandError::NotSold);
+        }
+        if parts().any(|id| !trusted_with(registry, id, reputation)) {
+            return Err(CommandError::NeedsReputation);
+        }
+        let name = registry.name_of(&design.build.chassis).unwrap_or_default();
+        let goods = Goods::Chassis(Box::new(design.clone()));
         self.place(registry, now, name, goods, count.into())
     }
 

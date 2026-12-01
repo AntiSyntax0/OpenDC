@@ -122,11 +122,22 @@ Open **Servers** (`V`).
 
 **Routers** *(new in 0.5.0 test builds)*: a new server or switch gets online
 only through a router that sits on the internet line, with switches behind it.
-There are small edge routers for now; modular core routers are to come. Every
+There are small fixed edge routers, and modular core routers. Every
 switch and router has a **switching capacity**, counted both ways, and traffic
 through one that is asked for more is slow. Most switches keep up with all their
 ports; some budget and used ones do not. The Network level adds packets a second
 at Expert.
+
+**Modular core switches and routers** *(new in 0.5.0 test builds)*: press
+**Network builder** in the Servers window. Pick a chassis, then fill it with
+supervisors, fabric modules, line cards, power supplies and fan trays. The
+builder tells you what is missing or does not fit, and what you have no spare
+of. Save designs and order them. In the rack window, **Modules and system**
+changes what is in one that is mounted: cards, power supplies and fan trays go in
+while it runs, and so do supervisors and fabric modules with a spare in place.
+Changing the only one for another makes the device restart. Routers and modular
+devices can run their maker's system or one of several others, which differ in
+monthly fee, restart time and how many packets they forward.
 
 In a game saved before routers, everything you own or have on order **works as
 before**, with no router and no capacity limit, even after you move or cable it

@@ -12,8 +12,8 @@ use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
 use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
-    CableChange, Every, Job, LinkSpec, Look, MAX_GEAR, MoveReport, Place, Placement, Plant,
-    RoomClimate, RunMode, SaleItem,
+    CableChange, Every, Job, LinkSpec, Look, MAX_GEAR, MoveReport, NetBuild, NetDesign, Place,
+    Placement, Plant, RoomClimate, RunMode, SaleItem, Stock, beyond,
 };
 use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, SaleLine, Shop};
@@ -376,6 +376,35 @@ pub enum Command {
     /// Brings all equipment bought before routers were needed under the newer
     /// rules, for good.
     AdoptNetworkRules,
+    /// Saves a new design of a modular switch or router, or replaces one.
+    SaveNetDesign {
+        number: Option<u32>,
+        name: String,
+        design: Box<NetDesign>,
+    },
+    DeleteNetDesign {
+        number: u32,
+    },
+    /// Buys modular switches or routers, to be put together and delivered.
+    OrderChassis {
+        design: Box<NetDesign>,
+        count: u8,
+    },
+    /// Has the technician change the modules of one that is in place. Modules
+    /// that are not spare are ordered.
+    RefitChassis {
+        gear: u32,
+        build: Box<NetBuild>,
+    },
+    CancelRefit {
+        gear: u32,
+    },
+    /// Changes the operating system of a router or modular device. None is
+    /// its maker's own.
+    SetNetOs {
+        gear: u32,
+        os: Option<Id>,
+    },
     /// Changes the level of one part of the game.
     SetLevel {
         skill: Skill,
@@ -464,6 +493,11 @@ pub enum CommandError {
     NothingToDo,
     /// Something now online would be left without a way there.
     WouldGoOffline,
+    NotModular,
+    /// A change of modules already waits for this device.
+    RefitWaiting,
+    NoOsChoice,
+    OsDoesNotRun,
     TooMuchAtOnce,
     UnknownItem,
     OutsideSite,
@@ -614,6 +648,10 @@ impl CommandError {
             Self::NotForTheDesk => "error.not_for_the_desk",
             Self::NothingToDo => "error.nothing_to_do",
             Self::WouldGoOffline => "error.would_go_offline",
+            Self::NotModular => "error.not_modular",
+            Self::RefitWaiting => "error.refit_waiting",
+            Self::NoOsChoice => "error.no_os_choice",
+            Self::OsDoesNotRun => "error.os_does_not_run",
             Self::TooMuchAtOnce => "error.too_much_at_once",
             Self::UnknownItem => "error.unknown_item",
             Self::OutsideSite => "error.outside_site",
@@ -1216,7 +1254,10 @@ impl GameState {
             | Command::DeleteDesign { .. }
             | Command::OrderServers { .. }
             | Command::CancelOrder { .. }
-            | Command::OrderParts { .. } => unreachable!("handled by the shop"),
+            | Command::OrderParts { .. }
+            | Command::SaveNetDesign { .. }
+            | Command::DeleteNetDesign { .. }
+            | Command::OrderChassis { .. } => unreachable!("handled by the shop"),
             Command::Install { .. }
             | Command::Remove { .. }
             | Command::Connect { .. }
@@ -1242,6 +1283,9 @@ impl GameState {
             | Command::SetBlanking { .. }
             | Command::SetRackWater { .. }
             | Command::SetRoomClimate { .. }
+            | Command::RefitChassis { .. }
+            | Command::CancelRefit { .. }
+            | Command::SetNetOs { .. }
             | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
@@ -1469,7 +1513,10 @@ impl GameState {
             | Command::DeleteDesign { .. }
             | Command::OrderServers { .. }
             | Command::CancelOrder { .. }
-            | Command::OrderParts { .. } => self.shop.clone(),
+            | Command::OrderParts { .. }
+            | Command::SaveNetDesign { .. }
+            | Command::DeleteNetDesign { .. }
+            | Command::OrderChassis { .. } => self.shop.clone(),
             _ => return Ok(None),
         };
         let cost = match command {
@@ -1514,6 +1561,25 @@ impl GameState {
                 cost
             }
             &Command::CancelOrder { number } => Money::ZERO.minus(shop.cancel(number)?),
+            Command::SaveNetDesign {
+                number,
+                name,
+                design,
+            } => {
+                shop.save_net(*number, name, design)?;
+                Money::ZERO
+            }
+            &Command::DeleteNetDesign { number } => {
+                shop.delete_net(number)?;
+                Money::ZERO
+            }
+            Command::OrderChassis { design, count } => {
+                let when = (self.date(), self.tick());
+                let reputation = self.business.unlock_reputation();
+                let cost = shop.order_chassis(registry, when, design, *count, reputation)?;
+                self.check_room(registry, &shop)?;
+                cost
+            }
             _ => unreachable!("matched above"),
         };
         Ok(Some(Work {
@@ -1665,6 +1731,9 @@ impl GameState {
             | Command::SetBlanking { .. }
             | Command::SetRackWater { .. }
             | Command::SetRoomClimate { .. }
+            | Command::RefitChassis { .. }
+            | Command::CancelRefit { .. }
+            | Command::SetNetOs { .. }
             | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
@@ -1685,6 +1754,27 @@ impl GameState {
                 cost = plant.connect(registry, &self.campus, &mut shop, when, links)?;
             }
             Command::Disconnect { links } => plant.disconnect(links)?,
+            Command::RefitChassis { gear, build } => {
+                // What has to be bought has to be sold to this company.
+                let reputation = self.business.unlock_reputation();
+                if let Some(now) = plant.build_of(*gear) {
+                    let trusted = beyond(build, now).iter().all(|part| {
+                        let spare = Stock {
+                            part: part.clone(),
+                            length_m: 0,
+                        };
+                        plant.spare_count(&spare) > 0
+                            || server::trusted_with(registry, part, reputation)
+                    });
+                    require(trusted, CommandError::NeedsReputation)?;
+                }
+                let when = (self.date(), self.tick());
+                cost = plant.start_refit(registry, &self.campus, &mut shop, when, *gear, build)?;
+            }
+            &Command::CancelRefit { gear } => plant.cancel_refit(gear)?,
+            Command::SetNetOs { gear, os } => {
+                plant.set_net_os(registry, *gear, os.as_ref())?;
+            }
             Command::ReplaceCables { links } => {
                 let when = (self.date(), self.tick());
                 cost = plant.replace_cables(registry, &self.campus, &mut shop, when, links)?;

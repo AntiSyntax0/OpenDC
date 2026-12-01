@@ -9,7 +9,7 @@ use opendc_data::defs::SlotKind;
 use super::cooling::FAN_EXTRA_PERCENT;
 use super::{
     BOOT_MINUTES, CareNews, End, HeatStage, Kind, Plant, Supply, Trip, UnitLoad,
-    WEAK_BATTERY_PERCENT, device_inlets, device_outlets,
+    WEAK_BATTERY_PERCENT, device_inlets, device_outlets, spec_of, supply_watts,
 };
 use crate::campus::Campus;
 use crate::server::from_the_wall;
@@ -356,13 +356,26 @@ impl Plant {
                 };
                 load.watts = match &gear.kind {
                     Kind::Client(theirs) => theirs.watts,
-                    Kind::Switch(part) => registry.switch.get(part).map_or(0, |s| {
-                        u32::from(if gear.load_test {
-                            s.spec.item.max_w
+                    Kind::Switch(_) | Kind::Chassis(_) => {
+                        let wanted = spec_of(registry, &gear.kind).map_or(0, |s| {
+                            u32::from(if gear.load_test { s.max_w } else { s.idle_w })
+                        });
+                        // A modular device needs enough of its supplies live
+                        // to carry what is in it.
+                        let short = match &gear.kind {
+                            Kind::Chassis(build) => {
+                                let each = supply_watts(registry, build);
+                                each.saturating_mul(live.len() as u32) < wanted
+                            }
+                            _ => false,
+                        };
+                        if short {
+                            load.state = DeviceState::SupplyOverload;
+                            0
                         } else {
-                            s.spec.item.idle_w
-                        })
-                    }),
+                            wanted
+                        }
+                    }
                     Kind::Server {
                         design,
                         idle_w,
@@ -771,7 +784,7 @@ impl Plant {
             .iter()
             .filter(|&(&id, load)| load.watts > 0 && on_strip(id))
             .max_by_key(|&(&id, load)| {
-                let switch = matches!(self.item(id).map(|g| &g.kind), Some(Kind::Switch(_)));
+                let switch = self.item(id).is_some_and(|g| g.kind.is_switch());
                 (!switch, load.watts, id)
             })
             .map(|(&id, _)| id);

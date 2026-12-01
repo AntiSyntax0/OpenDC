@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use opendc_data::defs::{Medium, PortType};
 use opendc_data::{Date, Id, Registry};
 
+use super::spec_of;
 use super::{
     CableChange, End, Kind, Link, LinkClass, LinkSpec, Place, Plant, cage_fits, device_inlets,
     device_outlets, device_ports,
@@ -139,10 +140,9 @@ impl Plant {
         match self.item(id).map(|g| &g.kind) {
             Some(Kind::Server { max_w, .. }) => *max_w,
             Some(Kind::Client(theirs)) => theirs.watts,
-            Some(Kind::Switch(part)) => registry
-                .switch
-                .get(part)
-                .map_or(0, |s| u32::from(s.spec.item.max_w)),
+            Some(kind @ (Kind::Switch(_) | Kind::Chassis(_))) => {
+                spec_of(registry, kind).map_or(0, |s| u32::from(s.max_w))
+            }
             _ => 0,
         }
     }
@@ -197,7 +197,7 @@ impl Plant {
                 }
             }
             if request.network && self.needs_network(registry, id) {
-                needs.push(if matches!(gear.kind, Kind::Switch(_)) {
+                needs.push(if gear.kind.is_switch() {
                     Need::Uplink { switch: id }
                 } else {
                     Need::Network { gear: id }
@@ -235,7 +235,7 @@ impl Plant {
                     }
                 }
             }
-            if request.network && !matches!(item.kind, Kind::Switch(_)) {
+            if request.network && !item.kind.is_switch() {
                 let mut cables = self.links().filter(|(_, l)| {
                     [l.a, l.b]
                         .iter()
@@ -712,7 +712,7 @@ impl Plant {
         };
         let router = self.is_router(registry, gear);
         let behind = self.behind_a_router(registry, gear);
-        if matches!(item.kind, Kind::Switch(_)) && !behind {
+        if item.kind.is_switch() && !behind {
             for (hookup, _) in campus.hookups() {
                 let Some((count, port)) = campus.handoff(registry, hookup) else {
                     continue;
@@ -733,9 +733,7 @@ impl Plant {
         // once any has.
         let routed: BTreeSet<u32> = if self.needs_router(gear) {
             self.gear()
-                .filter(|(id, g)| {
-                    matches!(g.kind, Kind::Switch(_)) && self.reaches_provider(registry, *id, true)
-                })
+                .filter(|(id, g)| g.kind.is_switch() && self.reaches_provider(registry, *id, true))
                 .map(|(id, _)| id)
                 .collect()
         } else {
@@ -744,7 +742,7 @@ impl Plant {
         for (other, g) in self.gear() {
             if other == gear
                 || router
-                || !matches!(g.kind, Kind::Switch(_))
+                || !g.kind.is_switch()
                 || g.place == Place::Store
                 || (!routed.is_empty() && !routed.contains(&other))
             {

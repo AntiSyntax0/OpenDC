@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use opendc_data::{Id, Registry};
 
 use super::{Blueprint, BlueprintEnd, BlueprintGear, Spot};
-use crate::plant::{Kind, Place, Plant};
+use crate::plant::{Kind, Place, Plant, assembled};
 use crate::server::{Goods, report};
 use crate::{GameState, Money};
 
@@ -149,6 +149,14 @@ impl GameState {
                     add(&mut needs.equipment, whole(part), None);
                 }
                 BlueprintGear::Pdu(part) => add(&mut needs.equipment, whole(part), None),
+                BlueprintGear::Chassis(design) => {
+                    if let Some(spec) = assembled(registry, &design.build) {
+                        needs.idle_w += u32::from(spec.idle_w);
+                        needs.max_w += u32::from(spec.max_w);
+                    }
+                    let goods = Goods::Chassis(design.clone());
+                    add(&mut needs.equipment, goods, None);
+                }
             }
         }
         for cable in &blueprint.cables {

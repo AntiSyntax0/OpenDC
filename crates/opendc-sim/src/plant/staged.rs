@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use opendc_data::{Date, Registry};
 use serde::{Deserialize, Serialize};
 
-use super::{End, Kind, Link, LinkSpec, MAX_LINKS, MAX_RUN, Plant, Task, Wait};
+use super::{End, Link, LinkSpec, MAX_LINKS, MAX_RUN, Plant, Task, Wait};
 use crate::campus::{Campus, TraySlot};
 use crate::server::Shop;
 use crate::{CommandError as E, Money};
@@ -217,7 +217,7 @@ impl Plant {
     }
 
     fn is_switch(&self, gear: u32) -> bool {
-        matches!(self.item(gear).map(|g| &g.kind), Some(Kind::Switch(_)))
+        self.item(gear).is_some_and(|g| g.kind.is_switch())
     }
 
     /// Whether changing over now would move something to a strip or switch

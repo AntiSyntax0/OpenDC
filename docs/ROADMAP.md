@@ -129,7 +129,8 @@ Small additions, as test builds.
   capacity and modular core equipment; link aggregation, redundant uplinks, loops
   and spanning tree; VLANs and trunks; firewalls, addresses, attacks and
   vulnerabilities; replication; RAID build status and more hardware faults.
-  Routers and switching capacity are built; modular chassis come next. See
+  The first stage, network equipment, is built; link aggregation, redundancy and
+  spanning tree come next. See
   [the design notes](DESIGN.md#m4-networking-050).
 - **M5:** Career: research tree, reputation tiers, much more hardware, market
   rivals, placement rules, difficulty settings, balance pass.

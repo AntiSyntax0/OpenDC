@@ -12,7 +12,7 @@ use super::{
 use crate::blueprint::{Blueprint, BlueprintCable, BlueprintTile, BlueprintWall, LeftOut, Piece};
 use crate::campus::TraySlot;
 use crate::command::valid_name;
-use crate::plant::{End, Kind, Link, LinkSpec, Place, Placement};
+use crate::plant::{End, Link, LinkSpec, Place, Placement};
 use crate::server::{Goods, Line};
 use crate::{Command, CommandError as E, GameState, Money};
 
@@ -416,12 +416,7 @@ impl GameState {
         // racks with switches, then the rest.
         let mut suggested: Vec<u32> = captured.fixtures.clone();
         let mut racks = captured.racks.clone();
-        racks.sort_by_key(|&r| {
-            !self
-                .plant
-                .mounted(r)
-                .any(|(_, g)| matches!(g.kind, Kind::Switch(_)))
-        });
+        racks.sort_by_key(|&r| !self.plant.mounted(r).any(|(_, g)| g.kind.is_switch()));
         suggested.extend(racks);
         if suggested.is_empty() {
             return Err(E::NothingToDo);

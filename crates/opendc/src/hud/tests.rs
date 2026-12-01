@@ -2130,3 +2130,120 @@ fn the_weather_heat_label_and_hourly_charts_have_their_text() {
     }
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn the_network_builder_orders_what_is_put_together() {
+    use opendc_sim::Command;
+
+    let mut h = Harness::new();
+    Screen::NetBuild.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    let window = h.ui.window_rect(Screen::NetBuild.id()).unwrap();
+    // The button that orders, at the foot of the right-hand side.
+    let order = (window.x + 490, window.bottom() - 43);
+    let actions = h.click(order);
+    let built = actions.iter().find_map(|a| match a {
+        Action::Issue(Command::OrderChassis { design, count: 1 }) => Some((**design).clone()),
+        _ => None,
+    });
+    let built = built.unwrap_or_else(|| panic!("{actions:?}"));
+    let case = &h.registry.net_chassis[&built.build.chassis].spec.item;
+    assert!(built.build.card(1).is_none());
+    // The second line card's slot, then the first card offered under "Empty".
+    let slot = 2 + 1 + usize::from(case.supervisor_slots) + usize::from(case.fabric_slots) + 1;
+    h.hud.netbuild.row = Some(slot);
+    h.pass(Event::Idle, 0);
+    h.click((window.x + 260, window.y + 16 + 13 + 22 + 11));
+    let draft = h.hud.netbuild.draft.clone().expect("something changed");
+    assert!(draft.build.card(1).is_some(), "{draft:?}");
+    // Every line has its choices and their words, at both ends of the scale.
+    for row in 0..30 {
+        h.hud.netbuild.row = Some(row);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn a_modular_device_in_a_rack_has_all_of_its_text() {
+    use opendc_sim::plant::{Kind, NetBuild, NetDesign, Place, Placement, starter_build};
+    use opendc_sim::{Command, Complexity, Skill};
+
+    let mut h = Harness::new();
+    script(&mut h, include_str!("../../../../docs/examples/racks.toml"));
+    let case: opendc_data::Id = "base:net_chassis/aurelian_m3".parse().unwrap();
+    let build: NetBuild = starter_build(&h.registry, &case, |_| true);
+    let design = NetDesign {
+        build: build.clone(),
+        os: Some("base:net_os/openweft".parse().unwrap()),
+    };
+    let command = Command::OrderChassis {
+        design: Box::new(design),
+        count: 1,
+    };
+    h.clock.apply(&h.registry, &command).unwrap();
+    script(&mut h, "[[command]]\nwait = 20160\n");
+    let (gear, _) = h
+        .clock
+        .game()
+        .plant()
+        .gear()
+        .find(|(_, g)| matches!(g.kind, Kind::Chassis(_)))
+        .expect("it has come");
+    let rack = rack::standing_racks(h.clock.game())[1];
+    let install = Command::Install {
+        items: vec![Placement {
+            gear,
+            place: Place::Rack { rack, unit: 20 },
+        }],
+    };
+    h.clock.apply(&h.registry, &install).unwrap();
+    script(&mut h, "[[command]]\nwait = 1440\n");
+
+    let see = |h: &mut Harness| {
+        h.hud.show_rack(rack);
+        h.hud.racks.front = true;
+        h.hud.racks.select_gear(gear);
+        Screen::Rack.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.hud.racks.front = false;
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Rack.id());
+        h.hud.netbuild.show(Some(gear));
+        Screen::NetBuild.open(&mut h.ui);
+        for row in 0..20 {
+            h.hud.netbuild.row = Some(row);
+            h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        }
+        h.ui.close(Screen::NetBuild.id());
+        h.hud.preset_why(gear);
+        Screen::Why.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Why.id());
+        Screen::Inventory.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+        h.ui.close(Screen::Inventory.id());
+    };
+    see(&mut h);
+    let expert = Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Expert,
+    };
+    let _ = h.clock.apply(&h.registry, &expert);
+    // A change that waits, then a restart under way.
+    let mut more = build;
+    more.set_card(1, more.card(0).cloned());
+    let refit = Command::RefitChassis {
+        gear,
+        build: Box::new(more),
+    };
+    h.clock.apply(&h.registry, &refit).unwrap();
+    see(&mut h);
+    let cancel = Command::CancelRefit { gear };
+    h.clock.apply(&h.registry, &cancel).unwrap();
+    let system = Command::SetNetOs { gear, os: None };
+    h.clock.apply(&h.registry, &system).unwrap();
+    see(&mut h);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

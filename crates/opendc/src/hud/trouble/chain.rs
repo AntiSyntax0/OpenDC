@@ -618,7 +618,7 @@ pub fn chain(world: &World<'_>, strings: &Strings, id: u32) -> Vec<Step> {
                 chain.money_of(id);
             }
         }
-        Kind::Switch(_) | Kind::Client(_) => {
+        Kind::Switch(_) | Kind::Chassis(_) | Kind::Client(_) => {
             chain.power_of(id, gear);
             if there {
                 chain.network_of(id);

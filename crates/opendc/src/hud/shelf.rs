@@ -33,6 +33,7 @@ fn filters_of(kind: &str) -> &'static [&'static str] {
         "cooler" => &["socket"],
         "rack" => &["height", "sides"],
         "switch" => &["device", "speed", "port", "ports"],
+        "net_module" => &["module"],
         "pdu" => &["strip", "amps", "mains"],
         "panel" => &["amps", "mains"],
         "breaker" => &["amps", "poles", "mains"],
@@ -290,6 +291,11 @@ fn figures(
                 vec![word(device), speeds, shapes, plain(most.into(), ports)],
                 total,
             )
+        }),
+        "net_module" => registry.net_module.get(id).map(|e| {
+            let m = &e.spec.item;
+            let rating = u64::from(m.capacity_gbps.max(m.mpps)).max(m.watts.into());
+            (vec![value("role")], rating)
         }),
         "pdu" => registry.pdu.get(id).map(|e| {
             let p = &e.spec.item;

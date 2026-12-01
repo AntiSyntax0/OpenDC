@@ -16,6 +16,7 @@ mod levels;
 mod mods;
 mod monitor;
 mod music;
+mod netbuild;
 mod new_game;
 mod plans;
 mod pointing;
@@ -140,10 +141,12 @@ pub enum Screen {
     Blueprints,
     /// Temperatures, fans and air conditioners.
     Cooling,
+    /// Modular switches and routers.
+    NetBuild,
 }
 
 impl Screen {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -169,6 +172,7 @@ impl Screen {
         Self::Plans,
         Self::Blueprints,
         Self::Cooling,
+        Self::NetBuild,
     ];
 
     pub fn id(self) -> WindowId {
@@ -201,6 +205,7 @@ impl Screen {
             Self::Cabling => (632, 322),
             Self::Blueprints => (632, 322),
             Self::Cooling => (600, 322),
+            Self::NetBuild => (632, 322),
             // Narrow, so that the land stays in sight beside it.
             Self::Plans => (300, 322),
             Self::Music => (340, 312),
@@ -233,6 +238,7 @@ impl Screen {
             Self::Plans => "plans",
             Self::Blueprints => "blueprints",
             Self::Cooling => "cooling",
+            Self::NetBuild => "netbuild",
             Self::Music => "music",
         }
     }
@@ -439,6 +445,7 @@ pub struct Hud {
     power: power::PowerState,
     arrays: arrays::ArraysState,
     drives: drives::DrivesState,
+    netbuild: netbuild::NetBuildState,
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
     music: music::MusicState,
@@ -529,6 +536,7 @@ impl Hud {
             power: power::PowerState::default(),
             arrays: arrays::ArraysState::default(),
             drives: drives::DrivesState::default(),
+            netbuild: netbuild::NetBuildState::default(),
             business: business::BusinessState::default(),
             saves: saves::SavesState::playing(registry.fingerprint(), &outcome.report),
             tutorial: tutorial::TutorialState::default(),
@@ -629,6 +637,7 @@ impl Hud {
                 Screen::Plans => self.plans_window(pass, info, world, &mut actions),
                 Screen::Blueprints => self.blueprints_window(pass, world, &mut actions),
                 Screen::Cooling => self.cooling_window(pass, world, info.heat, &mut actions),
+                Screen::NetBuild => self.netbuild_window(pass, world, &mut actions),
             }
         }
         self.show_arrays(&mut actions);

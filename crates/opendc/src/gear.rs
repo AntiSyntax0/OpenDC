@@ -53,8 +53,8 @@ pub fn label(strings: &Strings, gear: &Gear) -> String {
         Kind::Server { .. } | Kind::Client(_) => return format!("{} {number}", gear.name),
         Kind::Rack(_) if !gear.name.is_empty() => return gear.name.clone(),
         Kind::Rack(_) => "ui.gear.rack",
-        Kind::Switch(_) if gear.name == ROUTER => "ui.gear.router",
-        Kind::Switch(_) => "ui.gear.switch",
+        Kind::Switch(_) | Kind::Chassis(_) if gear.name == ROUTER => "ui.gear.router",
+        Kind::Switch(_) | Kind::Chassis(_) => "ui.gear.switch",
         Kind::Pdu(_) => "ui.gear.pdu",
         Kind::Panel(_) if number == "1" => return strings.get("ui.gear.panel"),
         Kind::Panel(_) => "ui.gear.panel_numbered",
@@ -78,6 +78,7 @@ pub fn model<'a>(registry: &'a Registry, gear: &'a Gear) -> &'a str {
         | Kind::Panel(part)
         | Kind::Unit(part)
         | Kind::Cooler(part) => name_of(registry, part),
+        Kind::Chassis(build) => name_of(registry, &build.chassis),
     }
 }
 
@@ -154,6 +155,7 @@ fn task_label(strings: &Strings, game: &GameState, task: Task) -> Option<String>
             };
             strings.with(key, &label_of(strings, game, gear))
         }
+        Task::Refit(gear) => strings.with("ui.tech.refitting", &label_of(strings, game, gear)),
         Task::Upkeep { gear, .. } => strings.with("ui.tech.upkeep", &label_of(strings, game, gear)),
         Task::Replace(id) | Task::TestCable(id) => {
             let link = game.plant().link(id)?;

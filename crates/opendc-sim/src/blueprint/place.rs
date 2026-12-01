@@ -261,6 +261,20 @@ impl GameState {
                     super::BlueprintGear::Server { name, design } => {
                         (name.clone(), Goods::Server(design.clone()))
                     }
+                    super::BlueprintGear::Chassis(design) => {
+                        let chassis = &design.build.chassis;
+                        let name = registry.name_of(chassis).unwrap_or_default().to_owned();
+                        let mut design = design.clone();
+                        // A system that is not known here is left off.
+                        if design
+                            .os
+                            .as_ref()
+                            .is_some_and(|os| !registry.net_os.contains_key(os))
+                        {
+                            design.os = None;
+                        }
+                        (name, Goods::Chassis(design))
+                    }
                     super::BlueprintGear::Switch(part) | super::BlueprintGear::Pdu(part) => {
                         let name = registry.name_of(part).unwrap_or_default().to_owned();
                         let goods = Goods::Part {
@@ -655,6 +669,10 @@ impl GameState {
                 length_m: 0,
                 count: 1,
             },
+            Goods::Chassis(design) => Command::OrderChassis {
+                design: design.clone(),
+                count: 1,
+            },
             Goods::Client(_) => return Err(E::ClientEquipment),
         };
         // The copy is only kept if the thing can be put where it is to go.
@@ -785,7 +803,7 @@ impl GameState {
         match outer {
             BlueprintEnd::Switch { part, port } => {
                 for (gear, item) in self.plant().gear() {
-                    if !matches!(item.kind, Kind::Switch(_)) || ours.contains(&gear) {
+                    if !item.kind.is_switch() || ours.contains(&gear) {
                         continue;
                     }
                     let alike = item.kind.part() == Some(part);

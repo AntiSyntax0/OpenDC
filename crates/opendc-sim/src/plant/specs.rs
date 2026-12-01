@@ -3,7 +3,7 @@
 use opendc_data::defs::{Inlet, Management, Medium, NetPorts, PortType, SlotKind};
 use opendc_data::{Id, Registry};
 
-use super::{Kind, Plant};
+use super::{Kind, Plant, spec_of};
 use crate::campus::Campus;
 
 /// A network port.
@@ -127,9 +127,9 @@ pub fn device_ports(registry: &Registry, kind: &Kind) -> Vec<DevicePort> {
                 });
             }
         }
-        Kind::Switch(part) => {
-            if let Some(switch) = registry.switch.get(part) {
-                expand(&switch.spec.item.ports, &mut ports);
+        Kind::Switch(_) | Kind::Chassis(_) => {
+            if let Some(switch) = spec_of(registry, kind) {
+                expand(&switch.ports, &mut ports);
             }
         }
         // A port for copper and one for a cage, so either sort of switch does.
@@ -165,12 +165,12 @@ pub fn device_inlets(registry: &Registry, kind: &Kind) -> Vec<InletInfo> {
                 min_volts: psu.spec.item.min_volts,
             })
             .collect(),
-        Kind::Switch(part) => registry.switch.get(part).map_or_else(Vec::new, |s| {
+        Kind::Switch(_) | Kind::Chassis(_) => spec_of(registry, kind).map_or_else(Vec::new, |s| {
             let info = InletInfo {
-                inlet: s.spec.item.inlet,
+                inlet: s.inlet,
                 min_volts: 100,
             };
-            vec![info; usize::from(s.spec.item.inlets)]
+            vec![info; usize::from(s.inlets)]
         }),
         Kind::Client(_) => vec![InletInfo {
             inlet: Inlet::C14,

@@ -307,7 +307,7 @@ impl Hud {
         let testing = plant.mounted(rack).any(|(_, g)| g.load_test);
         let busy = plant
             .mounted(rack)
-            .any(|(_, g)| matches!(g.kind, Kind::Server { .. } | Kind::Switch(_)));
+            .any(|(_, g)| matches!(g.kind, Kind::Server { .. }) || g.kind.is_switch());
         let key = if testing {
             "ui.rack.stop_test"
         } else {
@@ -521,6 +521,24 @@ impl Hud {
             }
         }
         about_network(pass, strings, world, column, id, actions);
+        if opendc_sim::plant::platform_of(registry, &gear.kind).is_some() && own {
+            let modular = matches!(gear.kind, Kind::Chassis(_));
+            let key = if modular {
+                "ui.net.modules"
+            } else {
+                "ui.net.system"
+            };
+            let tip = strings.get(if modular {
+                "ui.net.modules_tip"
+            } else {
+                "ui.net.system_tip"
+            });
+            let widget = WidgetId("rack.modules", 0);
+            if column.button(pass, widget, &strings.get(key), true, &tip) {
+                self.netbuild.show(Some(id));
+                actions.push(Action::Open(Screen::NetBuild));
+            }
+        }
         column.gap();
         if is_device && own {
             let id_widget = WidgetId("rack.load", 0);
@@ -980,6 +998,22 @@ fn about_network(
         if limited && load.is_some_and(|l| l.percent() > 100) {
             column.text(pass, &strings.get("ui.net.overloaded"), theme::WARNING);
         }
+        if opendc_sim::plant::platform_of(registry, &item.kind).is_some() {
+            let os = match &item.net_os {
+                Some(os) => name_of(registry, os).to_owned(),
+                None => strings.get("ui.netbuild.makers"),
+            };
+            let text = strings.with("ui.net.runs", &os);
+            column.text(pass, &text, theme::TEXT_SOFT);
+        }
+        if item.restart > 0 {
+            let text = strings.with("ui.net.restarting", &item.restart.to_string());
+            column.text(pass, &text, theme::WARNING);
+        }
+        if plant.refit_of(id).is_some() {
+            let text = strings.get("ui.net.refit_waiting");
+            column.text(pass, &text, theme::TEXT);
+        }
     }
     if !item.exempt || !item.kind.is_device() || !plant.router_rule() {
         return;
@@ -1016,6 +1050,7 @@ fn column_from(
         | Kind::Panel(part)
         | Kind::Unit(part)
         | Kind::Cooler(part) => part,
+        Kind::Chassis(build) => &build.chassis,
         Kind::Client(_) => return,
     };
     let from = strings.with("ui.from_mod", registry.mod_of(id));

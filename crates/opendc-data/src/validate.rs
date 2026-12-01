@@ -545,6 +545,74 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         check.require(s.capacity_gbps != Some(0), "'capacity_gbps' is zero");
         check.require(s.mpps != Some(0), "'mpps' is zero");
     });
+    for (id, value) in &registry.net_os {
+        let mut check = Checker {
+            registry,
+            entry: id,
+            problems: &mut problems,
+        };
+        let os = &value.spec;
+        check.require(!os.runs_on.is_empty(), "runs on nothing");
+        check.require(
+            (0..=MAX_RATE_CENTS).contains(&os.fee_cents),
+            "'fee_cents' is out of range",
+        );
+        check.require(os.restart_minutes > 0, "'restart_minutes' is zero");
+        check.require(
+            (1..=400).contains(&os.forwarding_percent),
+            "'forwarding_percent' must be 1 to 400",
+        );
+    }
+
+    each!(net_chassis, |check, c| {
+        check.positive(&[
+            ("rack_units", c.rack_units.into()),
+            ("supervisor_slots", c.supervisor_slots.into()),
+            ("fabric_slots", c.fabric_slots.into()),
+            ("card_slots", c.card_slots.into()),
+            ("supply_slots", c.supply_slots.into()),
+            ("fan_slots", c.fan_slots.into()),
+            ("fans_needed", c.fans_needed.into()),
+        ]);
+        check.require(
+            c.card_slots < c.rack_units && c.rack_units <= 20,
+            "needs a rack unit for each line card slot and one more, and at most 20",
+        );
+        check.require(
+            c.supervisor_slots <= 2 && c.fabric_slots <= 8 && c.supply_slots <= 8,
+            "has more than 2 supervisor, 8 fabric or 8 power supply slots",
+        );
+        check.require(c.fans_needed <= c.fan_slots, "needs more fans than fit");
+        check.require(
+            c.card_slots <= 16 && c.fan_slots <= 8,
+            "has more than 16 line card or 8 fan tray slots",
+        );
+    });
+    each!(net_module, |check, m| {
+        use crate::defs::NetRole::*;
+        check.require(m.idle_w <= m.max_w, "idles above its most");
+        check.require(
+            (m.role == LineCard) != m.ports.is_empty(),
+            "a line card, and only a line card, has 'ports'",
+        );
+        let count: u32 = m.ports.iter().map(|p| u32::from(p.count)).sum();
+        check.require(count <= 64, "has more than 64 ports");
+        for ports in &m.ports {
+            check.ports(ports);
+        }
+        check.require(
+            (m.capacity_gbps > 0) == (m.role == Fabric) && m.capacity_gbps <= 1_000_000,
+            "a fabric module, and only that, has 'capacity_gbps'",
+        );
+        check.require(
+            (m.mpps > 0) == (m.role == Supervisor) && m.mpps <= 1_000_000,
+            "a supervisor, and only a supervisor, has 'mpps'",
+        );
+        check.require(
+            (m.watts > 0) == (m.role == PowerSupply),
+            "a power supply, and only a power supply, has 'watts'",
+        );
+    });
     each!(pdu, |check, p| {
         check.positive(&[("amps", p.amps.into())]);
         check.require((1..=3).contains(&p.poles), "'poles' must be 1 to 3");

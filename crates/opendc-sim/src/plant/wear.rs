@@ -103,6 +103,9 @@ impl Plant {
 
     /// One minute of flapping links and of cables held out of use.
     pub(crate) fn step_cables(&mut self, now: u64) {
+        for gear in self.gear.values_mut() {
+            gear.restart = gear.restart.saturating_sub(1);
+        }
         for link in self.links.values_mut() {
             link.pause = link.pause.saturating_sub(1);
             if let Some(fault) = &mut link.fault

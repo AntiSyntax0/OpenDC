@@ -52,6 +52,8 @@ pub enum Fault {
     Hung,
     /// It is switched off while the technician works inside it.
     Repairs,
+    /// A switch or router is restarting.
+    Restarting,
 }
 
 /// What is wrong and where: at the equipment asked about, or at a switch on its
@@ -156,7 +158,7 @@ impl Plant {
                 continue;
             }
             // A server further along passes nothing on.
-            let switch = matches!(item.kind, Kind::Switch(_));
+            let switch = item.kind.is_switch();
             if at != gear && !switch {
                 ends.push(Offline {
                     fault: Fault::NoSwitch,
@@ -166,6 +168,10 @@ impl Plant {
             }
             if item.health.hung {
                 wrong(Fault::Hung);
+                continue;
+            }
+            if item.restart > 0 {
+                wrong(Fault::Restarting);
                 continue;
             }
             if self.down_for_work(registry, campus) == Some(at) {
@@ -194,10 +200,7 @@ impl Plant {
                     continue;
                 }
                 ways += 1;
-                let server = |g| {
-                    self.item(g)
-                        .is_some_and(|i| !matches!(i.kind, Kind::Switch(_)))
-                };
+                let server = |g| self.item(g).is_some_and(|i| !i.kind.is_switch());
                 if !matches!(other, End::Net { gear, .. } if server(gear)) {
                     onward += 1;
                 }
@@ -328,13 +331,15 @@ impl Plant {
         while let Some((speed, gear, cable, parent)) = reached.pop() {
             if network.online.contains_key(&gear)
                 || busy == Some(gear)
-                || self.item(gear).is_some_and(|g| g.health.hung)
+                || self
+                    .item(gear)
+                    .is_some_and(|g| g.health.hung || g.restart > 0)
             {
                 continue;
             }
             network.online.insert(gear, speed);
             network.toward.insert(gear, (cable, parent));
-            if !matches!(self.item(gear).map(|g| &g.kind), Some(Kind::Switch(_))) {
+            if !self.item(gear).is_some_and(|g| g.kind.is_switch()) {
                 continue;
             }
             for &(next, along, cable) in beside.get(&gear).map_or(&[][..], Vec::as_slice) {
@@ -368,9 +373,7 @@ impl Plant {
                     && super::management_port(registry, &item.kind) == Some(port)
                     && power.devices.get(&gear).is_some_and(|d| d.live_inlets > 0)
                     && network.online.contains_key(&switch)
-                    && self
-                        .item(switch)
-                        .is_some_and(|s| matches!(s.kind, Kind::Switch(_)))
+                    && self.item(switch).is_some_and(|s| s.kind.is_switch())
                     && self.link_speed(registry, campus, link).is_some()
                 {
                     found.insert(gear);

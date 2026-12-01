@@ -86,6 +86,10 @@ pub enum Planned {
         name: String,
         number: u32,
         place: Place,
+        /// The operating system it is to be delivered with, where that is not
+        /// its maker's own.
+        #[serde(default)]
+        os: Option<Id>,
     },
     /// Equipment there already, put somewhere else, or back in the store.
     Place {
@@ -380,6 +384,7 @@ fn changes_between(before: &GameState, after: &GameState) -> Vec<Planned> {
                 name: gear.name.clone(),
                 number: gear.number,
                 place: gear.place,
+                os: gear.net_os.clone(),
             });
         } else if old.item(id).is_some_and(|g| g.place != gear.place) {
             found.push(Planned::Place {
@@ -478,6 +483,9 @@ pub fn can_plan(command: &Command) -> bool {
             | Command::RemoveHookup { .. }
             | Command::OrderServers { .. }
             | Command::OrderParts { .. }
+            | Command::SaveNetDesign { .. }
+            | Command::DeleteNetDesign { .. }
+            | Command::OrderChassis { .. }
             | Command::Install { .. }
             | Command::Remove { .. }
             | Command::Connect { .. }
@@ -586,11 +594,13 @@ impl GameState {
                 name,
                 number,
                 place,
+                os,
             } => {
                 if plant.item(*made).is_some() {
                     return Err(E::SpaceTaken);
                 }
                 plant.add_planned(*made, (**gear).clone(), name.clone(), *number);
+                plant.set_planned_os(*made, os.clone());
                 if *place != Place::Store {
                     let items = [Placement {
                         gear: *made,

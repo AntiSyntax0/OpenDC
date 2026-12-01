@@ -34,6 +34,7 @@ pub(crate) use place::same_device;
 pub use place::{BlueprintLook, BlueprintPreview, LeftOut, OutsideCable, Piece};
 
 use crate::GameState;
+use crate::plant::NetDesign;
 use crate::plant::{End, Facing, Kind, Place};
 use crate::server::Design;
 
@@ -63,9 +64,14 @@ pub enum Spot {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BlueprintGear {
-    Server { name: String, design: Box<Design> },
+    Server {
+        name: String,
+        design: Box<Design>,
+    },
     Switch(Id),
     Pdu(Id),
+    /// A modular core switch or router.
+    Chassis(Box<NetDesign>),
 }
 
 /// The pool a server is in, which is known by name from one game to another.
@@ -358,6 +364,7 @@ impl Blueprint {
         let apart = tiles.len() == self.racks.len();
         let tidy = self.units().all(|(_, u)| match &u.gear {
             BlueprintGear::Server { design, .. } => design.is_tidy() && design.parts().len() <= 512,
+            BlueprintGear::Chassis(design) => design.build.is_tidy(),
             _ => true,
         });
         let spots = self.racks.iter().all(|r| {
@@ -430,6 +437,10 @@ impl GameState {
                         design: Box::new(design.clone()),
                     },
                     Kind::Switch(part) => BlueprintGear::Switch(part.clone()),
+                    Kind::Chassis(build) => BlueprintGear::Chassis(Box::new(NetDesign {
+                        build: (**build).clone(),
+                        os: gear.net_os.clone(),
+                    })),
                     Kind::Pdu(part) => BlueprintGear::Pdu(part.clone()),
                     _ => continue,
                 };
@@ -482,13 +493,11 @@ impl GameState {
     pub(crate) fn end_elsewhere(&self, end: End) -> Option<BlueprintEnd> {
         let part = |gear: u32| self.plant().item(gear)?.kind.part().cloned();
         match end {
-            End::Net { gear, port } => match self.plant().item(gear)?.kind {
-                Kind::Switch(ref part) => Some(BlueprintEnd::Switch {
-                    part: part.clone(),
-                    port,
-                }),
-                _ => None,
-            },
+            End::Net { gear, port } => {
+                let kind = &self.plant().item(gear)?.kind;
+                let part = kind.part().filter(|_| kind.is_switch())?.clone();
+                Some(BlueprintEnd::Switch { part, port })
+            }
             End::Uplink { .. } => Some(BlueprintEnd::Uplink),
             End::Breaker { panel, .. } => Some(BlueprintEnd::Panel { part: part(panel)? }),
             End::Utility { .. } => Some(BlueprintEnd::Utility),
@@ -517,13 +526,11 @@ impl GameState {
             End::Net { gear, port } => here(gear, Socket::Net(port)).or_else(|| {
                 // Only a switch is something another site could stand in for.
                 let item = self.plant().item(gear)?;
-                match &item.kind {
-                    Kind::Switch(part) => Some(BlueprintEnd::Switch {
-                        part: part.clone(),
-                        port,
-                    }),
-                    _ => None,
-                }
+                let part = item.kind.part().filter(|_| item.kind.is_switch())?;
+                Some(BlueprintEnd::Switch {
+                    part: part.clone(),
+                    port,
+                })
             }),
             End::Inlet { gear, inlet } => here(gear, Socket::Inlet(inlet)),
             End::Outlet { pdu, outlet } => here(pdu, Socket::Outlet(outlet)),

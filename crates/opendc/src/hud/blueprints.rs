@@ -252,13 +252,14 @@ fn gear_name(registry: &Registry, gear: &BlueprintGear) -> String {
         BlueprintGear::Switch(part) | BlueprintGear::Pdu(part) => {
             name_of(registry, part).to_owned()
         }
+        BlueprintGear::Chassis(design) => name_of(registry, &design.build.chassis).to_owned(),
     }
 }
 
 fn color_of(gear: &BlueprintGear) -> Rgba {
     match gear {
         BlueprintGear::Server { .. } => SERVER,
-        BlueprintGear::Switch(_) => SWITCH,
+        BlueprintGear::Switch(_) | BlueprintGear::Chassis(_) => SWITCH,
         BlueprintGear::Pdu(_) => STRIP,
     }
 }
@@ -270,6 +271,7 @@ fn goods_name(registry: &Registry, goods: &Goods, name: Option<&str>) -> String 
             None => name_of(registry, &design.chassis).to_owned(),
         },
         Goods::Part { part, .. } => name_of(registry, part).to_owned(),
+        Goods::Chassis(design) => name_of(registry, &design.build.chassis).to_owned(),
         Goods::Client(_) => String::new(),
     }
 }
@@ -531,6 +533,8 @@ fn swaps(
             .filter(|(id, s)| room(s.spec.item.rack_units) && can(id))
             .map(|(id, _)| Swap::Gear(BlueprintGear::Switch(id.clone())))
             .collect(),
+        // Its modules are chosen where the device is, not here.
+        BlueprintGear::Chassis(_) => Vec::new(),
         BlueprintGear::Pdu(_) => registry
             .pdu
             .iter()

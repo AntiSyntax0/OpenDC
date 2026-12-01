@@ -15,8 +15,10 @@ mod health;
 mod humid;
 mod liquid;
 mod net;
+mod netgear;
 mod plan;
 mod power;
+mod refit;
 mod relocate;
 mod route;
 mod routers;
@@ -67,10 +69,16 @@ pub use health::{Component, FAN_PRICE, Failing, Health, management_of, managemen
 pub use humid::{DAMP_MINUTES, DampNews, HARMLESS_DAMP};
 pub use liquid::{PLATE_PERCENT, has_cold_plates};
 pub use net::{Fault, Network, Offline};
+pub use netgear::{
+    MAKERS_RESTART_MINUTES, NetBuild, NetDesign, NetFigures, NetReport, assembled, beyond,
+    card_ports, module_fits, needs_restart, net_report, os_runs_on, platform_of, restart_minutes,
+    spec_of, starter_build, supply_watts,
+};
 pub use power::{
     CircuitLoad, CoolerLoad, DeviceLoad, DeviceState, LONG_PERCENT, PanelLoad, PowerFlow,
     RESET_MINUTES, STRAIN_MINUTES, TRIP_HEAT, UNBALANCED_FROM, UNBALANCED_PERCENT, heat_per_minute,
 };
+pub use refit::{CARD_SWAP_MINUTES, Refit};
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
 pub use run::{ROTATE_DAYS, RunMode, may_stand_by};
@@ -205,6 +213,8 @@ pub enum Kind {
     Unit(Id),
     /// A fan, an air conditioner or a condenser.
     Cooler(Id),
+    /// A modular core switch or router: a chassis and what is in it.
+    Chassis(Box<NetBuild>),
 }
 
 impl Kind {
@@ -212,14 +222,21 @@ impl Kind {
     pub fn is_device(&self) -> bool {
         matches!(
             self,
-            Self::Server { .. } | Self::Switch(_) | Self::Client(_)
+            Self::Server { .. } | Self::Switch(_) | Self::Client(_) | Self::Chassis(_)
         )
+    }
+
+    /// Whether it passes network traffic on: a switch or a router.
+    pub fn is_switch(&self) -> bool {
+        matches!(self, Self::Switch(_) | Self::Chassis(_))
     }
 
     /// The part it was bought as. A server is made of many.
     pub fn part(&self) -> Option<&Id> {
         match self {
             Self::Server { .. } | Self::Client(_) => None,
+            // A modular device is told by its case.
+            Self::Chassis(build) => Some(&build.chassis),
             Self::Rack(id)
             | Self::Switch(id)
             | Self::Pdu(id)
@@ -283,6 +300,14 @@ pub struct Gear {
     /// has no limit on what it switches, wherever it is moved.
     #[serde(default)]
     pub exempt: bool,
+    /// The operating system of a router or modular device, where it is not
+    /// its maker's own.
+    #[serde(default)]
+    pub net_os: Option<Id>,
+    /// Minutes until a router or switch that is restarting passes traffic
+    /// again.
+    #[serde(default)]
+    pub restart: u8,
 }
 
 /// One end of a cable.
@@ -443,6 +468,10 @@ pub struct Plant {
     /// Whether nothing needs a router, as a sandbox may choose.
     #[serde(default)]
     pub(crate) no_router_rule: bool,
+    /// Changes of modules that wait for parts or for the technician, by the
+    /// device they are to go into.
+    #[serde(default)]
+    pub(crate) refits: BTreeMap<u32, Refit>,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -469,6 +498,10 @@ fn bulk_of(registry: &Registry, goods: &Goods) -> Bulk {
     match goods {
         Goods::Server(design) => units(server_units(registry, design)),
         Goods::Client(gear) => units(u32::from(gear.units) + 1),
+        Goods::Chassis(design) => {
+            let chassis = registry.net_chassis.get(&design.build.chassis);
+            units(chassis.map_or(2, |c| u32::from(c.spec.item.rack_units) + 1))
+        }
         Goods::Part { part, .. } => {
             if let Some(rack) = registry.rack.get(part) {
                 units(rack.spec.item.store_units.into())
@@ -500,6 +533,10 @@ fn goods_of(gear: &Gear) -> Goods {
     match &gear.kind {
         Kind::Server { design, .. } => Goods::Server(Box::new(design.clone())),
         Kind::Client(box_) => Goods::Client(*box_),
+        Kind::Chassis(build) => Goods::Chassis(Box::new(NetDesign {
+            build: (**build).clone(),
+            os: None,
+        })),
         Kind::Rack(part)
         | Kind::Switch(part)
         | Kind::Pdu(part)
@@ -542,6 +579,7 @@ impl Plant {
             room_climates: BTreeMap::new(),
             rotating: BTreeSet::new(),
             no_router_rule: false,
+            refits: BTreeMap::new(),
         }
     }
 
@@ -641,6 +679,10 @@ impl Plant {
                 .map_or(1, |s| s.spec.item.rack_units),
             Kind::Pdu(part) => registry.pdu.get(part).map_or(1, |p| p.spec.item.rack_units),
             Kind::Client(gear) => gear.units,
+            Kind::Chassis(build) => registry
+                .net_chassis
+                .get(&build.chassis)
+                .map_or(1, |c| c.spec.item.rack_units),
             Kind::Rack(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => 0,
         }
     }
@@ -740,13 +782,22 @@ impl Plant {
                 fitting: None,
                 mode: RunMode::On,
                 exempt: false,
+                net_os: None,
+                restart: 0,
             },
         );
+    }
+
+    pub(crate) fn set_planned_os(&mut self, id: u32, os: Option<Id>) {
+        if let Some(gear) = self.gear.get_mut(&id) {
+            gear.net_os = os;
+        }
     }
 
     /// Forgets a piece of gear that has been taken out and is gone for good.
     fn forget_gear(&mut self, id: u32) {
         self.gear.remove(&id);
+        self.refits.remove(&id);
         self.wear.retain(|&(gear, _), _| gear != id);
         self.to_cable.remove(&id);
         self.claim();
@@ -782,15 +833,20 @@ impl Plant {
 
     /// The next number for gear of a kind, for its name.
     fn next_of_kind(&self, kind: &Kind, name: &str) -> u32 {
+        // Modular devices are switches and routers like any others.
         let same = std::mem::discriminant(kind);
+        let alike = |other: &Kind| match kind.is_switch() {
+            true => other.is_switch(),
+            false => std::mem::discriminant(other) == same,
+        };
         let highest = self
             .gear
             .values()
-            .filter(|g| std::mem::discriminant(&g.kind) == same)
+            .filter(|g| alike(&g.kind))
             // Each role in the power chain is numbered by itself.
             // So are routers, apart from switches.
             .filter(|g| {
-                !matches!(g.kind, Kind::Unit(_) | Kind::Cooler(_) | Kind::Switch(_))
+                !(matches!(g.kind, Kind::Unit(_) | Kind::Cooler(_)) || g.kind.is_switch())
                     || g.name == name
             })
             .map(|g| g.number)
@@ -860,6 +916,13 @@ impl Plant {
                         (kind, order.name.clone())
                     }
                     Goods::Client(gear) => (Kind::Client(*gear), order.name.clone()),
+                    Goods::Chassis(design) => {
+                        let build = design.build.clone();
+                        let routes =
+                            assembled(registry, &build).is_some_and(|s| s.routing.is_some());
+                        let name = if routes { ROUTER } else { "" };
+                        (Kind::Chassis(Box::new(build)), name.to_owned())
+                    }
                     Goods::Part { part, length_m } => {
                         let kind = if registry.rack.contains_key(part) {
                             Kind::Rack(part.clone())
@@ -931,6 +994,11 @@ impl Plant {
                         fitting: None,
                         mode: RunMode::On,
                         exempt: order.exempt,
+                        net_os: match &line.goods {
+                            Goods::Chassis(design) => design.os.clone(),
+                            _ => None,
+                        },
+                        restart: 0,
                     },
                 );
             }

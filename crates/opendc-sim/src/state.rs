@@ -51,6 +51,9 @@ pub struct Company {
     upkeep_remainder: u32,
     #[serde(default)]
     water_remainder: u32,
+    /// Licence fees for routers' operating systems, likewise.
+    #[serde(default)]
+    licence_remainder: u32,
 }
 
 impl Company {
@@ -203,6 +206,7 @@ impl GameState {
                 fee_remainder: 0,
                 upkeep_remainder: 0,
                 water_remainder: 0,
+                licence_remainder: 0,
             },
             campus,
             shop,
@@ -645,7 +649,7 @@ impl GameState {
         let helpers = self.business.staff_power(registry, StaffJob::Technician);
         let done = self
             .plant
-            .step_tech(&self.campus, (now, helpers), &mut self.street);
+            .step_tech(registry, &self.campus, (now, helpers), &mut self.street);
         let power = self.level_of(Skill::Power);
         let mut failed = self.plant.step_switches(registry, &self.campus);
         failed.extend(self.plant.step_power(registry, &self.campus, power));
@@ -788,6 +792,14 @@ impl GameState {
         self.company.water_remainder = (owed % 1_000_000) as u32;
         self.company.cash = self.company.cash.minus(water);
         self.business.record_water(water);
+        // The licences of routers' operating systems, likewise.
+        let monthly = self.plant.net_licence_cents(registry);
+        let company = &mut self.company;
+        let accrued = i128::from(monthly) * 12 + i128::from(company.licence_remainder);
+        let due = Money::from_cents(i64::try_from(accrued / DAYS_PER_YEAR).unwrap_or(i64::MAX));
+        company.licence_remainder = (accrued % DAYS_PER_YEAR) as u32;
+        company.cash = company.cash.minus(due);
+        self.business.record_licences(due);
         let (business, mut ground) = self.ground(registry);
         business.end_day(&mut ground);
         let ledger = self.business.close_day();

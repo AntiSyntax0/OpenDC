@@ -45,9 +45,9 @@ impl Plant {
             let kind = self.item(id).map(|g| &g.kind);
             (
                 !matches!(kind, Some(Kind::Pdu(_))),
-                !matches!(kind, Some(Kind::Switch(_))),
+                !kind.is_some_and(Kind::is_switch),
                 // Routers go on the lines before anything hangs off them.
-                !matches!(kind, Some(Kind::Switch(_))) || !self.is_router(registry, id),
+                !kind.is_some_and(Kind::is_switch) || !self.is_router(registry, id),
                 id,
             )
         });
@@ -100,21 +100,25 @@ impl Plant {
                 .iter()
                 .any(|e| matches!(e, End::Net { gear, .. } if *gear == id))
         });
-        if coming && !matches!(gear.kind, Kind::Switch(_)) {
+        if coming && !gear.kind.is_switch() {
             return false;
         }
         match gear.kind {
             // A router wants a line, and a switch that needs a router a way
             // to one. An older switch makes do with any way out.
-            Kind::Switch(_) if self.is_router(registry, id) => !self.links.values().any(|l| {
-                let (a, b) = (l.a, l.b);
-                [(a, b), (b, a)].into_iter().any(|(near, far)| {
-                    matches!(near, End::Net { gear, .. } if gear == id)
-                        && matches!(far, End::Uplink { .. })
+            Kind::Switch(_) | Kind::Chassis(_) if self.is_router(registry, id) => {
+                !self.links.values().any(|l| {
+                    let (a, b) = (l.a, l.b);
+                    [(a, b), (b, a)].into_iter().any(|(near, far)| {
+                        matches!(near, End::Net { gear, .. } if gear == id)
+                            && matches!(far, End::Uplink { .. })
+                    })
                 })
-            }),
-            Kind::Switch(_) if self.needs_router(id) => !self.reaches_provider(registry, id, true),
-            Kind::Switch(_) => !self.links.values().any(|l| {
+            }
+            Kind::Switch(_) | Kind::Chassis(_) if self.needs_router(id) => {
+                !self.reaches_provider(registry, id, true)
+            }
+            Kind::Switch(_) | Kind::Chassis(_) => !self.links.values().any(|l| {
                 let (a, b) = (l.a, l.b);
                 [(a, b), (b, a)].into_iter().any(|(near, far)| {
                     matches!(near, End::Net { gear, .. } if gear == id) && self.is_upstream(far)
@@ -170,9 +174,7 @@ impl Plant {
     fn is_upstream(&self, end: End) -> bool {
         match end {
             End::Uplink { .. } => true,
-            End::Net { gear, .. } => {
-                matches!(self.item(gear).map(|g| &g.kind), Some(Kind::Switch(_)))
-            }
+            End::Net { gear, .. } => self.item(gear).is_some_and(|g| g.kind.is_switch()),
             _ => false,
         }
     }
@@ -198,10 +200,8 @@ impl Plant {
                             return true;
                         }
                         End::Net { gear, .. }
-                            if matches!(
-                                self.item(gear).map(|g| &g.kind),
-                                Some(Kind::Switch(_))
-                            ) && seen.insert(gear) =>
+                            if self.item(gear).is_some_and(|g| g.kind.is_switch())
+                                && seen.insert(gear) =>
                         {
                             next.push(gear);
                         }
@@ -645,7 +645,7 @@ impl Plant {
     ) -> Option<LinkSpec> {
         let kind = &self.item(id)?.kind;
         let mut far: Vec<(bool, End, u32, PortType)> = Vec::new();
-        let switch = matches!(kind, Kind::Switch(_));
+        let switch = kind.is_switch();
         let router = self.is_router(registry, id);
         let by_router = self.needs_router(id);
         // Only a router goes straight onto a line, once one is needed.
@@ -664,7 +664,7 @@ impl Plant {
         let switches = self.gear().filter(|&(other, g)| {
             other != id
                 && (allowed.is_empty() || allowed.contains(&other))
-                && matches!(g.kind, Kind::Switch(_))
+                && g.kind.is_switch()
                 && g.place != Place::Store
                 // Between switches, only towards a way out, so no loop forms.
                 // What needs a router goes only towards one.

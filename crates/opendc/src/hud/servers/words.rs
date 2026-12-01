@@ -1,6 +1,6 @@
 //! Parts, slots, figures and reasons in words.
 
-use opendc_data::defs::{Management, Media, Routing, SlotKind};
+use opendc_data::defs::{Management, Media, NetFamily, NetRole, Routing, SlotKind};
 use opendc_data::{Id, Registry};
 use opendc_sim::Money;
 use opendc_sim::server::{Design, Figures, Reason, Slot, cpu_of_dimm};
@@ -245,6 +245,58 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         };
         let text = fill(strings, key, &[&capacity, &ports.join(", ")]);
         return (text, total);
+    }
+    if let Some(e) = registry.net_chassis.get(id) {
+        let c = &e.spec.item;
+        let key = match c.family {
+            NetFamily::Router => "ui.spec.net_router",
+            NetFamily::Switch => "ui.spec.net_switch",
+        };
+        let values =
+            [c.rack_units, c.card_slots, c.fabric_slots, c.supply_slots].map(|n| number(n.into()));
+        let text = fill(strings, key, &values.each_ref().map(String::as_str));
+        return (text, u64::from(c.card_slots));
+    }
+    if let Some(e) = registry.net_module.get(id) {
+        let m = &e.spec.item;
+        return match m.role {
+            NetRole::Supervisor => {
+                let text = strings.with("ui.spec.supervisor", &number(m.mpps.into()));
+                (text, u64::from(m.mpps))
+            }
+            NetRole::Fabric => {
+                let capacity = bandwidth(u64::from(m.capacity_gbps) * 1000);
+                let text = strings.with("ui.spec.fabric", &capacity);
+                (text, u64::from(m.capacity_gbps))
+            }
+            NetRole::LineCard => {
+                let ports: Vec<String> = m
+                    .ports
+                    .iter()
+                    .map(|p| {
+                        let values = [&number(p.count.into()), &bandwidth(p.speed_mbps.into())];
+                        let text = fill(strings, "ui.spec.nic", &values.map(String::as_str));
+                        match toml::Value::try_from(p.port) {
+                            Ok(toml::Value::String(shape)) => {
+                                format!("{text} {}", strings.value(&shape))
+                            }
+                            _ => text,
+                        }
+                    })
+                    .collect();
+                let total = m
+                    .ports
+                    .iter()
+                    .map(|p| u64::from(p.count) * u64::from(p.speed_mbps))
+                    .sum();
+                (strings.with("ui.spec.line_card", &ports.join(", ")), total)
+            }
+            NetRole::PowerSupply => {
+                let text = strings.with("ui.spec.net_supply", &watts(m.watts.into()));
+                (text, u64::from(m.watts))
+            }
+            NetRole::FanTray => (strings.get("ui.spec.fan_tray"), 0),
+        };
     }
     if let Some(e) = registry.pdu.get(id) {
         let p = &e.spec.item;

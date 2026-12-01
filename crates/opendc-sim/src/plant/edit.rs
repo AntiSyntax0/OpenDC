@@ -194,7 +194,7 @@ impl Plant {
                 }
             }
             (
-                Kind::Server { .. } | Kind::Switch(_) | Kind::Client(_),
+                Kind::Server { .. } | Kind::Switch(_) | Kind::Client(_) | Kind::Chassis(_),
                 Place::Rack { rack, unit },
             ) => self.check_units(registry, (id, gear), rack, unit),
             _ => Err(E::DoesNotFit),
@@ -290,6 +290,7 @@ impl Plant {
         }
         self.call_off_where(|end| end.gear() == Some(id));
         self.prune_staged();
+        self.drop_refit(id);
         self.drop_task(Task::Install(id));
         self.drop_task(Task::Restart(id));
         if let Some(gear) = self.gear.get_mut(&id) {
@@ -302,6 +303,7 @@ impl Plant {
             gear.main = Trip::default();
             gear.shed = false;
             gear.energy = Energy::default();
+            gear.restart = 0;
         }
     }
 
@@ -445,6 +447,11 @@ impl Plant {
         for link in self.replacements() {
             *wanted.entry(replacement(link)).or_default() += 1;
         }
+        for (&gear, _) in self.refits.iter().filter(|(_, r)| !r.has_parts) {
+            for stock in self.refit_adds(gear) {
+                *wanted.entry(stock).or_default() += 1;
+            }
+        }
         let mut coming: BTreeMap<Stock, u32> = self.spares.clone();
         for line in shop.orders().iter().flat_map(|o| &o.lines) {
             if let Goods::Part { part, length_m } = &line.goods {
@@ -480,6 +487,29 @@ impl Plant {
 
     /// Sets spare parts aside for the cables that wait for them, oldest first.
     pub(crate) fn claim(&mut self) {
+        let waiting: Vec<u32> = self
+            .refits
+            .iter()
+            .filter(|(_, r)| !r.has_parts)
+            .map(|(&gear, _)| gear)
+            .collect();
+        for gear in waiting {
+            let mut needed: BTreeMap<Stock, u32> = BTreeMap::new();
+            for stock in self.refit_adds(gear) {
+                *needed.entry(stock).or_default() += 1;
+            }
+            let enough = needed.iter().all(|(s, &n)| self.spare_count(s) >= n);
+            if enough {
+                for (stock, n) in needed {
+                    for _ in 0..n {
+                        self.take_spare(&stock);
+                    }
+                }
+                if let Some(refit) = self.refits.get_mut(&gear) {
+                    refit.has_parts = true;
+                }
+            }
+        }
         let staged = self.staged.values_mut().map(|s| &mut s.link);
         for link in self
             .links
@@ -1059,7 +1089,7 @@ impl Plant {
         let gear = self.item(id).ok_or(E::NoSuchGear)?;
         let targets: Vec<u32> = match gear.kind {
             Kind::Rack(_) => self.mounted(id).map(|(id, _)| id).collect(),
-            Kind::Server { .. } | Kind::Switch(_) => vec![id],
+            Kind::Server { .. } | Kind::Switch(_) | Kind::Chassis(_) => vec![id],
             Kind::Client(_) => return Err(E::ClientEquipment),
             Kind::Pdu(_) | Kind::Panel(_) | Kind::Unit(_) | Kind::Cooler(_) => {
                 return Err(E::NothingToDo);
@@ -1068,7 +1098,10 @@ impl Plant {
         let mut changed = false;
         for target in targets {
             if let Some(gear) = self.gear.get_mut(&target)
-                && matches!(gear.kind, Kind::Server { .. } | Kind::Switch(_))
+                && matches!(
+                    gear.kind,
+                    Kind::Server { .. } | Kind::Switch(_) | Kind::Chassis(_)
+                )
                 && gear.place != Place::Store
             {
                 changed |= gear.load_test != on;

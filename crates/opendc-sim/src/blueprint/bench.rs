@@ -39,6 +39,7 @@ fn same_sort(a: &BlueprintGear, b: &Kind) -> bool {
         (a, b),
         (BlueprintGear::Server { .. }, Kind::Server { .. })
             | (BlueprintGear::Switch(_), Kind::Switch(_))
+            | (BlueprintGear::Chassis(_), Kind::Chassis(_))
             | (BlueprintGear::Pdu(_), Kind::Pdu(_))
     )
 }

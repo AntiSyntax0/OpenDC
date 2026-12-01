@@ -21,6 +21,8 @@ pub const INSTALL_MINUTES_YARD: u16 = 8 * 60;
 const INSTALL_MINUTES_DEVICE: u16 = 10;
 const SWAP_MINUTES: u16 = 20;
 const RESTART_MINUTES: u16 = 15;
+/// For each module that goes into a modular device.
+const MODULE_MINUTES: u16 = 3;
 const REPAIR_MINUTES: u16 = 20;
 /// Shutting a server down before work inside it, and starting it again.
 const SHUTDOWN_MINUTES: u16 = 15;
@@ -50,6 +52,8 @@ pub enum Task {
     Restart(u32),
     /// Changing a power supply or a fan.
     Repair { gear: u32, part: Component },
+    /// Changing the modules of a modular switch or router.
+    Refit(u32),
 }
 
 /// Something the technician finished that others need to hear of.
@@ -120,6 +124,11 @@ impl Plant {
                 SWAP_MINUTES + if live { 0 } else { SHUTDOWN_MINUTES }
             }
             Task::Restart(_) => RESTART_MINUTES,
+            // Reckoned before the work is queued, from what is to change.
+            Task::Refit(gear) => {
+                let adds = u16::try_from(self.refit_adds(gear).len()).unwrap_or(u16::MAX);
+                SWAP_MINUTES.saturating_add(adds.saturating_mul(MODULE_MINUTES))
+            }
             Task::Repair { gear, part } => {
                 let live = self.changes_live(registry, gear, Some(part));
                 REPAIR_MINUTES + if live { 0 } else { SHUTDOWN_MINUTES }
@@ -276,6 +285,14 @@ impl Plant {
             | Task::Restart(gear)
             | Task::Repair { gear, .. } => (!installed(gear)).then_some(Wait::Equipment),
             Task::TestCable(_) => None,
+            Task::Refit(gear) => {
+                if !installed(gear) {
+                    Some(Wait::Equipment)
+                } else {
+                    let ready = self.refit_of(gear).is_some_and(|r| r.has_parts);
+                    (!ready).then_some(Wait::Parts)
+                }
+            }
             Task::Replace(id) => {
                 let spare = self.spares.contains_key(&replacement(self.link(id)?));
                 (!spare).then_some(Wait::Parts)
@@ -366,7 +383,8 @@ impl Plant {
             | Task::Swap { gear: id, .. }
             | Task::Upkeep { gear: id, .. }
             | Task::Restart(id)
-            | Task::Repair { gear: id, .. } => self.tile_of(id),
+            | Task::Repair { gear: id, .. }
+            | Task::Refit(id) => self.tile_of(id),
             Task::Cable(id) | Task::Replace(id) | Task::TestCable(id) | Task::Recable(id) => {
                 let link = self
                     .link(id)
@@ -423,6 +441,7 @@ impl Plant {
     /// Returns anything finished in it that others need to hear of.
     pub(crate) fn step_tech(
         &mut self,
+        registry: &Registry,
         campus: &Campus,
         (now, helpers): (u64, u32),
         street: &mut Street,
@@ -481,10 +500,10 @@ impl Plant {
         // percent more of it each minute.
         let more = u64::from(helpers);
         let minutes = 1 + now * more / 100 - now.saturating_sub(1) * more / 100;
-        self.work_on(task, minutes as u16)
+        self.work_on(registry, task, minutes as u16)
     }
 
-    fn work_on(&mut self, task: Task, minutes: u16) -> Option<Done> {
+    fn work_on(&mut self, registry: &Registry, task: Task, minutes: u16) -> Option<Done> {
         let left = self
             .jobs
             .iter_mut()
@@ -515,6 +534,7 @@ impl Plant {
                 }
             }
             Task::Replace(id) => self.cable_replaced(id),
+            Task::Refit(id) => self.refitted(registry, id),
             Task::Recable(id) => self.recabled(id),
             Task::TestCable(id) => return Some(Done::Tested(id)),
             Task::Upkeep { gear, job } => return Some(Done::Upkeep { gear, job }),
