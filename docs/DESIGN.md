@@ -2072,3 +2072,16 @@ More answers on VLANs, asked on 2026-12-02:
   Engineer or Expert. New clients at Engineer or Expert need a VLAN assigned.
 - Also added: five routers (Tern Edge 4G, Wren Edge R10, Aurelian Edge 2X,
   Tern Core 16X, Aurelian Core 8Q), asked for by the owner.
+
+### Answers: security (stage 4)
+
+Asked on 2026-12-02:
+
+- **Threats:** all three: DDoS attacks on internet lines, intrusions through
+  vulnerabilities, and bad traffic from clients' machines.
+- **Firewalls:** both. Routers get basic rules; dedicated firewalls in a rack
+  have deeper inspection and cost more.
+- **IP setup:** Technician automatic; Engineer sets one range per VLAN; Expert
+  sets subnets, gateways and sees conflicts.
+- Still to ask when stage 4 starts: how attacks arrive and how often, what null
+  routing and filtering cost clients, how vulnerabilities are found and patched.
