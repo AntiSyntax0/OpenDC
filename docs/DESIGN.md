@@ -2013,3 +2013,41 @@ Asked and answered on 2026-12-01.
   clients; replication in stage 5 will use the same rules. Blueprints and plans
   keep neither pairs nor the backup hour.
 
+
+### Answers: VLANs and trunks (stage 3)
+
+Asked on 2026-12-02, after stage 2 went out as a test build.
+
+- **What VLANs are for:** client isolation and a management VLAN. Clients,
+  colocation and dedicated servers above all, sit in VLANs of their own so one
+  cannot reach another. A management VLAN keeps controllers and switch
+  administration apart. Stage 4 (firewalls, attacks, vulnerabilities) builds on
+  this.
+- **Levels:** Technician has VLANs set up for you, with nothing to choose.
+  Engineer gets **simple VLANs**: tag a whole port to a VLAN, but no trunks.
+  Expert gets trunks, allowed lists and native VLANs as well.
+- **When it goes wrong at Expert:** faults are shown in the Why? window, naming
+  the cable and VLAN. A VLAN missing from a trunk cuts those clients off. A
+  client in the wrong VLAN is unreachable or sees another's traffic, which later
+  costs reputation and security.
+- **Older saves:** on loading at Expert, every existing client is **moved into
+  a VLAN of their own and trunked automatically**. (Claude's note: this has to
+  be checked so that nothing goes offline, and the ways to refuse or undo it are
+  to be settled when stage 3 is built.)
+
+More answers on VLANs, asked on 2026-12-02:
+
+- **Creating them:** one **company-wide list** of VLANs (number, name, purpose:
+  client, management or shared). Ports and trunks are assigned to them, a VLAN
+  must be on a trunk to cross it, and a client can be given a VLAN from their
+  client card.
+- **Engineer:** each switch port is tagged to one VLAN or none. Cables between
+  switches **carry all VLANs by themselves**, so there is no trunk setup. The
+  only mistake left is a server in the wrong VLAN.
+- **Management VLAN:** for server controllers and switch and router
+  administration. If it is cut off, controllers (remote restart and so on) cannot
+  be reached but clients stay up. A client that reaches it is a leak.
+- **Migration of old saves:** a **dry run, then confirm**. Switching to Expert
+  shows what would be moved and refuses, as **Use new rules for all** does, if
+  anything would go offline, naming the cable to fix. Nothing changes until it
+  is accepted.
