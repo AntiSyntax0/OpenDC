@@ -9,7 +9,7 @@ use opendc_sim::business::{
     ClientState, Event, Oversell, PlanTerms, Priority, buy_chance, commit_for, fit, going_rate,
     terms_from_template,
 };
-use opendc_sim::plant::{End, Kind, LinkSpec, Place};
+use opendc_sim::plant::{End, Kind, LinkSpec, MANAGEMENT_VLAN, Place, VlanFault, VlanPurpose};
 use opendc_sim::{Command, CommandError as E, Complexity, Money, Skill};
 
 fn template(world: &World, name: &str, pool: Option<u32>) -> PlanTerms {
@@ -348,6 +348,85 @@ fn colocation_gear_arrives_and_is_racked_and_cabled() {
     assert_eq!(world.game().plant().client_gear(number).count(), 0);
     // Their cables are pulled out with their gear.
     assert_eq!(cabled(world), 0);
+}
+
+#[test]
+fn a_client_kept_apart_is_moved_into_a_vlan_of_their_own() {
+    let mut room = room("na");
+    let rack = room.rack;
+    let world = &mut room.world;
+    world.apply(Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Technician,
+    });
+    world.apply(Command::SetColoRack { rack, on: true });
+    let mut terms = template(world, "colo_1u", None);
+    terms.price = Money::from_cents(terms.price.cents() * 7 / 10);
+    terms.limit = 1;
+    sell(world, terms);
+    world.run(30 * DAY);
+    let client = world
+        .game()
+        .business()
+        .clients()
+        .find(|c| c.state == ClientState::Active)
+        .map(|c| c.number)
+        .expect("a colocation client");
+    let theirs: Vec<u32> = world
+        .game()
+        .plant()
+        .client_gear(client)
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(
+        world.refused(Command::SetClientVlan { client, vlan: None }),
+        E::NetworkNotEngineer
+    );
+    let online = |world: &World| {
+        let network = world.game().network(&world.registry);
+        theirs.iter().all(|g| network.online.contains_key(g))
+    };
+    assert!(online(world));
+    // The move to the engineer gives them one, and nothing goes off.
+    world.apply(Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Engineer,
+    });
+    let own = world.game().business().client(client).unwrap().vlan;
+    let own = own.expect("their own VLAN");
+    let made = world.game().plant().vlan(own).unwrap();
+    assert_eq!(made.purpose, VlanPurpose::Client);
+    world.run(30);
+    assert!(online(world));
+    let network = world.game().network(&world.registry);
+    assert!(network.leaks.is_empty(), "{:?}", network.leaks);
+    assert_eq!(network.vlan_of[&theirs[0]], own);
+    // In another VLAN than theirs, they are off.
+    world.apply(Command::SetClientVlan { client, vlan: None });
+    world.run(10);
+    assert!(!online(world));
+    let fault = world.game().network(&world.registry).vlan_faults[&theirs[0]];
+    assert_eq!(fault, VlanFault::Wrong { has: own, wants: 1 });
+    world.apply(Command::SetClientVlan {
+        client,
+        vlan: Some(own),
+    });
+    world.run(10);
+    assert!(online(world));
+    assert_eq!(
+        world.refused(Command::SetClientVlan {
+            client,
+            vlan: Some(MANAGEMENT_VLAN)
+        }),
+        E::UnknownVlan
+    );
+    assert_eq!(
+        world.refused(Command::SetClientVlan {
+            client,
+            vlan: Some(99)
+        }),
+        E::UnknownVlan
+    );
 }
 
 #[test]

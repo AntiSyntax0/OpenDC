@@ -75,6 +75,7 @@ fn plain_info(h: &Harness) -> Info {
         date: "2027-01-01   08:00".into(),
         cash: "$40,000".into(),
         levels: Default::default(),
+        to_separate: 0,
         currency_choice: None,
         units_choice: None,
         speed: Speed::Normal,

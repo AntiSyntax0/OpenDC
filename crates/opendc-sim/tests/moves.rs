@@ -261,6 +261,11 @@ fn colocated_equipment_needs_notice() {
             keep_old_prices: false,
         });
     }
+    // Clients are kept apart for the technician.
+    room.world.apply(Command::SetLevel {
+        skill: opendc_sim::Skill::Network,
+        level: opendc_sim::Complexity::Technician,
+    });
     room.world.run(30 * DAY);
     let mut room = ready(room);
     let client = room

@@ -364,6 +364,16 @@ impl GameState {
         self.shop.pend_before_trees();
     }
 
+    /// For a game saved before VLANs: where the network level has them, each
+    /// client who is kept apart is moved into a VLAN of their own.
+    pub(crate) fn give_old_save_vlans(&mut self, registry: &Registry) {
+        self.plant.net_level = self.level_of(Skill::Network);
+        if self.plant.vlans_matter() {
+            let (business, ground) = self.ground(registry);
+            business.separate_clients(registry, ground.plant);
+        }
+    }
+
     /// Sets up the outages of a game saved before there were any.
     pub(crate) fn prepare_for_outages(&mut self) {
         let percent = self.difficulty.terms().outage_percent;

@@ -126,7 +126,18 @@ There are small fixed edge routers, and modular core routers. Every
 switch and router has a **switching capacity**, counted both ways, and traffic
 through one that is asked for more is slow. Most switches keep up with all their
 ports; some budget and used ones do not. The Network level adds packets a second
-at Expert.
+at Expert. There are eleven routers, from a small gigabit edge router to
+core routers with 25 and 100 gigabit ports.
+
+**VLANs** *(new in 0.5.0 test builds)*: at the Engineer and Expert Network
+levels, colocation and dedicated clients must each sit in a VLAN of their own.
+Pick a cable in the rack window to tag a switch port with a VLAN, make, name and
+delete VLANs, and give a client their VLAN on the Clients tab. A machine in the
+wrong VLAN is off the network, and two clients in one VLAN see each other's
+traffic and are upset. Server controllers and switch administration use the
+management VLAN. At Expert you can limit what a trunk between switches carries.
+At Technician it is all done for you. Raising the level gives your existing
+clients VLANs of their own, and nothing goes off.
 
 **Modular core switches and routers** *(new in 0.5.0 test builds)*: press
 **Network builder** in the Servers window. Pick a chassis, then fill it with

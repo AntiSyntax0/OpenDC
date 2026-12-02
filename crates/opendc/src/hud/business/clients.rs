@@ -5,7 +5,8 @@ use opendc_render::Rgba;
 use opendc_sim::business::{
     AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Client, ClientState, Waiting,
 };
-use opendc_sim::{Command, Money};
+use opendc_sim::plant::{SHARED_VLAN, VlanPurpose};
+use opendc_sim::{Command, Complexity, Money, Skill};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{BUTTON, TALL_ROW, command_button, refusal, words};
@@ -85,6 +86,15 @@ fn about(world: &World<'_>, strings: &Strings, client: &Client) -> Vec<(String, 
     }
     let (state, warn) = standing(world, strings, client);
     lines.push((state, warn));
+    if client.kept_apart() && world.game.level_of(Skill::Network) != Complexity::Technician {
+        let plant = world.game.plant();
+        let vlan =
+            crate::hud::rack::vlans::label(strings, plant, client.vlan.unwrap_or(SHARED_VLAN));
+        lines.push((strings.with("ui.vlan.in", &vlan), false));
+        if business.leaking(client.number) {
+            lines.push((strings.get("ui.vlan.leaking"), true));
+        }
+    }
     if let Some(arrears) = client.arrears {
         let days = arrears.days.to_string();
         let owed = fill(strings, "ui.business.owes", &[&money(arrears.owed), &days]);
@@ -317,7 +327,10 @@ impl Hud {
         };
         let x = column_of_clients.right() + 4;
         let side = Rect::new(x, area.y, area.right() - x, area.h);
-        let buttons = 2 * (BUTTON + 2);
+        let apart = client.kept_apart()
+            && client.state != ClientState::Requested
+            && world.game.level_of(Skill::Network) != Complexity::Technician;
+        let buttons = if apart { 3 } else { 2 } * (BUTTON + 2);
         let text = Rect::new(side.x, side.y, side.w, side.h - buttons);
         let mut rows = Vec::new();
         wrapped(pass, text, &client.name, theme::HEADING, &mut rows);
@@ -331,6 +344,29 @@ impl Hud {
         let number = client.number;
         let first = Rect::new(side.x, text.bottom() + 2, side.w, BUTTON);
         let second = Rect::new(side.x, first.bottom() + 2, side.w, BUTTON);
+        if apart {
+            let third = Rect::new(side.x, second.bottom() + 2, side.w, BUTTON);
+            let plant = world.game.plant();
+            let now = client.vlan.unwrap_or(SHARED_VLAN);
+            let all: Vec<u16> = plant
+                .vlan_numbers()
+                .into_iter()
+                .filter(|&n| plant.vlan_purpose(n) != Some(VlanPurpose::Management))
+                .collect();
+            let at = all.iter().position(|&n| n == now).unwrap_or(0);
+            let next = all[(at + 1) % all.len()];
+            let command = Command::SetClientVlan {
+                client: number,
+                vlan: Some(next),
+            };
+            let name = crate::hud::rack::vlans::label(strings, plant, now);
+            let text = strings.with("ui.vlan.client", &name);
+            let tip = strings.get("ui.vlan.client_tip");
+            let ok = refusal(world, &command).is_none();
+            if action_button(pass, WidgetId("business.vlan", 0), third, &text, ok, &tip) {
+                actions.push(Action::Issue(command));
+            }
+        }
         if client.state == ClientState::Requested {
             for (i, (rect, key, accept)) in [
                 (first, "ui.business.accept", true),

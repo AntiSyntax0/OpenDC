@@ -33,6 +33,12 @@ pub struct Network {
     pub standby: std::collections::BTreeSet<u32>,
     /// Switches that a loop has taken down.
     pub looped: std::collections::BTreeSet<u32>,
+    /// The VLAN each machine is in, where VLANs matter.
+    pub vlan_of: BTreeMap<u32, u16>,
+    /// Machines that VLANs keep off the network.
+    pub vlan_faults: BTreeMap<u32, super::VlanFault>,
+    /// Machines of clients who are kept apart that see someone else's traffic.
+    pub leaks: std::collections::BTreeSet<u32>,
 }
 
 /// A way to equipment: its speed, the equipment, the last cable of the way and
@@ -69,6 +75,10 @@ pub enum Fault {
     Restarting,
     /// A loop floods the switches.
     Loop,
+    /// Its port is in another VLAN than its client's.
+    WrongVlan,
+    /// A trunk on the way does not carry its VLAN.
+    VlanBlocked,
     /// Spanning tree is taking a spare cable into use.
     Settling,
     /// Another router is taking over from one that failed.
@@ -157,6 +167,16 @@ impl Plant {
         power: &PowerFlow,
         gear: u32,
     ) -> Offline {
+        if self.vlans_matter() {
+            let network = self.network(registry, campus, power);
+            let fault = network.vlan_faults.get(&gear).map(|f| match f {
+                super::VlanFault::Wrong { .. } => Fault::WrongVlan,
+                super::VlanFault::Blocked { .. } => Fault::VlanBlocked,
+            });
+            if let Some(fault) = fault {
+                return Offline { fault, at: gear };
+            }
+        }
         let mesh = self.mesh(registry, campus, power);
         let looped = mesh.looped;
         // Every piece of equipment met on the way out, nearest first.
@@ -388,6 +408,7 @@ impl Plant {
                 network.standby.extend(&edge.cables);
             }
         }
+        self.apply_vlans(registry, &mut network);
         network.managed = self.reached_controllers(registry, campus, power, &network);
         network
     }
@@ -442,7 +463,14 @@ impl Plant {
         let mut found = std::collections::BTreeSet::new();
         for link in self.links.values().filter(|l| l.works()) {
             for (near, far) in [(link.a, link.b), (link.b, link.a)] {
-                let (End::Net { gear, port }, End::Net { gear: switch, .. }) = (near, far) else {
+                let (
+                    End::Net { gear, port },
+                    End::Net {
+                        gear: switch,
+                        port: far_port,
+                    },
+                ) = (near, far)
+                else {
                     continue;
                 };
                 let Some(item) = self.item(gear) else {
@@ -454,6 +482,7 @@ impl Plant {
                     && network.online.contains_key(&switch)
                     && self.item(switch).is_some_and(|s| s.kind.is_switch())
                     && self.link_speed(registry, campus, link).is_some()
+                    && self.controller_vlan_fits(network, switch, far_port)
                 {
                     found.insert(gear);
                 }

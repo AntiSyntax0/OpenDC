@@ -19,6 +19,7 @@ mod standing;
 mod storage;
 mod support;
 mod traffic;
+mod vlans;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -60,6 +61,7 @@ pub use storage::{DriveFault, Group, check_arrays, drive_kind, fewest, holds, la
 pub use support::Case;
 pub use support::{CARED_PER_DESK, Priority, SUPPORT_HOURS, Ticket};
 pub use traffic::{HostLoad, LinkLoad, Traffic, everyday_kpps, hour_percent};
+pub use vlans::LEAK_UPSET;
 
 /// Game minutes between looks at what is up and what is down.
 pub const SAMPLE_MINUTES: u32 = 10;
@@ -191,6 +193,9 @@ pub enum Event {
     Sold,
     /// or less, having found something wrong.
     SoldForLess,
+    /// A client's machines were in a VLAN with someone else's. The plan's
+    /// name is the client's VLAN.
+    VlanLeak,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -261,6 +266,9 @@ pub struct Business {
     backup_hour: u8,
     #[serde(default)]
     backup_jobs: Vec<BackupJob>,
+    /// The clients who have seen another's traffic since the day's verdict.
+    #[serde(default)]
+    leaking: BTreeSet<u32>,
     books: money::Books,
     lost: BTreeMap<Lost, u32>,
     no_backup: u32,
@@ -359,6 +367,7 @@ impl Business {
             traffic: Traffic::default(),
             backup_hour: backups::usual_hour(),
             backup_jobs: Vec::new(),
+            leaking: BTreeSet::new(),
             books: money::Books::default(),
             lost: BTreeMap::new(),
             no_backup: 0,
@@ -463,8 +472,10 @@ impl Business {
     pub(crate) fn step(&mut self, ground: &mut Ground<'_>) {
         let minute = (ground.now % u64::from(TICKS_PER_DAY)) as u32;
         if minute.is_multiple_of(SAMPLE_MINUTES) {
+            self.sync_tenants(ground.plant);
             let power = ground.plant.power_flow(ground.registry, ground.campus);
             let network = ground.plant.network(ground.registry, ground.campus, &power);
+            self.note_leaks(ground.plant, &network.leaks);
             self.reach_controllers(ground, &network.managed);
             self.sample(ground, &power, &network);
             if minute.is_multiple_of(60) {

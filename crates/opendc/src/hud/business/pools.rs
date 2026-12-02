@@ -884,6 +884,8 @@ pub fn offline_reason(
         Fault::Restarting => "restarting",
         Fault::Loop => "loop",
         Fault::Settling => "settling",
+        Fault::WrongVlan => "wrong_vlan",
+        Fault::VlanBlocked => "vlan_blocked",
         Fault::TakingOver => "taking_over",
         Fault::NotPaired => "not_paired",
     };

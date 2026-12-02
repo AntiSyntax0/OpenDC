@@ -13,7 +13,7 @@ use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
     CableChange, Every, Job, LinkSpec, Look, MAX_GEAR, MoveReport, NetBuild, NetDesign, Place,
-    Placement, Plant, RoomClimate, RunMode, SaleItem, Stock, beyond,
+    Placement, Plant, RoomClimate, RunMode, SaleItem, Stock, Trunk, VlanPurpose, beyond,
 };
 use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, SaleLine, Shop};
@@ -431,6 +431,35 @@ pub enum Command {
     UnpairDevice {
         gear: u32,
     },
+    /// Makes a VLAN, with a number from the company-wide list.
+    CreateVlan {
+        number: u16,
+        name: String,
+        purpose: VlanPurpose,
+    },
+    RenameVlan {
+        number: u16,
+        name: String,
+    },
+    DeleteVlan {
+        number: u16,
+    },
+    /// Puts a port of a switch or router in a VLAN, or none for the shared one.
+    SetPortVlan {
+        gear: u32,
+        port: u16,
+        vlan: Option<u16>,
+    },
+    /// Sets what a cable between switches carries, or lets it carry all.
+    SetTrunk {
+        link: u32,
+        trunk: Option<Trunk>,
+    },
+    /// Puts a client who is kept apart in a VLAN, or none for the shared one.
+    SetClientVlan {
+        client: u32,
+        vlan: Option<u16>,
+    },
     /// When the nightly backup jobs start, at the expert level of the network.
     SetBackupHour {
         hour: u8,
@@ -529,6 +558,19 @@ pub enum CommandError {
     WouldGoOffline,
     /// Only the expert level of the network sets groups and spanning tree.
     NetworkNotExpert,
+    /// Only the engineer and expert levels of the network set this.
+    NetworkNotEngineer,
+    BadVlanNumber,
+    VlanReserved,
+    VlanTaken,
+    TooManyVlans,
+    UnknownVlan,
+    /// Something is still in the VLAN.
+    VlanInUse,
+    /// A trunk joins switches, or a switch and a router.
+    NotATrunk,
+    /// Only clients with machines of their own can be kept apart.
+    NotKeptApart,
     /// A group takes two to eight cables.
     GroupSize,
     /// A group's cables all join the same two devices, at one speed.
@@ -704,6 +746,15 @@ impl CommandError {
             Self::NothingToDo => "error.nothing_to_do",
             Self::WouldGoOffline => "error.would_go_offline",
             Self::NetworkNotExpert => "error.network_not_expert",
+            Self::NetworkNotEngineer => "error.network_not_engineer",
+            Self::BadVlanNumber => "error.bad_vlan_number",
+            Self::VlanReserved => "error.vlan_reserved",
+            Self::VlanTaken => "error.vlan_taken",
+            Self::TooManyVlans => "error.too_many_vlans",
+            Self::UnknownVlan => "error.unknown_vlan",
+            Self::VlanInUse => "error.vlan_in_use",
+            Self::NotATrunk => "error.not_a_trunk",
+            Self::NotKeptApart => "error.not_kept_apart",
             Self::GroupSize => "error.group_size",
             Self::GroupApart => "error.group_apart",
             Self::AlreadyGrouped => "error.already_grouped",
@@ -1121,6 +1172,11 @@ impl GameState {
             // A higher level can find a loop in cables that did no harm.
             let before = self.network(registry);
             self.plant.net_level = to.network;
+            // Clients who were kept apart for you are now yours to keep apart.
+            if from.network == Complexity::Technician {
+                let (business, ground) = self.ground(registry);
+                business.separate_clients(registry, ground.plant);
+            }
             let after = self.network(registry);
             let new_loop = after.looped.iter().any(|g| !before.looped.contains(g));
             require(!new_loop, E::WouldLoop)?;
@@ -1367,6 +1423,11 @@ impl GameState {
             | Command::SetSpanningTree { .. }
             | Command::SetRootSwitch { .. }
             | Command::PairDevices { .. }
+            | Command::CreateVlan { .. }
+            | Command::RenameVlan { .. }
+            | Command::DeleteVlan { .. }
+            | Command::SetPortVlan { .. }
+            | Command::SetTrunk { .. }
             | Command::UnpairDevice { .. }
             | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
@@ -1396,7 +1457,8 @@ impl GameState {
             | Command::Dismiss { .. }
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. }
-            | Command::SetBackupHour { .. } => unreachable!("handled by the business"),
+            | Command::SetBackupHour { .. }
+            | Command::SetClientVlan { .. } => unreachable!("handled by the business"),
             Command::Sell { .. } => unreachable!("handled above"),
             Command::SetComplexity { .. }
             | Command::SetLevel { .. }
@@ -1487,6 +1549,7 @@ impl GameState {
                 | Command::SetTicketPriority { .. }
                 | Command::SetAutomation { .. }
                 | Command::SetBackupHour { .. }
+                | Command::SetClientVlan { .. }
                 | Command::SetColoRack { .. }
                 | Command::AnswerTicket { .. }
                 | Command::SetDeskByHand { .. }
@@ -1579,6 +1642,9 @@ impl GameState {
             }
             &Command::SetAutoSuspend { months } => cost = business.set_auto_suspend(months)?,
             &Command::SetBackupHour { hour } => business.set_backup_hour(hour)?,
+            &Command::SetClientVlan { client, vlan } => {
+                business.set_client_vlan(ground.plant, client, vlan)?;
+            }
             _ => unreachable!("matched above"),
         }
         Ok(Some(Work {
@@ -1824,6 +1890,11 @@ impl GameState {
             | Command::SetSpanningTree { .. }
             | Command::SetRootSwitch { .. }
             | Command::PairDevices { .. }
+            | Command::CreateVlan { .. }
+            | Command::RenameVlan { .. }
+            | Command::DeleteVlan { .. }
+            | Command::SetPortVlan { .. }
+            | Command::SetTrunk { .. }
             | Command::UnpairDevice { .. }
             | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
@@ -1866,6 +1937,17 @@ impl GameState {
             Command::GroupCables { links } => plant.group_cables(registry, &self.campus, links)?,
             Command::UngroupCables { links } => plant.ungroup_cables(links)?,
             &Command::PairDevices { a, b } => plant.pair_devices(registry, a, b)?,
+            Command::CreateVlan {
+                number,
+                name,
+                purpose,
+            } => plant.create_vlan(*number, name, *purpose)?,
+            Command::RenameVlan { number, name } => plant.rename_vlan(*number, name)?,
+            &Command::DeleteVlan { number } => plant.delete_vlan(number)?,
+            &Command::SetPortVlan { gear, port, vlan } => {
+                plant.set_port_vlan(registry, gear, port, vlan)?;
+            }
+            Command::SetTrunk { link, trunk } => plant.set_trunk(*link, trunk.clone())?,
             &Command::UnpairDevice { gear } => plant.unpair_device(gear)?,
             &Command::SetSpanningTree { gear, on } => {
                 plant.set_spanning_tree(registry, gear, on)?

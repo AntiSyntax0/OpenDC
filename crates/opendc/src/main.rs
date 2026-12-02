@@ -325,6 +325,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         date: clock.label(),
         cash: hud.cash_text(real.company()),
         levels: real.levels(),
+        to_separate: 0,
         currency_choice: None,
         units_choice: None,
         speed: clock.speed(),

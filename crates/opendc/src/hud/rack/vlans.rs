@@ -1,0 +1,256 @@
+//! VLAN controls: for the port of a cable in the rack window, and the words
+//! for a VLAN everywhere.
+
+use opendc_sim::plant::{End, MANAGEMENT_VLAN, MOST_VLAN, Plant, SHARED_VLAN, Trunk, VlanPurpose};
+use opendc_sim::{Command, Complexity, Skill};
+use opendc_ui::{Pass, WidgetId, theme};
+
+use crate::hud::column::Column;
+use crate::hud::{Action, World};
+use crate::strings::Strings;
+
+/// The most VLANs that are listed with a switch each, in a trunk's panel.
+const LISTED: usize = 10;
+
+/// A VLAN by its number and name.
+pub fn label(strings: &Strings, plant: &Plant, number: u16) -> String {
+    let name = match number {
+        SHARED_VLAN => strings.get("ui.vlan.shared"),
+        MANAGEMENT_VLAN => strings.get("ui.vlan.management"),
+        n => plant.vlan(n).map(|v| v.name).unwrap_or_default(),
+    };
+    if name.is_empty() {
+        number.to_string()
+    } else {
+        format!("{number} {name}")
+    }
+}
+
+/// The VLAN after this one in the list, round to the first.
+pub fn next_vlan(plant: &Plant, now: u16) -> u16 {
+    let all = plant.vlan_numbers();
+    let at = all.iter().position(|&n| n == now);
+    all[at.map_or(0, |i| (i + 1) % all.len())]
+}
+
+/// The next number that is free for a VLAN of a client.
+pub fn free_number(plant: &Plant) -> Option<u16> {
+    (10..=MOST_VLAN).find(|&n| plant.vlan(n).is_none())
+}
+
+/// What a cable's panel says and offers about VLANs.
+pub fn about_cable(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    link: u32,
+    renaming: &mut Option<(u16, String)>,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    let level = game.level_of(Skill::Network);
+    if level == Complexity::Technician {
+        return;
+    }
+    let plant = game.plant();
+    let Some(cable) = plant.link(link) else {
+        return;
+    };
+    let is_switch = |end: End| match end {
+        End::Net { gear, .. } => plant.item(gear).is_some_and(|g| g.kind.is_switch()),
+        _ => false,
+    };
+    let both = is_switch(cable.a) && is_switch(cable.b);
+    if both {
+        about_trunk(pass, strings, world, column, link, actions);
+        return;
+    }
+    for end in [cable.a, cable.b] {
+        let End::Net { gear, port } = end else {
+            continue;
+        };
+        if !is_switch(end) || plant.management_only(registry, end) {
+            continue;
+        }
+        column.gap();
+        let now = plant.port_vlan(gear, port);
+        let text = strings.with("ui.vlan.port", &label(strings, plant, now));
+        column.text(pass, &text, theme::TEXT);
+        let next = next_vlan(plant, now);
+        let command = Command::SetPortVlan {
+            gear,
+            port,
+            vlan: Some(next),
+        };
+        let tip = strings.get("ui.vlan.port_tip");
+        let text = strings.with("ui.vlan.next", &label(strings, plant, next));
+        if column.button(
+            pass,
+            WidgetId("rack.vlan_port", 0),
+            &text,
+            next != now,
+            &tip,
+        ) {
+            actions.push(Action::Issue(command));
+        }
+        vlan_tools(pass, strings, world, column, now, renaming, actions);
+    }
+}
+
+/// Making, naming and deleting VLANs, for the one that a port is in.
+fn vlan_tools(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    now: u16,
+    renaming: &mut Option<(u16, String)>,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    let plant = game.plant();
+    if let Some(number) = free_number(plant) {
+        let command = Command::CreateVlan {
+            number,
+            name: strings.with("ui.vlan.new_name", &number.to_string()),
+            purpose: VlanPurpose::Client,
+        };
+        let error = game.quote(registry, &command).error;
+        let tip = match error {
+            Some(error) => strings.get(error.key()),
+            None => strings.get("ui.vlan.new_tip"),
+        };
+        let text = strings.get("ui.vlan.new");
+        if column.button(
+            pass,
+            WidgetId("rack.vlan_new", 0),
+            &text,
+            error.is_none(),
+            &tip,
+        ) {
+            actions.push(Action::Issue(command));
+        }
+    }
+    let Some(vlan) = plant.vlan(now).filter(|_| now > MANAGEMENT_VLAN) else {
+        return;
+    };
+    if renaming.as_ref().is_none_or(|(n, _)| *n != now) {
+        *renaming = Some((now, vlan.name.clone()));
+    }
+    if let Some((_, name)) = renaming {
+        let tip = strings.get("ui.vlan.rename_tip");
+        if !column.field(pass, WidgetId("rack.vlan_name", u32::from(now)), name, &tip)
+            && *name != vlan.name
+        {
+            let command = Command::RenameVlan {
+                number: now,
+                name: name.clone(),
+            };
+            if game.quote(registry, &command).error.is_none() {
+                actions.push(Action::Issue(command));
+            } else {
+                name.clone_from(&vlan.name);
+            }
+        }
+    }
+    let command = Command::DeleteVlan { number: now };
+    let error = game.quote(registry, &command).error;
+    let tip = match error {
+        Some(error) => strings.get(error.key()),
+        None => strings.get("ui.vlan.delete_tip"),
+    };
+    let text = strings.get("ui.vlan.delete");
+    if column.button(
+        pass,
+        WidgetId("rack.vlan_delete", 0),
+        &text,
+        error.is_none(),
+        &tip,
+    ) {
+        actions.push(Action::Issue(command));
+    }
+}
+
+/// What a cable between switches carries.
+fn about_trunk(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    link: u32,
+    actions: &mut Vec<Action>,
+) {
+    let game = world.game;
+    let plant = game.plant();
+    let Some(cable) = plant.link(link) else {
+        return;
+    };
+    column.gap();
+    let Some(trunk) = cable.trunk.clone() else {
+        let text = strings.get("ui.vlan.carries_all");
+        column.text(pass, &text, theme::TEXT);
+        if game.level_of(Skill::Network) == Complexity::Expert {
+            let all: std::collections::BTreeSet<u16> = plant
+                .vlan_numbers()
+                .into_iter()
+                .filter(|&n| n != SHARED_VLAN)
+                .collect();
+            let command = Command::SetTrunk {
+                link,
+                trunk: Some(Trunk {
+                    allowed: all,
+                    native: SHARED_VLAN,
+                }),
+            };
+            let tip = strings.get("ui.vlan.limit_tip");
+            let text = strings.get("ui.vlan.limit");
+            if column.button(pass, WidgetId("rack.trunk", 0), &text, true, &tip) {
+                actions.push(Action::Issue(command));
+            }
+        }
+        return;
+    };
+    let native = label(strings, plant, trunk.native);
+    column.text(pass, &strings.with("ui.vlan.native", &native), theme::TEXT);
+    let next = next_vlan(plant, trunk.native);
+    let mut with = trunk.clone();
+    with.native = next;
+    let tip = strings.get("ui.vlan.native_tip");
+    let text = strings.with("ui.vlan.next", &label(strings, plant, next));
+    let command = Command::SetTrunk {
+        link,
+        trunk: Some(with),
+    };
+    if column.button(pass, WidgetId("rack.trunk", 1), &text, true, &tip) {
+        actions.push(Action::Issue(command));
+    }
+    for (i, number) in plant
+        .vlan_numbers()
+        .into_iter()
+        .filter(|&n| n != SHARED_VLAN)
+        .take(LISTED)
+        .enumerate()
+    {
+        let on = trunk.allowed.contains(&number);
+        let text = label(strings, plant, number);
+        if column.toggle(pass, WidgetId("rack.trunk_vlan", i as u32), &text, on) {
+            let mut with = trunk.clone();
+            if on {
+                with.allowed.remove(&number);
+            } else {
+                with.allowed.insert(number);
+            }
+            actions.push(Action::Issue(Command::SetTrunk {
+                link,
+                trunk: Some(with),
+            }));
+        }
+    }
+    let command = Command::SetTrunk { link, trunk: None };
+    let tip = strings.get("ui.vlan.all_tip");
+    let text = strings.get("ui.vlan.carry_all");
+    if column.button(pass, WidgetId("rack.trunk", 2), &text, true, &tip) {
+        actions.push(Action::Issue(command));
+    }
+}

@@ -131,7 +131,9 @@ Small additions, as test builds.
   vulnerabilities; replication; RAID build status and more hardware faults.
   The first stage, network equipment, is built. The second, redundancy and
   traffic, is built: spanning tree, loops, link aggregation, switch and router
-  pairs, several internet lines on a router and nightly backup jobs. See
+  pairs, several internet lines on a router and nightly backup jobs. The third,
+  VLANs and trunks, is built: client and management VLANs, port tags and
+  trunks. See
   [the design notes](DESIGN.md#m4-networking-050).
 - **M5:** Career: research tree, reputation tiers, much more hardware, market
   rivals, placement rules, difficulty settings, balance pass.

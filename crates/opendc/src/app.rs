@@ -906,6 +906,7 @@ impl App {
             date: self.clock.label(),
             cash: self.hud.cash_text(self.clock.game().company()),
             levels: real.levels(),
+            to_separate: real.business().clients_to_separate(real.plant()),
             currency_choice: self.prefs.kept.currency.clone(),
             units_choice: self.prefs.kept.units,
             speed: self.clock.speed(),

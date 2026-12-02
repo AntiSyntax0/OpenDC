@@ -2051,3 +2051,24 @@ More answers on VLANs, asked on 2026-12-02:
   shows what would be moved and refuses, as **Use new rules for all** does, if
   anything would go offline, naming the cable to fix. Nothing changes until it
   is accepted.
+
+### VLANs and trunks as built (Claude's choices)
+
+- VLAN 1 (shared) and 2 (management) always exist. Others are in one company
+  list, up to 64, numbers 3 to 4094, names up to 24 characters.
+- A machine's VLAN is the tag of the switch port at the far end of its first
+  cable. A client's machine in another VLAN than its client's is off the
+  network; behind an Expert trunk that does not carry its VLAN it is off too.
+  Untagged traffic on a trunk (its native VLAN) always passes.
+- Only colocation and dedicated clients are kept apart. Two clients, or a
+  client and a machine of no client, in one VLAN is a leak: 40 satisfaction a
+  day and a news item. At Expert, a client in a management VLAN leaks too.
+- At Expert, a server controller needs its switch port in a management VLAN that
+  is carried to it.
+- Raising the Network level from Technician gives each live kept-apart client a
+  VLAN (numbers from 10, named after the client), tags their data ports and puts
+  controllers in VLAN 2. If that would cut anything off, the change is refused
+  as other level changes are. Saves before version 29 are given the same at
+  Engineer or Expert. New clients at Engineer or Expert need a VLAN assigned.
+- Also added: five routers (Tern Edge 4G, Wren Edge R10, Aurelian Edge 2X,
+  Tern Core 16X, Aurelian Core 8Q), asked for by the owner.

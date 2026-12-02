@@ -29,6 +29,7 @@ mod specs;
 mod staged;
 mod tech;
 mod trees;
+mod vlans;
 mod water;
 mod wear;
 
@@ -93,6 +94,10 @@ pub use specs::{
 pub use staged::{CableChange, Staged};
 pub use tech::{Done, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
 pub use trees::{MAX_GROUP, SETTLE_MINUTES, Single};
+pub use vlans::{
+    MANAGEMENT_VLAN, MOST_VLAN, MOST_VLANS, SHARED_VLAN, Tenant, Trunk, VLAN_NAME_LEN, Vlan,
+    VlanFault, VlanPurpose,
+};
 pub use water::{Loop, Water, wet_bulb};
 use wear::replacement;
 pub use wear::{CableFault, Checked, SWAP_PAUSE_MINUTES, WEAR_OF, wear_chance};
@@ -331,6 +336,9 @@ pub struct Gear {
     /// Minutes until a switch has found its way through another router.
     #[serde(default)]
     pub takeover: u8,
+    /// The VLAN of each of its ports that is in one, if it is a switch.
+    #[serde(default)]
+    pub port_vlan: BTreeMap<u16, u16>,
 }
 
 /// One end of a cable.
@@ -412,6 +420,9 @@ pub struct Link {
     /// The aggregation group it is in, which has the number of one of them.
     #[serde(default)]
     pub group: Option<u32>,
+    /// What it carries, if it is set up as a trunk.
+    #[serde(default)]
+    pub trunk: Option<Trunk>,
 }
 
 impl Link {
@@ -510,6 +521,12 @@ pub struct Plant {
     /// had to take over.
     #[serde(default)]
     pub(crate) gateways: BTreeMap<u32, u32>,
+    /// The VLANs that were made, besides the first two.
+    #[serde(default)]
+    pub(crate) vlans: BTreeMap<u16, Vlan>,
+    /// The machines of clients who are kept apart.
+    #[serde(default)]
+    pub(crate) tenants: BTreeMap<u32, Tenant>,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -608,6 +625,8 @@ impl Plant {
             net_level: Complexity::default(),
             ways: BTreeMap::new(),
             gateways: BTreeMap::new(),
+            vlans: BTreeMap::new(),
+            tenants: BTreeMap::new(),
             numbered: 0,
             to_cable: BTreeSet::new(),
             fuel: Fuel::default(),
@@ -829,6 +848,7 @@ impl Plant {
                 tree_root: false,
                 paired: None,
                 takeover: 0,
+                port_vlan: BTreeMap::new(),
                 net_os: None,
                 restart: 0,
             },
@@ -1053,6 +1073,7 @@ impl Plant {
                         tree_root: false,
                         paired: None,
                         takeover: 0,
+                        port_vlan: BTreeMap::new(),
                     },
                 );
             }

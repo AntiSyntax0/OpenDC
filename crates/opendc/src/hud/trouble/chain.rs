@@ -472,6 +472,37 @@ impl Chain<'_> {
         }
         let why = offline_reason(self.strings, self.world, &self.power, id);
         self.add(Mark::Bad, why);
+        self.vlan_fault_of(id);
+    }
+
+    /// What VLANs keep a machine off the network, with the numbers.
+    fn vlan_fault_of(&mut self, id: u32) {
+        let Some(&fault) = self.network.vlan_faults.get(&id) else {
+            return;
+        };
+        let (game, strings) = (self.world.game, self.strings);
+        let plant = game.plant();
+        let label = |n| crate::hud::rack::vlans::label(strings, plant, n);
+        match fault {
+            opendc_sim::plant::VlanFault::Wrong { has, wants } => {
+                self.with(
+                    Mark::Note,
+                    "ui.why.vlan_wrong",
+                    &[&label(has), &label(wants)],
+                );
+            }
+            opendc_sim::plant::VlanFault::Blocked { cable, vlan } => {
+                let Some(link) = plant.link(cable) else {
+                    return;
+                };
+                let ends = [link.a, link.b].map(|end| end_label(strings, game, end));
+                self.with(
+                    Mark::Note,
+                    "ui.why.vlan_blocked",
+                    &[&ends[0], &ends[1], &label(vlan)],
+                );
+            }
+        }
     }
 
     /// What the way to the internet could not do without.

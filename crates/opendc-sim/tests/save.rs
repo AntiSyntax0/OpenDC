@@ -156,6 +156,21 @@ fn saves_from_every_published_layout_still_load() {
             assert!(loaded.game.plant().gear().all(|(_, g)| g.before_trees));
             assert!(loaded.game.shop().orders().iter().all(|o| o.before_trees));
         }
+        // Saves from before VLANs put the clients who are kept apart in
+        // VLANs of their own, where the network level has them.
+        if version < 29
+            && loaded.game.level_of(Skill::Network) != opendc_sim::Complexity::Technician
+        {
+            let plant = loaded.game.plant();
+            assert!(
+                loaded
+                    .game
+                    .business()
+                    .clients()
+                    .filter(|c| c.kept_apart() && c.vlan.is_none())
+                    .all(|c| plant.client_gear(c.number).next().is_none())
+            );
+        }
         // Saves from before ducts are told how air gets about now.
         if version < 23 {
             let mut news = loaded.game.business().news().rev();

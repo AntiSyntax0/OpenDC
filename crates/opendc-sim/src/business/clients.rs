@@ -146,6 +146,9 @@ pub struct Client {
     /// Minutes their system stays down for want of maintenance.
     #[serde(default)]
     pub unpatched: u16,
+    /// For a client who is kept apart: the VLAN they are in.
+    #[serde(default)]
+    pub vlan: Option<u16>,
     /// While equipment of theirs is being moved after notice: how much less
     /// they mind being down, in percent.
     #[serde(default)]
@@ -446,6 +449,7 @@ impl Business {
             next_price: None,
             arrears: None,
             unpatched: 0,
+            vlan: None,
             excused: 0,
             excuse_over: false,
         };
@@ -650,6 +654,7 @@ impl Business {
             .map(|t| t.client)
             .collect();
         let mut care_due = Vec::new();
+        let mut leaked = Vec::new();
         for number in numbers {
             let Some(client) = self.clients.get_mut(&number) else {
                 continue;
@@ -680,6 +685,10 @@ impl Business {
                     }
                 }
                 ClientState::Active => {
+                    if self.leaking.contains(&number) {
+                        client.upset(super::LEAK_UPSET);
+                        leaked.push(number);
+                    }
                     let outage = i64::from(client.down_minutes) * i64::from(segment.uptime_percent)
                         / 100
                         / 4
@@ -762,6 +771,13 @@ impl Business {
             }
         }
         self.credit(praise);
+        self.leaking.clear();
+        for number in leaked {
+            if let Some(client) = self.clients.get(&number) {
+                let (who, vlan) = (client.name.clone(), client.vlan.unwrap_or(1));
+                self.tell(ground.date, &who, &vlan.to_string(), Event::VlanLeak);
+            }
+        }
         for (number, why) in leaving {
             self.leave(ground, number, why);
         }

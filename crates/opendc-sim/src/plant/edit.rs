@@ -815,6 +815,7 @@ impl Plant {
             checked: None,
             pause: 0,
             group: None,
+            trunk: None,
         })
     }
 

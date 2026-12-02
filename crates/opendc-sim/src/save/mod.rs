@@ -27,7 +27,7 @@ use crate::{GameState, Money};
 
 const MARK: &[u8; 8] = b"OPENDCSV";
 /// Raised whenever the layout of a save changes.
-pub const SAVE_VERSION: u16 = 28;
+pub const SAVE_VERSION: u16 = 29;
 /// The oldest layout that can still be read: that of OpenDC 0.1.
 pub const OLDEST_SAVE_VERSION: u16 = 2;
 /// The first layout that names its fields.
@@ -254,5 +254,10 @@ fn bring_up_to_date(registry: &Registry, version: u16, game: &mut GameState) {
     // Version 28 brought spanning tree and link aggregation.
     if version < 28 {
         game.give_old_save_trees();
+    }
+    // Version 29 brought VLANs, which keep clients apart above the technician
+    // level of the network.
+    if version < 29 {
+        game.give_old_save_vlans(registry);
     }
 }

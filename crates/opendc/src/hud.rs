@@ -350,6 +350,8 @@ pub struct Info {
     pub date: String,
     pub cash: String,
     pub levels: Levels,
+    /// How many clients a higher network level would give a VLAN each.
+    pub to_separate: usize,
     /// What was picked, where none follows the computer.
     pub currency_choice: Option<String>,
     pub units_choice: Option<Units>,
@@ -1207,6 +1209,14 @@ impl Hud {
             levels::level_rows(pass, strings, area, y + 4, "settings.skill", info.levels);
         if let Some((skill, level)) = chosen {
             actions.push(Action::Issue(Command::SetLevel { skill, level }));
+        }
+        let mut y = y;
+        if info.to_separate > 0 && info.levels.network == opendc_sim::Complexity::Technician {
+            let text = strings.with("ui.levels.separate", &info.to_separate.to_string());
+            for line in pass.font().wrap(&text, area.w - 6) {
+                pass.text(area.x + 3, y + 4, &line, theme::TEXT_SOFT);
+                y += 10;
+            }
         }
         let back = Rect::new(area.x + 3, y + 4, 90, 16);
         let name = strings.get("ui.levels.back");

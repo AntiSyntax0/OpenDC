@@ -303,3 +303,83 @@ ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }, { count = 4, speed_m
 idle_w = 150
 max_w = 340
 inlets = 2
+
+# More routers: edge ones for a line or two, core ones for several.
+
+[[switch]]
+id = "tern_e4g"
+name = "Tern Edge 4G"
+description = "A cheap edge router: eight gigabit ports and two SFP+. For a small room on a gigabit line."
+routing = "edge"
+capacity_gbps = 20
+mpps = 8
+price = 620
+lead_hours = 12
+rack_units = 1
+ports = [{ count = 8, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 24
+max_w = 55
+inlets = 1
+
+[[switch]]
+id = "wren_r10"
+name = "Wren Edge R10"
+description = "An edge router with four 10 gigabit SFP+ ports and a 25 gigabit SFP28 port for the line. Fits a rack on a ten gigabit plan."
+routing = "edge"
+capacity_gbps = 60
+mpps = 22
+price = 1500
+lead_hours = 16
+rack_units = 1
+ports = [{ count = 4, speed_mbps = 10000, port = "sfp_plus" }, { count = 1, speed_mbps = 25000, port = "sfp28" }]
+idle_w = 40
+max_w = 90
+inlets = 2
+
+[[switch]]
+id = "aurelian_e2x"
+name = "Aurelian Edge 2X"
+description = "An edge router with two 25 gigabit SFP28 uplinks and eight SFP+ ports, two supplies."
+routing = "edge"
+capacity_gbps = 300
+mpps = 110
+reputation = 1000
+price = 5200
+lead_hours = 32
+rack_units = 1
+ports = [{ count = 2, speed_mbps = 25000, port = "sfp28" }, { count = 8, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 90
+max_w = 200
+inlets = 2
+
+[[switch]]
+id = "tern_c16"
+name = "Tern Core 16X"
+description = "A fixed core router: sixteen SFP+ and four SFP28 ports, with room for many lines. Two supplies."
+routing = "core"
+capacity_gbps = 400
+mpps = 150
+reputation = 1000
+price = 7400
+lead_hours = 48
+rack_units = 1
+ports = [{ count = 16, speed_mbps = 10000, port = "sfp_plus" }, { count = 4, speed_mbps = 25000, port = "sfp28" }]
+idle_w = 130
+max_w = 280
+inlets = 2
+
+[[switch]]
+id = "aurelian_c8q"
+name = "Aurelian Core 8Q"
+description = "A fixed core router for big sites: eight SFP28 and four QSFP28 ports, two supplies."
+routing = "core"
+capacity_gbps = 1200
+mpps = 450
+reputation = 2000
+price = 21000
+lead_hours = 72
+rack_units = 2
+ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }, { count = 4, speed_mbps = 100000, port = "qsfp28" }]
+idle_w = 260
+max_w = 560
+inlets = 2

@@ -702,6 +702,15 @@ impl Hud {
         }
         column.gap();
         about_group(pass, strings, world, column, id, actions);
+        super::vlans::about_cable(
+            pass,
+            strings,
+            world,
+            column,
+            id,
+            &mut self.racks.vlan_name,
+            actions,
+        );
         if !link.route.is_empty() {
             let tiles = link.route.len().to_string();
             let text = strings.with("ui.rack.show_route", &tiles);

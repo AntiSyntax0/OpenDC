@@ -6,7 +6,10 @@ mod common;
 use common::*;
 use opendc_data::geom::Edge;
 use opendc_sim::TICKS_PER_DAY;
-use opendc_sim::plant::{End, Fault, LinkSpec, Place, SETTLE_MINUTES, Single};
+use opendc_sim::plant::{
+    End, Fault, LinkSpec, MANAGEMENT_VLAN, Place, SETTLE_MINUTES, SHARED_VLAN, Single, Trunk,
+    VlanFault, VlanPurpose,
+};
 use opendc_sim::{Command, CommandError as E, Complexity, Skill, Terms, decode};
 
 /// The shared room, where routers are needed, with a router on the line and
@@ -559,6 +562,195 @@ fn a_router_shares_its_lines_and_a_cut_one_carries_nothing() {
     assert!(!network.links.contains_key(&second));
 }
 
+/// A VLAN of the client kind, made by the player.
+fn make_vlan(room: &mut Room, number: u16) {
+    room.world.apply(Command::CreateVlan {
+        number,
+        name: format!("Client {number}"),
+        purpose: VlanPurpose::Client,
+    });
+}
+
+#[test]
+fn vlans_are_made_named_and_unmade() {
+    let (mut room, _) = routed(Complexity::Technician);
+    let make = |number| Command::CreateVlan {
+        number,
+        name: "Acme".into(),
+        purpose: VlanPurpose::Client,
+    };
+    assert_eq!(room.world.refused(make(10)), E::NetworkNotEngineer);
+    set_level(&mut room, Complexity::Engineer);
+    assert_eq!(room.world.refused(make(0)), E::BadVlanNumber);
+    assert_eq!(room.world.refused(make(4095)), E::BadVlanNumber);
+    assert_eq!(room.world.refused(make(SHARED_VLAN)), E::VlanReserved);
+    assert_eq!(room.world.refused(make(MANAGEMENT_VLAN)), E::VlanReserved);
+    room.world.apply(make(10));
+    assert_eq!(room.world.refused(make(10)), E::VlanTaken);
+    room.world.apply(Command::RenameVlan {
+        number: 10,
+        name: "Beta".into(),
+    });
+    assert_eq!(room.world.game().plant().vlan(10).unwrap().name, "Beta");
+    let bad = Command::RenameVlan {
+        number: 10,
+        name: " ".into(),
+    };
+    assert_eq!(room.world.refused(bad), E::InvalidName);
+    let (switch, port) = (room.switch, 5);
+    let tag = Command::SetPortVlan {
+        gear: switch,
+        port,
+        vlan: Some(10),
+    };
+    room.world.apply(tag.clone());
+    assert_eq!(room.world.refused(tag), E::NothingToDo);
+    assert_eq!(room.world.game().plant().port_vlan(switch, port), 10);
+    assert_eq!(
+        room.world.refused(Command::DeleteVlan { number: 10 }),
+        E::VlanInUse
+    );
+    let unknown = Command::SetPortVlan {
+        gear: switch,
+        port,
+        vlan: Some(77),
+    };
+    assert_eq!(room.world.refused(unknown), E::UnknownVlan);
+    let nowhere = Command::SetPortVlan {
+        gear: switch,
+        port: 900,
+        vlan: None,
+    };
+    assert_eq!(room.world.refused(nowhere), E::NoSuchPort);
+    room.world.apply(Command::SetPortVlan {
+        gear: switch,
+        port,
+        vlan: None,
+    });
+    room.world.apply(Command::DeleteVlan { number: 10 });
+    assert!(room.world.game().plant().vlan(10).is_none());
+}
+
+#[test]
+fn a_machine_in_the_wrong_vlan_is_off_until_its_port_is_right() {
+    let (mut room, _) = routed(Complexity::Engineer);
+    make_vlan(&mut room, 10);
+    let (server, switch) = (room.servers[0], room.switch);
+    let network = room.world.game().network(&room.world.registry);
+    let cable = network.toward[&server].0;
+    let End::Net { port, .. } = room.world.game().plant().link(cable).unwrap().b else {
+        panic!("cabled to the switch");
+    };
+    let mut game = room.world.game().clone();
+    game.plant_mut().pretend_tenant(server, 1, 10);
+    let registry = &room.world.registry;
+    let network = game.network(registry);
+    assert!(!network.online.contains_key(&server));
+    assert_eq!(
+        network.vlan_faults[&server],
+        VlanFault::Wrong { has: 1, wants: 10 }
+    );
+    let power = game.power_flow(registry);
+    let why = game
+        .plant()
+        .why_offline(registry, game.campus(), &power, server);
+    assert_eq!(why.fault, Fault::WrongVlan);
+    let tag = Command::SetPortVlan {
+        gear: switch,
+        port,
+        vlan: Some(10),
+    };
+    game.apply(registry, &tag).unwrap();
+    assert!(game.network(registry).online.contains_key(&server));
+    // At the technician's level, they are kept apart without any of this.
+    let off = Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Technician,
+    };
+    game.apply(registry, &off).unwrap();
+    assert!(game.network(registry).vlan_faults.is_empty());
+}
+
+#[test]
+fn a_trunk_that_does_not_carry_a_vlan_cuts_it_off() {
+    let (mut room, _) = routed(Complexity::Expert);
+    make_vlan(&mut room, 10);
+    let (server, switch) = (room.servers[0], room.switch);
+    let cable = room.world.game().network(&room.world.registry).toward[&server].0;
+    let End::Net { port, .. } = room.world.game().plant().link(cable).unwrap().b else {
+        panic!();
+    };
+    room.world.apply(Command::SetPortVlan {
+        gear: switch,
+        port,
+        vlan: Some(10),
+    });
+    let up = cable_at(&room, switch, 23);
+    let trunk = |allowed: &[u16], native| {
+        Some(Trunk {
+            allowed: allowed.iter().copied().collect(),
+            native,
+        })
+    };
+    let set = |link, trunk| Command::SetTrunk { link, trunk };
+    room.world.apply(set(up, trunk(&[], 1)));
+    assert!(!online(&room, server));
+    let fault = room.world.game().network(&room.world.registry).vlan_faults[&server];
+    assert_eq!(
+        fault,
+        VlanFault::Blocked {
+            cable: up,
+            vlan: 10
+        }
+    );
+    assert_eq!(why(&room, server), Fault::VlanBlocked);
+    // What is untagged on a trunk always passes.
+    room.world.apply(set(up, trunk(&[], 10)));
+    assert!(online(&room, server));
+    room.world.apply(set(up, trunk(&[10], 1)));
+    assert!(online(&room, server));
+    room.world.apply(set(up, None));
+    assert!(online(&room, server));
+    // A cable to a server is no trunk.
+    let access = set(cable, None);
+    assert_eq!(room.world.refused(access), E::NotATrunk);
+    let engineer = set_level_to(&mut room, Complexity::Engineer);
+    assert!(engineer);
+    assert_eq!(
+        room.world.refused(set(up, trunk(&[], 1))),
+        E::NetworkNotExpert
+    );
+}
+
+#[test]
+fn clients_in_one_vlan_see_each_other() {
+    let (mut room, _) = routed(Complexity::Engineer);
+    make_vlan(&mut room, 10);
+    let (a, b, switch) = (room.servers[0], room.servers[1], room.switch);
+    let registry = &room.world.registry;
+    let mut game = room.world.game().clone();
+    let network = game.network(registry);
+    for gear in [a, b] {
+        let cable = network.toward[&gear].0;
+        let End::Net { port, .. } = game.plant().link(cable).unwrap().b else {
+            panic!();
+        };
+        let tag = Command::SetPortVlan {
+            gear: switch,
+            port,
+            vlan: Some(10),
+        };
+        game.apply(registry, &tag).unwrap();
+    }
+    game.plant_mut().pretend_tenant(a, 1, 10);
+    game.plant_mut().pretend_tenant(b, 2, 10);
+    let network = game.network(registry);
+    assert_eq!(network.leaks, [a, b].into_iter().collect());
+    // The same client's machines may share.
+    game.plant_mut().pretend_tenant(b, 1, 10);
+    assert!(game.network(registry).leaks.is_empty());
+}
+
 #[test]
 fn older_saves_keep_their_spare_cables_and_loops() {
     let registry = registry();
@@ -570,4 +762,10 @@ fn older_saves_keep_their_spare_cables_and_loops() {
         assert!(game.plant().loops_excused(id));
     }
     assert_eq!(game.plant().network_level(), game.level_of(Skill::Network));
+}
+
+/// Sets the network level, and whether it took.
+fn set_level_to(room: &mut Room, level: Complexity) -> bool {
+    set_level(room, level);
+    room.world.game().level_of(Skill::Network) == level
 }

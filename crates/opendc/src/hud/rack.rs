@@ -3,6 +3,7 @@
 
 pub mod cabling;
 pub mod context;
+pub mod vlans;
 
 use opendc_data::defs::Inlet;
 use opendc_data::geom::Tile;
@@ -81,6 +82,8 @@ pub struct RackState {
     option: usize,
     /// What is being typed as a rack's name.
     renaming: Option<(u32, String)>,
+    /// What is being typed as a VLAN's name.
+    vlan_name: Option<(u16, String)>,
     /// The rack whose list has been scrolled to its equipment.
     scrolled: Option<u32>,
     cache: Option<context::Cache>,

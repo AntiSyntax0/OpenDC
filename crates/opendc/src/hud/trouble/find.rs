@@ -331,6 +331,10 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
 
     cables(&mut list);
     upkeep(&mut list);
+    // Clients who see someone else's traffic.
+    for &id in &network.leaks {
+        list.gear(Level::Warning, id, say("ui.vlan.leaks_problem"));
+    }
 
     // Power, from the panel outwards.
     for (id, gear) in plant.gear() {
