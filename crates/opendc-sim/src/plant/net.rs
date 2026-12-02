@@ -20,6 +20,19 @@ pub struct Network {
     /// The first step of that way: the cable, and the switch at its other end
     /// unless the cable goes to an internet line.
     pub toward: BTreeMap<u32, (u32, Option<u32>)>,
+    /// Cables that work as one, by the lowest number among them, where there
+    /// is more than one.
+    pub bundles: BTreeMap<u32, Vec<u32>>,
+    /// Sets of cables that split what any of them would carry: each cable and
+    /// its share. Cables that work as one, and a router's internet lines.
+    pub shares: Vec<Vec<(u32, u32)>>,
+    /// The pairs of switches that share an aggregation group, and so what
+    /// they switch.
+    pub twins: std::collections::BTreeSet<(u32, u32)>,
+    /// Cables that could carry traffic and are held as spares.
+    pub standby: std::collections::BTreeSet<u32>,
+    /// Switches that a loop has taken down.
+    pub looped: std::collections::BTreeSet<u32>,
 }
 
 /// A way to equipment: its speed, the equipment, the last cable of the way and
@@ -54,6 +67,14 @@ pub enum Fault {
     Repairs,
     /// A switch or router is restarting.
     Restarting,
+    /// A loop floods the switches.
+    Loop,
+    /// Spanning tree is taking a spare cable into use.
+    Settling,
+    /// Another router is taking over from one that failed.
+    TakingOver,
+    /// A router that is neither the one in use nor paired with it.
+    NotPaired,
 }
 
 /// What is wrong and where: at the equipment asked about, or at a switch on its
@@ -136,6 +157,8 @@ impl Plant {
         power: &PowerFlow,
         gear: u32,
     ) -> Offline {
+        let mesh = self.mesh(registry, campus, power);
+        let looped = mesh.looped;
         // Every piece of equipment met on the way out, nearest first.
         let mut queue = vec![gear];
         let mut found: Vec<Offline> = Vec::new();
@@ -174,6 +197,18 @@ impl Plant {
                 wrong(Fault::Restarting);
                 continue;
             }
+            if looped.contains(&at) {
+                wrong(Fault::Loop);
+                continue;
+            }
+            if item.settling > 0 {
+                wrong(Fault::Settling);
+                continue;
+            }
+            if item.takeover > 0 {
+                wrong(Fault::TakingOver);
+                continue;
+            }
             if self.down_for_work(registry, campus) == Some(at) {
                 wrong(Fault::Repairs);
                 continue;
@@ -181,7 +216,9 @@ impl Plant {
             let mut ways = 0;
             // Cables that could carry traffic further.
             let mut onward = 0;
-            for link in self.links.values() {
+            // A router this switch is cabled to and may not use.
+            let mut unpaired = None;
+            for (&cable, link) in &self.links {
                 // A cable to a management controller is no way out.
                 if [link.a, link.b]
                     .iter()
@@ -204,7 +241,9 @@ impl Plant {
                 if !matches!(other, End::Net { gear, .. } if server(gear)) {
                     onward += 1;
                 }
-                if !link.installed {
+                if let Some(&(_, router)) = mesh.unpaired.iter().find(|u| u.0 == cable) {
+                    unpaired = Some(router);
+                } else if !link.installed {
                     wrong(Fault::CableWaiting);
                 } else if !link.works() {
                     wrong(Fault::DeadCable);
@@ -219,6 +258,7 @@ impl Plant {
                         }
                         End::Uplink { hookup, .. } => {
                             let served = campus.capacity(Service::Internet) > 0
+                                && !campus.line_down(hookup)
                                 && campus.hookup(hookup).is_some_and(|h| h.active.is_some());
                             // The line works, so what is wrong is that no
                             // router stands on it.
@@ -240,11 +280,20 @@ impl Plant {
                     at,
                 });
             }
+            if let Some(router) = unpaired {
+                found.push(Offline {
+                    fault: Fault::NotPaired,
+                    at: router,
+                });
+            }
         }
         // The last found is the furthest along.
         let uplink = ends.iter().rfind(|e| e.fault == Fault::NoUplink);
         let end = uplink.or(ends.last()).copied();
-        found.last().copied().or(end).unwrap_or(Offline {
+        // A second router that is not paired is the thing to put right.
+        let spare = found.iter().find(|f| f.fault == Fault::NotPaired);
+        let told = spare.or(found.last()).copied();
+        told.or(end).unwrap_or(Offline {
             fault: Fault::NoCable,
             at: gear,
         })
@@ -260,7 +309,9 @@ impl Plant {
         for (&id, link) in self.links.iter().filter(|(_, l)| l.works()) {
             let up = |end: End| match end {
                 End::Uplink { hookup, .. } => {
-                    internet_in && campus.hookup(hookup).is_some_and(|h| h.active.is_some())
+                    internet_in
+                        && !campus.line_down(hookup)
+                        && campus.hookup(hookup).is_some_and(|h| h.active.is_some())
                 }
                 End::Net { gear, .. } => power.running(gear),
                 _ => false,
@@ -278,21 +329,32 @@ impl Plant {
                 continue;
             };
             network.links.insert(id, speed);
-            match (link.a, link.b) {
-                (End::Net { gear, .. }, End::Uplink { hookup, .. }) => {
-                    let plan = campus
-                        .hookup(hookup)
-                        .and_then(|h| h.active.as_ref())
-                        .map_or(0, |s| s.capacity);
-                    lines.push((speed.min(plan), gear, id, None));
-                }
-                (End::Net { gear: a, .. }, End::Net { gear: b, .. }) => {
-                    beside.entry(a).or_default().push((b, speed, id));
-                    beside.entry(b).or_default().push((a, speed, id));
-                }
-                _ => {}
+            if let (End::Net { gear, .. }, End::Uplink { hookup, .. }) = (link.a, link.b) {
+                let plan = campus
+                    .hookup(hookup)
+                    .and_then(|h| h.active.as_ref())
+                    .map_or(0, |s| s.capacity);
+                lines.push((speed.min(plan), gear, id, None));
             }
         }
+        let mesh = self.mesh(registry, campus, power);
+        for bundle in &mesh.bundles {
+            let share = bundle.iter().map(|&c| (c, 1)).collect();
+            network.shares.push(share);
+            for &cable in bundle {
+                network.bundles.insert(cable, bundle.clone());
+            }
+        }
+        network.twins = mesh.twins.clone();
+        let lines = self.share_lines(registry, campus, &mut network, lines);
+        for (i, edge) in mesh.edges.iter().enumerate() {
+            if !mesh.blocked.contains(&i) {
+                let (a, b, speed, cable) = (edge.a, edge.b, edge.speed, edge.primary());
+                beside.entry(a).or_default().push((b, speed, cable));
+                beside.entry(b).or_default().push((a, speed, cable));
+            }
+        }
+        network.looped.clone_from(&mesh.looped);
         // First the ways through a router on a line, which serve everything.
         // Whatever can go that way does.
         if self.router_rule() {
@@ -310,6 +372,22 @@ impl Plant {
             .filter(|&(_, gear, ..)| !self.needs_router(gear))
             .collect();
         self.spread(registry, campus, &mut network, &beside, open, true);
+        // A cable between two that are online and that carries nothing is a
+        // spare.
+        let used: std::collections::BTreeSet<u32> = network.toward.values().map(|w| w.0).collect();
+        for edge in &mesh.edges {
+            let online = |g| network.online.contains_key(&g);
+            // A cable that works as one with a cable in use is in use.
+            let busy = |c: &u32| used.contains(c);
+            let with = network.bundles.get(&edge.primary());
+            if online(edge.a)
+                && online(edge.b)
+                && !busy(&edge.primary())
+                && !with.is_some_and(|b| b.iter().any(busy))
+            {
+                network.standby.extend(&edge.cables);
+            }
+        }
         network.managed = self.reached_controllers(registry, campus, power, &network);
         network
     }
@@ -331,9 +409,10 @@ impl Plant {
         while let Some((speed, gear, cable, parent)) = reached.pop() {
             if network.online.contains_key(&gear)
                 || busy == Some(gear)
-                || self
-                    .item(gear)
-                    .is_some_and(|g| g.health.hung || g.restart > 0)
+                || network.looped.contains(&gear)
+                || self.item(gear).is_some_and(|g| {
+                    g.health.hung || g.restart > 0 || g.settling > 0 || g.takeover > 0
+                })
             {
                 continue;
             }

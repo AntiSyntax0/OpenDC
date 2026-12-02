@@ -149,6 +149,10 @@ pub fn assembled(registry: &Registry, build: &NetBuild) -> Option<Switch> {
     let capacity: u32 = all(&build.fabrics).iter().map(|f| f.capacity_gbps).sum();
     let supplies = all(&build.supplies);
     Some(Switch {
+        spanning_tree: None,
+        // A modular switch pairs by its operating system.
+        pairing: false,
+        lines: None,
         routing: (chassis.family == NetFamily::Router).then_some(Routing::Core),
         capacity_gbps: Some(capacity),
         mpps: Some(all(&build.supervisors).first().map_or(0, |s| s.mpps)),

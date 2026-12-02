@@ -1,16 +1,16 @@
 //! The money, the name the company has made and the shoppers it lost.
 
 use opendc_render::Rgba;
-use opendc_sim::Money;
 use opendc_sim::business::{
     ClientState, DEBT_DAYS, Event, LEVEL_POINTS, Leaving, Ledger, Lost, News, RECONNECT_FEE,
 };
+use opendc_sim::{Command, Complexity, Money, Skill};
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
 use super::words;
 use crate::catalog::{bandwidth, money};
 use crate::hud::words::{fill, name_of};
-use crate::hud::{Hud, World, text_area, wrapped};
+use crate::hud::{Action, Hud, World, text_area, wrapped};
 use crate::strings::Strings;
 
 const LEFT: i32 = 330;
@@ -125,8 +125,65 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
     (format!("{}  {text}", news.date), color)
 }
 
+/// The hour the night's backup jobs start, and how they are doing.
+fn backup_row(
+    strings: &Strings,
+    pass: &mut Pass<'_>,
+    world: &World<'_>,
+    x: i32,
+    y: i32,
+    actions: &mut Vec<Action>,
+) {
+    let business = world.game.business();
+    let hour = business.backup_hour();
+    let text = strings.with("ui.business.backup_hour", &format!("{hour:02}"));
+    pass.text(x, y + 3, &text, theme::TEXT);
+    let mut at = x + pass.font().width(&text) + 6;
+    for (i, (label, to)) in [("-", (hour + 23) % 24), ("+", (hour + 1) % 24)]
+        .into_iter()
+        .enumerate()
+    {
+        let rect = Rect::new(at, y, 22, 18);
+        at += 24;
+        let tip = strings.get("ui.business.backup_hour_tip");
+        if pass.button(
+            WidgetId("business.backup_hour", i as u32),
+            rect,
+            label,
+            false,
+            &tip,
+        ) {
+            actions.push(Action::Issue(Command::SetBackupHour { hour: to }));
+        }
+    }
+    let jobs = business.backup_jobs();
+    let (left, speed) = jobs
+        .iter()
+        .fold((0u64, 0u64), |(l, s), j| (l + j.left_mb, s + j.kbps));
+    let text = if jobs.is_empty() {
+        strings.get("ui.business.backup_idle")
+    } else {
+        fill(
+            strings,
+            "ui.business.backup_jobs",
+            &[
+                &jobs.len().to_string(),
+                &(left / 1000).to_string(),
+                &bandwidth(speed / 1000),
+            ],
+        )
+    };
+    pass.text(at + 6, y + 3, &text, theme::TEXT_SOFT);
+}
+
 impl Hud {
-    pub(super) fn overview_tab(&mut self, pass: &mut Pass<'_>, world: &World<'_>, area: Rect) {
+    pub(super) fn overview_tab(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        area: Rect,
+        actions: &mut Vec<Action>,
+    ) {
         let strings = &self.strings;
         let business = world.game.business();
         let in_service = business
@@ -241,6 +298,10 @@ impl Hud {
                 ],
             );
             pass.text(area.x + 2, y, &text, color);
+            y += Font::LINE;
+        }
+        if world.game.level_of(Skill::Network) == Complexity::Expert {
+            backup_row(strings, pass, world, area.x + 2, y, actions);
         }
 
         // The side tells who was turned away and what has happened.

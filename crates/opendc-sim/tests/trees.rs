@@ -1,0 +1,573 @@
+//! Spare cables, loops, aggregation groups, pairs of switches and routers,
+//! and what has no backup.
+
+mod common;
+
+use common::*;
+use opendc_data::geom::Edge;
+use opendc_sim::TICKS_PER_DAY;
+use opendc_sim::plant::{End, Fault, LinkSpec, Place, SETTLE_MINUTES, Single};
+use opendc_sim::{Command, CommandError as E, Complexity, Skill, Terms, decode};
+
+/// The shared room, where routers are needed, with a router on the line and
+/// the switch behind it by the router's port 1.
+fn routed(level: Complexity) -> (Room, u32) {
+    let mut options = options("eu");
+    options.terms = Terms {
+        router_rule: true,
+        unlimited_money: true,
+        all_unlocked: true,
+        ..options.terms
+    };
+    // A strip with room for all the equipment.
+    let mut room = room_using(options, "pdu/eu_32a");
+    set_level(&mut room, level);
+    let router = mounted(&mut room, "switch/wren_r4", 30);
+    let uplink = End::Uplink {
+        hookup: room.uplink,
+        port: 0,
+    };
+    let (line, _) = room.world.game().plant().link_at(uplink).unwrap();
+    room.world.apply(Command::Disconnect { links: vec![line] });
+    let switch = room.switch;
+    join(
+        &mut room,
+        vec![((router, 0), uplink), ((switch, 23), port(router, 1))],
+    );
+    (room, router)
+}
+
+fn set_level(room: &mut Room, level: Complexity) {
+    if room.world.game().level_of(Skill::Network) != level {
+        room.world.apply(Command::SetLevel {
+            skill: Skill::Network,
+            level,
+        });
+    }
+}
+
+/// Buys, mounts and plugs in a switch or router.
+fn mounted(room: &mut Room, part: &str, unit: u8) -> u32 {
+    room.world.part(part, 1);
+    room.world.settle();
+    let gear = *room.world.all(part).last().unwrap();
+    room.world.place(
+        gear,
+        Place::Rack {
+            rack: room.rack,
+            unit,
+        },
+    );
+    room.world.settle();
+    let cords = room.world.game().plant().plan_rack_power(
+        &room.world.registry,
+        room.world.game().campus(),
+        room.rack,
+    );
+    room.world.connect(cords);
+    room.world.settle();
+    gear
+}
+
+fn port(gear: u32, port: u16) -> End {
+    End::Net { gear, port }
+}
+
+fn join(room: &mut Room, cables: Vec<((u32, u16), End)>) {
+    let cables = cables
+        .into_iter()
+        .map(|((gear, at), far)| LinkSpec::new(port(gear, at), far, id("cable/cat6")))
+        .collect();
+    room.world.connect(cables);
+    room.world.settle();
+}
+
+fn cable_at(room: &Room, gear: u32, at: u16) -> u32 {
+    room.world.game().plant().link_at(port(gear, at)).unwrap().0
+}
+
+fn unplug(room: &mut Room, gear: u32, at: u16) {
+    let cable = cable_at(room, gear, at);
+    room.world.apply(Command::Disconnect { links: vec![cable] });
+}
+
+fn online(room: &Room, gear: u32) -> bool {
+    room.world
+        .game()
+        .network(&room.world.registry)
+        .online
+        .contains_key(&gear)
+}
+
+fn why(room: &Room, gear: u32) -> Fault {
+    let game = room.world.game();
+    let registry = &room.world.registry;
+    let power = game.power_flow(registry);
+    game.plant()
+        .why_offline(registry, game.campus(), &power, gear)
+        .fault
+}
+
+#[test]
+fn a_technician_gets_both_cables_working_as_one() {
+    let (mut room, router) = routed(Complexity::Technician);
+    let switch = room.switch;
+    join(&mut room, vec![((switch, 22), port(router, 2))]);
+    let network = room.world.game().network(&room.world.registry);
+    let both = [cable_at(&room, switch, 23), cable_at(&room, switch, 22)];
+    let bundle = &network.bundles[&both[0].min(both[1])];
+    assert_eq!(bundle.len(), 2);
+    assert!(network.standby.is_empty());
+    assert!(network.looped.is_empty());
+}
+
+#[test]
+fn an_engineer_has_one_cable_stand_by() {
+    let (mut room, router) = routed(Complexity::Engineer);
+    let switch = room.switch;
+    join(&mut room, vec![((switch, 22), port(router, 2))]);
+    let network = room.world.game().network(&room.world.registry);
+    assert!(network.bundles.is_empty());
+    assert_eq!(network.standby.len(), 1);
+    // The rapid kind takes the spare into use at once.
+    unplug(&mut room, switch, 23);
+    assert!(online(&room, room.servers[0]));
+    room.world.run(1);
+    assert!(online(&room, room.servers[0]));
+}
+
+#[test]
+fn the_classic_kind_takes_a_minute_over_a_spare() {
+    let (mut room, router) = routed(Complexity::Engineer);
+    let old = mounted(&mut room, "switch/plover_48g", 34);
+    join(
+        &mut room,
+        vec![((old, 0), port(router, 2)), ((old, 1), port(router, 3))],
+    );
+    room.world.run(2);
+    assert!(online(&room, old));
+    let network = room.world.game().network(&room.world.registry);
+    let used = network.toward[&old].0;
+    room.world.apply(Command::Disconnect { links: vec![used] });
+    room.world.run(1);
+    assert!(!online(&room, old));
+    assert_eq!(why(&room, old), Fault::Settling);
+    room.world.run(u64::from(SETTLE_MINUTES));
+    assert!(online(&room, old));
+}
+
+#[test]
+fn a_loop_through_a_switch_without_spanning_tree_floods_them_all() {
+    let (mut room, _) = routed(Complexity::Engineer);
+    let switch = room.switch;
+    let budget = mounted(&mut room, "switch/plover_24g", 34);
+    join(&mut room, vec![((budget, 0), port(switch, 22))]);
+    assert!(online(&room, budget));
+    join(&mut room, vec![((budget, 1), port(switch, 21))]);
+    let network = room.world.game().network(&room.world.registry);
+    assert_eq!(network.looped.len(), 2);
+    assert!(!online(&room, switch));
+    assert!(!online(&room, room.servers[0]));
+    assert_eq!(why(&room, room.servers[0]), Fault::Loop);
+    unplug(&mut room, budget, 1);
+    assert!(online(&room, room.servers[0]));
+}
+
+#[test]
+fn a_level_that_would_find_a_loop_is_refused() {
+    let (mut room, _) = routed(Complexity::Technician);
+    let switch = room.switch;
+    let budget = mounted(&mut room, "switch/plover_24g", 34);
+    join(
+        &mut room,
+        vec![
+            ((budget, 0), port(switch, 22)),
+            ((budget, 1), port(switch, 21)),
+        ],
+    );
+    assert!(online(&room, budget));
+    let up = Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Engineer,
+    };
+    assert_eq!(room.world.refused(up), E::WouldLoop);
+}
+
+#[test]
+fn an_expert_groups_cables() {
+    let (mut room, router) = routed(Complexity::Expert);
+    let switch = room.switch;
+    join(&mut room, vec![((switch, 22), port(router, 2))]);
+    let both = vec![cable_at(&room, switch, 23), cable_at(&room, switch, 22)];
+    let one = Command::GroupCables {
+        links: vec![both[0]],
+    };
+    assert_eq!(room.world.refused(one), E::GroupSize);
+    let apart = Command::GroupCables {
+        links: vec![both[0], cable_at(&room, switch, 0)],
+    };
+    assert_eq!(room.world.refused(apart), E::GroupApart);
+    let group = Command::GroupCables {
+        links: both.clone(),
+    };
+    room.world.apply(group.clone());
+    assert_eq!(room.world.refused(group), E::AlreadyGrouped);
+    let network = room.world.game().network(&room.world.registry);
+    assert_eq!(network.bundles.len(), 2);
+    assert!(network.standby.is_empty());
+    // The group stays up with one cable gone.
+    unplug(&mut room, switch, 23);
+    assert!(online(&room, room.servers[0]));
+    room.world.apply(Command::UngroupCables {
+        links: vec![both[1]],
+    });
+}
+
+#[test]
+fn turning_spanning_tree_off_can_make_a_loop() {
+    let (mut room, router) = routed(Complexity::Expert);
+    let switch = room.switch;
+    join(&mut room, vec![((switch, 22), port(router, 2))]);
+    let second = mounted(&mut room, "switch/gig_24", 34);
+    join(
+        &mut room,
+        vec![
+            ((second, 0), port(switch, 21)),
+            ((second, 1), port(switch, 20)),
+        ],
+    );
+    assert!(online(&room, second));
+    room.world.apply(Command::SetSpanningTree {
+        gear: second,
+        on: false,
+    });
+    assert!(!online(&room, second));
+    assert!(!online(&room, switch));
+    // The router is no switch to the loop.
+    assert!(online(&room, router));
+    room.world.apply(Command::SetSpanningTree {
+        gear: second,
+        on: true,
+    });
+    assert!(online(&room, second));
+    let server = Command::SetSpanningTree {
+        gear: room.servers[0],
+        on: false,
+    };
+    assert_eq!(room.world.refused(server), E::NoSpanningTree);
+}
+
+#[test]
+fn a_chosen_root_draws_the_traffic_through_it() {
+    let (mut room, router) = routed(Complexity::Expert);
+    let first = room.switch;
+    let second = mounted(&mut room, "switch/gig_24", 34);
+    let third = mounted(&mut room, "switch/gig_24", 36);
+    // A ring of three, the first and second both on the router.
+    join(
+        &mut room,
+        vec![
+            ((second, 23), port(router, 2)),
+            ((third, 0), port(first, 22)),
+            ((third, 1), port(second, 0)),
+            ((first, 21), port(second, 1)),
+        ],
+    );
+    let way =
+        |room: &Room, gear: u32| room.world.game().network(&room.world.registry).toward[&gear].1;
+    assert_eq!(way(&room, second), Some(router));
+    room.world.apply(Command::SetRootSwitch {
+        gear: first,
+        root: true,
+    });
+    // Whatever is joined to the root goes by it, as the ring is held shut
+    // elsewhere. The second keeps its own line to the router.
+    let network = room.world.game().network(&room.world.registry);
+    assert!(!network.standby.is_empty());
+    assert_eq!(way(&room, third), Some(first));
+    room.world.apply(Command::SetRootSwitch {
+        gear: third,
+        root: true,
+    });
+    let plant = room.world.game().plant();
+    assert!(!plant.item(first).unwrap().tree_root);
+    assert!(plant.item(third).unwrap().tree_root);
+}
+
+#[test]
+fn what_has_no_backup_is_told() {
+    let (mut room, router) = routed(Complexity::Technician);
+    let switch = room.switch;
+    let server = room.servers[0];
+    let singles = |room: &Room| {
+        let game = room.world.game();
+        let registry = &room.world.registry;
+        let power = game.power_flow(registry);
+        let network = game.network(registry);
+        game.plant()
+            .single_points(registry, game.campus(), &power, &network, server)
+    };
+    let uplink_cable = cable_at(&room, switch, 23);
+    let found = singles(&room);
+    assert!(found.contains(&Single::Cable(uplink_cable)), "{found:?}");
+    assert!(found.contains(&Single::Device(switch)));
+    assert!(found.contains(&Single::Device(router)));
+    assert!(found.iter().any(|s| matches!(s, Single::Provider(_))));
+    join(&mut room, vec![((switch, 22), port(router, 2))]);
+    let found = singles(&room);
+    assert!(!found.contains(&Single::Cable(uplink_cable)), "{found:?}");
+    assert!(found.contains(&Single::Device(switch)));
+}
+
+fn pair(a: u32, b: u32) -> Command {
+    Command::PairDevices { a, b }
+}
+
+/// The routed room with two switches that can pair, cabled to each other and
+/// to the router.
+fn two_switches(level: Complexity) -> (Room, u32, u32, u32) {
+    let (mut room, router) = routed(level);
+    let a = mounted(&mut room, "switch/aurelian_48g", 34);
+    let b = mounted(&mut room, "switch/aurelian_48g", 36);
+    join(
+        &mut room,
+        vec![
+            ((a, 40), port(b, 40)),
+            ((a, 41), port(router, 2)),
+            ((b, 41), port(router, 3)),
+        ],
+    );
+    (room, router, a, b)
+}
+
+/// Cuts the power to a device.
+fn power_off(room: &mut Room, gear: u32) {
+    let cords: Vec<u32> = room
+        .world
+        .game()
+        .plant()
+        .links()
+        .filter(|(_, l)| matches!(l.b, End::Inlet { gear: g, .. } if g == gear))
+        .map(|(n, _)| n)
+        .collect();
+    assert!(!cords.is_empty());
+    room.world.apply(Command::Disconnect { links: cords });
+}
+
+#[test]
+fn only_some_switches_pair() {
+    let (mut room, router, a, b) = two_switches(Complexity::Expert);
+    let plain = room.switch;
+    let other = mounted(&mut room, "switch/gig_24", 38);
+    join(&mut room, vec![((other, 0), port(plain, 22))]);
+    assert_eq!(room.world.refused(pair(plain, other)), E::CannotPair);
+    assert_eq!(room.world.refused(pair(a, plain)), E::PairUnfit);
+    assert_eq!(room.world.refused(pair(a, router)), E::PairUnfit);
+    let lone = mounted(&mut room, "switch/aurelian_48g", 40);
+    assert_eq!(room.world.refused(pair(a, lone)), E::PairUnfit);
+    room.world.apply(pair(a, b));
+    assert_eq!(room.world.refused(pair(b, a)), E::AlreadyPaired);
+    room.world.apply(Command::UnpairDevice { gear: b });
+    assert!(room.world.game().plant().item(a).unwrap().paired.is_none());
+}
+
+#[test]
+fn pairs_are_for_experts() {
+    let (mut room, _, a, b) = two_switches(Complexity::Engineer);
+    assert_eq!(room.world.refused(pair(a, b)), E::NetworkNotExpert);
+}
+
+#[test]
+fn one_group_can_go_to_both_of_a_pair() {
+    let (mut room, router, a, b) = two_switches(Complexity::Expert);
+    room.world.apply(pair(a, b));
+    let server = room.servers[0];
+    unplug(&mut room, server, 0);
+    join(
+        &mut room,
+        vec![((server, 0), port(a, 0)), ((server, 1), port(b, 0))],
+    );
+    // One cable to each of the pair is one group, and so are their two to
+    // the router.
+    let down = vec![cable_at(&room, a, 0), cable_at(&room, b, 0)];
+    let up = vec![cable_at(&room, a, 41), cable_at(&room, b, 41)];
+    for links in [down.clone(), up.clone()] {
+        room.world.apply(Command::GroupCables { links });
+    }
+    let network = room.world.game().network(&room.world.registry);
+    assert!(network.looped.is_empty(), "{:?}", network.looped);
+    assert!(network.twins.contains(&(a.min(b), a.max(b))));
+    for cable in down.iter().chain(&up) {
+        assert_eq!(network.bundles[cable].len(), 2, "{:?}", network.bundles);
+        assert!(!network.standby.contains(cable));
+    }
+    assert!(online(&room, server));
+    assert!(online(&room, router));
+    // Either may stop and the server stays.
+    for gone in [a, b] {
+        let mut game = room.world.game().clone();
+        let cords: Vec<u32> = game
+            .plant()
+            .links()
+            .filter(|(_, l)| matches!(l.b, End::Inlet { gear: g, .. } if g == gone))
+            .map(|(n, _)| n)
+            .collect();
+        let command = Command::Disconnect { links: cords };
+        game.apply(&room.world.registry, &command).unwrap();
+        assert!(
+            game.network(&room.world.registry)
+                .online
+                .contains_key(&server),
+            "{gone}"
+        );
+    }
+    power_off(&mut room, a);
+    assert!(online(&room, server));
+}
+
+#[test]
+fn without_a_pair_two_ways_from_a_server_are_one_and_a_spare() {
+    let (mut room, _, a, b) = two_switches(Complexity::Expert);
+    let server = room.servers[0];
+    unplug(&mut room, server, 0);
+    join(
+        &mut room,
+        vec![((server, 0), port(a, 0)), ((server, 1), port(b, 0))],
+    );
+    let both = vec![cable_at(&room, a, 0), cable_at(&room, b, 0)];
+    let group = Command::GroupCables {
+        links: both.clone(),
+    };
+    assert_eq!(room.world.refused(group), E::GroupApart);
+    assert!(online(&room, server));
+    power_off(&mut room, a);
+    assert!(online(&room, server));
+}
+
+/// Has another provider connect the building beside the first, with two
+/// ports. Its way to the rack is along the trays already there. Gives its
+/// number.
+fn another_line(room: &mut Room) -> u32 {
+    let campus = room.world.game().campus();
+    let first = campus
+        .hookups()
+        .find(|(n, _)| *n == room.uplink)
+        .map(|(_, h)| h.edge)
+        .unwrap();
+    let before: Vec<u32> = campus.hookups().map(|(n, _)| n).collect();
+    room.world.apply(Command::OrderHookup {
+        plan: id("utility_plan/palisade_1g"),
+        edge: Edge::new(first.x - 2, first.y, first.axis),
+        express: true,
+    });
+    room.world.run(20 * u64::from(TICKS_PER_DAY));
+    room.world
+        .game()
+        .campus()
+        .hookups()
+        .map(|(n, _)| n)
+        .find(|n| !before.contains(n))
+        .unwrap()
+}
+
+/// A second router with a line of its own, cabled to the room's switch.
+fn second_router(room: &mut Room) -> u32 {
+    let hookup = another_line(room);
+    let router = mounted(room, "switch/wren_r4", 38);
+    let line = End::Uplink { hookup, port: 0 };
+    let switch = room.switch;
+    join(
+        room,
+        vec![((router, 0), line), ((switch, 22), port(router, 1))],
+    );
+    router
+}
+
+#[test]
+fn an_engineers_second_router_takes_a_while_to_take_over() {
+    let (mut room, first) = routed(Complexity::Engineer);
+    let second = second_router(&mut room);
+    room.world.run(2);
+    let (server, switch) = (room.servers[0], room.switch);
+    let network = room.world.game().network(&room.world.registry);
+    let used = network.toward[&switch].1.unwrap();
+    assert!([first, second].contains(&used));
+    let spare = first + second - used;
+    let minutes = room
+        .world
+        .game()
+        .plant()
+        .takeover_minutes(&room.world.registry, spare);
+    power_off(&mut room, used);
+    room.world.run(1);
+    assert!(!online(&room, server));
+    assert_eq!(why(&room, server), Fault::TakingOver);
+    room.world.run(u64::from(minutes) + 1);
+    assert!(online(&room, server));
+}
+
+#[test]
+fn an_experts_second_router_must_be_paired() {
+    let (mut room, first) = routed(Complexity::Expert);
+    let second = second_router(&mut room);
+    room.world.run(2);
+    let server = room.servers[0];
+    power_off(&mut room, first);
+    room.world.run(10);
+    assert!(!online(&room, server));
+    assert_eq!(why(&room, server), Fault::NotPaired);
+    room.world.apply(pair(first, second));
+    room.world.run(10);
+    assert!(online(&room, server));
+}
+
+#[test]
+fn a_router_shares_its_lines_and_a_cut_one_carries_nothing() {
+    let (mut room, router) = routed(Complexity::Engineer);
+    let hookup = another_line(&mut room);
+    join(
+        &mut room,
+        vec![((router, 2), End::Uplink { hookup, port: 0 })],
+    );
+    let first = cable_at(&room, router, 0);
+    let second = cable_at(&room, router, 2);
+    let network = room.world.game().network(&room.world.registry);
+    let share = network
+        .shares
+        .iter()
+        .find(|s| s.iter().any(|x| x.0 == second))
+        .expect("the lines share");
+    assert_eq!(share.len(), 2, "{share:?}");
+    // An edge router takes two lines.
+    let third = LinkSpec::new(
+        port(router, 3),
+        End::Uplink { hookup, port: 1 },
+        id("cable/cat6"),
+    );
+    let refused = room.world.refused(Command::Connect { links: vec![third] });
+    assert_eq!(refused, E::TooManyLines);
+    // A line that is cut passes nothing, while the other carries on.
+    let mut game = room.world.game().clone();
+    let now = game.tick();
+    game.grid_mut().cut_now(hookup, now + 1, 60);
+    for _ in 0..2 {
+        game.step(&room.world.registry);
+    }
+    let network = game.network(&room.world.registry);
+    assert!(network.online.contains_key(&room.servers[0]));
+    assert!(network.links.contains_key(&first));
+    assert!(!network.links.contains_key(&second));
+}
+
+#[test]
+fn older_saves_keep_their_spare_cables_and_loops() {
+    let registry = registry();
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/saves/27.sav")).unwrap();
+    let game = decode(&registry, &bytes).unwrap().game;
+    assert!(game.plant().has_exempt());
+    for (id, gear) in game.plant().gear() {
+        assert!(gear.before_trees, "{id}");
+        assert!(game.plant().loops_excused(id));
+    }
+    assert_eq!(game.plant().network_level(), game.level_of(Skill::Network));
+}

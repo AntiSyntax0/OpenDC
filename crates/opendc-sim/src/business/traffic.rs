@@ -115,8 +115,27 @@ pub fn everyday_kpps(both_ways_kbps: u64) -> u64 {
     both_ways_kbps / 2 / (PACKET_BYTES * 8)
 }
 
+/// Spreads what a set of cables carries over them, each by its share. The
+/// traffic of many connections evens out over a set.
+fn split_shares(shares: &[Vec<(u32, u32)>], cables: &mut BTreeMap<u32, u64>) {
+    for set in shares {
+        let total: u64 = set.iter().filter_map(|(c, _)| cables.get(c)).sum();
+        let parts: u64 = set.iter().map(|&(_, part)| u64::from(part)).sum();
+        let mut left = total;
+        for (i, &(cable, part)) in set.iter().enumerate() {
+            let this = if i + 1 == set.len() {
+                left
+            } else {
+                total.saturating_mul(part.into()) / parts.max(1)
+            };
+            left -= this.min(left);
+            cables.insert(cable, this);
+        }
+    }
+}
+
 /// The switches and routers between a machine and the internet, nearest first.
-fn through(network: &Network, gear: u32) -> impl Iterator<Item = u32> {
+pub(super) fn through(network: &Network, gear: u32) -> impl Iterator<Item = u32> {
     let mut at = network.toward.get(&gear).and_then(|w| w.1);
     std::iter::from_fn(move || {
         let device = at?;
@@ -126,7 +145,7 @@ fn through(network: &Network, gear: u32) -> impl Iterator<Item = u32> {
 }
 
 /// The cables between a machine and the internet, nearest first.
-fn path(network: &Network, gear: u32) -> impl Iterator<Item = u32> {
+pub(super) fn path(network: &Network, gear: u32) -> impl Iterator<Item = u32> {
     let mut at = network.toward.get(&gear).copied();
     std::iter::from_fn(move || {
         let (cable, next) = at?;
@@ -190,6 +209,7 @@ impl Business {
             }
         }
         let contracted = self.contract_flows(registry, network, hour);
+        let by_jobs = self.run_backup_jobs(registry, plant, campus, network, hour);
         let mut cables: BTreeMap<u32, u64> = BTreeMap::new();
         let mut devices: BTreeMap<u32, u64> = BTreeMap::new();
         for &(_, gear, kbps) in flows.iter().chain(&contracted) {
@@ -200,7 +220,29 @@ impl Business {
                 *devices.entry(device).or_default() += kbps * 2;
             }
         }
+        // A backup job loads what lies between its two servers.
+        for job in &by_jobs {
+            for &cable in &job.cables {
+                *cables.entry(cable).or_default() += job.kbps;
+            }
+            for &device in &job.devices {
+                *devices.entry(device).or_default() += job.kbps * 2;
+            }
+        }
+        // The two switches of a pair share what goes through either.
+        for &(a, b) in &network.twins {
+            let [x, y] = [a, b].map(|g| devices.get(&g).copied().unwrap_or(0));
+            devices.insert(a, (x + y).div_ceil(2));
+            devices.insert(b, (x + y) / 2);
+        }
+        split_shares(&network.shares, &mut cables);
         let mut slowed = self.load_lines(registry, plant, campus, network, &cables);
+        // One of a set that is full slows what goes by any of it.
+        for set in &network.shares {
+            if set.iter().any(|(c, _)| slowed.contains(c)) {
+                slowed.extend(set.iter().map(|&(c, _)| c));
+            }
+        }
         let by_packets = self.levels.network == Complexity::Expert;
         // Everything behind a device that cannot keep up goes out by its way.
         for device in self.load_devices(registry, plant, network, &devices, by_packets) {

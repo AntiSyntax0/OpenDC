@@ -139,6 +139,36 @@ Changing the only one for another makes the device restart. Routers and modular
 devices can run their maker's system or one of several others, which differ in
 monthly fee, restart time and how many packets they forward.
 
+**Spare cables** *(new in 0.5.0 test builds)* behave by the Network level:
+
+- **Technician:** matching cables between the same two devices work as one, and
+  any spare takes over at once.
+- **Engineer:** spanning tree lets one way carry traffic and holds the rest as
+  spares. Switches with the classic kind take about a minute over a spare. A ring
+  through a switch with **no spanning tree** (some budget and used ones) is a
+  **loop**, which takes down every switch joined to it until you break it.
+- **Expert:** group two to eight matching cables from a cable's panel in the rack
+  window, turn a switch's spanning tree off or on, and choose the root switch. A
+  ring through a switch with spanning tree off is a loop too.
+
+At the Expert level, two switches of a model that allows it can be **paired**
+from the rack window, and a group of cables can then go one to each of them, so
+either can fail or restart while the other carries on. A second router must be
+paired with the first, and the system it runs sets how long it takes to take
+over; below Expert a spare router takes over by itself. A router takes several
+internet lines (two for an edge router, more for a core one) and shares its
+traffic over them. At Expert, each night's **backup jobs** copy changed data from
+the servers that run clients to the servers that keep their backups. Each is one
+connection, so it goes at the speed of one port and not of a whole group, and a
+long one can slow clients on the same cables. The Business window sets when they
+start.
+
+The **Why?** window of a server or switch lists the cables, devices and provider
+it has **no backup** for. A server with cables to two switches uses one and keeps
+the other in reserve. In a game saved before this, what you own or have ordered
+keeps its spare cables and loops as they were until you press **Use new rules for
+all**.
+
 In a game saved before routers, everything you own or have on order **works as
 before**, with no router and no capacity limit, even after you move or cable it
 again. It also works behind a router. What you buy afterwards needs one. Once a

@@ -291,6 +291,7 @@ impl Plant {
         self.call_off_where(|end| end.gear() == Some(id));
         self.prune_staged();
         self.drop_refit(id);
+        self.part_pair(id);
         self.drop_task(Task::Install(id));
         self.drop_task(Task::Restart(id));
         if let Some(gear) = self.gear.get_mut(&id) {
@@ -588,6 +589,9 @@ impl Plant {
                     }
                     free(end)?;
                 }
+                if let (End::Net { gear, .. }, End::Uplink { .. }) = (a, b) {
+                    require(self.takes_a_line(registry, gear), E::TooManyLines)?;
+                }
             }
             (LinkClass::Cord, a @ End::Outlet { pdu, outlet }, b @ End::Inlet { gear, inlet }) => {
                 let strip = placed(pdu)?;
@@ -810,6 +814,7 @@ impl Plant {
             fault: None,
             checked: None,
             pause: 0,
+            group: None,
         })
     }
 

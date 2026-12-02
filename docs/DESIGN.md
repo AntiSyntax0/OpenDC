@@ -1731,7 +1731,9 @@ colder, and the forecast matches what then happens.
 ## M4: networking (0.5.0)
 
 In progress: stage 1, network equipment, is built: routers and switching
-capacity, then modular chassis and network operating systems. Stage 2 is next.
+capacity, then modular chassis and network operating systems. Stage 2, redundancy
+and traffic, is built in two parts: spare cables, then pairs, lines and backups.
+It waits for a push (not yet in a test build).
 
 Asked for: routers and firewalls; VLANs, trunks and link aggregation; core,
 distribution, access and edge equipment; replication and more hardware faults;
@@ -1882,3 +1884,132 @@ Asked and answered on 2026-11-30.
   does not keep a fixed router's system. Another chassis cannot stand in for a
   missing one.
 - The figures and prices are placeholders.
+
+### Answers: redundancy and traffic
+
+Asked and answered on 2026-12-01.
+
+- **Spare cables:** at Technician they stay automatic and instant. At Engineer
+  and Expert spanning tree lets one path carry traffic, and a backup takes a
+  short time to take over.
+- **Loops:** never trouble at Technician. At Engineer only through a switch
+  without spanning tree, such as some budget ones. At Expert also where it is
+  turned off. A loop takes down the connected switches until it is broken, and
+  the cause is shown.
+- **Spanning tree settings** at Expert: on or off for each switch, and the choice
+  of root switch. The older kind takes about a game minute to recover and the
+  rapid kind is nearly instant. No cost for each port.
+- **Link aggregation:** matching cables between the same two devices combine by
+  themselves at Technician, and one stands by at Engineer. At Expert the player
+  groups 2 to 8 ports of one speed, which adds their speeds and survives a failed
+  cable. One connection never goes faster than one port: a large backup is held
+  to a port's speed, while much web traffic can fill them all.
+- **Servers with two connections** to two switches work at every level, with one
+  standing by. At Expert both can carry traffic where the switches are paired.
+- **Router pairs:** below Expert two connected routers pair by themselves. At
+  Expert the player sets the pair up. Every router system can; better ones take
+  over faster.
+- **Several internet lines:** a router on several shares traffic and fails over
+  by itself, with no BGP to set up. Lines from different providers fail apart;
+  lines from one provider can fail together. Edge routers take two lines, core
+  routers more.
+- **Failing switch and router hardware** waits for stage 5, and so do clients who
+  require redundancy.
+- A device's details show what it depends on that has no backup.
+- **Older saves:** their spare cables and loops keep working as now, as with
+  routers. **Use new rules for all** ends that, and is refused while it would
+  take anything offline.
+- **Switch pairs:** one feature, working as multi-chassis link aggregation does
+  in real equipment. Two switches share aggregation groups, so that one cable can
+  go to each, and each restarts on its own while the other carries on. Only some
+  switches and operating systems have it. Simple stacking is left out.
+- **Web traffic** counts as many small connections, which can spread over a whole
+  aggregation group.
+- **Backups** become scheduled jobs between servers, built in this stage. Each is
+  one large connection, so a faster port speeds it up and more ports in a group
+  do not. A job shares its path with other traffic, so a badly timed or placed
+  one can slow clients. This is for Expert only. Replication, in stage 5, follows
+  the same rules. Other traffic between servers is still not modeled.
+
+### Spare cables as built (Claude's choices)
+
+- **Two parts, both built:** the first has spanning tree, loops, link
+  aggregation, the list of what has no backup and the excuse for older
+  equipment. The second has switch pairs, router pairs, several lines on one
+  router and backup jobs.
+- **Which switches run what:** the Plover Mini 8, the Plover 24G and the used
+  Tern 24G have no spanning tree. The other Plovers and the other used switches
+  have the classic kind. The rest, modular ones too, have the rapid kind.
+- **A takeover** by the classic kind takes the rest of the minute and one more.
+  Only losing the way in use costs it; finding a better way does not.
+- **Loops:** only switches count. A router ends a network, so a ring through one
+  is no loop. A loop takes down every switch joined to the ring, and the servers
+  that have no other way. The Why? window and the Problems window name it.
+- **A higher network level is refused** while it would find a loop.
+- **Who is excused:** a loop does harm only if it goes through an unprotected
+  switch that is new to these rules. Older switches are spared the takeover wait
+  too. **Use new rules for all** now ends both excuses.
+- **At Technician** matching cables combine for any equipment, older too.
+- **Groups** are made from one cable's panel, of all like cables up to eight.
+  A group is of cables between the same two servers or switches, not of cables to
+  an internet line.
+- **A chosen root** shuts the ways off the cheapest tree to it, a faster way
+  costing less. With none chosen, the switches find the fastest ways out, as
+  before.
+- **What has no backup** is about the network: power has its own chain in the same
+  window.
+- **Not yet kept:** blueprints and plans do not keep groups, spanning tree
+  settings or roots, and replacing cables as a new set of runs drops their group.
+- **Fixed on the way:** with two internet lines, one that was out of service
+  still passed traffic while the other worked.
+- **Fixed on the way:** cables that work as one had their traffic counted on the
+  first cable only, so a group showed a faster link but added no room. The load
+  is now spread over the group, each cable carrying an equal share, and the group
+  is slow if it is full.
+
+### Pairs, lines and backup jobs as built (Claude's choices)
+
+- **Switch pairs:** two switches of one model that a cable joins, at Expert,
+  paired from the rack window of either. Pairing is for the Tern 48X, Tern 48Y,
+  Aurelian Access 48, Aurelian Core 24X, Tern 32C and Aurelian Spine 32Q, and for
+  modular switches whose operating system says `pairing` (Meridian NOS and
+  Meridian Carrier). Cheaper switches say no, which keeps pairs a reason to buy
+  the better ones. OpenWeft takes four minutes to take over, Meridian NOS two and
+  Meridian Carrier one. The cable between the
+  two is not a loop, whatever its spanning tree.
+- **What a pair does:** a group of cables may go one to each of the two, between
+  a server or a switch and the pair, or between the pair and a router. The
+  group counts as one way, at the speed of them all, and stays up if either
+  switch fails or restarts. What goes through either switch is shared between
+  them for its capacity. Cables are not forced into a group: unpaired switches
+  still give one way and a spare.
+- **Pair ends:** taking either switch out of a rack ends the pair. A pair that
+  stops being possible, as when its system is changed, stops counting but is kept.
+- **Router pairs:** below Expert any second router works as a spare, its
+  takeover taking `takeover_minutes` of the one that takes over (at Technician
+  nothing). At Expert a second router on the same network is used only when
+  paired with the first. Until then its cables are shut and the Why? window
+  says it is not paired. Of two routers cabled to one network, the lower
+  number with a line is the one in use.
+- **Takeover time** is a field of the system: three minutes with the maker's
+  own, two or one with the better ones. It costs the switches behind a router
+  that fails those minutes, with the reason shown as waiting for another
+  router.
+- **Internet lines on a router:** two on an edge router and eight on a core
+  router, or as the model's `lines` says. The cables share the traffic, each by
+  the speed it can carry within its plan, and the router's way out is as fast
+  as all of them. A line that is cut or out carries none. Older equipment is
+  excused the limit.
+- **Backup jobs** (Expert only): each night, at the hour the player sets (2:00
+  to begin), every server with client or contract backups elsewhere starts one
+  job to each server that holds them. A job copies 5% of the size of the
+  backups it covers, as one connection, so it goes at the speed of the slowest
+  single port on its way, never of a whole group. What it takes is added to the
+  cables and devices between the two servers for as many hours as it needs,
+  and a full cable or device slows the clients on it as any other traffic
+  would. Whatever is left when the next night starts is added to it, up to the
+  whole of the backups. A job that only passes older equipment carries on unseen.
+- **Not yet:** a job that cannot finish has no other consequence than slowing
+  clients; replication in stage 5 will use the same rules. Blueprints and plans
+  keep neither pairs nor the backup hour.
+

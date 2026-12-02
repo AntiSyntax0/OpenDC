@@ -16,6 +16,7 @@ mod humid;
 mod liquid;
 mod net;
 mod netgear;
+mod pairs;
 mod plan;
 mod power;
 mod refit;
@@ -27,6 +28,7 @@ mod sell;
 mod specs;
 mod staged;
 mod tech;
+mod trees;
 mod water;
 mod wear;
 
@@ -37,10 +39,10 @@ use opendc_data::geom::{Axis, Edge, Tile};
 use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
-use crate::Rng;
 use crate::campus::Campus;
 use crate::server::Slot;
 use crate::server::{Design, Goods, Order, Shop};
+use crate::{Complexity, Rng};
 
 pub use bulk::{BulkPlan, BulkRequest, BulkRow, Choice, Need, StripLoad};
 pub use care::{
@@ -90,6 +92,7 @@ pub use specs::{
 };
 pub use staged::{CableChange, Staged};
 pub use tech::{Done, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
+pub use trees::{MAX_GROUP, SETTLE_MINUTES, Single};
 pub use water::{Loop, Water, wet_bulb};
 use wear::replacement;
 pub use wear::{CableFault, Checked, SWAP_PAUSE_MINUTES, WEAR_OF, wear_chance};
@@ -308,6 +311,26 @@ pub struct Gear {
     /// again.
     #[serde(default)]
     pub restart: u8,
+    /// Bought before spare cables followed spanning tree: they and loops go
+    /// on working as they did.
+    #[serde(default)]
+    pub before_trees: bool,
+    /// Minutes until a switch has taken a spare cable into use.
+    #[serde(default)]
+    pub settling: u8,
+    /// Whether the player has turned spanning tree off.
+    #[serde(default)]
+    pub tree_off: bool,
+    /// Whether the player has chosen this switch as the root of its spanning
+    /// tree.
+    #[serde(default)]
+    pub tree_root: bool,
+    /// The other switch or router of its pair.
+    #[serde(default)]
+    pub paired: Option<u32>,
+    /// Minutes until a switch has found its way through another router.
+    #[serde(default)]
+    pub takeover: u8,
 }
 
 /// One end of a cable.
@@ -386,6 +409,9 @@ pub struct Link {
     /// Minutes it is out of use, as after being moved to another breaker.
     #[serde(default)]
     pub pause: u8,
+    /// The aggregation group it is in, which has the number of one of them.
+    #[serde(default)]
+    pub group: Option<u32>,
 }
 
 impl Link {
@@ -472,6 +498,18 @@ pub struct Plant {
     /// device they are to go into.
     #[serde(default)]
     pub(crate) refits: BTreeMap<u32, Refit>,
+    /// The level of the network part of the game, which settles how spare
+    /// cables behave.
+    #[serde(default)]
+    pub(crate) net_level: Complexity,
+    /// The cable by which each switch with classic spanning tree last got
+    /// online, to tell when it has had to take another.
+    #[serde(default)]
+    pub(crate) ways: BTreeMap<u32, u32>,
+    /// The router that each switch last got out by, to tell when another has
+    /// had to take over.
+    #[serde(default)]
+    pub(crate) gateways: BTreeMap<u32, u32>,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -567,6 +605,9 @@ impl Plant {
             shelf: BTreeMap::new(),
             jobs: VecDeque::new(),
             tech: None,
+            net_level: Complexity::default(),
+            ways: BTreeMap::new(),
+            gateways: BTreeMap::new(),
             numbered: 0,
             to_cable: BTreeSet::new(),
             fuel: Fuel::default(),
@@ -782,6 +823,12 @@ impl Plant {
                 fitting: None,
                 mode: RunMode::On,
                 exempt: false,
+                before_trees: false,
+                settling: 0,
+                tree_off: false,
+                tree_root: false,
+                paired: None,
+                takeover: 0,
                 net_os: None,
                 restart: 0,
             },
@@ -877,6 +924,7 @@ impl Plant {
             ordered_tick: 0,
             arrives_tick: 0,
             supplies: false,
+            before_trees: false,
             exempt: false,
         };
         self.receive(registry, rng, &order);
@@ -999,6 +1047,12 @@ impl Plant {
                             _ => None,
                         },
                         restart: 0,
+                        before_trees: order.before_trees,
+                        settling: 0,
+                        tree_off: false,
+                        tree_root: false,
+                        paired: None,
+                        takeover: 0,
                     },
                 );
             }

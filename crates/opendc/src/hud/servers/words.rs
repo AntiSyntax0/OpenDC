@@ -1,6 +1,6 @@
 //! Parts, slots, figures and reasons in words.
 
-use opendc_data::defs::{Management, Media, NetFamily, NetRole, Routing, SlotKind};
+use opendc_data::defs::{Management, Media, NetFamily, NetRole, Routing, SlotKind, SpanningTree};
 use opendc_data::{Id, Registry};
 use opendc_sim::Money;
 use opendc_sim::server::{Design, Figures, Reason, Slot, cpu_of_dimm};
@@ -243,7 +243,23 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
             Some(Routing::Core) => "ui.spec.core_router",
             None => "ui.spec.switch",
         };
-        let text = fill(strings, key, &[&capacity, &ports.join(", ")]);
+        let mut text = fill(strings, key, &[&capacity, &ports.join(", ")]);
+        // The rapid kind is the usual one and goes without saying.
+        let tree = match (s.routing, s.spanning_tree) {
+            (None, Some(SpanningTree::None)) => Some("ui.spec.tree_none"),
+            (None, Some(SpanningTree::Classic)) => Some("ui.spec.tree_classic"),
+            _ => None,
+        };
+        if let Some(tree) = tree {
+            text = format!("{text}. {}", strings.get(tree));
+        }
+        if s.pairing {
+            text = format!("{text}. {}", strings.get("ui.spec.pairs"));
+        }
+        if s.routing.is_some() {
+            let lines = s.line_limit().to_string();
+            text = format!("{text}. {}", strings.with("ui.spec.lines", &lines));
+        }
         return (text, total);
     }
     if let Some(e) = registry.net_chassis.get(id) {

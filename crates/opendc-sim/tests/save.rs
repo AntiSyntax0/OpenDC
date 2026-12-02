@@ -150,6 +150,12 @@ fn saves_from_every_published_layout_still_load() {
             );
             drop_field(&mut then, "news");
         }
+        // Saves from before spanning tree keep their spare cables and loops
+        // as they were.
+        if version < 28 {
+            assert!(loaded.game.plant().gear().all(|(_, g)| g.before_trees));
+            assert!(loaded.game.shop().orders().iter().all(|o| o.before_trees));
+        }
         // Saves from before ducts are told how air gets about now.
         if version < 23 {
             let mut news = loaded.game.business().news().rev();

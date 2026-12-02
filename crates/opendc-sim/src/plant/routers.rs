@@ -31,7 +31,8 @@ impl Plant {
 
     /// Whether any equipment is still excused from the newer rules.
     pub fn has_exempt(&self) -> bool {
-        self.router_rule() && self.gear.values().any(|g| g.exempt && g.kind.is_device())
+        let old = |g: &super::Gear| g.before_trees || (g.exempt && self.router_rule());
+        self.gear.values().any(|g| old(g) && g.kind.is_device())
     }
 
     /// Whether equipment must stay off the lines themselves, and hang off a
@@ -43,6 +44,12 @@ impl Plant {
     pub(crate) fn exempt_all(&mut self, exempt: bool) {
         for gear in self.gear.values_mut() {
             gear.exempt = exempt;
+        }
+    }
+
+    pub(crate) fn set_before_trees(&mut self, before: bool) {
+        for gear in self.gear.values_mut() {
+            gear.before_trees = before;
         }
     }
 

@@ -9,8 +9,8 @@ use opendc_sim::business::{
     ClientState, Event, Oversell, PlanTerms, Priority, buy_chance, commit_for, fit, going_rate,
     terms_from_template,
 };
-use opendc_sim::plant::{Kind, Place};
-use opendc_sim::{Command, CommandError as E, Money};
+use opendc_sim::plant::{End, Kind, LinkSpec, Place};
+use opendc_sim::{Command, CommandError as E, Complexity, Money, Skill};
 
 fn template(world: &World, name: &str, pool: Option<u32>) -> PlanTerms {
     let mut terms = terms_from_template(&world.registry, &id(&format!("plan_template/{name}")))
@@ -152,6 +152,44 @@ fn clients_sign_up_start_and_pay() {
         assert!(taken.cpu_milli <= room.cpu_milli);
         assert!(taken.ssd_gb <= room.ssd_gb);
     }
+}
+
+#[test]
+fn cables_that_work_as_one_split_the_traffic() {
+    let mut room = selling();
+    let (server, switch) = (room.servers[0], room.switch);
+    let world = &mut room.world;
+    world.apply(Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Expert,
+    });
+    world.connect(vec![LinkSpec::new(
+        End::Net {
+            gear: server,
+            port: 1,
+        },
+        End::Net {
+            gear: switch,
+            port: 5,
+        },
+        id("cable/cat6"),
+    )]);
+    world.settle();
+    let both: Vec<u32> = [0, 5]
+        .into_iter()
+        .map(|port| {
+            let end = End::Net { gear: switch, port };
+            world.game().plant().link_at(end).unwrap().0
+        })
+        .collect();
+    world.apply(Command::GroupCables {
+        links: both.clone(),
+    });
+    world.run(10 * DAY);
+    let loads = &world.game().business().traffic().links;
+    let [a, b] = [loads[&both[0]], loads[&both[1]]];
+    assert!(a.peak_kbps > 0 && b.peak_kbps > 0, "{a:?} {b:?}");
+    assert!(a.kbps.abs_diff(b.kbps) <= 1, "{a:?} {b:?}");
 }
 
 #[test]

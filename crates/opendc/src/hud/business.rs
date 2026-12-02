@@ -177,7 +177,7 @@ impl Hud {
         let top = area.y + BUTTON + 4;
         let body = Rect::new(area.x, top, area.w, area.bottom() - top);
         match self.business.tab {
-            Tab::Overview => self.overview_tab(pass, world, body),
+            Tab::Overview => self.overview_tab(pass, world, body, actions),
             Tab::Pools => self.pools_tab(pass, world, body, actions),
             Tab::Plans => self.plans_tab(pass, world, body, actions),
             Tab::Clients => self.clients_tab(pass, world, body, actions),

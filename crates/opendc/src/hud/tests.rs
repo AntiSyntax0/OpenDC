@@ -2247,3 +2247,65 @@ fn a_modular_device_in_a_rack_has_all_of_its_text() {
     see(&mut h);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn spare_cables_have_all_of_their_text() {
+    use opendc_sim::plant::End;
+    use opendc_sim::{Command, CommandError, Complexity, Skill};
+
+    let mut h = Harness::new();
+    script(&mut h, include_str!("../../../../docs/examples/racks.toml"));
+    let rack = rack::standing_racks(h.clock.game())[0];
+    let plant = h.clock.game().plant();
+    // A cable between two switches or servers, and the switch at one end.
+    let (cable, switch) = plant
+        .links()
+        .find_map(|(id, l)| match (l.a, l.b) {
+            (End::Net { gear: a, .. }, End::Net { gear: b, .. }) => [a, b]
+                .into_iter()
+                .find(|&g| plant.spanning_tree(&h.registry, g).is_some())
+                .map(|g| (id, g)),
+            _ => None,
+        })
+        .expect("the example cables a server to a switch");
+    for level in [Complexity::Engineer, Complexity::Expert] {
+        let command = Command::SetLevel {
+            skill: Skill::Network,
+            level,
+        };
+        let _ = h.clock.apply(&h.registry, &command);
+        h.hud.show_rack(rack);
+        h.hud.racks.front = false;
+        Screen::Rack.open(&mut h.ui);
+        h.hud.racks.select_gear(switch);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.hud.racks.selection = rack::Selection::Link(cable);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Rack.id());
+        h.hud.preset_why(switch);
+        Screen::Why.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Why.id());
+        // Every device, so that pairs and routers show their text, and the
+        // night's backups.
+        let gear: Vec<u32> = h.clock.game().plant().gear().map(|(id, _)| id).collect();
+        for id in gear {
+            h.hud.racks.select_gear(id);
+            h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        }
+        h.ui.close(Screen::Rack.id());
+        Screen::Business.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Business.id());
+    }
+    for error in [
+        CommandError::LevelCutsOff,
+        CommandError::CannotPair,
+        CommandError::PairUnfit,
+        CommandError::AlreadyPaired,
+        CommandError::TooManyLines,
+    ] {
+        h.hud.strings.get(error.key());
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

@@ -1,6 +1,7 @@
 //! Selling to clients: pools of servers, the plans on offer, the clients who
 //! take them, their support tickets and the money that comes and goes.
 
+mod backups;
 mod clients;
 mod collections;
 mod colo;
@@ -29,6 +30,7 @@ use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Company, Complexity, Levels, Money, Rng, Skill, TICKS_PER_DAY, Terms};
 
+pub use backups::{BACKUP_CHANGE_PERCENT, BackupJob};
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};
 pub use collections::{
     AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Arrears, LATE_FEE_PERCENT,
@@ -254,6 +256,11 @@ pub struct Business {
     /// Racks whose free space is for sale.
     colo_racks: BTreeSet<u32>,
     traffic: Traffic,
+    /// The hour at which each night's backup jobs start.
+    #[serde(default = "backups::usual_hour")]
+    backup_hour: u8,
+    #[serde(default)]
+    backup_jobs: Vec<BackupJob>,
     books: money::Books,
     lost: BTreeMap<Lost, u32>,
     no_backup: u32,
@@ -350,6 +357,8 @@ impl Business {
             priorities: BTreeMap::new(),
             colo_racks: BTreeSet::new(),
             traffic: Traffic::default(),
+            backup_hour: backups::usual_hour(),
+            backup_jobs: Vec::new(),
             books: money::Books::default(),
             lost: BTreeMap::new(),
             no_backup: 0,

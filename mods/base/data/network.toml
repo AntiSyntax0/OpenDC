@@ -315,6 +315,7 @@ description = "A free community system. It runs on most things, and forwards few
 runs_on = ["edge_router", "core_router", "core_switch"]
 fee_cents = 0
 restart_minutes = 8
+takeover_minutes = 4
 forwarding_percent = 85
 
 [[net_os]]
@@ -324,6 +325,8 @@ description = "A paid system from a software house. More packets from the same h
 runs_on = ["edge_router", "core_router", "core_switch"]
 fee_cents = 4500
 restart_minutes = 6
+takeover_minutes = 2
+pairing = true
 forwarding_percent = 115
 
 [[net_os]]
@@ -333,4 +336,6 @@ description = "The edition for the core. The most packets and the quickest resta
 runs_on = ["core_router", "core_switch"]
 fee_cents = 18000
 restart_minutes = 3
+takeover_minutes = 1
+pairing = true
 forwarding_percent = 130

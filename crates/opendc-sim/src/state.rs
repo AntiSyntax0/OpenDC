@@ -215,6 +215,7 @@ impl GameState {
                 plant.feeders_on_trays = levels.power == Complexity::Expert;
                 plant.lines_on_trays = levels.cooling != Complexity::Technician;
                 plant.no_router_rule = !terms.router_rule;
+                plant.net_level = levels.network;
                 plant
             },
             business,
@@ -333,6 +334,7 @@ impl GameState {
         let before = self.network(registry);
         let mut state = self.clone();
         state.plant.exempt_all(false);
+        state.plant.set_before_trees(false);
         state.shop.end_exemptions();
         let after = state.network(registry);
         if before
@@ -352,6 +354,14 @@ impl GameState {
         self.plant.exempt_all(true);
         self.shop.exempt_pending();
         self.business.tell(self.date, "", "", Event::RoutersArrive);
+    }
+
+    /// For a game saved before spare cables followed spanning tree: what it
+    /// owns or has ordered goes on as it did.
+    pub(crate) fn give_old_save_trees(&mut self) {
+        self.plant.net_level = self.level_of(Skill::Network);
+        self.plant.set_before_trees(true);
+        self.shop.pend_before_trees();
     }
 
     /// Sets up the outages of a game saved before there were any.
@@ -653,6 +663,7 @@ impl GameState {
         let power = self.level_of(Skill::Power);
         let mut failed = self.plant.step_switches(registry, &self.campus);
         failed.extend(self.plant.step_power(registry, &self.campus, power));
+        self.plant.step_trees(registry, &self.campus);
         self.tell_care(registry, failed);
         let weather = Conditions {
             outside: self.outside_temperature(registry),

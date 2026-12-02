@@ -401,6 +401,40 @@ pub enum Command {
     },
     /// Changes the operating system of a router or modular device. None is
     /// its maker's own.
+    /// Puts matching cables between the same two switches or servers into
+    /// one aggregation group, at the expert level of the network.
+    GroupCables {
+        links: Vec<u32>,
+    },
+    /// Breaks up the groups that these cables are in.
+    UngroupCables {
+        links: Vec<u32>,
+    },
+    /// Turns a switch's spanning tree off or on, at the expert level.
+    SetSpanningTree {
+        gear: u32,
+        on: bool,
+    },
+    /// Makes a switch the root of its spanning tree, or leaves the choice to
+    /// the switches again, at the expert level.
+    SetRootSwitch {
+        gear: u32,
+        root: bool,
+    },
+    /// Makes two switches or two routers a pair, at the expert level of the
+    /// network.
+    PairDevices {
+        a: u32,
+        b: u32,
+    },
+    /// Ends the pair that a switch or router is in.
+    UnpairDevice {
+        gear: u32,
+    },
+    /// When the nightly backup jobs start, at the expert level of the network.
+    SetBackupHour {
+        hour: u8,
+    },
     SetNetOs {
         gear: u32,
         os: Option<Id>,
@@ -493,6 +527,27 @@ pub enum CommandError {
     NothingToDo,
     /// Something now online would be left without a way there.
     WouldGoOffline,
+    /// Only the expert level of the network sets groups and spanning tree.
+    NetworkNotExpert,
+    /// A group takes two to eight cables.
+    GroupSize,
+    /// A group's cables all join the same two devices, at one speed.
+    GroupApart,
+    AlreadyGrouped,
+    /// Only a switch with spanning tree has it to set.
+    NoSpanningTree,
+    /// The level would leave a loop that takes the network down.
+    WouldLoop,
+    /// The level would leave something without a way out.
+    LevelCutsOff,
+    /// This model or its system cannot be one of a pair.
+    CannotPair,
+    /// A pair is two routers, or two switches of one model that a cable
+    /// joins.
+    PairUnfit,
+    AlreadyPaired,
+    /// The router takes no more internet lines.
+    TooManyLines,
     NotModular,
     /// A change of modules already waits for this device.
     RefitWaiting,
@@ -648,6 +703,17 @@ impl CommandError {
             Self::NotForTheDesk => "error.not_for_the_desk",
             Self::NothingToDo => "error.nothing_to_do",
             Self::WouldGoOffline => "error.would_go_offline",
+            Self::NetworkNotExpert => "error.network_not_expert",
+            Self::GroupSize => "error.group_size",
+            Self::GroupApart => "error.group_apart",
+            Self::AlreadyGrouped => "error.already_grouped",
+            Self::NoSpanningTree => "error.no_spanning_tree",
+            Self::WouldLoop => "error.would_loop",
+            Self::LevelCutsOff => "error.level_cuts_off",
+            Self::CannotPair => "error.cannot_pair",
+            Self::PairUnfit => "error.pair_unfit",
+            Self::AlreadyPaired => "error.already_paired",
+            Self::TooManyLines => "error.too_many_lines",
             Self::NotModular => "error.not_modular",
             Self::RefitWaiting => "error.refit_waiting",
             Self::NoOsChoice => "error.no_os_choice",
@@ -1051,6 +1117,16 @@ impl GameState {
             let flow = self.power_flow(registry);
             require(!self.plant.over_long_limit(&flow), E::ExpertOverload)?;
         }
+        if to.network != from.network {
+            // A higher level can find a loop in cables that did no harm.
+            let before = self.network(registry);
+            self.plant.net_level = to.network;
+            let after = self.network(registry);
+            let new_loop = after.looped.iter().any(|g| !before.looped.contains(g));
+            require(!new_loop, E::WouldLoop)?;
+            let cut = before.online.keys().any(|g| !after.online.contains_key(g));
+            require(!cut, E::LevelCutsOff)?;
+        }
         let (business, mut ground) = self.ground(registry);
         business.change_levels(&mut ground, to);
         self.plant.leave_levels(from, to);
@@ -1286,6 +1362,12 @@ impl GameState {
             | Command::RefitChassis { .. }
             | Command::CancelRefit { .. }
             | Command::SetNetOs { .. }
+            | Command::GroupCables { .. }
+            | Command::UngroupCables { .. }
+            | Command::SetSpanningTree { .. }
+            | Command::SetRootSwitch { .. }
+            | Command::PairDevices { .. }
+            | Command::UnpairDevice { .. }
             | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
             | Command::RenamePool { .. }
@@ -1313,7 +1395,8 @@ impl GameState {
             | Command::Hire { .. }
             | Command::Dismiss { .. }
             | Command::SuspendClient { .. }
-            | Command::SetAutoSuspend { .. } => unreachable!("handled by the business"),
+            | Command::SetAutoSuspend { .. }
+            | Command::SetBackupHour { .. } => unreachable!("handled by the business"),
             Command::Sell { .. } => unreachable!("handled above"),
             Command::SetComplexity { .. }
             | Command::SetLevel { .. }
@@ -1403,6 +1486,7 @@ impl GameState {
                 | Command::DropClient { .. }
                 | Command::SetTicketPriority { .. }
                 | Command::SetAutomation { .. }
+                | Command::SetBackupHour { .. }
                 | Command::SetColoRack { .. }
                 | Command::AnswerTicket { .. }
                 | Command::SetDeskByHand { .. }
@@ -1494,6 +1578,7 @@ impl GameState {
                 business.suspend_client(&mut ground, client, suspend)?;
             }
             &Command::SetAutoSuspend { months } => cost = business.set_auto_suspend(months)?,
+            &Command::SetBackupHour { hour } => business.set_backup_hour(hour)?,
             _ => unreachable!("matched above"),
         }
         Ok(Some(Work {
@@ -1734,6 +1819,12 @@ impl GameState {
             | Command::RefitChassis { .. }
             | Command::CancelRefit { .. }
             | Command::SetNetOs { .. }
+            | Command::GroupCables { .. }
+            | Command::UngroupCables { .. }
+            | Command::SetSpanningTree { .. }
+            | Command::SetRootSwitch { .. }
+            | Command::PairDevices { .. }
+            | Command::UnpairDevice { .. }
             | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
         };
@@ -1772,6 +1863,16 @@ impl GameState {
                 cost = plant.start_refit(registry, &self.campus, &mut shop, when, *gear, build)?;
             }
             &Command::CancelRefit { gear } => plant.cancel_refit(gear)?,
+            Command::GroupCables { links } => plant.group_cables(registry, &self.campus, links)?,
+            Command::UngroupCables { links } => plant.ungroup_cables(links)?,
+            &Command::PairDevices { a, b } => plant.pair_devices(registry, a, b)?,
+            &Command::UnpairDevice { gear } => plant.unpair_device(gear)?,
+            &Command::SetSpanningTree { gear, on } => {
+                plant.set_spanning_tree(registry, gear, on)?
+            }
+            &Command::SetRootSwitch { gear, root } => {
+                plant.set_root_switch(registry, gear, root)?
+            }
             Command::SetNetOs { gear, os } => {
                 plant.set_net_os(registry, *gear, os.as_ref())?;
             }

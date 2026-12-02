@@ -6,7 +6,7 @@ use opendc_sim::business::ClientState;
 use opendc_sim::campus::Subscription;
 use opendc_sim::plant::{
     Component, DeviceState, End, Gear, HeatStage, Kind, Link, Network, Place, Plant, PowerFlow,
-    Task, UnitState, device_inlets,
+    Single, Task, UnitState, device_inlets,
 };
 
 use super::super::World;
@@ -445,6 +445,8 @@ impl Chain<'_> {
             if internet.capacity_mbps > 0 && internet.peak_percent() > 100 {
                 self.said(Mark::Bad, "ui.monitor.internet_full");
             }
+            self.backups_of(id);
+            self.jobs_of(id);
             return;
         }
         for (number, link) in plant.links() {
@@ -470,6 +472,58 @@ impl Chain<'_> {
         }
         let why = offline_reason(self.strings, self.world, &self.power, id);
         self.add(Mark::Bad, why);
+    }
+
+    /// What the way to the internet could not do without.
+    fn backups_of(&mut self, id: u32) {
+        self.heading("ui.why.backup");
+        let (registry, game) = (self.world.registry, self.world.game);
+        let plant = game.plant();
+        let singles = plant.single_points(registry, game.campus(), &self.power, &self.network, id);
+        if singles.is_empty() {
+            self.said(Mark::Good, "ui.why.backed");
+        }
+        for single in singles {
+            match single {
+                Single::Device(device) => {
+                    let name = self.name(device);
+                    self.with(Mark::Note, "ui.why.only_device", &[&name]);
+                }
+                Single::Cable(cable) => {
+                    let Some(link) = plant.link(cable) else {
+                        continue;
+                    };
+                    let ends = [link.a, link.b].map(|end| end_label(self.strings, game, end));
+                    self.with(Mark::Note, "ui.why.only_cable", &[&ends[0], &ends[1]]);
+                }
+                Single::Provider(provider) => {
+                    let name = name_of(registry, &provider).to_owned();
+                    self.with(Mark::Note, "ui.why.only_provider", &[&name]);
+                }
+            }
+        }
+    }
+
+    /// The nightly copies to and from a server.
+    fn jobs_of(&mut self, id: u32) {
+        let business = self.world.game.business();
+        let jobs: Vec<_> = business
+            .backup_jobs()
+            .iter()
+            .filter(|j| j.from == id || j.to == id)
+            .copied()
+            .collect();
+        for job in jobs {
+            let other = self.name(if job.from == id { job.to } else { job.from });
+            let key = if job.from == id {
+                "ui.why.job_to"
+            } else {
+                "ui.why.job_from"
+            };
+            let left = (job.left_mb / 1000).to_string();
+            let port = bandwidth(job.port_mbps.into());
+            self.with(Mark::Note, key, &[&left, &other, &port]);
+        }
     }
 
     /// What a server does, and what slows it.

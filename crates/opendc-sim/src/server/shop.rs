@@ -78,6 +78,9 @@ pub struct Order {
     /// Ordered before routers were required: what comes is exempt.
     #[serde(default)]
     pub exempt: bool,
+    /// Ordered before spare cables followed spanning tree.
+    #[serde(default)]
+    pub before_trees: bool,
 }
 
 impl Order {
@@ -373,9 +376,17 @@ impl Shop {
         }
     }
 
+    /// Marks what is already on its way as bought before spanning tree.
+    pub(crate) fn pend_before_trees(&mut self) {
+        for order in &mut self.orders {
+            order.before_trees = true;
+        }
+    }
+
     pub(crate) fn end_exemptions(&mut self) {
         for order in &mut self.orders {
             order.exempt = false;
+            order.before_trees = false;
         }
     }
 
@@ -661,6 +672,7 @@ impl Shop {
             arrives_tick,
             supplies: false,
             exempt: false,
+            before_trees: false,
         });
         Ok(times(paid_each, count))
     }
@@ -720,6 +732,7 @@ impl Shop {
                     arrives_tick: arrives,
                     supplies: true,
                     exempt: false,
+                    before_trees: false,
                 });
             }
         }
@@ -746,6 +759,7 @@ impl Shop {
             arrives_tick: now.saturating_add(minutes),
             supplies: true,
             exempt: false,
+            before_trees: false,
         });
     }
 

@@ -105,6 +105,8 @@ impl Plant {
     pub(crate) fn step_cables(&mut self, now: u64) {
         for gear in self.gear.values_mut() {
             gear.restart = gear.restart.saturating_sub(1);
+            gear.settling = gear.settling.saturating_sub(1);
+            gear.takeover = gear.takeover.saturating_sub(1);
         }
         for link in self.links.values_mut() {
             link.pause = link.pause.saturating_sub(1);

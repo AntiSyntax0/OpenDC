@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use opendc_data::defs::ContractKind;
-use opendc_sim::business::{ContractState, Event, Offer, Source};
-use opendc_sim::{Command, CommandError as E, Money};
+use opendc_sim::business::{BACKUP_CHANGE_PERCENT, ContractState, Event, Offer, Source};
+use opendc_sim::{Command, CommandError as E, Complexity, Money, Skill};
 
 /// A room whose two servers make one pool.
 fn selling(system: &str) -> (Room, u32) {
@@ -418,6 +418,35 @@ fn copies_go_to_another_pool_and_save_the_day() {
         assert_eq!(unit.backup, Some((second, 40, true)));
     }
     assert!(world.game().business().occupied(second));
+    // At the expert level of the network the copies go over it each night.
+    assert!(world.game().business().backup_jobs().is_empty());
+    let hour = Command::SetBackupHour { hour: 4 };
+    assert_eq!(world.refused(hour.clone()), E::NetworkNotExpert);
+    world.apply(Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Expert,
+    });
+    world.apply(hour);
+    let started = |world: &World| !world.game().business().backup_jobs().is_empty();
+    run_until(world, DAY * 2, started);
+    assert_eq!((world.game().tick() % DAY) / 60, 4);
+    let job = world.game().business().backup_jobs()[0];
+    assert_eq!((job.from, job.to), (first, second));
+    let units = world
+        .game()
+        .business()
+        .contracts()
+        .next()
+        .unwrap()
+        .places
+        .len() as u64;
+    assert_eq!(job.nightly_mb, 40 * units * BACKUP_CHANGE_PERCENT * 10);
+    assert_eq!(job.port_mbps, 1000);
+    assert!(job.kbps > 0 && job.kbps <= 1_000_000, "{job:?}");
+    // It passes through the switch between the two.
+    let switch = room.switch;
+    let load = world.game().business().traffic().devices[&switch];
+    assert!(load.kbps >= job.kbps * 2, "{load:?} {job:?}");
 }
 
 #[test]

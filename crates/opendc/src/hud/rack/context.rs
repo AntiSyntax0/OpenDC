@@ -1,10 +1,10 @@
 //! The panel beside the rack: what is picked and what can be done with it.
 
-use opendc_data::defs::PortType;
+use opendc_data::defs::{PortType, SpanningTree};
 use opendc_data::geom::Tile;
 use opendc_sim::business::everyday_kpps;
-use opendc_sim::plant::HeatStage;
 use opendc_sim::plant::{DeviceState, End, Gear, Kind, Link, LinkClass, Place, Placement, Task};
+use opendc_sim::plant::{HeatStage, MAX_GROUP};
 use opendc_sim::{Command, CommandError, Complexity, GameState, Money, Skill};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -656,7 +656,12 @@ impl Hud {
             return strings.get("ui.state.plugged_in");
         }
         if let Some(&speed) = live.network.links.get(&id) {
-            return strings.with("ui.state.link_up", &bandwidth(speed.into()));
+            let key = if live.network.standby.contains(&id) {
+                "ui.state.standby"
+            } else {
+                "ui.state.link_up"
+            };
+            return strings.with(key, &bandwidth(speed.into()));
         }
         match LinkClass::of(crate::gear::medium_of(world.registry, &link.cable)) {
             LinkClass::Data => strings.get("ui.state.link_down"),
@@ -690,7 +695,13 @@ impl Hud {
             column.text(pass, name_of(registry, module), theme::TEXT_SOFT);
         }
         column.text(pass, &state, theme::TEXT);
+        let together = live.network.bundles.values().find(|b| b.contains(&id));
+        if let Some(together) = together {
+            let text = strings.with("ui.net.together", &together.len().to_string());
+            column.text(pass, &text, theme::TEXT);
+        }
         column.gap();
+        about_group(pass, strings, world, column, id, actions);
         if !link.route.is_empty() {
             let tiles = link.route.len().to_string();
             let text = strings.with("ui.rack.show_route", &tiles);
@@ -1015,10 +1026,20 @@ fn about_network(
             column.text(pass, &text, theme::TEXT);
         }
     }
-    if !item.exempt || !item.kind.is_device() || !plant.router_rule() {
+    about_tree(pass, strings, world, column, id, actions);
+    about_pair(pass, strings, world, column, id, actions);
+    let unrouted = item.exempt && plant.router_rule();
+    // Older equipment that is no switch has nothing to be excused from here.
+    let untreed = item.before_trees && item.kind.is_switch();
+    if !(item.kind.is_device() && (unrouted || untreed)) {
         return;
     }
-    column.text(pass, &strings.get("ui.net.exempt"), theme::TEXT_SOFT);
+    let key = if unrouted {
+        "ui.net.exempt"
+    } else {
+        "ui.net.before_trees"
+    };
+    column.text(pass, &strings.get(key), theme::TEXT_SOFT);
     // Offered on the equipment it concerns, for all of it at once.
     let command = Command::AdoptNetworkRules;
     let error = game.quote(registry, &command).error;
@@ -1030,6 +1051,164 @@ fn about_network(
     let widget = WidgetId("rack.adopt", 0);
     if column.button(pass, widget, &text, error.is_none(), &tip) {
         actions.push(Action::Issue(command));
+    }
+}
+
+/// At the expert level, putting a cable and those like it into a group.
+fn about_group(
+    pass: &mut Pass<'_>,
+    strings: &crate::strings::Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    id: u32,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    if game.level_of(Skill::Network) != Complexity::Expert {
+        return;
+    }
+    let plant = game.plant();
+    let Some(link) = plant.link(id) else {
+        return;
+    };
+    let joins = |l: &Link| plant.group_ends(registry, l);
+    let Some(ends) = joins(link) else {
+        return;
+    };
+    let (command, text, tip) = if let Some(group) = link.group {
+        let links: Vec<u32> = plant
+            .links()
+            .filter(|(_, l)| l.group == Some(group))
+            .map(|(number, _)| number)
+            .collect();
+        let count = strings.with("ui.net.grouped", &links.len().to_string());
+        column.text(pass, &count, theme::TEXT);
+        let command = Command::UngroupCables { links };
+        (command, strings.get("ui.net.ungroup"), "ui.net.ungroup_tip")
+    } else {
+        let speed = plant.link_speed(registry, game.campus(), link);
+        let like = plant.links().filter(|&(number, l)| {
+            number != id
+                && l.group.is_none()
+                && joins(l) == Some(ends)
+                && plant.link_speed(registry, game.campus(), l) == speed
+        });
+        let links: Vec<u32> = std::iter::once(id)
+            .chain(like.map(|(number, _)| number))
+            .take(MAX_GROUP)
+            .collect();
+        if links.len() < 2 {
+            return;
+        }
+        let text = strings.with("ui.net.group", &links.len().to_string());
+        (Command::GroupCables { links }, text, "ui.net.group_tip")
+    };
+    let error = game.quote(registry, &command).error;
+    let tip = match error {
+        Some(error) => strings.get(error.key()),
+        None => strings.get(tip),
+    };
+    let widget = WidgetId("rack.group", 0);
+    if column.button(pass, widget, &text, error.is_none(), &tip) {
+        actions.push(Action::Issue(command));
+    }
+}
+
+/// A switch's spanning tree, and what the player has set of it.
+fn about_tree(
+    pass: &mut Pass<'_>,
+    strings: &crate::strings::Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    id: u32,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    let level = game.level_of(Skill::Network);
+    let plant = game.plant();
+    let (Some(item), Some(tree)) = (plant.item(id), plant.spanning_tree(registry, id)) else {
+        return;
+    };
+    if level == Complexity::Technician {
+        return;
+    }
+    let key = match tree {
+        SpanningTree::None => "ui.net.tree_none",
+        SpanningTree::Classic => "ui.net.tree_classic",
+        SpanningTree::Rapid => "ui.net.tree_rapid",
+    };
+    column.text(pass, &strings.get(key), theme::TEXT_SOFT);
+    if level != Complexity::Expert || tree == SpanningTree::None {
+        return;
+    }
+    let on = !item.tree_off;
+    let text = strings.get("ui.net.tree_on");
+    if column.toggle(pass, WidgetId("rack.tree", 0), &text, on) {
+        actions.push(Action::Issue(Command::SetSpanningTree {
+            gear: id,
+            on: !on,
+        }));
+    }
+    if on {
+        let root = item.tree_root;
+        let text = strings.get("ui.net.tree_root");
+        if column.toggle(pass, WidgetId("rack.tree", 1), &text, root) {
+            actions.push(Action::Issue(Command::SetRootSwitch {
+                gear: id,
+                root: !root,
+            }));
+        }
+    }
+}
+
+/// A switch or router that can work as one of a pair: who it is paired with,
+/// or who it could be.
+fn about_pair(
+    pass: &mut Pass<'_>,
+    strings: &crate::strings::Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    id: u32,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    let plant = game.plant();
+    let Some(item) = plant.item(id) else {
+        return;
+    };
+    let level = game.level_of(Skill::Network);
+    if plant.is_router(registry, id) {
+        let minutes = plant.takeover_minutes(registry, id).to_string();
+        column.text(
+            pass,
+            &strings.with("ui.net.takeover", &minutes),
+            theme::TEXT_SOFT,
+        );
+    }
+    if level != Complexity::Expert || !item.kind.is_switch() {
+        return;
+    }
+    if let Some(other) = item.paired.and_then(|n| plant.item(n)) {
+        let text = strings.with("ui.net.paired", &label(strings, other));
+        column.text(pass, &text, theme::TEXT);
+        let button = strings.get("ui.net.unpair");
+        let tip = strings.get("ui.net.unpair_tip");
+        if column.button(pass, WidgetId("rack.pair", 0), &button, true, &tip) {
+            actions.push(Action::Issue(Command::UnpairDevice { gear: id }));
+        }
+        return;
+    }
+    let fits: Vec<(u32, &Gear)> = plant
+        .gear()
+        .filter(|&(other, _)| other != id && plant.check_pair(registry, id, other).is_ok())
+        .take(4)
+        .collect();
+    for (i, (other, gear)) in fits.into_iter().enumerate() {
+        let text = strings.with("ui.net.pair_with", &label(strings, gear));
+        let tip = strings.get("ui.net.pair_tip");
+        if column.button(pass, WidgetId("rack.pair", 1 + i as u32), &text, true, &tip) {
+            actions.push(Action::Issue(Command::PairDevices { a: id, b: other }));
+        }
     }
 }
 

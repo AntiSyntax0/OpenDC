@@ -483,12 +483,32 @@ spec! {
         pub restart_minutes: u8,
         /// Packets it forwards, in percent of what the maker's system does.
         pub forwarding_percent: u16,
+        /// Whether a modular switch running it can work as one of a pair.
+        #[serde(default)]
+        pub pairing: bool,
+        /// How long a router running it takes over from the other of its
+        /// pair.
+        #[serde(default = "usual_takeover")]
+        pub takeover_minutes: u8,
     }
+}
+
+/// How long a maker's own system takes to take over from a failed router.
+pub const MAKERS_TAKEOVER_MINUTES: u8 = 3;
+
+fn usual_takeover() -> u8 {
+    MAKERS_TAKEOVER_MINUTES
 }
 
 choice! {
     /// What sort of router a piece of network equipment is.
     pub enum Routing { Edge, Core, }
+}
+
+choice! {
+    /// How a switch keeps spare cables from making a loop, and how fast it
+    /// takes a spare into use: not at all, in about a minute, or at once.
+    pub enum SpanningTree { None, Classic, Rapid, }
 }
 
 spec! {
@@ -497,6 +517,18 @@ spec! {
         /// online only through a router on the internet line.
         #[serde(default)]
         pub routing: Option<Routing>,
+        /// For a switch: the spanning tree it runs. The rapid kind if left
+        /// out.
+        #[serde(default)]
+        pub spanning_tree: Option<SpanningTree>,
+        /// For a switch: whether two of the model can work as a pair, sharing
+        /// aggregation groups.
+        #[serde(default)]
+        pub pairing: bool,
+        /// For a router: how many internet lines it takes. Without it, 2 for
+        /// an edge router and 8 for a core one.
+        #[serde(default)]
+        pub lines: Option<u8>,
         /// The most it can switch, in Gb/s, counting traffic both ways as
         /// makers do. Without it, it keeps up with all its ports.
         #[serde(default)]
@@ -1654,6 +1686,14 @@ spec! {
 }
 
 impl Switch {
+    /// How many internet lines a router takes.
+    pub fn line_limit(&self) -> u8 {
+        self.lines.unwrap_or(match self.routing {
+            Some(Routing::Edge) => 2,
+            _ => 8,
+        })
+    }
+
     /// The traffic of all its ports at once, both ways, in Gb/s.
     pub fn port_gbps(&self) -> u32 {
         let mbps: u64 = self
