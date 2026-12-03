@@ -47,6 +47,16 @@ cost_cents = 500
 ticket_percent = 200
 
 [[addon]]
+id = "replication"
+name = "Live replication"
+description = "A live copy of the client's disk on a second server. If theirs stops, the copy takes over after a short gap. The copy takes room on a storage pool and a steady stream of traffic between the two."
+products = ["dedicated", "vps"]
+market_cents = 1500
+cost_cents = 450
+backup_percent = 100
+replica = true
+
+[[addon]]
 id = "snapshots"
 name = "Snapshots"
 description = "Quick copies of the client's system to roll back to. They take some room on a storage pool."

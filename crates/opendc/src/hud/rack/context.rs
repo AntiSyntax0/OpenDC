@@ -1037,6 +1037,7 @@ fn about_network(
     }
     about_tree(pass, strings, world, column, id, actions);
     about_pair(pass, strings, world, column, id, actions);
+    super::vlans::about_security(pass, strings, world, column, id, actions);
     let unrouted = item.exempt && plant.router_rule();
     // Older equipment that is no switch has nothing to be excused from here.
     let untreed = item.before_trees && item.kind.is_switch();

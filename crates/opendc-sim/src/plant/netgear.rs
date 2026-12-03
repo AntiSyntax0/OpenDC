@@ -156,6 +156,8 @@ pub fn assembled(registry: &Registry, build: &NetBuild) -> Option<Switch> {
         routing: (chassis.family == NetFamily::Router).then_some(Routing::Core),
         capacity_gbps: Some(capacity),
         mpps: Some(all(&build.supervisors).first().map_or(0, |s| s.mpps)),
+        // A core router filters a little of an attack, as an edge one does.
+        filter_gbps: (chassis.family == NetFamily::Router).then_some(CORE_ROUTER_FILTER_GBPS),
         rack_units: chassis.rack_units,
         ports,
         idle_w: short(idle),
@@ -215,6 +217,9 @@ pub fn restart_minutes(registry: &Registry, os: Option<&Id>) -> u8 {
     os.and_then(|id| registry.net_os.get(id))
         .map_or(MAKERS_RESTART_MINUTES, |o| o.spec.restart_minutes)
 }
+
+/// What a modular core router filters out of an attack, in Gb/s.
+pub const CORE_ROUTER_FILTER_GBPS: u32 = 10;
 
 /// The restart time under the maker's own system.
 pub const MAKERS_RESTART_MINUTES: u8 = 10;

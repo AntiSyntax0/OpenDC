@@ -16,7 +16,7 @@ if [ "$status" -ne 0 ]; then
     failed=1
 fi
 
-out=$(timeout 500 cargo test -q --workspace --no-fail-fast 2>&1)
+out=$(timeout 900 cargo test -q --workspace --no-fail-fast 2>&1)
 status=$?
 if [ "$status" -ne 0 ]; then
     printf '%s\n' "$out" | grep -E -A8 'panicked|^error|FAILED' | cut -c1-400 | head -50

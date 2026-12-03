@@ -7,8 +7,8 @@ use common::*;
 use opendc_data::geom::Edge;
 use opendc_sim::TICKS_PER_DAY;
 use opendc_sim::plant::{
-    End, Fault, LinkSpec, MANAGEMENT_VLAN, Place, SETTLE_MINUTES, SHARED_VLAN, Single, Trunk,
-    VlanFault, VlanPurpose,
+    End, Fault, LinkSpec, MANAGEMENT_VLAN, Place, SETTLE_MINUTES, SHARED_VLAN, Single, Subnet,
+    Trunk, VlanFault, VlanPurpose,
 };
 use opendc_sim::{Command, CommandError as E, Complexity, Skill, Terms, decode};
 
@@ -560,6 +560,153 @@ fn a_router_shares_its_lines_and_a_cut_one_carries_nothing() {
     assert!(network.online.contains_key(&room.servers[0]));
     assert!(network.links.contains_key(&first));
     assert!(!network.links.contains_key(&second));
+}
+
+#[test]
+fn a_router_filters_some_of_an_attack_and_a_restart_takes_it_away() {
+    let (mut room, router) = routed(Complexity::Engineer);
+    let server = room.servers[0];
+    let registry = room.world.registry.clone();
+    let registry = &registry;
+    let game = room.world.game();
+    let network = game.network(registry);
+    // The router is the only device on the way that filters: two gigabits.
+    assert_eq!(game.plant().filtering_for(registry, &network, server), 2000);
+    assert!(game.plant().is_shielded(registry, &network, server));
+    assert!(!game.plant().is_firewall(registry, router));
+    // The switch filters nothing, and a router that restarts, nothing either.
+    assert_eq!(game.plant().filter_mbps(registry, room.switch), 0);
+    room.world.apply(Command::SetNetOs {
+        gear: router,
+        os: Some(id("net_os/openweft")),
+    });
+    let game = room.world.game();
+    let network = game.network(registry);
+    assert_eq!(game.plant().filter_mbps(registry, router), 0);
+    assert!(!game.plant().is_shielded(registry, &network, server));
+}
+
+fn range(vlan: u16, prefix: u8) -> Option<Subnet> {
+    Some(Subnet::of_vlan(vlan, prefix))
+}
+
+#[test]
+fn address_blocks_are_checked_and_kept_to_the_level() {
+    let (mut room, _) = routed(Complexity::Technician);
+    let set = |vlan, range| Command::SetVlanRange { vlan, range };
+    assert_eq!(
+        room.world.refused(set(1, range(1, 24))),
+        E::NetworkNotEngineer
+    );
+    set_level(&mut room, Complexity::Engineer);
+    make_vlan(&mut room, 10);
+    assert_eq!(room.world.refused(set(77, range(77, 24))), E::UnknownVlan);
+    // Not on a boundary, and too big or small.
+    let crooked = Some(Subnet {
+        net: Subnet::of_vlan(10, 24).net + 1,
+        prefix: 24,
+    });
+    assert_eq!(room.world.refused(set(10, crooked)), E::BadRange);
+    assert_eq!(room.world.refused(set(10, range(10, 8))), E::BadRange);
+    assert_eq!(room.world.refused(set(10, range(10, 31))), E::BadRange);
+    // The engineer takes the block that is given; only the expert moves it.
+    let elsewhere = Some(Subnet {
+        net: 172 << 24 | 16 << 16,
+        prefix: 24,
+    });
+    assert_eq!(room.world.refused(set(10, elsewhere)), E::NetworkNotExpert);
+    room.world.apply(set(10, range(10, 24)));
+    assert_eq!(room.world.refused(set(10, range(10, 24))), E::NothingToDo);
+    assert_eq!(Subnet::of_vlan(10, 24).octets(), [10, 0, 10, 0]);
+    assert_eq!(Subnet::of_vlan(10, 24).room(), 253);
+    set_level(&mut room, Complexity::Expert);
+    room.world.apply(set(10, elsewhere));
+    room.world.apply(set(10, None));
+    assert!(room.world.game().plant().range(10).is_none());
+}
+
+#[test]
+fn machines_beyond_the_addresses_of_a_vlan_are_off() {
+    let (mut room, _) = routed(Complexity::Engineer);
+    make_vlan(&mut room, 10);
+    // Each of the servers goes in the VLAN, which has room for five.
+    let (switch, servers) = (room.switch, room.servers.clone());
+    let registry = &room.world.registry;
+    let mut game = room.world.game().clone();
+    let network = game.network(registry);
+    for gear in &servers {
+        let cable = network.toward[gear].0;
+        let End::Net { port, .. } = game.plant().link(cable).unwrap().b else {
+            panic!();
+        };
+        let tag = Command::SetPortVlan {
+            gear: switch,
+            port,
+            vlan: Some(10),
+        };
+        game.apply(registry, &tag).unwrap();
+    }
+    // One block of eight is not enough for them all, but it has room for five.
+    let small = Command::SetVlanRange {
+        vlan: 10,
+        range: range(10, 29),
+    };
+    assert_eq!(Subnet::of_vlan(10, 29).room(), 5);
+    game.apply(registry, &small).unwrap();
+    let network = game.network(registry);
+    let off = servers
+        .iter()
+        .filter(|g| !network.online.contains_key(g))
+        .count();
+    assert_eq!(off, servers.len().saturating_sub(5));
+    for gear in servers.iter().filter(|g| !network.online.contains_key(g)) {
+        assert!(matches!(
+            network.vlan_faults[gear],
+            VlanFault::NoAddress { vlan: 10, room: 5 }
+        ));
+    }
+    // A bigger block, and they are all back.
+    game.apply(
+        registry,
+        &Command::SetVlanRange {
+            vlan: 10,
+            range: range(10, 24),
+        },
+    )
+    .unwrap();
+    let network = game.network(registry);
+    assert!(servers.iter().all(|g| network.online.contains_key(g)));
+}
+
+#[test]
+fn blocks_that_overlap_cut_off_the_later_vlan_at_the_expert_level() {
+    let (mut room, _) = routed(Complexity::Expert);
+    make_vlan(&mut room, 10);
+    make_vlan(&mut room, 11);
+    let (server, switch) = (room.servers[0], room.switch);
+    let cable = room.world.game().network(&room.world.registry).toward[&server].0;
+    let End::Net { port, .. } = room.world.game().plant().link(cable).unwrap().b else {
+        panic!();
+    };
+    room.world.apply(Command::SetPortVlan {
+        gear: switch,
+        port,
+        vlan: Some(11),
+    });
+    let set = |vlan, net: u32| Command::SetVlanRange {
+        vlan,
+        range: Some(Subnet { net, prefix: 24 }),
+    };
+    room.world.apply(set(10, 10 << 24 | 5 << 8));
+    room.world.apply(set(11, 10 << 24 | 6 << 8));
+    assert!(online(&room, server));
+    room.world.apply(set(11, 10 << 24 | 5 << 8));
+    assert!(!online(&room, server));
+    assert_eq!(
+        room.world.game().network(&room.world.registry).vlan_faults[&server],
+        VlanFault::Conflict { vlan: 11, with: 10 }
+    );
+    assert_eq!(why(&room, server), Fault::AddressClash);
 }
 
 /// A VLAN of the client kind, made by the player.

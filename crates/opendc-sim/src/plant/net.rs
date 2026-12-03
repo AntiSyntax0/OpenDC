@@ -79,6 +79,10 @@ pub enum Fault {
     WrongVlan,
     /// A trunk on the way does not carry its VLAN.
     VlanBlocked,
+    /// The addresses of its VLAN are used up.
+    NoAddress,
+    /// The addresses of its VLAN are also another's.
+    AddressClash,
     /// Spanning tree is taking a spare cable into use.
     Settling,
     /// Another router is taking over from one that failed.
@@ -172,6 +176,8 @@ impl Plant {
             let fault = network.vlan_faults.get(&gear).map(|f| match f {
                 super::VlanFault::Wrong { .. } => Fault::WrongVlan,
                 super::VlanFault::Blocked { .. } => Fault::VlanBlocked,
+                super::VlanFault::NoAddress { .. } => Fault::NoAddress,
+                super::VlanFault::Conflict { .. } => Fault::AddressClash,
             });
             if let Some(fault) = fault {
                 return Offline { fault, at: gear };

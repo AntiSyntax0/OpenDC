@@ -209,7 +209,8 @@ impl Business {
             }
         }
         let contracted = self.contract_flows(registry, network, hour);
-        let by_jobs = self.run_backup_jobs(registry, plant, campus, network, hour);
+        let mut by_jobs = self.run_backup_jobs(registry, plant, campus, network, hour);
+        by_jobs.extend(self.replica_loads(registry, network));
         let mut cables: BTreeMap<u32, u64> = BTreeMap::new();
         let mut devices: BTreeMap<u32, u64> = BTreeMap::new();
         for &(_, gear, kbps) in flows.iter().chain(&contracted) {
@@ -258,6 +259,7 @@ impl Business {
                 client.slow_now = true;
             }
         }
+        self.slow_by_rebuilds(hour);
         let mut slow: Vec<u32> = contracted
             .iter()
             .filter(|&&(_, gear, _)| path(network, gear).any(|c| slowed.contains(&c)))

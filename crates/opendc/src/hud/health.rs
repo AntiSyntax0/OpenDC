@@ -35,6 +35,10 @@ pub(super) fn troubles(strings: &Strings, world: &World<'_>, id: u32, gear: &Gea
             }
             (Component::Fan, Some(days)) => strings.with("ui.health.fan_failing", &days),
             (Component::Fan, None) => strings.get("ui.health.fan_dead"),
+            (Component::Dust, _) => strings.get("ui.health.dusty"),
+            (Component::Memory, _) => strings.get("ui.health.memory_errors"),
+            (Component::Cpu, _) => strings.get("ui.health.cpu_errors"),
+            (Component::Sag, _) => strings.get("ui.health.supply_sags"),
         };
         if let Component::Psu(n) = part
             && !plant.has_repair_work(id, part)

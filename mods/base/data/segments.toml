@@ -20,6 +20,7 @@ peak_hour = 21
 term_weights = [80, 15, 5]
 addons = [
     { addon = "base:addon/backups", percent = 15 },
+    { addon = "base:addon/replication", percent = 10 },
     { addon = "base:addon/extra_ip", percent = 8 },
 ]
 names = [
@@ -112,6 +113,7 @@ peak_hour = 13
 term_weights = [60, 10, 30]
 addons = [
     { addon = "base:addon/backups", percent = 35 },
+    { addon = "base:addon/replication", percent = 15 },
     { addon = "base:addon/managed", percent = 8 },
 ]
 names = [
@@ -183,6 +185,7 @@ peak_hour = 11
 term_weights = [40, 20, 40]
 addons = [
     { addon = "base:addon/backups", percent = 60 },
+    { addon = "base:addon/replication", percent = 20 },
     { addon = "base:addon/managed", percent = 20 },
     { addon = "base:addon/extra_ip", percent = 10 },
 ]
@@ -458,6 +461,7 @@ supported_os = true
 min_reputation = 1000
 addons = [
     { addon = "base:addon/backups", percent = 80 },
+    { addon = "base:addon/replication", percent = 25 },
     { addon = "base:addon/managed", percent = 35 },
 ]
 names = [
@@ -536,6 +540,7 @@ supported_os = true
 min_reputation = 2000
 addons = [
     { addon = "base:addon/backups", percent = 90 },
+    { addon = "base:addon/replication", percent = 30 },
     { addon = "base:addon/managed", percent = 40 },
     { addon = "base:addon/ddos", percent = 50 },
 ]
@@ -760,7 +765,7 @@ disk_percent = 45
 peak_hour = 20
 term_weights = [30, 20, 50]
 min_reputation = 1000
-addons = [{ addon = "base:addon/backups", percent = 70 }, { addon = "base:addon/ddos", percent = 35 }, { addon = "base:addon/priority", percent = 15 }]
+addons = [{ addon = "base:addon/replication", percent = 20 }, { addon = "base:addon/backups", percent = 70 }, { addon = "base:addon/ddos", percent = 35 }, { addon = "base:addon/priority", percent = 15 }]
 names = ["Thistle and Twine", "Copper Kettle Supply", "The Sock Drawer", "Marlowe Cycles", "Pepper Lane", "Bright Fern Plants", "Anvil Tools Direct", "Paper Harbor", "Mothball Vintage", "Good Crumb Bakery", "Tall Ship Coffee", "Wren and Willow", "Spoke and Chain", "Juniper Candles", "Brass Button", "Little Acre Seeds"]
 
 [[segment.wants]]
@@ -833,7 +838,7 @@ peak_hour = 10
 term_weights = [10, 20, 70]
 supported_os = true
 min_reputation = 1000
-addons = [{ addon = "base:addon/backups", percent = 95 }, { addon = "base:addon/managed", percent = 35 }, { addon = "base:addon/snapshots", percent = 30 }]
+addons = [{ addon = "base:addon/replication", percent = 30 }, { addon = "base:addon/backups", percent = 95 }, { addon = "base:addon/managed", percent = 35 }, { addon = "base:addon/snapshots", percent = 30 }]
 names = ["Larkfield Surgery", "Mill Road Dental", "Harbour Physio", "Oakwell Opticians", "Stonebridge Accountants", "Linden Veterinary", "Cresswell and Daughters", "Fairway Audiology", "Northside Chiropractic", "Beech Court Law", "Willowmere Care", "Quayside Pharmacy", "Ashgrove Pediatrics", "Copperfield Tax"]
 
 [[segment.wants]]

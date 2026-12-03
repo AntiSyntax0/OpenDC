@@ -23,6 +23,10 @@ pub(super) fn usual_hour() -> u8 {
     2
 }
 
+/// What keeping a live copy of a disk streams, in kilobits a second for each
+/// gigabyte of the disk.
+pub const REPLICA_KBPS_PER_GB: u64 = 15;
+
 /// What is left to copy from one server to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupJob {
@@ -108,6 +112,35 @@ impl Business {
             }
         }
         pairs
+    }
+
+    /// The steady streams that keep live copies of clients' disks, which load
+    /// what lies between the server and its copy.
+    pub(super) fn replica_loads(&self, registry: &Registry, network: &Network) -> Vec<JobLoad> {
+        let mut loads = Vec::new();
+        for client in self.clients.values() {
+            let replicated = client
+                .addons
+                .iter()
+                .any(|a| registry.addon.get(a).is_some_and(|a| a.spec.replica));
+            let (Some(host), Some((copy, ..)), true) = (client.host, client.backup, replicated)
+            else {
+                continue;
+            };
+            if client.state != ClientState::Active
+                || host == copy
+                || ![host, copy].iter().all(|g| network.online.contains_key(g))
+            {
+                continue;
+            }
+            let (cables, devices) = between(network, host, copy);
+            loads.push(JobLoad {
+                kbps: u64::from(client.terms.size.disk_gb()) * REPLICA_KBPS_PER_GB,
+                cables,
+                devices,
+            });
+        }
+        loads
     }
 
     /// Starts the night's jobs when it is time, and runs those under way for

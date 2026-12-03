@@ -354,6 +354,16 @@ impl Chain<'_> {
         if gear.health.known_dead(Component::Fan) {
             self.said(Mark::Bad, "ui.health.fan_dead");
         }
+        for (part, key) in [
+            (Component::Dust, "ui.health.dusty"),
+            (Component::Memory, "ui.health.memory_errors"),
+            (Component::Cpu, "ui.health.cpu_errors"),
+            (Component::Sag, "ui.health.supply_sags"),
+        ] {
+            if gear.health.known_dead(part) {
+                self.said(Mark::Note, key);
+            }
+        }
     }
 
     /// What a fan or unit needs, and what it does.
@@ -489,6 +499,20 @@ impl Chain<'_> {
                     Mark::Note,
                     "ui.why.vlan_wrong",
                     &[&label(has), &label(wants)],
+                );
+            }
+            opendc_sim::plant::VlanFault::NoAddress { vlan, room } => {
+                self.with(
+                    Mark::Note,
+                    "ui.why.no_address",
+                    &[&label(vlan), &room.to_string()],
+                );
+            }
+            opendc_sim::plant::VlanFault::Conflict { vlan, with } => {
+                self.with(
+                    Mark::Note,
+                    "ui.why.address_clash",
+                    &[&label(vlan), &label(with)],
                 );
             }
             opendc_sim::plant::VlanFault::Blocked { cable, vlan } => {

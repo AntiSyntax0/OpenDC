@@ -2091,3 +2091,137 @@ Asked on 2026-12-02:
 - **Vulnerabilities:** announced in the news, then a patch window: patch the
   affected software (a restart, with downtime) before attackers use it; firewalls
   can block it meanwhile.
+
+### Answers: replication, RAID and hardware faults (stage 5)
+
+Asked on 2026-12-03:
+
+- **Replication:** an add-on a client can buy. Their data is kept on a second
+  machine, in the same rack or another. If the first fails, the copy takes over
+  after a short gap. It uses network bandwidth and storage, and can be charged
+  for.
+- **RAID build status:** after a drive is replaced the array rebuilds over hours
+  or days. The rebuild shows its progress, the array runs slower, and a second
+  failure during the rebuild can lose data, depending on the RAID level.
+- **More hardware faults:** failing fans and dust (a server runs hot until the
+  fan is replaced; dust lowers cooling), failing power supplies and bad cables
+  (a supply sags and trips; a cable flaps and drops packets), and bad memory and
+  CPU errors (crashes or slowdowns before a part dies), and **drive wear
+  warnings**: a drive warns before it fails, so replacing it early avoids data
+  loss (added on 2026-12-03, the owner meant to pick it).
+
+### Security as built (Claude's choices)
+
+- **Firewalls:** a device with `filter_gbps` filters that much of an attack on a
+  client behind it. Every router has some (a core router built from a chassis
+  has 10 Gb/s); three firewall models, which have no routing, have much more.
+  What counts is the sum over the devices on the machine's way to the internet,
+  and a device that is restarting or hung filters nothing. A firewall is any such
+  device placed between the router and the switches; it is not set up with
+  rules, so there is no rule list yet.
+- **Attacks:** one at a time, aimed at an active client with a machine. Each
+  day there is a chance of 0.3% plus 0.1% for each ten points of reputation, up to
+  3%. It floods with (200 + 10 for each point of reputation) Mb/s, from half to
+  one and a half times that, for one to three days. The game's dice are not
+  used for security events: they come from the seed, the day and what they are
+  for, so older games and tests are not disturbed.
+- **What an attack does:** if filtering is on for the client (a fee of 5.00 a
+  day each, paid daily) and the filtering on their way is at least the flood,
+  nothing happens. Otherwise the client is off the network for the length of the
+  attack and, unless their address is null routed, every client is slowed (half
+  their service). A null route spares the others and costs the client their
+  service. At Technician filtering is automatic and free.
+- **Holes:** each day 1.2% that one is found, in the software some installed
+  switch or router runs: the maker's own or an operating system, weighted by its
+  `weakness_percent` (OpenWeft 160, Meridian 70, Meridian Carrier 50, the
+  maker's 100). The news says so, and there are 7 days. Patching a device
+  closes all open holes in it and restarts it. A device with a router or firewall
+  in front of it is safe. At the deadline each unpatched, unshielded device is
+  broken into: 4 points of reputation for each, up to three, and it restarts. At
+  Technician holes are patched out of sight on the day they are found.
+- **Abuse:** each day a client has a 0.02% chance of their machines sending
+  abuse. A router or firewall on their way blocks it at once. Otherwise it costs
+  2 points of reputation a day, and after 5 days the client is cut off, as if
+  dropped.
+- **Addresses:** at Engineer and Expert a VLAN can be given a block of
+  addresses, of /16 to /29. The engineer gets the block `10.<VLAN>.0.0` and only
+  picks its size; the expert picks where it is too. A block has room for its
+  size less 3. Machines beyond it, in the order they were bought, are off the
+  network. At Expert, a block that overlaps one of a lower VLAN cuts off the
+  machines of the higher. A VLAN with no block has its addresses given out of
+  sight. The gateway is the first address and is not set up.
+- **Not built:** attacks on a server or a switch, rather than a client; filtering
+  that depends on a port or a VLAN; a list of rules; DHCP and static addresses
+  for single machines; vulnerabilities in anything but switches and routers;
+  clients who require a firewall, and firewalls sold to clients.
+- **Saves:** layout 30. Older saves load as they were, with no attacks, holes or
+  abuse under way.
+
+### Drive wear warnings and RAID rebuild as built (Claude's choices)
+
+Most already existed: worn-drive limits, failing drives with bad sectors and
+days left, news and Problems entries, a rebuild timer and loss of data when too
+many drives are short. Added:
+
+- **Warnings before sudden deaths:** a drive that would die suddenly sometimes
+  warns first, with 1 to 3 days and 2 to 7 bad sectors, using the failing-drive
+  state and news item that were already there. The chance is 50% at Technician,
+  25% at Engineer and none at Expert.
+- **Rebuild progress:** the server panel says how much is done and how long is
+  left, worked out from the time left, so nothing new is saved.
+- **Rebuild slowdown:** if an array was rebuilding at any time in an hour, clients on that server count as
+  slow: every hour with software RAID, every other hour with a controller card.
+- **Rebuild strain:** the other drives in that array are three times as likely
+  to die until it is done. A second failure then loses data by RAID level, as
+  before.
+- The check script's test limit was raised from 500 to 900 seconds, because the
+  suite takes about 8 minutes.
+
+### Stage 5 as built (Claude's choices)
+
+- **Replication:** a data-defined add-on (`replica`, with `backup_percent` for the
+  room the copy takes). The base game's `replication` costs clients 15.00 a
+  month, costs you 4.50, takes 100% of the disk as a copy, and is wished for by
+  hobbyists (10%), site owners (15%), small businesses (20%), agencies (25%),
+  enterprise (30%) and two segments of the later ones (20% and 30%). The copy is always on a different server than the
+  client's own; if there is none, the sale does not go through. If the client's own
+  server stops, the copy takes over after 10 minutes (those minutes count as
+  down), and the stream between the two loads the cables and devices between them
+  at 15 kbps for each gigabyte of disk. Colocation is not offered it.
+- **Dust:** each server gathers 1 point a day, 2 when it ran hot, up to 100,
+  not at all in a game with no failures. Each point makes it run 0.05 degrees
+  warmer. From 60 the technician cleans it out (no part, no shutdown, no cost
+  but time) and the news says so once.
+- **Memory and processor errors:** chances of 0.009% and 0.005% a day, scaled by
+  the failure setting and the heat as other parts are. A managed server tells at
+  once; others find out on a crash or the morning round. Bad memory makes it
+  hang 12 times as often, a bad processor 4 times, and a bad processor also
+  slows the clients on it. They do not end in death: they stay until the
+  technician changes the part, which takes the server down and costs 80
+  (memory) or 240 (processor).
+- **Sagging power supplies:** a supply can start to sag (0.002% a day, scaled
+  like the others). A managed server tells at once; others find out on a crash
+  or the morning round. The server then trips off 8 times as often, until the
+  technician changes the supply, which takes the server down and costs 90.
+- **Already there, so not built again:** fans that fail with days of warning,
+  power supplies that fail with days of warning, and cables that fail, that
+  flap (down 5 minutes of every 30) and can be tested and replaced. A flapping
+  cable already shows in Problems and in the cable window.
+- **Why gear numbers moved in `docs/examples/liquid.toml`:** gear, cables and
+  technician jobs share one counter. Dust cleaning and the new repairs are
+  technician jobs, so four more numbers were used during the script's waits.
+  This is expected. Scripts that hard-code gear numbers will move whenever
+  jobs are added or happen more often.
+- **Saves:** only added fields with defaults, so the layout stays at 30.
+
+### Left for later in Milestone 4 (Claude's choices, 2026-12-03)
+
+- **Firewall rule list:** not built for 0.5.0. Firewalls work through their
+  filtering capacity, the protection they give and the holes they shield. Rules
+  per VLAN and port would be a large screen to play-test first.
+- **Sprites:** the new routers and firewalls use the shared switch front and
+  rear pictures, as every switch does. Pictures per model would be a game-wide
+  change.
+- **Gear numbers in example scripts:** gear, cable and technician-job numbers
+  share one counter, so scripts that hard-code gear ids, such as `liquid.toml`,
+  move when jobs become more frequent.

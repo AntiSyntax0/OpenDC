@@ -298,6 +298,12 @@ impl GameState {
         &self.plant
     }
 
+    /// For tests, which start things that would happen by chance.
+    #[doc(hidden)]
+    pub fn business_mut(&mut self) -> &mut Business {
+        &mut self.business
+    }
+
     /// Pools, plans, clients and the books.
     pub fn business(&self) -> &Business {
         &self.business

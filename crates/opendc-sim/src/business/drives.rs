@@ -27,6 +27,16 @@ const IDLE_WRITES: u32 = 20;
 /// At the engineer level, how often wear gives a sign before it kills, in
 /// percent. At the technician level it always does.
 const SIGNS_PERCENT: u32 = 60;
+/// How often a drive that dies out of the blue gives a short warning first, in
+/// percent, at the technician and engineer levels. Experts get none.
+const SUDDEN_SIGNS_TECHNICIAN: u32 = 50;
+const SUDDEN_SIGNS_ENGINEER: u32 = 25;
+/// How long that warning is: the least, and how many days above it.
+const SUDDEN_DAYS: (u32, u32) = (1, 3);
+const SUDDEN_BAD_SECTORS: (u32, u32) = (2, 6);
+/// How much likelier a drive is to die while an array beside it rebuilds, in
+/// percent of its usual chance: the rebuild reads every drive in full.
+const REBUILD_STRAIN_PERCENT: u64 = 300;
 /// How long a failing drive has: the least, and how many days above it.
 const DAYS_LEFT: (u32, u32) = (5, 10);
 const FIRST_BAD_SECTORS: (u32, u32) = (8, 24);
@@ -436,7 +446,13 @@ impl Business {
             .plant
             .item(gear)
             .map_or(100, |g| g.climate.stress_percent());
-        let each = rate * u64::from(nodes) * u64::from(self.failure_percent) * heat / 100;
+        let strain = if self.rebuilding_beside(ground.registry, ground.plant, gear, slot) {
+            REBUILD_STRAIN_PERCENT
+        } else {
+            100
+        };
+        let each =
+            rate * u64::from(nodes) * u64::from(self.failure_percent) * heat / 100 * strain / 100;
         let new = if wear.hours < INFANT_HOURS {
             INFANT_PERCENT
         } else {
@@ -446,7 +462,19 @@ impl Business {
         let from_wear = u128::from(each * wear_percent(media, &wear)) * u128::from(u32::MAX);
         let roll = u128::from(ground.rng.below(u32::MAX)) * u128::from(CHANCES);
         if roll < sudden {
-            return true;
+            // Some drives that die out of the blue say so a day or two before.
+            let chance = match self.level_of(Skill::Hardware) {
+                Complexity::Technician => SUDDEN_SIGNS_TECHNICIAN,
+                Complexity::Engineer => SUDDEN_SIGNS_ENGINEER,
+                Complexity::Expert => 0,
+            };
+            if chance == 0 || ground.rng.below(100) >= chance {
+                return true;
+            }
+            let days = SUDDEN_DAYS.0 + ground.rng.below(SUDDEN_DAYS.1);
+            let sectors = SUDDEN_BAD_SECTORS.0 + ground.rng.below(SUDDEN_BAD_SECTORS.1);
+            self.show_signs(ground, (gear, slot), part, days, sectors);
+            return false;
         }
         if roll >= sudden + from_wear {
             return false;
@@ -461,6 +489,19 @@ impl Business {
         }
         let days = DAYS_LEFT.0 + ground.rng.below(DAYS_LEFT.1);
         let sectors = FIRST_BAD_SECTORS.0 + ground.rng.below(FIRST_BAD_SECTORS.1);
+        self.show_signs(ground, (gear, slot), part, days, sectors);
+        false
+    }
+
+    /// A drive starts to fail, with its days numbered, and the company is told.
+    fn show_signs(
+        &mut self,
+        ground: &mut Ground<'_>,
+        (gear, slot): (u32, Slot),
+        part: &Id,
+        days: u32,
+        sectors: u32,
+    ) {
         let wear = ground.plant.drive_wear_mut(gear, slot);
         wear.days_left = u8::try_from(days).unwrap_or(u8::MAX);
         wear.bad_sectors = sectors;
@@ -470,7 +511,6 @@ impl Business {
             .item(gear)
             .map_or_else(String::new, |g| g.name.clone());
         self.tell(ground.date, &server, &drive, Event::DriveFailing);
-        false
     }
 
     /// Gives wear to the drives of a game saved before they had any, going by

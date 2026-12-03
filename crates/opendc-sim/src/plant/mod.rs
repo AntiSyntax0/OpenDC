@@ -24,6 +24,7 @@ mod relocate;
 mod route;
 mod routers;
 mod run;
+mod security;
 mod sell;
 mod specs;
 mod staged;
@@ -68,7 +69,10 @@ pub use drives::{DriveWear, WORN_OUT_PPM};
 pub use ducts::{ONE_SIDED_PERCENT, Vents, is_room_unit};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};
-pub use health::{Component, FAN_PRICE, Failing, Health, management_of, management_port, psus_of};
+pub use health::{
+    CPU_ERRORS, CPU_PRICE, Component, DUST_LIMIT, DUST_MOST, FAN_PRICE, Failing, Health,
+    MEMORY_ERRORS, MEMORY_PRICE, SAG_ERRORS, SAG_PRICE, management_of, management_port, psus_of,
+};
 pub use humid::{DAMP_MINUTES, DampNews, HARMLESS_DAMP};
 pub use liquid::{PLATE_PERCENT, has_cold_plates};
 pub use net::{Fault, Network, Offline};
@@ -85,6 +89,7 @@ pub use refit::{CARD_SWAP_MINUTES, Refit};
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
 pub use run::{ROTATE_DAYS, RunMode, may_stand_by};
+pub use security::{Hole, LEAST_PREFIX, MOST_PREFIX, Subnet};
 pub use sell::{Look, RESALE_PERCENT, SCRAP_PERCENT, SaleItem};
 pub(crate) use specs::nodes_of;
 pub use specs::{
@@ -339,6 +344,9 @@ pub struct Gear {
     /// The VLAN of each of its ports that is in one, if it is a switch.
     #[serde(default)]
     pub port_vlan: BTreeMap<u16, u16>,
+    /// The holes in its software that have been closed in it.
+    #[serde(default)]
+    pub patched: std::collections::BTreeSet<u32>,
 }
 
 /// One end of a cable.
@@ -527,6 +535,9 @@ pub struct Plant {
     /// The machines of clients who are kept apart.
     #[serde(default)]
     pub(crate) tenants: BTreeMap<u32, Tenant>,
+    /// The address block of each VLAN that has one.
+    #[serde(default)]
+    pub(crate) ranges: BTreeMap<u16, Subnet>,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -627,6 +638,7 @@ impl Plant {
             gateways: BTreeMap::new(),
             vlans: BTreeMap::new(),
             tenants: BTreeMap::new(),
+            ranges: BTreeMap::new(),
             numbered: 0,
             to_cable: BTreeSet::new(),
             fuel: Fuel::default(),
@@ -849,6 +861,7 @@ impl Plant {
                 paired: None,
                 takeover: 0,
                 port_vlan: BTreeMap::new(),
+                patched: Default::default(),
                 net_os: None,
                 restart: 0,
             },
@@ -1074,6 +1087,7 @@ impl Plant {
                         paired: None,
                         takeover: 0,
                         port_vlan: BTreeMap::new(),
+                        patched: Default::default(),
                     },
                 );
             }

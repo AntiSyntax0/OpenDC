@@ -1,4 +1,5 @@
-# Network switches and routers. VLANs come later.
+# Network switches and routers. `filter_gbps` is how much of an attack on a
+# client behind it a device filters out; routers have some, firewalls much more.
 # `capacity_gbps` is the switching capacity, counting traffic both ways. Without
 # it, a device keeps up with all its ports at once. `mpps` is millions of
 # packets a second. `routing` makes a device a router. `spanning_tree` is `none`,
@@ -251,6 +252,7 @@ capacity_gbps = 12
 mpps = 3
 price = 340
 lead_hours = 8
+filter_gbps = 2
 rack_units = 1
 ports = [{ count = 4, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
 idle_w = 18
@@ -267,6 +269,7 @@ mpps = 1
 used = true
 price = 140
 lead_hours = 4
+filter_gbps = 1
 rack_units = 1
 ports = [{ count = 4, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
 idle_w = 24
@@ -282,6 +285,7 @@ capacity_gbps = 80
 mpps = 30
 price = 2100
 lead_hours = 24
+filter_gbps = 8
 rack_units = 1
 ports = [{ count = 4, speed_mbps = 1000, port = "rj45" }, { count = 8, speed_mbps = 10000, port = "sfp_plus" }]
 idle_w = 55
@@ -298,6 +302,7 @@ mpps = 300
 reputation = 1000
 price = 11500
 lead_hours = 48
+filter_gbps = 60
 rack_units = 1
 ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }, { count = 4, speed_mbps = 100000, port = "qsfp28" }]
 idle_w = 150
@@ -315,6 +320,7 @@ capacity_gbps = 20
 mpps = 8
 price = 620
 lead_hours = 12
+filter_gbps = 3
 rack_units = 1
 ports = [{ count = 8, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
 idle_w = 24
@@ -330,6 +336,7 @@ capacity_gbps = 60
 mpps = 22
 price = 1500
 lead_hours = 16
+filter_gbps = 10
 rack_units = 1
 ports = [{ count = 4, speed_mbps = 10000, port = "sfp_plus" }, { count = 1, speed_mbps = 25000, port = "sfp28" }]
 idle_w = 40
@@ -346,6 +353,7 @@ mpps = 110
 reputation = 1000
 price = 5200
 lead_hours = 32
+filter_gbps = 40
 rack_units = 1
 ports = [{ count = 2, speed_mbps = 25000, port = "sfp28" }, { count = 8, speed_mbps = 10000, port = "sfp_plus" }]
 idle_w = 90
@@ -362,6 +370,7 @@ mpps = 150
 reputation = 1000
 price = 7400
 lead_hours = 48
+filter_gbps = 50
 rack_units = 1
 ports = [{ count = 16, speed_mbps = 10000, port = "sfp_plus" }, { count = 4, speed_mbps = 25000, port = "sfp28" }]
 idle_w = 130
@@ -378,8 +387,58 @@ mpps = 450
 reputation = 2000
 price = 21000
 lead_hours = 72
+filter_gbps = 200
 rack_units = 2
 ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }, { count = 4, speed_mbps = 100000, port = "qsfp28" }]
 idle_w = 260
 max_w = 560
+inlets = 2
+
+# Firewalls. They go between a router and the switches, and filter attacks on
+# the clients behind them.
+
+[[switch]]
+id = "tern_fw1"
+name = "Tern Shield 1G"
+description = "A small firewall for a gigabit rack: eight gigabit ports, and it filters 4 Gb/s of attack."
+filter_gbps = 4
+capacity_gbps = 16
+mpps = 6
+price = 900
+lead_hours = 12
+rack_units = 1
+ports = [{ count = 8, speed_mbps = 1000, port = "rj45" }, { count = 2, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 30
+max_w = 60
+inlets = 1
+
+[[switch]]
+id = "wren_fw10"
+name = "Wren Guard 10G"
+description = "A firewall with eight SFP+ ports and two supplies. It filters 30 Gb/s of attack."
+filter_gbps = 30
+capacity_gbps = 160
+mpps = 60
+price = 4800
+lead_hours = 24
+rack_units = 1
+ports = [{ count = 8, speed_mbps = 10000, port = "sfp_plus" }]
+idle_w = 80
+max_w = 170
+inlets = 2
+
+[[switch]]
+id = "aurelian_fw100"
+name = "Aurelian Bastion 100"
+description = "A firewall for big sites: four QSFP28 and eight SFP28 ports, two supplies. It filters 300 Gb/s of attack."
+filter_gbps = 300
+capacity_gbps = 800
+mpps = 300
+reputation = 2000
+price = 26000
+lead_hours = 72
+rack_units = 2
+ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }, { count = 4, speed_mbps = 100000, port = "qsfp28" }]
+idle_w = 220
+max_w = 480
 inlets = 2

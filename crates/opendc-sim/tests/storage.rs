@@ -152,7 +152,9 @@ fn events(world: &World) -> Vec<Event> {
 
 #[test]
 fn a_spare_is_fitted_by_the_technician_and_the_array_rebuilt() {
-    let mut room = fragile(Some(RaidLevel::Raid1));
+    // Drives die often, but not so often that a second one dies while the
+    // first is rebuilt, which now strains the rest of the array.
+    let mut room = pooled(20_000, Complexity::Engineer, Some(RaidLevel::Raid1));
     let world = &mut room.world;
     for _ in 0..400 {
         if world.game().business().failed_drives().next().is_some() {
@@ -403,6 +405,101 @@ fn a_server_can_keep_backups_on_an_array_of_its_own_only_changed_while_empty() {
         }),
         E::ServerInUse
     );
+}
+
+/// Sells a small plan with the add-ons to clients of a pool of two servers,
+/// the second of which keeps backups. Gives the room, the client's number, and
+/// the two servers.
+fn selling_with(addon: &str) -> (Room, u32, u32, u32) {
+    let mut options = options("na");
+    options.failure_percent = 0;
+    let mut room = room_with(options);
+    let servers = room.servers.clone();
+    let world = &mut room.world;
+    world.apply(Command::CreatePool {
+        name: "Virtual".into(),
+        system: id("os/trestle"),
+    });
+    let pool = world.game().business().pools()[0].number;
+    for &gear in &servers[..2] {
+        world.apply(Command::AssignServer {
+            gear,
+            pool: Some(pool),
+        });
+    }
+    let solid: Vec<_> = match &world.game().plant().item(servers[1]).unwrap().kind {
+        Kind::Server { design, .. } => design
+            .parts()
+            .iter()
+            .filter(|f| drive_kind(&world.registry, &f.part).is_some_and(|k| k.0 == Media::Ssd))
+            .map(|f| f.slot)
+            .collect(),
+        _ => unreachable!(),
+    };
+    world.apply(Command::SetServerArrays {
+        gear: servers[1],
+        arrays: vec![ArraySetup {
+            raid: None,
+            hot_spare: false,
+            role: ArrayRole::Backup,
+            slots: vec![solid[1]],
+        }],
+    });
+    let mut terms = terms_from_template(&world.registry, &id("plan_template/vps_small")).unwrap();
+    terms.pool = Some(pool);
+    terms.limit = 30;
+    terms.addons = vec![PlanAddon {
+        addon: id(addon),
+        price: Money::from_cents(0),
+    }];
+    world.apply(Command::SavePlan {
+        number: None,
+        terms: Box::new(terms),
+        keep_old_prices: false,
+    });
+    for _ in 0..120 {
+        world.run(DAY);
+        let found =
+            world.game().business().clients().find(|c| {
+                c.state == opendc_sim::business::ClientState::Active && c.backup.is_some()
+            });
+        if let Some(client) = found {
+            let (number, host, copy) = (
+                client.number,
+                client.host.unwrap(),
+                client.backup.unwrap().0,
+            );
+            return (room, number, host, copy);
+        }
+    }
+    panic!("nobody took the add-on");
+}
+
+#[test]
+fn a_live_copy_takes_over_after_a_short_gap_and_loads_the_network() {
+    let down_after = |addon: &str| {
+        let (room, number, host, copy) = selling_with(addon);
+        assert!(
+            host != copy || addon == "addon/backups",
+            "the copy is on another server"
+        );
+        let registry = &room.world.registry;
+        let mut game = room.world.game().clone();
+        // Their own server goes dark for half a day.
+        for socket in 0..2 {
+            game.plant_mut()
+                .break_part(host, Some(opendc_sim::plant::Component::Psu(socket)));
+        }
+        for _ in 0..DAY / 2 {
+            game.step(registry);
+        }
+        let client = game.business().client(number).unwrap();
+        (client.down_minutes, client.month_down)
+    };
+    let (with_copy, _) = down_after("addon/replication");
+    let (plain, _) = down_after("addon/backups");
+    assert!(with_copy <= 30, "{with_copy} minutes down with a copy");
+    assert!(plain > 500, "{plain} minutes down without one");
 }
 
 #[test]
@@ -686,4 +783,162 @@ fn wear_gives_a_technician_warning_before_it_kills() {
         }
     }
     panic!("no drive gave a sign");
+}
+
+#[test]
+fn a_rebuild_shows_its_progress_strains_the_array_and_slows_clients() {
+    let mut room = pooled(20_000, Complexity::Engineer, Some(RaidLevel::Raid1));
+    let world = &mut room.world;
+    // Drives die often. Keep spares coming, and watch a rebuild.
+    let mut seen: Vec<u8> = Vec::new();
+    let mut hosted = false;
+    for _ in 0..90 * 24 * 6 {
+        let parts: Vec<_> = world
+            .game()
+            .business()
+            .failed_drives()
+            .filter(|(.., f)| !f.queued && !f.swapped)
+            .map(|(.., f)| f.part.clone())
+            .collect();
+        for part in parts {
+            if world.game().shop().orders().is_empty() {
+                world.apply_any(Command::OrderParts {
+                    part,
+                    length_m: 0,
+                    count: 1,
+                });
+            }
+        }
+        world.run(10);
+        let game = world.game();
+        let business = game.business();
+        let rebuilding: Vec<(u32, Slot)> = business
+            .failed_drives()
+            .filter(|(.., f)| f.swapped && f.rebuild.is_some_and(|m| m > 0))
+            .map(|(g, s, _)| (g, s))
+            .collect();
+        for (gear, slot) in rebuilding {
+            let registry = &world.registry;
+            let percent = business
+                .rebuild_percent(registry, game.plant(), gear, slot)
+                .expect("progress while rebuilding");
+            assert!(percent < 100);
+            seen.push(percent);
+            // The dead drive's own slot is not what is strained.
+            assert!(!business.rebuilding_beside(registry, game.plant(), gear, slot));
+            let others = game.plant().drives_in(registry, gear);
+            assert!(
+                others.iter().any(|&(s, _)| s != slot
+                    && business.rebuilding_beside(registry, game.plant(), gear, s))
+            );
+            for client in business.clients().filter(|c| c.host == Some(gear)) {
+                if client.state == opendc_sim::business::ClientState::Active {
+                    hosted = true;
+                }
+            }
+        }
+        if seen.len() > 20 && hosted {
+            break;
+        }
+    }
+    assert!(seen.len() > 3, "no rebuild was seen");
+    assert!(
+        seen.windows(2).any(|w| w[1] > w[0]),
+        "no progress: {seen:?}"
+    );
+    assert!(hosted, "no client was on a rebuilding server");
+}
+
+#[test]
+fn clients_on_a_rebuilding_server_are_slow_in_that_hour() {
+    let mut room = pooled(20_000, Complexity::Engineer, Some(RaidLevel::Raid1));
+    let world = &mut room.world;
+    let active =
+        |world: &World, gear: u32| {
+            world.game().business().clients().any(|c| {
+                c.host == Some(gear) && c.state == opendc_sim::business::ClientState::Active
+            })
+        };
+    for _ in 0..90 * 24 * 6 {
+        let parts: Vec<_> = world
+            .game()
+            .business()
+            .failed_drives()
+            .filter(|(.., f)| !f.queued && !f.swapped)
+            .map(|(.., f)| f.part.clone())
+            .collect();
+        for part in parts {
+            if world.game().shop().orders().is_empty() {
+                world.apply_any(Command::OrderParts {
+                    part,
+                    length_m: 0,
+                    count: 1,
+                });
+            }
+        }
+        world.run(10);
+        let found: Option<(u32, Slot)> = world
+            .game()
+            .business()
+            .failed_drives()
+            .filter(|(.., f)| f.swapped && f.rebuild.is_some_and(|m| m > 0))
+            .map(|(g, s, _)| (g, s))
+            .find(|&(g, _)| active(world, g));
+        let Some((gear, _slot)) = found else {
+            continue;
+        };
+        // The traffic of an hour is measured on the hour, and a rebuild
+        // in that hour slows the clients, even if it is over by then.
+        for _ in 0..60 {
+            world.run(1);
+            if world.game().tick().is_multiple_of(60) {
+                break;
+            }
+        }
+        let slow = world
+            .game()
+            .business()
+            .clients()
+            .any(|c| c.host == Some(gear) && c.slow_now);
+        assert!(slow, "clients were not slowed by the rebuild");
+        return;
+    }
+    panic!("no rebuild was seen");
+}
+
+#[test]
+fn some_drives_that_die_suddenly_warn_first_except_for_experts() {
+    // Nothing here is worn, so every warning is for a sudden death.
+    let first_signs = |level: Complexity| {
+        let room = pooled(u16::MAX, Complexity::Engineer, Some(RaidLevel::Raid1));
+        let registry = &room.world.registry;
+        let mut game = at_level(&room, level, 0);
+        let (mut warned, mut died) = (false, false);
+        for _ in 0..120 {
+            for _ in 0..DAY {
+                game.step(registry);
+            }
+            for (gear, _) in game.business().members() {
+                for (slot, _) in game.plant().drives_in(registry, gear) {
+                    let wear = game.plant().drive_wear(gear, slot);
+                    warned |= wear.failing() && wear.bad_sectors < 8;
+                }
+            }
+            died |= game
+                .business()
+                .news()
+                .any(|n| n.event == Event::DriveFailed);
+            if warned && level != Complexity::Expert {
+                break;
+            }
+        }
+        let mut news: Vec<Event> = game.business().news().map(|n| n.event).collect();
+        news.extend(died.then_some(Event::DriveFailed));
+        (warned, news)
+    };
+    let (warned, news) = first_signs(Complexity::Technician);
+    assert!(warned && news.contains(&Event::DriveFailing));
+    let (warned, news) = first_signs(Complexity::Expert);
+    assert!(!warned && !news.contains(&Event::DriveFailing));
+    assert!(news.contains(&Event::DriveFailed));
 }

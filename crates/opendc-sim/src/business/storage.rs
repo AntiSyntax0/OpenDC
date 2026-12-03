@@ -383,6 +383,97 @@ impl Business {
             .map(|(&(_, slot), fault)| (slot, fault))
     }
 
+    /// How far along the rebuild onto a drive is, in whole percent, while one
+    /// is under way. Worked out from the time left, so nothing is kept for it.
+    pub fn rebuild_percent(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        gear: u32,
+        slot: Slot,
+    ) -> Option<u8> {
+        let fault = self.failed.get(&(gear, slot))?;
+        let left = u64::from(fault.rebuild.filter(|&m| m > 0)?);
+        let hardware = self
+            .arrays(registry, plant, gear)
+            .iter()
+            .any(|g| g.hardware && g.drives.iter().any(|&(s, _)| s == slot));
+        let total = u64::from(rebuild_minutes(registry, &fault.part, hardware)).max(left);
+        u8::try_from((total - left) * 100 / total).ok()
+    }
+
+    /// Whether another drive of the same array is being rebuilt.
+    pub fn rebuilding_beside(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        gear: u32,
+        slot: Slot,
+    ) -> bool {
+        let rebuilding = |f: &DriveFault| f.rebuild.is_some_and(|m| m > 0);
+        if !self.faults_on(gear).any(|(_, f)| rebuilding(f)) {
+            return false;
+        }
+        let groups = self.arrays(registry, plant, gear);
+        let Some(group) = groups
+            .iter()
+            .find(|g| g.drives.iter().any(|&(s, _)| s == slot))
+        else {
+            return false;
+        };
+        self.faults_on(gear)
+            .any(|(s, f)| s != slot && rebuilding(f) && group.drives.iter().any(|&(d, _)| d == s))
+    }
+
+    /// Notes the servers whose arrays are being rebuilt, each minute. A
+    /// server that is slow for the whole of an hour's rebuild is slow for the
+    /// hour, and so is one that was rebuilding for only a part of it.
+    pub(super) fn note_rebuilds(&mut self, registry: &Registry, plant: &Plant) {
+        let mut seen: Vec<(u32, bool)> = Vec::new();
+        for (&(gear, slot), fault) in &self.failed {
+            if fault.stops_the_server() || !fault.rebuild.is_some_and(|m| m > 0) {
+                continue;
+            }
+            let hardware = self
+                .arrays(registry, plant, gear)
+                .iter()
+                .any(|g| g.hardware && g.drives.iter().any(|&(s, _)| s == slot));
+            seen.push((gear, hardware));
+        }
+        // A failing processor slows what runs on it, all through the hour.
+        for (gear, item) in plant.gear() {
+            if item.installed && item.health.errors & crate::plant::CPU_ERRORS != 0 {
+                seen.push((gear, false));
+            }
+        }
+        for (gear, hardware) in seen {
+            let all = self.rebuilt.entry(gear).or_insert(hardware);
+            *all &= hardware;
+        }
+    }
+
+    /// Slows the clients of the servers that were rebuilding in the hour that
+    /// ends: every hour with software RAID, every other hour with a
+    /// controller card.
+    pub(super) fn slow_by_rebuilds(&mut self, hour: u32) {
+        let rebuilt = std::mem::take(&mut self.rebuilt);
+        let hosts: BTreeSet<u32> = rebuilt
+            .into_iter()
+            .filter(|&(_, hardware)| !hardware || hour.is_multiple_of(2))
+            .map(|(gear, _)| gear)
+            .collect();
+        if hosts.is_empty() {
+            return;
+        }
+        for client in self.clients.values_mut() {
+            if client.state == super::ClientState::Active
+                && client.host.is_some_and(|h| hosts.contains(&h))
+            {
+                client.slow_now = true;
+            }
+        }
+    }
+
     /// Every dead drive.
     pub fn failed_drives(&self) -> impl Iterator<Item = (u32, Slot, &DriveFault)> {
         self.failed.iter().map(|(&(g, s), f)| (g, s, f))

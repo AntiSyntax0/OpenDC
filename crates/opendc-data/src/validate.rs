@@ -544,6 +544,7 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         }
         check.require(s.capacity_gbps != Some(0), "'capacity_gbps' is zero");
         check.require(s.mpps != Some(0), "'mpps' is zero");
+        check.require(s.filter_gbps != Some(0), "'filter_gbps' is zero");
     });
     for (id, value) in &registry.net_os {
         let mut check = Checker {
@@ -561,6 +562,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         check.require(
             (1..=400).contains(&os.forwarding_percent),
             "'forwarding_percent' must be 1 to 400",
+        );
+        check.require(
+            (1..=1000).contains(&os.weakness_percent),
+            "'weakness_percent' must be 1 to 1000",
         );
     }
 

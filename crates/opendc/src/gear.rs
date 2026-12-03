@@ -152,6 +152,10 @@ fn task_label(strings: &Strings, game: &GameState, task: Task) -> Option<String>
             let key = match part {
                 Component::Psu(_) => "ui.tech.supply",
                 Component::Fan => "ui.tech.fan",
+                Component::Dust => "ui.tech.dust",
+                Component::Memory => "ui.tech.memory",
+                Component::Cpu => "ui.tech.cpu",
+                Component::Sag => "ui.tech.sag",
             };
             strings.with(key, &label_of(strings, game, gear))
         }

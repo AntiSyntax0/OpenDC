@@ -5,7 +5,9 @@ mod common;
 
 use common::*;
 use opendc_sim::business::{Event, Lost};
-use opendc_sim::plant::{Component, End, LinkSpec, Task, management_port};
+use opendc_sim::plant::{
+    Component, DUST_LIMIT, End, LinkSpec, MEMORY_ERRORS, SAG_ERRORS, Task, management_port,
+};
 use opendc_sim::{Command, Complexity, GameState, NewGame};
 
 /// The shared room with servers whose boards have a controller on a port of
@@ -195,9 +197,10 @@ fn a_controller_gives_notice_before_a_part_dies() {
     let failing = health(&room.world).failing.unwrap();
     assert!(failing.days_left >= 3);
     assert!(!health(&room.world).dead(failing.part));
-    let event = match failing.part {
-        Component::Psu(_) => Event::SupplyFailing,
-        Component::Fan => Event::FanFailing,
+    let event = if matches!(failing.part, Component::Psu(_)) {
+        Event::SupplyFailing
+    } else {
+        Event::FanFailing
     };
     assert!(told(&room.world, server, event));
     // A fan comes out of the technician's box, so it is changed in time.
@@ -343,4 +346,63 @@ fn console_work_is_done_from_the_desk_only_through_a_controller() {
         assert!(until(&mut room.world, 120, |w| console(w).is_some()));
         assert_eq!(console(&room.world), Some(!cabled), "cabled: {cabled}");
     }
+}
+
+#[test]
+fn dust_builds_up_and_is_cleaned_out_by_the_technician() {
+    let mut room = managed_room(unlucky());
+    let server = room.servers[0];
+    cable_controller(&mut room, server, 5);
+    let dust = move |w: &World| w.game().plant().item(server).unwrap().health.dust;
+    let before = dust(&room.world);
+    assert!(until(&mut room.world, 90, |w| dust(w) >= DUST_LIMIT));
+    assert!(dust(&room.world) > before);
+    assert!(told(&room.world, server, Event::Dusty));
+    let wanting = |w: &World| {
+        w.game()
+            .plant()
+            .item(server)
+            .unwrap()
+            .health
+            .wanting()
+            .any(|p| p == Component::Dust)
+    };
+    assert!(wanting(&room.world));
+    // The technician comes and cleans it out, which costs nothing but time.
+    assert!(until(&mut room.world, 5, |w| dust(w) < DUST_LIMIT / 2));
+    assert!(!wanting(&room.world) || dust(&room.world) >= DUST_LIMIT);
+}
+
+/// Errors that start in a server with a controller on the network are known at
+/// once, and the technician changes the part, which is paid for.
+fn errors_are_changed(bit: u8, part: Component) {
+    let mut room = managed_room(unlucky());
+    let server = room.servers[0];
+    cable_controller(&mut room, server, 5);
+    pooled(&mut room, server);
+    let managed = |w: &World| w.game().plant().item(server).unwrap().health.managed;
+    assert!(until(&mut room.world, 5, managed));
+    let mut game = room.world.game().clone();
+    game.plant_mut().give_errors(server, bit);
+    assert!(game.plant().item(server).unwrap().health.known_dead(part));
+    let cash = game.company().cash;
+    let registry = &room.world.registry;
+    for _ in 0..10 * DAY {
+        game.step(registry);
+        if game.plant().item(server).unwrap().health.errors & bit == 0 {
+            break;
+        }
+    }
+    assert_eq!(game.plant().item(server).unwrap().health.errors & bit, 0);
+    assert!(game.company().cash < cash);
+}
+
+#[test]
+fn memory_errors_are_found_and_the_memory_is_changed() {
+    errors_are_changed(MEMORY_ERRORS, Component::Memory);
+}
+
+#[test]
+fn a_sagging_supply_is_found_and_changed() {
+    errors_are_changed(SAG_ERRORS, Component::Sag);
 }

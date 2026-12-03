@@ -800,7 +800,7 @@ fn server_disks(
         column.text(pass, &text, theme::WARNING);
     }
     let mut offered = Vec::new();
-    for (_, fault) in business.faults_on(server) {
+    for (slot, fault) in business.faults_on(server) {
         column.gap();
         let drive = name_of(world.registry, &fault.part);
         let text = strings.with("ui.business.drive_dead", drive);
@@ -808,10 +808,15 @@ fn server_disks(
         let state = if fault.queued {
             strings.get("ui.business.drive.queued")
         } else if let Some(left) = fault.rebuild.filter(|&m| m > 0) {
-            strings.with(
-                "ui.business.drive.rebuilding",
-                &duration(strings, left.into()),
-            )
+            let to_go = duration(strings, left.into());
+            match business.rebuild_percent(world.registry, world.game.plant(), server, slot) {
+                Some(done) => fill(
+                    strings,
+                    "ui.business.drive.rebuilding_percent",
+                    &[&done.to_string(), &to_go],
+                ),
+                None => strings.with("ui.business.drive.rebuilding", &to_go),
+            }
         } else if fault.swapped {
             continue;
         } else if fault.covered {
@@ -820,6 +825,10 @@ fn server_disks(
             strings.get("ui.business.drive.waiting")
         };
         column.text(pass, &state, theme::TEXT);
+        if fault.rebuild.is_some_and(|m| m > 0) && !fault.stops_the_server() {
+            let text = strings.get("ui.business.drive.rebuild_cost");
+            column.text(pass, &text, theme::WARNING);
+        }
         if !fault.queued && !fault.swapped && !offered.contains(&fault.part) {
             offered.push(fault.part.clone());
         }
@@ -886,6 +895,8 @@ pub fn offline_reason(
         Fault::Settling => "settling",
         Fault::WrongVlan => "wrong_vlan",
         Fault::VlanBlocked => "vlan_blocked",
+        Fault::NoAddress => "no_address",
+        Fault::AddressClash => "address_clash",
         Fault::TakingOver => "taking_over",
         Fault::NotPaired => "not_paired",
     };

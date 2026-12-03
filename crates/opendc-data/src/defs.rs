@@ -483,6 +483,10 @@ spec! {
         pub restart_minutes: u8,
         /// Packets it forwards, in percent of what the maker's system does.
         pub forwarding_percent: u16,
+        /// How often it is found to have a hole, in percent of the maker's
+        /// own system.
+        #[serde(default = "usual_weakness")]
+        pub weakness_percent: u16,
         /// Whether a modular switch running it can work as one of a pair.
         #[serde(default)]
         pub pairing: bool,
@@ -491,6 +495,13 @@ spec! {
         #[serde(default = "usual_takeover")]
         pub takeover_minutes: u8,
     }
+}
+
+/// How often the maker's own system is found to have a hole, to compare with.
+pub const MAKERS_WEAKNESS_PERCENT: u16 = 100;
+
+fn usual_weakness() -> u16 {
+    MAKERS_WEAKNESS_PERCENT
 }
 
 /// How long a maker's own system takes to take over from a failed router.
@@ -536,6 +547,10 @@ spec! {
         /// The most packets it can forward, in millions a second.
         #[serde(default)]
         pub mpps: Option<u32>,
+        /// What it can filter out of an attack on a client behind it, in
+        /// Gb/s. A router has a little; a firewall made for it has much more.
+        #[serde(default)]
+        pub filter_gbps: Option<u32>,
         pub rack_units: u8,
         pub ports: Vec<NetPorts>,
         pub idle_w: u16,
@@ -1366,6 +1381,11 @@ spec! {
         /// disk.
         #[serde(default)]
         pub backup_percent: u16,
+        /// Whether the copy of their data is kept live, so that when their
+        /// server stops, the server that holds the copy takes over after a
+        /// short gap. It needs `backup_percent`, for the room the copy takes.
+        #[serde(default)]
+        pub replica: bool,
         /// How many tickets a client who takes it opens, in percent of usual.
         #[serde(default = "hundred")]
         pub ticket_percent: u16,

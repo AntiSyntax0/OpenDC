@@ -13,7 +13,7 @@ use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
     CableChange, Every, Job, LinkSpec, Look, MAX_GEAR, MoveReport, NetBuild, NetDesign, Place,
-    Placement, Plant, RoomClimate, RunMode, SaleItem, Stock, Trunk, VlanPurpose, beyond,
+    Placement, Plant, RoomClimate, RunMode, SaleItem, Stock, Subnet, Trunk, VlanPurpose, beyond,
 };
 use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, SaleLine, Shop};
@@ -460,6 +460,27 @@ pub enum Command {
         client: u32,
         vlan: Option<u16>,
     },
+    /// Gives a VLAN a block of addresses, or none to have them given out of
+    /// sight.
+    SetVlanRange {
+        vlan: u16,
+        range: Option<Subnet>,
+    },
+    /// Switches on, or off, the filtering of attacks on a client, for a fee.
+    SetFiltered {
+        client: u32,
+        on: bool,
+    },
+    /// Cuts a client's address off the internet while it is attacked.
+    SetNullRoute {
+        client: u32,
+        on: bool,
+    },
+    /// Closes the holes found in a switch's or router's software, which
+    /// restarts it.
+    PatchDevice {
+        gear: u32,
+    },
     /// When the nightly backup jobs start, at the expert level of the network.
     SetBackupHour {
         hour: u8,
@@ -571,6 +592,8 @@ pub enum CommandError {
     NotATrunk,
     /// Only clients with machines of their own can be kept apart.
     NotKeptApart,
+    BadRange,
+    NotUnderAttack,
     /// A group takes two to eight cables.
     GroupSize,
     /// A group's cables all join the same two devices, at one speed.
@@ -755,6 +778,8 @@ impl CommandError {
             Self::VlanInUse => "error.vlan_in_use",
             Self::NotATrunk => "error.not_a_trunk",
             Self::NotKeptApart => "error.not_kept_apart",
+            Self::BadRange => "error.bad_range",
+            Self::NotUnderAttack => "error.not_under_attack",
             Self::GroupSize => "error.group_size",
             Self::GroupApart => "error.group_apart",
             Self::AlreadyGrouped => "error.already_grouped",
@@ -1428,6 +1453,7 @@ impl GameState {
             | Command::DeleteVlan { .. }
             | Command::SetPortVlan { .. }
             | Command::SetTrunk { .. }
+            | Command::SetVlanRange { .. }
             | Command::UnpairDevice { .. }
             | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
@@ -1458,7 +1484,10 @@ impl GameState {
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. }
             | Command::SetBackupHour { .. }
-            | Command::SetClientVlan { .. } => unreachable!("handled by the business"),
+            | Command::SetClientVlan { .. }
+            | Command::SetFiltered { .. }
+            | Command::SetNullRoute { .. }
+            | Command::PatchDevice { .. } => unreachable!("handled by the business"),
             Command::Sell { .. } => unreachable!("handled above"),
             Command::SetComplexity { .. }
             | Command::SetLevel { .. }
@@ -1550,6 +1579,9 @@ impl GameState {
                 | Command::SetAutomation { .. }
                 | Command::SetBackupHour { .. }
                 | Command::SetClientVlan { .. }
+                | Command::SetFiltered { .. }
+                | Command::SetNullRoute { .. }
+                | Command::PatchDevice { .. }
                 | Command::SetColoRack { .. }
                 | Command::AnswerTicket { .. }
                 | Command::SetDeskByHand { .. }
@@ -1645,6 +1677,9 @@ impl GameState {
             &Command::SetClientVlan { client, vlan } => {
                 business.set_client_vlan(ground.plant, client, vlan)?;
             }
+            &Command::SetFiltered { client, on } => business.set_filtered(client, on)?,
+            &Command::SetNullRoute { client, on } => business.set_null_route(client, on)?,
+            &Command::PatchDevice { gear } => business.patch_device(&mut ground, gear)?,
             _ => unreachable!("matched above"),
         }
         Ok(Some(Work {
@@ -1895,6 +1930,7 @@ impl GameState {
             | Command::DeleteVlan { .. }
             | Command::SetPortVlan { .. }
             | Command::SetTrunk { .. }
+            | Command::SetVlanRange { .. }
             | Command::UnpairDevice { .. }
             | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
@@ -1948,6 +1984,7 @@ impl GameState {
                 plant.set_port_vlan(registry, gear, port, vlan)?;
             }
             Command::SetTrunk { link, trunk } => plant.set_trunk(*link, trunk.clone())?,
+            &Command::SetVlanRange { vlan, range } => plant.set_range(vlan, range)?,
             &Command::UnpairDevice { gear } => plant.unpair_device(gear)?,
             &Command::SetSpanningTree { gear, on } => {
                 plant.set_spanning_tree(registry, gear, on)?

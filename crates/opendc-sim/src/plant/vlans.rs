@@ -64,6 +64,10 @@ pub enum VlanFault {
     Wrong { has: u16, wants: u16 },
     /// A trunk on the way does not carry its VLAN.
     Blocked { cable: u32, vlan: u16 },
+    /// Its VLAN's block of addresses is used up.
+    NoAddress { vlan: u16, room: u32 },
+    /// Its VLAN's block of addresses overlaps another's.
+    Conflict { vlan: u16, with: u16 },
 }
 
 impl Plant {
@@ -322,6 +326,7 @@ impl Plant {
             network.toward.remove(&gear);
             network.managed.remove(&gear);
         }
+        self.apply_ranges(network);
         // Who shares a VLAN with someone else's machines.
         let mut by_vlan: BTreeMap<u16, Vec<u32>> = BTreeMap::new();
         for (&gear, &vlan) in &network.vlan_of {

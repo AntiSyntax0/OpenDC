@@ -14,6 +14,10 @@ use crate::{CommandError as E, Money};
 /// Satisfaction runs from nothing to this.
 const CONTENT: u16 = 1000;
 const FIRST_SATISFACTION: u16 = 750;
+/// How long the copy of a client's data takes to take over from a server that
+/// has stopped, in minutes.
+pub const FAILOVER_MINUTES: u16 = 10;
+
 /// Days a month of a term counts as.
 pub(super) const DAYS_PER_MONTH: u32 = 30;
 /// Days an order waits for approval.
@@ -125,6 +129,10 @@ pub struct Client {
     pub slow_hours: u8,
     /// Whether they have been slow in the hour being measured.
     pub slow_now: bool,
+    /// Minutes in a row the client has been without their own server, for
+    /// telling when a copy has taken over.
+    #[serde(default)]
+    pub gap_minutes: u16,
     pub month_traffic_mb: u64,
     /// Burstable plans: how many hours of this month have been measured, and
     /// the busiest of them in kilobits a second, busiest first.
@@ -438,6 +446,7 @@ impl Business {
             month_down: 0,
             slow_hours: 0,
             slow_now: false,
+            gap_minutes: 0,
             month_traffic_mb: 0,
             samples: 0,
             peaks: Vec::new(),
@@ -561,6 +570,7 @@ impl Business {
         let step = super::SAMPLE_MINUTES as u16;
         let mut ready = Vec::new();
         let broken = self.out_of_service();
+        let reach = self.reach(ground.plant, ground.registry, network);
         for client in self.clients.values_mut() {
             if client.state == ClientState::Requested {
                 continue;
@@ -592,6 +602,21 @@ impl Business {
                 }
                 ClientState::Active => {
                     self.usage.service_minutes += u64::from(step);
+                    // With a live copy, a stopped server is covered by the
+                    // copy's after a short gap.
+                    let copy = client.backup.is_some_and(|(server, ..)| {
+                        network.online.contains_key(&server) && !broken.contains(&server)
+                    }) && client
+                        .addons
+                        .iter()
+                        .any(|a| ground.registry.addon.get(a).is_some_and(|a| a.spec.replica));
+                    client.gap_minutes = if up {
+                        0
+                    } else {
+                        client.gap_minutes.saturating_add(step)
+                    };
+                    let covered = copy && client.gap_minutes > FAILOVER_MINUTES;
+                    let up = up || covered;
                     // A machine slowed by heat gives half the service.
                     let slowed = client.host.is_some_and(|host| {
                         ground
@@ -600,7 +625,13 @@ impl Business {
                             .is_some_and(|g| g.climate.stage == crate::plant::HeatStage::Throttled)
                     });
                     let sample = ground.now / u64::from(super::SAMPLE_MINUTES);
-                    if !up || client.unpatched > 0 || (slowed && sample.is_multiple_of(2)) {
+                    let flooded = reach.down == Some(client.number)
+                        || (reach.slows_all && sample.is_multiple_of(2));
+                    if !up
+                        || flooded
+                        || client.unpatched > 0
+                        || (slowed && sample.is_multiple_of(2))
+                    {
                         self.usage.down_minutes += u64::from(step);
                         client.down_minutes = (client.down_minutes + step).min(24 * 60);
                     }

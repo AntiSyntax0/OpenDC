@@ -8,7 +8,10 @@ use opendc_data::Id;
 
 use super::{Business, Event, Ground};
 use crate::Money;
-use crate::plant::{Component, FAN_PRICE, Failing, Kind, PowerFlow, Stock, psus_of};
+use crate::plant::{
+    CPU_ERRORS, CPU_PRICE, Component, DUST_LIMIT, DUST_MOST, FAN_PRICE, Failing, Kind,
+    MEMORY_ERRORS, MEMORY_PRICE, PowerFlow, SAG_ERRORS, SAG_PRICE, Stock, psus_of,
+};
 
 /// The chance that a running server hangs in a day, out of [`CHANCES`].
 const HANG_A_DAY: u32 = 300;
@@ -16,6 +19,17 @@ const HANG_A_DAY: u32 = 300;
 const PSU_A_DAY: u32 = 14;
 const FAN_A_DAY: u32 = 16;
 const CHANCES: u32 = 100_000;
+/// The same for a server starting to give memory errors, and for a processor
+/// to.
+const MEMORY_A_DAY: u32 = 3;
+const CPU_A_DAY: u32 = 2;
+/// And for a power supply to start to sag, which trips its server.
+const SAG_A_DAY: u32 = 2;
+/// How many times as likely a server with errors is to hang: memory errors
+/// crash it, and a failing processor does now and then.
+const MEMORY_CRASH_TIMES: u32 = 12;
+const CPU_CRASH_TIMES: u32 = 4;
+const SAG_TRIP_TIMES: u32 = 8;
 /// How long a part that has given notice has: the least, and how many days
 /// above it.
 const NOTICE: (u32, u32) = (4, 8);
@@ -84,9 +98,20 @@ impl Business {
             .filter(|&g| power.running(g))
             .collect();
         for gear in running {
-            if ground.plant.item(gear).is_none_or(|g| g.health.hung)
-                || ground.rng.below(CHANCES * 24) >= chance
-            {
+            let Some(item) = ground.plant.item(gear) else {
+                continue;
+            };
+            let mut times = 1;
+            if item.health.errors & MEMORY_ERRORS != 0 {
+                times = times.max(MEMORY_CRASH_TIMES);
+            }
+            if item.health.errors & CPU_ERRORS != 0 {
+                times = times.max(CPU_CRASH_TIMES);
+            }
+            if item.health.errors & SAG_ERRORS != 0 {
+                times = times.max(SAG_TRIP_TIMES);
+            }
+            if item.health.hung || ground.rng.below(CHANCES * 24) >= chance * times {
                 continue;
             }
             let server = name_of(ground, gear);
@@ -98,8 +123,11 @@ impl Business {
                 self.tell(ground.date, &server, "", Event::RemoteRestart);
             } else {
                 health.hung = true;
+                // A crash is when the errors are noticed.
+                let found = std::mem::take(&mut health.unseen_errors);
                 ground.plant.add_restart_work(gear);
                 self.tell(ground.date, &server, "", Event::ServerHung);
+                self.tell_errors(ground, gear, found);
             }
         }
     }
@@ -114,6 +142,7 @@ impl Business {
             // Heat and bad air are as hard on these as on drives.
             let heat = item.climate.stress_percent() as u32;
             let health = item.health;
+            self.age_inside(ground, gear, heat);
             if let Some(failing) = health.failing {
                 let left = failing.days_left.saturating_sub(1);
                 if left == 0 {
@@ -144,9 +173,10 @@ impl Business {
                             days_left: notice as u8,
                         });
                     }
-                    let event = match part {
-                        Component::Psu(_) => Event::SupplyFailing,
-                        Component::Fan => Event::FanFailing,
+                    let event = if matches!(part, Component::Psu(_)) {
+                        Event::SupplyFailing
+                    } else {
+                        Event::FanFailing
                     };
                     let server = name_of(ground, gear);
                     self.tell(ground.date, &server, &what, event);
@@ -155,6 +185,63 @@ impl Business {
                 }
                 // One thing at a time.
                 break;
+            }
+        }
+    }
+
+    /// A day of dust gathering in a server, and of memory and processors
+    /// starting to give errors.
+    fn age_inside(&mut self, ground: &mut Ground<'_>, gear: u32, heat: u32) {
+        if self.failure_percent == 0 {
+            return;
+        }
+        let Some(item) = ground.plant.item(gear) else {
+            return;
+        };
+        let (health, hot) = (item.health, item.climate.hot_today > 0);
+        // A day's dust, more where it runs hot and the fans work hard.
+        let before = health.dust;
+        let dust = before.saturating_add(1 + u8::from(hot)).min(DUST_MOST);
+        let mut started = 0;
+        for (bit, rate) in [
+            (MEMORY_ERRORS, MEMORY_A_DAY),
+            (CPU_ERRORS, CPU_A_DAY),
+            (SAG_ERRORS, SAG_A_DAY),
+        ] {
+            let chance = rate * u32::from(self.failure_percent) * heat / 100 / 100;
+            if health.errors & bit == 0 && chance > 0 && ground.rng.below(CHANCES) < chance {
+                started |= bit;
+            }
+        }
+        let managed = health.managed;
+        if let Some(health) = ground.plant.health_mut(gear) {
+            health.dust = dust;
+            health.errors |= started;
+            // A management controller reads them out; otherwise they wait to
+            // be noticed.
+            if !managed {
+                health.unseen_errors |= started;
+            }
+        }
+        let server = name_of(ground, gear);
+        if before < DUST_LIMIT && dust >= DUST_LIMIT {
+            self.tell(ground.date, &server, "", Event::Dusty);
+        }
+        if managed {
+            self.tell_errors(ground, gear, started);
+        }
+    }
+
+    /// Says what has been found to give errors.
+    fn tell_errors(&mut self, ground: &Ground<'_>, gear: u32, found: u8) {
+        let server = name_of(ground, gear);
+        for (bit, event) in [
+            (MEMORY_ERRORS, Event::MemoryErrors),
+            (CPU_ERRORS, Event::CpuErrors),
+            (SAG_ERRORS, Event::SupplySags),
+        ] {
+            if found & bit != 0 {
+                self.tell(ground.date, &server, "", event);
             }
         }
     }
@@ -182,9 +269,10 @@ impl Business {
     }
 
     fn tell_dead(&mut self, ground: &mut Ground<'_>, gear: u32, part: Component) {
-        let event = match part {
-            Component::Psu(_) => Event::SupplyFailed,
-            Component::Fan => Event::FanFailed,
+        let event = if matches!(part, Component::Psu(_)) {
+            Event::SupplyFailed
+        } else {
+            Event::FanFailed
         };
         let (server, what) = (name_of(ground, gear), part_name(ground, gear, part));
         self.tell(ground.date, &server, &what, event);
@@ -196,6 +284,7 @@ impl Business {
             return;
         }
         let mut found = Vec::new();
+        let mut revealed = Vec::new();
         for gear in servers(ground) {
             let Some(health) = ground.plant.health_mut(gear) else {
                 continue;
@@ -206,9 +295,16 @@ impl Business {
                 found.push((gear, Component::Fan));
             }
             (health.unseen_psus, health.unseen_fan) = (0, false);
+            let errors = std::mem::take(&mut health.unseen_errors);
+            if errors != 0 {
+                revealed.push((gear, errors));
+            }
         }
         for (gear, part) in found {
             self.tell_dead(ground, gear, part);
+        }
+        for (gear, errors) in revealed {
+            self.tell_errors(ground, gear, errors);
         }
     }
 
@@ -285,11 +381,19 @@ impl Business {
             Component::Psu(socket) => {
                 self.supplies_out.remove(&(gear, socket));
             }
-            Component::Fan => {
-                let cost = Money::from_cents(FAN_PRICE * 100);
+            Component::Fan | Component::Memory | Component::Cpu | Component::Sag => {
+                let price = match part {
+                    Component::Memory => MEMORY_PRICE,
+                    Component::Cpu => CPU_PRICE,
+                    Component::Sag => SAG_PRICE,
+                    _ => FAN_PRICE,
+                };
+                let cost = Money::from_cents(price * 100);
                 ground.company.cash = ground.company.cash.minus(cost);
                 self.record_upkeep(cost);
             }
+            // Cleaning out dust costs only the time.
+            Component::Dust => {}
         }
         let what = part_name(ground, gear, part);
         if let Some(health) = ground.plant.health_mut(gear) {

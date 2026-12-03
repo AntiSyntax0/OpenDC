@@ -139,6 +139,36 @@ management VLAN. At Expert you can limit what a trunk between switches carries.
 At Technician it is all done for you. Raising the level gives your existing
 clients VLANs of their own, and nothing goes off.
 
+**Security** *(new in 0.5.0 test builds)*: attacks flood one of your clients, more
+often and harder as your reputation grows. Routers and firewalls on a client's
+way filter some of it. At the Engineer and Expert Network levels you can pay
+a daily fee to have attacks on a client filtered, as long as the filtering on
+their way is as big as the flood, or cut their address off the internet for the
+attack, which spares everyone else. Without either, the client is off and every
+client is slowed. Holes are found in the software of switches and routers: patch
+them within a week, which restarts the device, or have a router or firewall in
+front. A client's machines may also send abuse, which a router or firewall
+blocks; otherwise it costs standing until they are cut off. VLANs can be given
+blocks of addresses, and a machine beyond the addresses of its VLAN is off.
+At Technician all of this is handled for you, except that attacks that outgrow
+your filtering still take the client off.
+
+**Servers that wear** *(new in 0.5.0 test builds)*: dust builds up inside servers
+and makes them run warmer until the technician cleans it out. Memory and
+processors can start to give errors: a server with bad memory crashes now and
+then, one with a bad processor crashes less and runs slow, and a power supply that
+sags trips its server now and then. All stay that way until the part is changed. A management controller tells you at once;
+without one it is found when the server crashes or on the morning round. A drive
+that would have died suddenly sometimes warns first, more often at the
+Technician level and never at Expert. While an array rebuilds, you see how far
+it has got, clients on that server are slow, and the other drives in it are
+three times as likely to fail.
+
+**Live replication** *(new in 0.5.0 test builds)*: the replication add-on keeps
+a live copy of a client's disk on a second server, which the plan has to have room
+for. If the client's own server stops, the copy takes over after ten minutes, and
+the copy's stream loads the network between the two servers.
+
 **Modular core switches and routers** *(new in 0.5.0 test builds)*: press
 **Network builder** in the Servers window. Pick a chassis, then fill it with
 supervisors, fabric modules, line cards, power supplies and fan trays. The

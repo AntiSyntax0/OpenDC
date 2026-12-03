@@ -16,6 +16,23 @@ use crate::campus::Campus;
 pub(super) const DEAD_FAN_HEAT: i32 = 12_000;
 /// What a fan out of the technician's box costs, in whole units of money.
 pub const FAN_PRICE: i64 = 35;
+/// The same for a set of memory modules and for a processor.
+pub const MEMORY_PRICE: i64 = 80;
+pub const CPU_PRICE: i64 = 240;
+/// A power supply that has started to sag is changed for one of this price.
+pub const SAG_PRICE: i64 = 90;
+/// Dust in a server, up to this much, in points. From the limit the technician
+/// cleans it out.
+pub const DUST_MOST: u8 = 100;
+pub const DUST_LIMIT: u8 = 60;
+/// How much warmer than its intake a server runs for each point of dust, in
+/// thousandths of a degree.
+pub(super) const DUST_HEAT: i32 = 50;
+/// The bits of [`Health::errors`].
+pub const MEMORY_ERRORS: u8 = 1;
+pub const CPU_ERRORS: u8 = 2;
+/// A power supply that sags and trips the server now and then.
+pub const SAG_ERRORS: u8 = 4;
 
 /// A part of a server that can be changed for another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -24,6 +41,14 @@ pub enum Component {
     Psu(u8),
     /// A case fan.
     Fan,
+    /// Dust that is cleaned out.
+    Dust,
+    /// Memory that gives errors.
+    Memory,
+    /// A processor that gives errors.
+    Cpu,
+    /// A power supply that sags, so the server trips off now and then.
+    Sag,
 }
 
 /// A part on its way out.
@@ -48,6 +73,16 @@ pub struct Health {
     pub unseen_fan: bool,
     /// A part that its management controller says will not last.
     pub failing: Option<Failing>,
+    /// How dusty it is inside, up to [`DUST_MOST`].
+    #[serde(default)]
+    pub dust: u8,
+    /// Memory and a processor that give errors: [`MEMORY_ERRORS`] and
+    /// [`CPU_ERRORS`]. They make it crash or slow until they are changed.
+    #[serde(default)]
+    pub errors: u8,
+    /// Those of them that nobody has noticed yet.
+    #[serde(default)]
+    pub unseen_errors: u8,
 }
 
 impl Health {
@@ -59,6 +94,10 @@ impl Health {
         match part {
             Component::Psu(socket) => self.psu_dead(socket),
             Component::Fan => self.dead_fan,
+            Component::Dust => false,
+            Component::Memory => self.errors & MEMORY_ERRORS != 0,
+            Component::Cpu => self.errors & CPU_ERRORS != 0,
+            Component::Sag => self.errors & SAG_ERRORS != 0,
         }
     }
 
@@ -69,6 +108,11 @@ impl Health {
                 self.psu_dead(socket) && self.unseen_psus & (1 << socket) == 0
             }
             Component::Fan => self.dead_fan && !self.unseen_fan,
+            // Dust is seen by whoever walks past.
+            Component::Dust => self.dust >= DUST_LIMIT,
+            Component::Memory => self.errors & !self.unseen_errors & MEMORY_ERRORS != 0,
+            Component::Cpu => self.errors & !self.unseen_errors & CPU_ERRORS != 0,
+            Component::Sag => self.errors & !self.unseen_errors & SAG_ERRORS != 0,
         }
     }
 
@@ -77,7 +121,13 @@ impl Health {
         let health = *self;
         (0..8)
             .map(Component::Psu)
-            .chain([Component::Fan])
+            .chain([
+                Component::Fan,
+                Component::Dust,
+                Component::Memory,
+                Component::Cpu,
+                Component::Sag,
+            ])
             .filter(move |&part| {
                 health.known_dead(part) || health.failing.is_some_and(|f| f.part == part)
             })
@@ -93,6 +143,18 @@ impl Health {
             }
             Component::Psu(_) => {}
             Component::Fan => (self.dead_fan, self.unseen_fan) = (true, !seen),
+            Component::Dust => self.dust = DUST_MOST,
+            Component::Memory | Component::Cpu | Component::Sag => {
+                let bit = match part {
+                    Component::Memory => MEMORY_ERRORS,
+                    Component::Cpu => CPU_ERRORS,
+                    _ => SAG_ERRORS,
+                };
+                self.errors |= bit;
+                if !seen {
+                    self.unseen_errors |= bit;
+                }
+            }
         }
         if self.failing.is_some_and(|f| f.part == part) {
             self.failing = None;
@@ -107,6 +169,16 @@ impl Health {
             }
             Component::Psu(_) => {}
             Component::Fan => (self.dead_fan, self.unseen_fan) = (false, false),
+            Component::Dust => self.dust = 0,
+            Component::Memory | Component::Cpu | Component::Sag => {
+                let bit = match part {
+                    Component::Memory => MEMORY_ERRORS,
+                    Component::Cpu => CPU_ERRORS,
+                    _ => SAG_ERRORS,
+                };
+                self.errors &= !bit;
+                self.unseen_errors &= !bit;
+            }
         }
         if self.failing.is_some_and(|f| f.part == part) {
             self.failing = None;
@@ -188,6 +260,10 @@ impl Plant {
                 chassis.hot_swap_psus && psus_of(registry, &item.kind).len() > 1
             }
             Some(Component::Fan) => chassis.hot_swap_fans,
+            // Dust is blown out with the server running; the rest means
+            // opening it up.
+            Some(Component::Dust) => true,
+            Some(Component::Memory | Component::Cpu | Component::Sag) => false,
         }
     }
 
@@ -209,6 +285,17 @@ impl Plant {
             match part {
                 None => health.hung = true,
                 Some(part) => health.kill(part, true),
+            }
+        }
+    }
+
+    /// For tests: gives a server memory, processor or supply errors.
+    #[doc(hidden)]
+    pub fn give_errors(&mut self, gear: u32, bits: u8) {
+        if let Some(health) = self.health_mut(gear) {
+            health.errors |= bits;
+            if !health.managed {
+                health.unseen_errors |= bits;
             }
         }
     }

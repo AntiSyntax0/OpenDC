@@ -317,6 +317,7 @@ fee_cents = 0
 restart_minutes = 8
 takeover_minutes = 4
 forwarding_percent = 85
+weakness_percent = 160
 
 [[net_os]]
 id = "meridian"
@@ -328,6 +329,7 @@ restart_minutes = 6
 takeover_minutes = 2
 pairing = true
 forwarding_percent = 115
+weakness_percent = 70
 
 [[net_os]]
 id = "meridian_carrier"
@@ -339,3 +341,4 @@ restart_minutes = 3
 takeover_minutes = 1
 pairing = true
 forwarding_percent = 130
+weakness_percent = 50

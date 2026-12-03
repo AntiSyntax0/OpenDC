@@ -14,6 +14,7 @@ mod market;
 mod money;
 mod plans;
 mod pools;
+mod security;
 mod staff;
 mod standing;
 mod storage;
@@ -31,7 +32,8 @@ use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Company, Complexity, Levels, Money, Rng, Skill, TICKS_PER_DAY, Terms};
 
-pub use backups::{BACKUP_CHANGE_PERCENT, BackupJob};
+pub use backups::{BACKUP_CHANGE_PERCENT, BackupJob, REPLICA_KBPS_PER_GB};
+pub use clients::FAILOVER_MINUTES;
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};
 pub use collections::{
     AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Arrears, LATE_FEE_PERCENT,
@@ -55,6 +57,7 @@ pub use plans::{
     rate_of, terms_from_template,
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
+pub use security::{ABUSE_DAYS, Attack, FILTER_FEE_CENTS_A_DAY, HOLE_DAYS, Reach};
 pub use staff::{Employee, MAX_STAFF};
 pub use standing::LEVEL_POINTS;
 pub use storage::{DriveFault, Group, check_arrays, drive_kind, fewest, holds, layout};
@@ -196,6 +199,27 @@ pub enum Event {
     /// A client's machines were in a VLAN with someone else's. The plan's
     /// name is the client's VLAN.
     VlanLeak,
+    /// A flood is aimed at a client. The plan's name is its size in Mb/s.
+    AttackBegan,
+    AttackEnded,
+    /// A hole was found in the software of switches and routers. The plan's
+    /// name is the system, or nothing for the makers'.
+    HoleFound,
+    /// Devices were broken into through a hole that was not closed. The
+    /// plan's name is how many.
+    Breach,
+    /// A client's machines send out abuse, or it was stopped.
+    AbuseBegan,
+    AbuseBlocked,
+    /// Like [`Event::HoleFound`], in the makers' own system.
+    HoleFoundMakers,
+    /// A server has so much dust in it that it runs warmer.
+    Dusty,
+    /// A server's memory or its processor gives errors.
+    MemoryErrors,
+    CpuErrors,
+    /// A power supply that sags and trips its server now and then.
+    SupplySags,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -269,6 +293,28 @@ pub struct Business {
     /// The clients who have seen another's traffic since the day's verdict.
     #[serde(default)]
     leaking: BTreeSet<u32>,
+    /// The attack under way, if any.
+    #[serde(default)]
+    attack: Option<security::Attack>,
+    /// Holes found in the software of switches and routers, and how many have
+    /// been found in all.
+    #[serde(default)]
+    holes: Vec<crate::plant::Hole>,
+    #[serde(default)]
+    hole_numbers: u32,
+    /// What the dice of attacks, holes and abuse start from.
+    #[serde(default)]
+    security_seed: u64,
+    /// Servers whose arrays were rebuilding in the hour, and whether all by a
+    /// controller card.
+    #[serde(default)]
+    rebuilt: BTreeMap<u32, bool>,
+    /// Clients who pay to have attacks filtered out.
+    #[serde(default)]
+    filtered: BTreeSet<u32>,
+    /// Clients whose machines send abuse, and for how many days.
+    #[serde(default)]
+    abuse: BTreeMap<u32, u8>,
     books: money::Books,
     lost: BTreeMap<Lost, u32>,
     no_backup: u32,
@@ -368,6 +414,13 @@ impl Business {
             backup_hour: backups::usual_hour(),
             backup_jobs: Vec::new(),
             leaking: BTreeSet::new(),
+            attack: None,
+            holes: Vec::new(),
+            hole_numbers: 0,
+            security_seed: seed ^ 0x5EC0_0D1E,
+            rebuilt: BTreeMap::new(),
+            filtered: BTreeSet::new(),
+            abuse: BTreeMap::new(),
             books: money::Books::default(),
             lost: BTreeMap::new(),
             no_backup: 0,
@@ -512,6 +565,7 @@ impl Business {
         self.hours.meter(power);
         self.install_systems(ground.registry, ground.plant, network);
         self.rebuild(ground, network);
+        self.note_rebuilds(ground.registry, ground.plant);
         self.copy_drives(ground);
         self.watch_clients(ground, power, network);
         self.watch_contracts(ground, network);
@@ -538,6 +592,7 @@ impl Business {
     /// moves on.
     pub(crate) fn end_day(&mut self, ground: &mut Ground<'_>) {
         self.age_drives(ground);
+        self.security_day(ground);
         self.age_hardware(ground);
         self.age_tickets(ground);
         self.bill_clients(ground);

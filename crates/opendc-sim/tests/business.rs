@@ -350,6 +350,200 @@ fn colocation_gear_arrives_and_is_racked_and_cabled() {
     assert_eq!(cabled(world), 0);
 }
 
+/// A game with some clients, to run on from a copy.
+fn with_clients() -> (opendc_sim::GameState, opendc_data::Registry, Vec<u32>) {
+    let mut room = selling();
+    room.world.run(40 * DAY);
+    let numbers: Vec<u32> = room
+        .world
+        .game()
+        .business()
+        .clients()
+        .filter(|c| c.state == ClientState::Active)
+        .map(|c| c.number)
+        .collect();
+    assert!(numbers.len() >= 2, "{numbers:?}");
+    (
+        room.world.game().clone(),
+        room.world.registry.clone(),
+        numbers,
+    )
+}
+
+fn news(game: &opendc_sim::GameState, event: Event) -> usize {
+    game.business().news().filter(|n| n.event == event).count()
+}
+
+fn days(game: &mut opendc_sim::GameState, registry: &opendc_data::Registry, n: u64) {
+    for _ in 0..n * DAY {
+        game.step(registry);
+    }
+}
+
+#[test]
+fn an_attack_without_filtering_slows_everyone_and_a_null_route_spares_the_rest() {
+    let (mut game, registry, clients) = with_clients();
+    let target = clients[0];
+    game.business_mut().pretend_attack(target, 800, 2);
+    let network = game.network(&registry);
+    let reach = game.business().reach(game.plant(), &registry, &network);
+    assert_eq!(reach.down, Some(target));
+    assert!(reach.slows_all);
+    // Only the owner of the address can cut it off, and only while attacked.
+    assert_eq!(
+        game.apply(
+            &registry,
+            &Command::SetNullRoute {
+                client: clients[1],
+                on: true
+            }
+        )
+        .unwrap_err(),
+        E::NotUnderAttack
+    );
+    game.apply(
+        &registry,
+        &Command::SetNullRoute {
+            client: target,
+            on: true,
+        },
+    )
+    .unwrap();
+    let network = game.network(&registry);
+    let reach = game.business().reach(game.plant(), &registry, &network);
+    assert_eq!(reach.down, Some(target));
+    assert!(!reach.slows_all);
+    assert_eq!(
+        game.apply(
+            &registry,
+            &Command::SetNullRoute {
+                client: target,
+                on: true
+            }
+        )
+        .unwrap_err(),
+        E::NothingToDo
+    );
+    // It runs its length, and is told.
+    let told = news(&game, Event::AttackEnded);
+    days(&mut game, &registry, 2);
+    assert_ne!(game.business().attack().map(|a| a.client), Some(target));
+    assert!(news(&game, Event::AttackEnded) > told);
+}
+
+#[test]
+fn filtering_is_paid_for_by_the_day_and_kept_to_the_levels() {
+    let (mut game, registry, clients) = with_clients();
+    let client = clients[0];
+    let filter = Command::SetFiltered { client, on: true };
+    game.apply(&registry, &filter).unwrap();
+    assert!(game.business().is_filtered(client));
+    assert_eq!(game.apply(&registry, &filter).unwrap_err(), E::NothingToDo);
+    // The same day without it comes to a day's fee more.
+    let mut free = game.clone();
+    free.apply(&registry, &Command::SetFiltered { client, on: false })
+        .unwrap();
+    days(&mut game, &registry, 1);
+    days(&mut free, &registry, 1);
+    let paid = free.company().cash.cents() - game.company().cash.cents();
+    assert_eq!(paid, opendc_sim::business::FILTER_FEE_CENTS_A_DAY);
+    game.apply(&registry, &Command::SetFiltered { client, on: false })
+        .unwrap();
+    assert!(!game.business().is_filtered(client));
+    game.apply(
+        &registry,
+        &Command::SetLevel {
+            skill: Skill::Network,
+            level: Complexity::Technician,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        game.apply(&registry, &filter).unwrap_err(),
+        E::NetworkNotEngineer
+    );
+}
+
+#[test]
+fn a_hole_that_is_not_closed_is_used_and_a_patch_costs_a_restart() {
+    let (mut game, registry, _) = with_clients();
+    let switch = game
+        .plant()
+        .gear()
+        .find(|(_, g)| g.kind.is_switch() && g.installed)
+        .map(|(id, _)| id)
+        .expect("a switch");
+    let number = game.business_mut().pretend_hole(3);
+    assert_eq!(
+        game.plant().open_holes(switch, game.business().holes()),
+        [number]
+    );
+    // Patching closes it, and the switch restarts.
+    game.apply(&registry, &Command::PatchDevice { gear: switch })
+        .unwrap();
+    assert!(game.plant().item(switch).unwrap().restart > 0);
+    assert!(
+        game.plant()
+            .open_holes(switch, game.business().holes())
+            .is_empty()
+    );
+    assert_eq!(
+        game.apply(&registry, &Command::PatchDevice { gear: switch })
+            .unwrap_err(),
+        E::NothingToDo
+    );
+    let before = game.business().reputation();
+    days(&mut game, &registry, 4);
+    assert_eq!(news(&game, Event::Breach), 0);
+    assert!(game.business().holes().is_empty());
+    // Another goes unpatched, with nothing in front of the switches.
+    game.business_mut().pretend_hole(1);
+    days(&mut game, &registry, 2);
+    assert_eq!(news(&game, Event::Breach), 1);
+    assert!(game.business().reputation() < before);
+}
+
+#[test]
+fn the_technician_has_holes_closed_out_of_sight() {
+    let (mut game, registry, _) = with_clients();
+    game.apply(
+        &registry,
+        &Command::SetLevel {
+            skill: Skill::Network,
+            level: Complexity::Technician,
+        },
+    )
+    .unwrap();
+    game.business_mut().pretend_hole(3);
+    days(&mut game, &registry, 4);
+    assert_eq!(news(&game, Event::Breach), 0);
+    assert!(game.business().holes().is_empty());
+    let switch = game
+        .plant()
+        .gear()
+        .find(|(_, g)| g.kind.is_switch())
+        .map(|(id, _)| id)
+        .unwrap();
+    assert_eq!(
+        game.apply(&registry, &Command::PatchDevice { gear: switch })
+            .unwrap_err(),
+        E::NetworkNotEngineer
+    );
+}
+
+#[test]
+fn abuse_that_nothing_stops_costs_standing_until_the_client_is_cut_off() {
+    let (mut game, registry, clients) = with_clients();
+    let client = clients[0];
+    game.business_mut().pretend_abuse(client);
+    let before = game.business().reputation();
+    days(&mut game, &registry, 2);
+    assert!(game.business().reputation() <= before);
+    days(&mut game, &registry, 4);
+    assert!(game.business().client(client).is_none());
+    assert!(game.business().abuse().all(|(c, _)| c != client));
+}
+
 #[test]
 fn a_client_kept_apart_is_moved_into_a_vlan_of_their_own() {
     let mut room = room("na");
@@ -364,14 +558,23 @@ fn a_client_kept_apart_is_moved_into_a_vlan_of_their_own() {
     terms.price = Money::from_cents(terms.price.cents() * 7 / 10);
     terms.limit = 1;
     sell(world, terms);
-    world.run(30 * DAY);
-    let client = world
-        .game()
-        .business()
-        .clients()
-        .find(|c| c.state == ClientState::Active)
-        .map(|c| c.number)
-        .expect("a colocation client");
+    // A client comes when one does, and has their gear racked and cabled.
+    let mut client = None;
+    for _ in 0..120 {
+        world.run(DAY);
+        let found = world
+            .game()
+            .business()
+            .clients()
+            .find(|c| c.state == ClientState::Active)
+            .map(|c| c.number);
+        let racked = found.is_some_and(|n| world.game().plant().client_gear(n).next().is_some());
+        if racked {
+            client = found;
+            break;
+        }
+    }
+    let client = client.expect("a colocation client");
     let theirs: Vec<u32> = world
         .game()
         .plant()

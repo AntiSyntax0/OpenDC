@@ -1370,6 +1370,8 @@ impl Plant {
             } else {
                 0
             };
+            // Dust inside makes it run as if the air were warmer.
+            missing += i32::from(gear.health.dust) * super::health::DUST_HEAT;
             // Cold plates with nothing flowing through them cool nothing, and
             // a heatsink that barely copes wants colder air.
             let dry = super::has_cold_plates(registry, &gear.kind)

@@ -3,7 +3,8 @@
 use opendc_data::defs::ProductKind;
 use opendc_render::Rgba;
 use opendc_sim::business::{
-    AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Client, ClientState, Waiting,
+    AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Client, ClientState,
+    FILTER_FEE_CENTS_A_DAY, Waiting,
 };
 use opendc_sim::plant::{SHARED_VLAN, VlanPurpose};
 use opendc_sim::{Command, Complexity, Money, Skill};
@@ -91,6 +92,25 @@ fn about(world: &World<'_>, strings: &Strings, client: &Client) -> Vec<(String, 
         let vlan =
             crate::hud::rack::vlans::label(strings, plant, client.vlan.unwrap_or(SHARED_VLAN));
         lines.push((strings.with("ui.vlan.in", &vlan), false));
+        if let Some(attack) = business.attack().filter(|a| a.client == client.number) {
+            let network = world.game.network(world.registry);
+            let path =
+                business.filtering_of(world.game.plant(), world.registry, &network, client.number);
+            let size = bandwidth(attack.mbps.into());
+            lines.push((strings.with("ui.security.attacked", &size), true));
+            let held = fill(strings, "ui.security.path", &[&bandwidth(path), &size]);
+            lines.push((held, false));
+            if attack.null_route {
+                lines.push((strings.get("ui.security.null_route"), true));
+            }
+        }
+        if let Some((_, days)) = business.abuse().find(|&(c, _)| c == client.number) {
+            let left = u8::saturating_sub(opendc_sim::business::ABUSE_DAYS, days);
+            lines.push((strings.with("ui.security.abuse", &left.to_string()), true));
+        }
+        if business.is_filtered(client.number) {
+            lines.push((strings.get("ui.security.filtered"), false));
+        }
         if business.leaking(client.number) {
             lines.push((strings.get("ui.vlan.leaking"), true));
         }
@@ -330,7 +350,17 @@ impl Hud {
         let apart = client.kept_apart()
             && client.state != ClientState::Requested
             && world.game.level_of(Skill::Network) != Complexity::Technician;
-        let buttons = if apart { 3 } else { 2 } * (BUTTON + 2);
+        let level = world.game.level_of(Skill::Network);
+        let serving = matches!(client.state, ClientState::Setup | ClientState::Active);
+        let secure = serving && level != Complexity::Technician;
+        let attacked = secure
+            && world
+                .game
+                .business()
+                .attack()
+                .is_some_and(|a| a.client == client.number);
+        let rows_of_buttons = 2 + usize::from(apart) + usize::from(secure) + usize::from(attacked);
+        let buttons = rows_of_buttons as i32 * (BUTTON + 2);
         let text = Rect::new(side.x, side.y, side.w, side.h - buttons);
         let mut rows = Vec::new();
         wrapped(pass, text, &client.name, theme::HEADING, &mut rows);
@@ -364,6 +394,49 @@ impl Hud {
             let tip = strings.get("ui.vlan.client_tip");
             let ok = refusal(world, &command).is_none();
             if action_button(pass, WidgetId("business.vlan", 0), third, &text, ok, &tip) {
+                actions.push(Action::Issue(command));
+            }
+        }
+        let mut below = if apart {
+            Rect::new(side.x, second.bottom() + 2 + BUTTON + 2, side.w, BUTTON)
+        } else {
+            Rect::new(side.x, second.bottom() + 2, side.w, BUTTON)
+        };
+        if secure {
+            let on = world.game.business().is_filtered(number);
+            let command = Command::SetFiltered {
+                client: number,
+                on: !on,
+            };
+            let fee = money(Money::from_cents(FILTER_FEE_CENTS_A_DAY));
+            let key = if on {
+                "ui.security.filter_off"
+            } else {
+                "ui.security.filter_on"
+            };
+            let text = strings.with(key, &fee);
+            let tip = strings.get("ui.security.filter_tip");
+            let ok = refusal(world, &command).is_none();
+            if action_button(pass, WidgetId("business.filter", 0), below, &text, ok, &tip) {
+                actions.push(Action::Issue(command));
+            }
+            below = Rect::new(side.x, below.bottom() + 2, side.w, BUTTON);
+        }
+        if attacked {
+            let on = world.game.business().attack().is_some_and(|a| a.null_route);
+            let command = Command::SetNullRoute {
+                client: number,
+                on: !on,
+            };
+            let key = if on {
+                "ui.security.null_off"
+            } else {
+                "ui.security.null_on"
+            };
+            let tip = strings.get("ui.security.null_tip");
+            let ok = refusal(world, &command).is_none();
+            let text = strings.get(key);
+            if action_button(pass, WidgetId("business.null", 0), below, &text, ok, &tip) {
                 actions.push(Action::Issue(command));
             }
         }

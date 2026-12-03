@@ -550,6 +550,25 @@ impl Business {
             };
             Some((gear, gb, solid))
         };
+        // A live copy has to be on another machine than the client's own.
+        let replica = addons
+            .iter()
+            .any(|a| registry.addon.get(a).is_some_and(|a| a.spec.replica));
+        if replica && let Some((copy, gb, _)) = backup {
+            if copy == host {
+                host = best(&|g| g != copy)?;
+                let (gear, solid) = self.backup_place(registry, plant, gb, Some(host))?;
+                if gear == host {
+                    return None;
+                }
+                return Some(Lodging {
+                    host,
+                    backup: Some((gear, gb, solid)),
+                });
+            }
+        } else if replica {
+            return None;
+        }
         Some(Lodging { host, backup })
     }
 

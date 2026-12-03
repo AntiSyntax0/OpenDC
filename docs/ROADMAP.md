@@ -133,7 +133,11 @@ Small additions, as test builds.
   traffic, is built: spanning tree, loops, link aggregation, switch and router
   pairs, several internet lines on a router and nightly backup jobs. The third,
   VLANs and trunks, is built: client and management VLANs, port tags and
-  trunks. See
+  trunks. The fourth, security, is built in part: firewalls, attacks with
+  filtering and null routing, holes in software, abuse and address blocks. The
+  fifth is built too: live replication as an add-on, RAID rebuild progress,
+  slowdown and strain, drive wear warnings, and dust, memory and processor
+  errors and sagging power supplies in servers. See
   [the design notes](DESIGN.md#m4-networking-050).
 - **M5:** Career: research tree, reputation tiers, much more hardware, market
   rivals, placement rules, difficulty settings, balance pass.

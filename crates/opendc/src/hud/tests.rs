@@ -2310,3 +2310,135 @@ fn spare_cables_have_all_of_their_text() {
     }
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn vlans_and_security_have_all_of_their_text() {
+    use opendc_sim::plant::{End, Subnet, VlanPurpose};
+    use opendc_sim::{Command, CommandError, Complexity, Skill};
+
+    let mut h = Harness::new();
+    script(&mut h, include_str!("../../../../docs/examples/racks.toml"));
+    let rack = rack::standing_racks(h.clock.game())[0];
+    let plant = h.clock.game().plant();
+    let (cable, switch, port) = plant
+        .links()
+        .find_map(|(id, l)| match (l.a, l.b) {
+            (End::Net { gear: a, .. }, End::Net { gear: b, port })
+                if plant.item(b).is_some_and(|g| g.kind.is_switch())
+                    && plant.item(a).is_some_and(|g| !g.kind.is_switch()) =>
+            {
+                Some((id, b, port))
+            }
+            (End::Net { gear: a, port }, End::Net { gear: b, .. })
+                if plant.item(a).is_some_and(|g| g.kind.is_switch())
+                    && plant.item(b).is_some_and(|g| !g.kind.is_switch()) =>
+            {
+                Some((id, a, port))
+            }
+            _ => None,
+        })
+        .expect("the example cables a server to a switch");
+    for level in [Complexity::Engineer, Complexity::Expert] {
+        let command = Command::SetLevel {
+            skill: Skill::Network,
+            level,
+        };
+        let _ = h.clock.apply(&h.registry, &command);
+        let make = Command::CreateVlan {
+            number: 10,
+            name: "Acme".into(),
+            purpose: VlanPurpose::Client,
+        };
+        let _ = h.clock.apply(&h.registry, &make);
+        let tag = Command::SetPortVlan {
+            gear: switch,
+            port,
+            vlan: Some(10),
+        };
+        let _ = h.clock.apply(&h.registry, &tag);
+        let range = Command::SetVlanRange {
+            vlan: 10,
+            range: Some(Subnet::of_vlan(10, 26)),
+        };
+        let _ = h.clock.apply(&h.registry, &range);
+        h.hud.show_rack(rack);
+        h.hud.racks.front = false;
+        Screen::Rack.open(&mut h.ui);
+        h.hud.racks.selection = rack::Selection::Link(cable);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        let gear: Vec<u32> = h.clock.game().plant().gear().map(|(id, _)| id).collect();
+        for id in gear {
+            h.hud.racks.select_gear(id);
+            h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        }
+        h.ui.close(Screen::Rack.id());
+        Screen::Business.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Business.id());
+        Screen::Problems.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Problems.id());
+    }
+    // What only shows when something is going on.
+    for key in [
+        "ui.security.attacked",
+        "ui.security.path",
+        "ui.security.null_route",
+        "ui.security.abuse",
+        "ui.security.filtered",
+        "ui.security.filter_on",
+        "ui.security.filter_off",
+        "ui.security.filter_tip",
+        "ui.security.null_on",
+        "ui.security.null_off",
+        "ui.security.null_tip",
+        "ui.security.holes",
+        "ui.security.patch",
+        "ui.security.patch_tip",
+        "ui.security.filters_router",
+        "ui.security.filters_firewall",
+        "ui.security.problem_attack",
+        "ui.security.problem_hole",
+        "ui.security.problem_abuse",
+        "ui.why.vlan_wrong",
+        "ui.why.vlan_blocked",
+        "ui.why.no_address",
+        "ui.why.address_clash",
+        "ui.levels.separate",
+        "ui.vlan.leaking",
+        "ui.business.fault.wrong_vlan",
+        "ui.business.fault_at.wrong_vlan",
+        "ui.business.fault.vlan_blocked",
+        "ui.business.fault_at.vlan_blocked",
+        "ui.business.fault.no_address",
+        "ui.business.fault_at.no_address",
+        "ui.business.fault.address_clash",
+        "ui.business.fault_at.address_clash",
+        "ui.business.news.vlan_leak",
+        "ui.business.news.attack_began",
+        "ui.business.news.attack_ended",
+        "ui.business.news.hole_found",
+        "ui.business.news.hole_found_makers",
+        "ui.business.news.breach",
+        "ui.business.news.abuse_began",
+        "ui.business.news.abuse_blocked",
+    ] {
+        h.hud.strings.get(key);
+    }
+    for error in [
+        CommandError::NetworkNotEngineer,
+        CommandError::BadVlanNumber,
+        CommandError::VlanReserved,
+        CommandError::VlanTaken,
+        CommandError::TooManyVlans,
+        CommandError::UnknownVlan,
+        CommandError::VlanInUse,
+        CommandError::NotATrunk,
+        CommandError::NotKeptApart,
+        CommandError::BadRange,
+        CommandError::NotUnderAttack,
+    ] {
+        h.hud.strings.get(error.key());
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

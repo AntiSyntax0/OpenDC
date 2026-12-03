@@ -132,6 +132,7 @@ fn vlan_tools(
             actions.push(Action::Issue(command));
         }
     }
+    about_range(pass, strings, world, column, now, actions);
     let Some(vlan) = plant.vlan(now).filter(|_| now > MANAGEMENT_VLAN) else {
         return;
     };
@@ -252,5 +253,155 @@ fn about_trunk(
     let text = strings.get("ui.vlan.carry_all");
     if column.button(pass, WidgetId("rack.trunk", 2), &text, true, &tip) {
         actions.push(Action::Issue(command));
+    }
+}
+
+/// What a switch, router or firewall filters out of attacks, and the holes
+/// found in its software.
+pub fn about_security(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    id: u32,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    let plant = game.plant();
+    let Some(spec) = plant.switch_spec(registry, id) else {
+        return;
+    };
+    if let Some(gbps) = spec.filter_gbps {
+        let key = if spec.routing.is_some() {
+            "ui.security.filters_router"
+        } else {
+            "ui.security.filters_firewall"
+        };
+        column.text(pass, &strings.with(key, &gbps.to_string()), theme::TEXT);
+    }
+    if game.level_of(Skill::Network) == Complexity::Technician {
+        return;
+    }
+    let open = plant.open_holes(id, game.business().holes());
+    if open.is_empty() {
+        return;
+    }
+    let days = game
+        .business()
+        .holes()
+        .iter()
+        .filter(|h| open.contains(&h.number))
+        .map(|h| h.deadline.saturating_sub(game.business().day()))
+        .min()
+        .unwrap_or(0);
+    let text = strings.with("ui.security.holes", &days.to_string());
+    column.text(pass, &text, theme::WARNING);
+    let command = Command::PatchDevice { gear: id };
+    let error = game.quote(registry, &command).error;
+    let tip = match error {
+        Some(error) => strings.get(error.key()),
+        None => strings.get("ui.security.patch_tip"),
+    };
+    let text = strings.get("ui.security.patch");
+    if column.button(
+        pass,
+        WidgetId("rack.patch", 0),
+        &text,
+        error.is_none(),
+        &tip,
+    ) {
+        actions.push(Action::Issue(command));
+    }
+}
+
+/// The address block of a VLAN, and buttons to change it.
+pub fn about_range(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    vlan: u16,
+    actions: &mut Vec<Action>,
+) {
+    use opendc_sim::plant::{LEAST_PREFIX, MOST_PREFIX, Subnet};
+    let (registry, game) = (world.registry, world.game);
+    let plant = game.plant();
+    let level = game.level_of(Skill::Network);
+    if level == Complexity::Technician {
+        return;
+    }
+    let now = plant.range(vlan);
+    let text = match now {
+        Some(r) => {
+            let [a, b, c, d] = r.octets();
+            strings.with(
+                "ui.vlan.range",
+                &format!("{a}.{b}.{c}.{d}/{} ({})", r.prefix, r.room()),
+            )
+        }
+        None => strings.get("ui.vlan.range_auto"),
+    };
+    column.text(pass, &text, theme::TEXT);
+    // Smaller and smaller blocks, and round to none.
+    let next = match now {
+        None => Some(24),
+        Some(r) if r.prefix < MOST_PREFIX => Some(r.prefix + 1),
+        Some(_) => None,
+    }
+    .filter(|p| (LEAST_PREFIX..=MOST_PREFIX).contains(p));
+    let range = next.map(|p| match now {
+        Some(r) if level == Complexity::Expert => Subnet {
+            net: r.net & (u32::MAX << (32 - u32::from(p))),
+            prefix: p,
+        },
+        _ => Subnet::of_vlan(vlan, p),
+    });
+    let command = Command::SetVlanRange { vlan, range };
+    let error = game.quote(registry, &command).error;
+    let tip = match error {
+        Some(error) => strings.get(error.key()),
+        None => strings.get("ui.vlan.range_tip"),
+    };
+    let key = if range.is_some() {
+        "ui.vlan.range_smaller"
+    } else {
+        "ui.vlan.range_none"
+    };
+    if column.button(
+        pass,
+        WidgetId("rack.range", 0),
+        &strings.get(key),
+        error.is_none(),
+        &tip,
+    ) {
+        actions.push(Action::Issue(command));
+    }
+    // The expert may put the block elsewhere: the second number goes up.
+    if level == Complexity::Expert
+        && let Some(r) = now
+    {
+        let moved = Subnet {
+            net: r.net.wrapping_add(1 << 16),
+            prefix: r.prefix,
+        };
+        let command = Command::SetVlanRange {
+            vlan,
+            range: Some(moved),
+        };
+        let error = game.quote(registry, &command).error;
+        let tip = match error {
+            Some(error) => strings.get(error.key()),
+            None => strings.get("ui.vlan.range_move_tip"),
+        };
+        let text = strings.get("ui.vlan.range_move");
+        if column.button(
+            pass,
+            WidgetId("rack.range", 1),
+            &text,
+            error.is_none(),
+            &tip,
+        ) {
+            actions.push(Action::Issue(command));
+        }
     }
 }

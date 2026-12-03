@@ -168,14 +168,14 @@ SetRackWater = { rack = 6, part = "base:cooling_unit/manifold" }
 [[command]]
 SetRackWater = { rack = 11, part = "base:cooling_unit/rear_door_35" }
 
-# The new units are numbered 37 to 41, after the cables run so far.
+# The new units are numbered 37 to 39, 44 and 45, after the cables run so far.
 [[command]]
 Install = { items = [
     { gear = 37, place = { Floor = { tile = [27, 33], facing = "PosY" } } },
     { gear = 38, place = { Yard = { tile = [23, 27], facing = "PosY" } } },
     { gear = 39, place = { Floor = { tile = [25, 35], facing = "PosY" } } },
-    { gear = 40, place = { Floor = { tile = [22, 31], facing = "PosY" } } },
-    { gear = 41, place = { Floor = { tile = [27, 35], facing = "PosY" } } },
+    { gear = 44, place = { Floor = { tile = [22, 31], facing = "PosY" } } },
+    { gear = 45, place = { Floor = { tile = [27, 35], facing = "PosY" } } },
 ] }
 
 [[command]]

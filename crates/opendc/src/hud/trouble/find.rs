@@ -12,7 +12,7 @@ use super::super::business::{Tab, offline_reason};
 use super::super::power::{cable_state, care_state};
 use super::super::words::{fill, name_of};
 use super::super::{Screen, World};
-use crate::catalog::money;
+use crate::catalog::{bandwidth, money};
 use crate::gear::{end_label, label_of, wait_label};
 use crate::strings::Strings;
 
@@ -331,6 +331,28 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
 
     cables(&mut list);
     upkeep(&mut list);
+    // Attacks, holes in software, and abuse.
+    if let Some(attack) = business.attack() {
+        list.company(
+            Level::Warning,
+            Goto::Business(Tab::Clients),
+            strings.with("ui.security.problem_attack", &bandwidth(attack.mbps.into())),
+        );
+    }
+    for (id, _) in plant.gear() {
+        let open = plant.open_holes(id, business.holes());
+        if !open.is_empty() && game.level_of(opendc_sim::Skill::Network) != Complexity::Technician {
+            list.gear(Level::Warning, id, say("ui.security.problem_hole"));
+        }
+    }
+    for (client, _) in business.abuse() {
+        let _ = client;
+        list.company(
+            Level::Warning,
+            Goto::Business(Tab::Clients),
+            say("ui.security.problem_abuse"),
+        );
+    }
     // Clients who see someone else's traffic.
     for &id in &network.leaks {
         list.gear(Level::Warning, id, say("ui.vlan.leaks_problem"));
