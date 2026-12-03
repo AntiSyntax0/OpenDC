@@ -2083,5 +2083,11 @@ Asked on 2026-12-02:
   have deeper inspection and cost more.
 - **IP setup:** Technician automatic; Engineer sets one range per VLAN; Expert
   sets subnets, gateways and sees conflicts.
-- Still to ask when stage 4 starts: how attacks arrive and how often, what null
-  routing and filtering cost clients, how vulnerabilities are found and patched.
+- **Attacks:** scale with reputation: rare and small at first, more often and
+  bigger as you grow and host bigger clients. The news warns when one starts.
+- **Null routing and filtering:** a null route ends a flood at once but takes the
+  targeted client offline. Filtering keeps them up but needs a firewall with
+  spare capacity, and costs a monthly fee.
+- **Vulnerabilities:** announced in the news, then a patch window: patch the
+  affected software (a restart, with downtime) before attackers use it; firewalls
+  can block it meanwhile.
