@@ -523,6 +523,7 @@ sizes = [
 
 [[segment]]
 id = "enterprise"
+tours = true
 name = "Enterprise teams"
 description = "Large budgets, long terms and no patience for outages."
 price_percent = 50
@@ -618,6 +619,7 @@ sizes = [
 
 [[segment]]
 id = "it_firms"
+tours = true
 name = "IT service firms"
 description = "Firms that run gear for others and rent space by the part rack."
 price_percent = 100
@@ -670,6 +672,7 @@ sizes = [
 
 [[segment]]
 id = "anchor_tenants"
+tours = true
 name = "Anchor tenants"
 description = "Companies that take whole racks, or a cage of their own, and stay for years."
 price_percent = 60
@@ -900,3 +903,72 @@ product = "service"
 service = "base:service_type/backup"
 leads_milli = 400
 sizes = [{ hdd_gb = 2000, port_mbps = 100 }, { hdd_gb = 8000, port_mbps = 1000 }]
+
+# AI clients. They want whole servers with accelerator cards, and the rest of
+# the machine to match: a fast port, big fast storage, and cooling that keeps
+# the cards from throttling. The `ai_score` of a size is the sum of the scores
+# of the cards. These numbers are placeholders until the balance pass.
+
+[[segment]]
+id = "ml_startups"
+name = "AI start-ups"
+description = "Serve one model to paying users. They want a card that keeps its clock and a port that keeps up."
+price_percent = 70
+uptime_percent = 170
+speed_percent = 200
+patience = 480
+tickets_milli = 260
+late_milli = 40
+cpu_percent = 45
+memory_percent = 60
+disk_percent = 50
+peak_hour = 15
+term_weights = [30, 40, 30]
+min_reputation = 1000
+addons = [
+    { addon = "base:addon/backups", percent = 50 },
+    { addon = "base:addon/replication", percent = 20 },
+    { addon = "base:addon/ddos", percent = 30 },
+]
+names = ["Lumen Inference", "Quillnet AI", "Fathom Labs", "Cinder Vision", "Parley Models", "Tessera Speech", "Kiln Analytics", "Marrow Health AI", "Harbor Lens", "Orchard Language", "Vesper Robotics", "Plinth Search"]
+
+[[segment.wants]]
+product = "dedicated"
+management_percent = 70
+leads_milli = 450
+sizes = [
+    { cores = 16, memory_gb = 128, nvme_gb = 1000, port_mbps = 10000, traffic_gb = 20000, ai_score = 500 },
+    { cores = 24, memory_gb = 256, nvme_gb = 2000, port_mbps = 10000, traffic_gb = 20000, ai_score = 1100 },
+]
+
+[[segment]]
+id = "ai_labs"
+name = "AI training labs"
+description = "Train big models for weeks. Several cards per server, a 25 GbE port and a great deal of data."
+price_percent = 55
+uptime_percent = 140
+speed_percent = 260
+patience = 520
+tickets_milli = 200
+late_milli = 20
+cpu_percent = 70
+memory_percent = 80
+disk_percent = 70
+peak_hour = 3
+term_weights = [10, 30, 60]
+supported_os = true
+min_reputation = 3000
+addons = [
+    { addon = "base:addon/backups", percent = 70 },
+    { addon = "base:addon/managed", percent = 30 },
+]
+names = ["Axiom Compute", "Deepwell Research", "Northlight Foundation Models", "Stratum AI", "Obsidian Cognition", "Halcyon Training Co", "Meridian Neural", "Bluefin Labs", "Cairn Intelligence", "Zenith Brain Works"]
+
+[[segment.wants]]
+product = "dedicated"
+management_percent = 100
+leads_milli = 250
+sizes = [
+    { cores = 32, memory_gb = 512, nvme_gb = 4000, hdd_gb = 32000, port_mbps = 25000, traffic_gb = 50000, ai_score = 4000 },
+    { cores = 48, memory_gb = 1024, nvme_gb = 8000, hdd_gb = 64000, port_mbps = 25000, traffic_gb = 100000, ai_score = 8000 },
+]

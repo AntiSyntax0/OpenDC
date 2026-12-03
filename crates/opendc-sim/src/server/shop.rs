@@ -157,6 +157,9 @@ pub struct Shop {
     /// Saved designs of modular switches and routers.
     #[serde(default)]
     net_designs: Vec<SavedNetDesign>,
+    /// The kind of part that is on sale, and the percent off.
+    #[serde(default)]
+    sale: Option<(String, u8)>,
 }
 
 const fn list_price() -> u16 {
@@ -173,6 +176,7 @@ impl Default for Shop {
             haste: 0,
             parts_percent: list_price(),
             net_designs: Vec::new(),
+            sale: None,
         }
     }
 }
@@ -235,11 +239,68 @@ pub fn goods_minutes(registry: &Registry, goods: &Goods) -> u64 {
     }
 }
 
-/// Whether suppliers sell a part to a company with this reputation.
-pub fn trusted_with(registry: &Registry, part: &Id, reputation: u32) -> bool {
-    registry
-        .listing(part)
-        .is_none_or(|l| l.reputation <= reputation)
+/// What suppliers go by in deciding whether to sell to a company: its
+/// reputation, and what its lab has worked out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Trust {
+    pub reputation: u32,
+    /// The projects done, as bits by their place in the content's list.
+    done: u64,
+}
+
+impl Trust {
+    pub const fn new(reputation: u32, done: u64) -> Self {
+        Self { reputation, done }
+    }
+
+    /// Whether a project is done. One that is not in the content counts as
+    /// not done.
+    pub fn has(self, registry: &Registry, project: &Id) -> bool {
+        registry
+            .research
+            .keys()
+            .position(|id| id == project)
+            .is_some_and(|at| at < 64 && self.done >> at & 1 == 1)
+    }
+}
+
+/// A plain reputation, with every project counted as done.
+impl From<u32> for Trust {
+    fn from(reputation: u32) -> Self {
+        Self::new(reputation, u64::MAX)
+    }
+}
+
+/// What keeps a part from being sold to a company, if anything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SaleLock {
+    Reputation(u32),
+    Research(Id),
+}
+
+/// Why suppliers will not sell a part to a company, if they will not.
+pub fn lock_on(registry: &Registry, part: &Id, trust: impl Into<Trust>) -> Option<SaleLock> {
+    let trust = trust.into();
+    let listing = registry.listing(part)?;
+    if listing.reputation > trust.reputation {
+        return Some(SaleLock::Reputation(listing.reputation));
+    }
+    let wanted = listing.research.as_ref()?;
+    (!trust.has(registry, wanted)).then(|| SaleLock::Research(wanted.clone()))
+}
+
+/// What refuses an order of a part, if anything does.
+pub(crate) fn lock_error(registry: &Registry, part: &Id, trust: Trust) -> Result<(), CommandError> {
+    match lock_on(registry, part, trust) {
+        None => Ok(()),
+        Some(SaleLock::Reputation(_)) => Err(CommandError::NeedsReputation),
+        Some(SaleLock::Research(_)) => Err(CommandError::NeedsResearch),
+    }
+}
+
+/// Whether suppliers sell a part to a company this much trusted.
+pub fn trusted_with(registry: &Registry, part: &Id, trust: impl Into<Trust>) -> bool {
+    lock_on(registry, part, trust).is_none()
 }
 
 /// Whether a part can be bought on a date in the size asked for.
@@ -300,6 +361,12 @@ pub(crate) fn check_stock(
 
 /// What every part of a design costs together, if all of them exist.
 pub fn price(registry: &Registry, design: &Design) -> Option<Money> {
+    price_off(registry, design, |_| 0)
+}
+
+/// What every part of a design costs together, with some percent off each
+/// part.
+fn price_off(registry: &Registry, design: &Design, off: impl Fn(&Id) -> u8) -> Option<Money> {
     let nodes = registry
         .chassis
         .get(&design.chassis)
@@ -319,8 +386,13 @@ pub fn price(registry: &Registry, design: &Design) -> Option<Money> {
         .chain(fitted)
         .try_fold(Money::ZERO, |sum, (id, count)| {
             let listing = part_listing(registry, id)?;
-            Some(sum.plus(Money::from_units(listing.price.saturating_mul(count))))
+            let each = discounted(Money::from_units(listing.price), off(id));
+            Some(sum.plus(Money::from_cents(each.cents().saturating_mul(count))))
         })
+}
+
+fn discounted(price: Money, off: u8) -> Money {
+    Money::from_cents(price.cents() * (100 - i64::from(off.min(100))) / 100)
 }
 
 /// How long from ordering to delivery. The part that takes longest to come
@@ -357,12 +429,35 @@ impl Shop {
 
     /// What one of some goods costs to order.
     pub fn goods_price(&self, registry: &Registry, goods: &Goods) -> Option<Money> {
-        goods_price(registry, goods).map(|p| self.charged(p))
+        match goods {
+            Goods::Server(design) => self.price(registry, design),
+            Goods::Part { part, .. } => {
+                goods_price(registry, goods).map(|p| self.charged(discounted(p, self.off(part))))
+            }
+            _ => goods_price(registry, goods).map(|p| self.charged(p)),
+        }
+    }
+
+    /// The kind of part on sale, and the percent off.
+    pub fn sale(&self) -> Option<(&str, u8)> {
+        self.sale.as_ref().map(|(kind, off)| (kind.as_str(), *off))
+    }
+
+    pub(crate) fn set_sale(&mut self, sale: Option<(String, u8)>) {
+        self.sale = sale;
+    }
+
+    /// The percent off a part that is on sale.
+    pub fn off(&self, part: &Id) -> u8 {
+        match &self.sale {
+            Some((kind, off)) if part.kind() == kind => *off,
+            _ => 0,
+        }
     }
 
     /// What a server of a design costs to order.
     pub fn price(&self, registry: &Registry, design: &Design) -> Option<Money> {
-        price(registry, design).map(|p| self.charged(p))
+        price_off(registry, design, |part| self.off(part)).map(|p| self.charged(p))
     }
 
     pub(crate) fn set_parts_percent(&mut self, percent: u16) {
@@ -515,7 +610,7 @@ impl Shop {
         name: &str,
         design: &Design,
         count: u8,
-        reputation: u32,
+        reputation: Trust,
     ) -> Result<Money, CommandError> {
         if !valid_name(name) {
             return Err(CommandError::InvalidName);
@@ -532,8 +627,8 @@ impl Shop {
         if parts_of(design).any(|id| unavailable(registry, id, date).is_some()) {
             return Err(CommandError::NotSold);
         }
-        if parts_of(design).any(|id| !trusted_with(registry, id, reputation)) {
-            return Err(CommandError::NeedsReputation);
+        for id in parts_of(design) {
+            lock_error(registry, id, reputation)?;
         }
         let goods = Goods::Server(Box::new(design.clone()));
         self.place(registry, now, name, goods, count.into())
@@ -596,7 +691,7 @@ impl Shop {
         (date, now): (Date, u64),
         design: &NetDesign,
         count: u8,
-        reputation: u32,
+        reputation: Trust,
     ) -> Result<Money, CommandError> {
         if count == 0 {
             return Err(CommandError::NothingToDo);
@@ -611,8 +706,8 @@ impl Shop {
         if parts().any(|id| unavailable(registry, id, date).is_some()) {
             return Err(CommandError::NotSold);
         }
-        if parts().any(|id| !trusted_with(registry, id, reputation)) {
-            return Err(CommandError::NeedsReputation);
+        for id in parts() {
+            lock_error(registry, id, reputation)?;
         }
         let name = registry.name_of(&design.build.chassis).unwrap_or_default();
         let goods = Goods::Chassis(Box::new(design.clone()));
@@ -627,7 +722,7 @@ impl Shop {
         part: &Id,
         length_m: u16,
         count: u16,
-        reputation: u32,
+        reputation: Trust,
     ) -> Result<Money, CommandError> {
         if count == 0 {
             return Err(CommandError::NothingToDo);
@@ -636,9 +731,7 @@ impl Shop {
             return Err(CommandError::TooMuchAtOnce);
         }
         check_part(registry, date, part, length_m)?;
-        if !trusted_with(registry, part, reputation) {
-            return Err(CommandError::NeedsReputation);
-        }
+        lock_error(registry, part, reputation)?;
         let name = registry.name_of(part).unwrap_or_default().to_owned();
         let goods = Goods::Part {
             part: part.clone(),

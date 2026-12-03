@@ -2225,3 +2225,199 @@ many drives are short. Added:
 - **Gear numbers in example scripts:** gear, cable and technician-job numbers
   share one counter, so scripts that hard-code gear ids, such as `liquid.toml`,
   move when jobs become more frequent.
+
+### Research as built (Claude's choices, except where the answers above say)
+
+Built for the first stage of M5. The numbers are placeholders until the
+balance pass.
+
+- **The lab** is a room with at least one lab desk and one lab bench. Both are
+  shelving items in the build menu: they are placed on indoor floor, built by
+  the builders, and cost a monthly upkeep, charged by the day on a new "Lab"
+  line of the books (which also takes the fees for starting projects). The
+  desk is $450 and seats one researcher; the bench is $1,200 and lets the lab
+  run one project at a time. Upkeep is $25 and $60 a month each. With several
+  rooms of furniture, the room with the most counts. Furniture that is not
+  there yet, or stands in another room, does nothing but cost upkeep.
+- **Researchers** are staff (`job = "researcher"`): a junior at 100 points a
+  day for $600 to hire and $900 a month, and a senior at 180 points for $1,500
+  and $1,900. A project's `work_days` is days of a power-100 researcher's work.
+  Only as many work as there are desks (the best first). The staff limit went
+  from 12 to 20.
+- **Test servers.** Each server that is running in the lab room and is in no
+  pool adds 10% to the pace, up to 50%. Some projects need a number of them
+  running, or they do not move that day. They draw power and need cooling like
+  any server.
+- **Projects** cost money when work starts (not again when a stopped one is
+  taken up) and some need benches, test servers and reputation. The lab runs
+  as many projects as it has benches and shares the day's points between them.
+  Stopping a project keeps its work. A project can follow others.
+- **What research opens.** A part's listing may name a project
+  (`research = "base:research/..."`). Until it is done suppliers refuse the
+  order, the catalog and builders show a padlock saying which project, planned
+  changes and blueprints are told. Games with everything unlocked (the
+  sandbox) have every project done.
+- **The list:** `net_25g` ($8,000, 20 days) opens the 25 GbE cards, optics,
+  cables, modules and the 25 GbE switches and routers; `net_100g` ($30,000, 45
+  days, 2 benches, 2 test servers, reputation 500) the 100 GbE ones; `net_400g`
+  ($90,000, 80 days, 3 benches, 4 test servers, reputation 2,000) the 400 GbE
+  ones. `gpu_cards` ($6,000, 20 days), `gpu_training` ($25,000, 45 days) and
+  `gpu_cluster` ($60,000, 70 days, after `net_100g`) are for the GPU parts:
+  `gpu_cards` opens the Ember A6, the used Spark V100 and the Halvard G224
+  chassis, `gpu_training` the Blaze W6 and D8 and the Halvard G448, and
+  `gpu_cluster` the Nova X9. The smaller cards stay open. `dense_cooling`
+  ($12,000, 30 days) opens the wide Keelson cabinets. Liquid cooling parts
+  stay open: the ready-made designs and the cooling tests need them from the
+  start. Entry-level gear with a
+  25 GbE uplink (the smallest edge router, the 10 GbE switches) stays open, and
+  so does the plain 25 GbE card, which the Compute node preset uses.
+- **Interface:** a Research tab in the business window lists the projects with
+  their state, what each needs and opens, a button to start or stop, and the
+  lab's furniture, researchers, daily points and upkeep.
+- **Left out for now:** research that unlocks software (router systems) or
+  kinds of client, and a record of what each researcher did.
+- **Saves:** version 31. Older saves load with no research done; nothing they
+  already own is locked, only buying more of the gated parts.
+
+## GPU and the AI line, as built (M5 stage 1)
+
+The accelerator cards, the GPU chassis (Halvard G224 and G448), the inference
+preset, 25 GbE cards and liquid cooling were already in the game; the cards'
+power, heat, airflow and link speed already fed the server's `ai` figure. What
+was missing was somebody to sell it to.
+
+- **A size can ask for cards.** `ai_score` in a size (a client's want, a plan,
+  a contract job) is the summed AI score the cards of one whole dedicated
+  server must give, as cooled and linked. A server in a pool remembers that
+  figure as `Member.ai`, and only a server whose figure is high enough can be
+  sold whole to such a client. A plan sets it like any other size; a plan can
+  offer to top it up per 100 points (`ai_100_cents` in `upgrades`), and sold
+  smaller it is cut down like cores. Only dedicated plans may have it.
+- **Two kinds of client** (`segments.toml`): AI start-ups (inference; reputation
+  1000; 500 or 1100 score on a 10 GbE port with 1 to 2 TB of NVMe) and AI
+  training labs (reputation 3000; 4000 or 8000 score, a 25 GbE port, 4 to 8 TB
+  of NVMe and 32 to 64 TB of disk). Both are slow-sensitive (speed 200 and
+  260), so a card that throttles in a hot rack costs satisfaction: heavy
+  cooling is the price of keeping them. Starting a server with cards and a
+  25 GbE path is the player's job; nothing is forced.
+- **The going rate** counts 38.00 a month for each 100 points of score
+  (`ai_100_cents` in the dedicated market rates).
+- **Choices that are Claude's** (the owner asked for the full AI line and gave
+  no numbers): every number above, the reputation gates, the lead rates (0.45
+  and 0.25 shoppers a month), the 38.00 rate, and `ai_score` only on dedicated
+  servers. No new cards, chassis or cooling were added: the existing range
+  covers inference to training. A rack of eight-card servers and an AI contract
+  on the job board are left for the balance pass.
+- **Saved state:** `Sizing.ai_score` (in plans and what clients bought) and
+  `Member.ai` are new fields with defaults, so older saves load; the state
+  layout changes, so it belongs in the same save version bump as research.
+- **Research:** nothing is gated yet. When research lands, the cards and the
+  two segments can be unlocked by its ids.
+## Rivals, as built (M5 stage 2)
+
+Choices are Claude's unless marked as the owner's answers (see below).
+
+- Rivals are data (`mods/base/data/rivals.toml`, kind `rival`): the kinds of
+  client they go after, a price as a percent of the going rate, a quality out
+  of 1000, a daily outage chance, and a reputation at which they start to
+  compete. Four ship: Bargain Bytes (cheap), Meridian Hosting (premium),
+  PixelForge (game servers), Northgate Systems (enterprise and colocation).
+- Each day a competing rival may cut its price (15 points for 10 days), have
+  an outage (3 days) or launch (7 days). Dice come from the game's own random
+  numbers, so it is deterministic. Each move is news.
+- A client up for renewal adds a pull in percent to the chance of leaving: half
+  of how much dearer the company is than the cheapest rival that goes after
+  their kind of client, plus a twentieth of how far the rival's quality is
+  above the client's satisfaction, at most 30. A rival in an outage pulls
+  nobody. A client who goes this way leaves as `Leaving::Rival`.
+- A launch takes 15 percent off the shoppers who come; a rival's outage sends
+  10 percent more.
+- Clients who cancel, leave unhappy or go to a rival are kept for 14 days (12
+  at most). The player offers a discount of 0 to 30 percent for three months;
+  the chance is 40 (cancelled), 25 (to a rival) or 10 (unhappy), plus twice the
+  discount and a little for reputation, less 10 while the rival has a price cut.
+  One offer each; a refusal ends it. Command: `WinBack`.
+
+## Loans, advertising, amenities and parts on sale, as built (M5 stage 3)
+
+- **Bank loans** (`loans.toml`, kind `loan`; Bank tab): four offers from
+  reputation levels 1, 2, 3 and 5, one of each at a time, repaid by the day with
+  interest on what is left. A missed day costs a 10 percent late fee and 2
+  points of reputation; the fifth missed day in a row is a default (the bank
+  takes what is owed plus 15 percent, 20 points lost, no lending for 90 days).
+  The old credit line stays. Commands `TakeBankLoan`, `RepayBankLoan`.
+- **Advertising** (Ads tab): a daily budget per kind of client, up to 2,000,
+  bringing up to 150 percent more shoppers of that kind (half of it at 200 a
+  day). From 500 a day, one shopper in four asks for the largest size. A new
+  ledger line, `ads`. Command `SetAdBudget`.
+- **Amenities and tours:** shelving kinds with `amenity` points (reception desk
+  30, plant 10, sofa 20) in the **marked lobby room** make a tour score (100 at
+  most); clients of kinds with `tours = true` (enterprise, IT firms, anchor
+  tenants) sign up to 25 points more often at a full score. Upkeep is charged on
+  the lab's ledger line. "Tidiness" is not counted yet. Command `SetLobby`; a
+  lobby tool on the Ads tab.
+- **Parts on sale:** a 7 percent chance a day, while none is on, of 3 to 5 days
+  of 15 to 35 percent off one kind of part (processors, memory, drives, network
+  cards, accelerators, switches, coolers, power supplies); it applies to part
+  orders and to the parts of server designs. Uses the security dice, so it moves
+  nothing else.
+- Save version 33. All numbers are placeholders for the balance pass.
+
+## M5: career (0.6.0)
+
+Owner's answers, before any building (marked where a choice is Claude's):
+
+- **First stage:** research and GPU.
+- **Research** needs both people and a place: a lab room built from placed
+  desks and benches, with test servers inside it (they use power and cooling),
+  and a daily upkeep cost. Researchers are a basic hireable role in M5 with a
+  monthly wage; M6 grows them into the full staff system. Research costs money
+  and days.
+- **GPU and AI:** the full line: GPU cards, AI training and inference clients,
+  and the racks and cooling they need. AI clients need GPU servers, a fast
+  network (25 GbE or better), big storage and heavy cooling.
+- **Competitors:** simple named rivals with traits (for example a cheap budget
+  host and a premium one). Clients compare price and reputation against nearby
+  rivals when they renew. Win-back offers bring lost clients back. Rival moves
+  (price cuts, outages, launches) appear in the news.
+- **Competitors, details (stage 2 answers):** four fixed named rivals with
+  traits, the same in every game (a mod can add more). Clients compare price
+  and reputation against nearby rivals when they renew. Win-back: each lost
+  client appears in a list for some days and you pick a discount; the chance
+  depends on price, reputation and why they left. Rival news (price cuts,
+  outages, launches) has a real effect on leads and renewals, deterministic
+  from the game seed.
+- **Stage 3 answers:** Loans are tiered by reputation level (a bigger, cheaper
+  loan per level; fixed terms of 30, 90 or 180 days; daily repayments). A missed
+  payment costs a fee and some reputation; after 5 missed days the loan
+  defaults: the bank takes the balance with a penalty and loans lock for 90
+  days. Advertising is a daily budget slider per kind of client, with
+  diminishing returns and the expected extra leads shown; special clients come
+  only from a high budget on a kind. Amenities: big clients take a site tour
+  at signing, and lobby, plants, lounge and tidiness make a score that adds up
+  to 25 points to their chance to sign; the items are placed furniture with
+  upkeep. Parts on sale: every couple of weeks a category is 15 to 35 percent
+  off for 3 to 5 days, with a news item, deterministic from the seed.
+- **Stage 3, follow-up answers:** amenity art is drawn simply in spritegen (the
+  owner judges how it looks). The lobby for site tours is a **marked room**:
+  the player designates it, and only amenities in it count. The owner wants this
+  to grow into delegating rooms for other uses later, so the mark is a room
+  purpose, not a one-off flag. Advertising "special clients" are larger
+  orders: at 500 or more a day on a kind, one shopper in four asks for the
+  largest size on offer. The old credit line stays beside the tiered bank loans.
+  Choices marked as Claude's: the four loan offers (starter 20,000 at 12% over 30
+  days, growth 80,000 at 9% over 90, expansion 250,000 at 7% over 180 and
+  flagship 800,000 at 5% over 180, from levels 1, 2, 3 and 5), a late fee of
+  10 percent of the payment, a 15 percent default penalty, 2 points of
+  reputation per missed day and 20 on default; advertising adds up to 150
+  percent more shoppers, half of it at 200 a day; parts sales start with a 7
+  percent chance a day and use the security dice.
+- **Loans:** banks offer larger, cheaper loans as reputation grows. Fixed term,
+  daily repayments, and missed payments hurt.
+- **Advertising:** pick a campaign and pay up front. More leads while it runs,
+  and some campaigns draw special clients.
+- **Amenities and decorations:** big clients tour the site before signing, and
+  a tidy lobby, plants and a lounge raise their chance.
+- **Parts on sale:** parts go on sale for a few days with a news item. Stock
+  up cheap, but stored parts take space.
+- **Still to do:** the balance pass, after the above is in.

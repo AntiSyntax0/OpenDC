@@ -108,6 +108,7 @@ sprite = "base:sprite/rack"
 
 [[rack]]
 id = "keelson_24"
+research = "base:research/dense_cooling"
 name = "Keelson 24U wide cabinet"
 description = "A wide half cabinet with room for four side strips."
 price = 950
@@ -121,6 +122,7 @@ sprite = "base:sprite/rack_cabinet_24"
 
 [[rack]]
 id = "keelson_42"
+research = "base:research/dense_cooling"
 name = "Keelson 42U wide cabinet"
 description = "Wide enough for four side strips: two circuits, twice over."
 price = 1550
@@ -134,6 +136,7 @@ sprite = "base:sprite/rack"
 
 [[rack]]
 id = "keelson_48"
+research = "base:research/dense_cooling"
 name = "Keelson 48U wide cabinet"
 description = "The most a floor tile can hold."
 price = 1900

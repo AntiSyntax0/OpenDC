@@ -1820,6 +1820,7 @@ impl Hud {
                     PartTrouble::Locked(n) => {
                         strings.with("ui.blueprints.trouble.locked", &n.to_string())
                     }
+                    PartTrouble::NeedsResearch => strings.get("ui.blueprints.trouble.research"),
                     PartTrouble::WrongRegion => strings.get("ui.blueprints.trouble.region"),
                     PartTrouble::NotSold => strings.get("ui.blueprints.trouble.not_sold"),
                 };

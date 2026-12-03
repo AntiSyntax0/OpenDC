@@ -191,6 +191,7 @@ ports = [{ count = 48, speed_mbps = 10000, port = "sfp_plus" }]
 
 [[net_module]]
 id = "tern_lc24y"
+research = "base:research/net_25g"
 name = "Tern 24Y card"
 description = "Twenty-four 25 gigabit ports."
 price = 4200
@@ -203,6 +204,7 @@ ports = [{ count = 24, speed_mbps = 25000, port = "sfp28" }]
 
 [[net_module]]
 id = "tern_lc12q"
+research = "base:research/net_100g"
 name = "Tern 12Q card"
 description = "Twelve 100 gigabit ports."
 price = 6500
@@ -240,6 +242,7 @@ ports = [{ count = 8, speed_mbps = 10000, port = "sfp_plus" }]
 
 [[net_module]]
 id = "aurelian_lc8y"
+research = "base:research/net_25g"
 name = "Aurelian 8Y card"
 description = "Eight 25 gigabit ports."
 price = 4600
@@ -252,6 +255,7 @@ ports = [{ count = 8, speed_mbps = 25000, port = "sfp28" }]
 
 [[net_module]]
 id = "aurelian_lc4q"
+research = "base:research/net_100g"
 name = "Aurelian 4Q card"
 description = "Four 100 gigabit ports."
 price = 7800

@@ -85,6 +85,11 @@ impl World {
         self.session.issue(&self.registry, command).unwrap();
     }
 
+    /// Issues a command and says how it went.
+    pub fn game_mut_try(&mut self, command: Command) -> Result<(), E> {
+        self.session.issue(&self.registry, command).map(|_| ())
+    }
+
     pub fn refused(&mut self, command: Command) -> E {
         let before = self.game().hash();
         let error = self

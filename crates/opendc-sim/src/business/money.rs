@@ -64,6 +64,12 @@ pub struct Ledger {
     /// What buyers paid for things sold out of the store.
     #[serde(default)]
     pub resale: Money,
+    /// Fees for research, and the upkeep of the lab's desks and benches.
+    #[serde(default)]
+    pub lab: Money,
+    /// Advertising.
+    #[serde(default)]
+    pub ads: Money,
 }
 
 impl Ledger {
@@ -95,6 +101,8 @@ impl Ledger {
             self.fuel,
             self.water,
             self.upkeep,
+            self.lab,
+            self.ads,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
@@ -125,6 +133,8 @@ impl Ledger {
         sum(&mut self.water, other.water);
         sum(&mut self.resale, other.resale);
         sum(&mut self.upkeep, other.upkeep);
+        sum(&mut self.lab, other.lab);
+        sum(&mut self.ads, other.ads);
         sum(&mut self.late_fees, other.late_fees);
     }
 }

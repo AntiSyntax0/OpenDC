@@ -22,6 +22,31 @@ pub fn fill(strings: &Strings, key: &str, values: &[&str]) -> String {
     out
 }
 
+/// Why suppliers will not sell a part to this company yet, if they will not.
+pub fn locked_words(
+    strings: &Strings,
+    registry: &Registry,
+    part: &Id,
+    trust: opendc_sim::server::Trust,
+) -> Option<String> {
+    use opendc_sim::server::{SaleLock, lock_on};
+    Some(match lock_on(registry, part, trust)? {
+        SaleLock::Reputation(needed) => fill(
+            strings,
+            "ui.servers.needs_reputation",
+            &[
+                &crate::strings::standing(strings, needed),
+                &crate::strings::standing(strings, trust.reputation),
+            ],
+        ),
+        SaleLock::Research(project) => fill(
+            strings,
+            "ui.servers.needs_research",
+            &[name_of(registry, &project)],
+        ),
+    })
+}
+
 /// Why something is wrong.
 pub fn say(strings: &Strings, reason: &Reason) -> String {
     // The simulation gives lengths as bare numbers of millimeters.

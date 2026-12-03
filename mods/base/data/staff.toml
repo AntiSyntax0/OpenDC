@@ -1,7 +1,8 @@
 # People who can be hired. `hire_fee` and `monthly` are in whole currency
 # units, scaled to the game's economy rather than to real salaries. `power` is
 # a desk's speed in percent of the usual, or percent more from the technician,
-# off delivery times or on top of the shoppers.
+# off delivery times or on top of the shoppers. A researcher's is points of
+# work done in a day in the lab (100 is a day of a project's `work_days`).
 
 [[staff]]
 id = "support"
@@ -65,3 +66,21 @@ job = "sales"
 power = 20
 hire_fee = 500
 monthly = 650
+
+[[staff]]
+id = "researcher"
+name = "Junior researcher"
+about = "Works in the lab, at a desk, on the projects that are under way."
+job = "researcher"
+power = 100
+hire_fee = 600
+monthly = 900
+
+[[staff]]
+id = "senior_researcher"
+name = "Senior researcher"
+about = "Works in the lab at nearly twice the pace of a junior."
+job = "researcher"
+power = 180
+hire_fee = 1500
+monthly = 1900

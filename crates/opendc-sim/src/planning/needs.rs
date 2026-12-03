@@ -15,6 +15,8 @@ use crate::{Command, CommandError as E, GameState, Money};
 pub enum Lock {
     /// Suppliers want this reputation first.
     Reputation(u32),
+    /// A project of the lab has to be done before suppliers sell it.
+    Research,
     /// The land is not owned, and the plan does not buy it.
     Land,
 }
@@ -23,6 +25,7 @@ impl Lock {
     pub fn error(self) -> E {
         match self {
             Self::Reputation(_) => E::NeedsReputation,
+            Self::Research => E::NeedsResearch,
             Self::Land => E::NotYourLand,
         }
     }
@@ -320,7 +323,8 @@ impl GameState {
 
     /// What keeps each locked change from being carried out.
     pub(super) fn plan_locks(&self, registry: &Registry, plan: &SitePlan) -> BTreeMap<u32, Lock> {
-        let trusted = self.business.unlock_reputation();
+        let trust = self.business.trust(registry);
+        let trusted = trust.reputation;
         let bought: BTreeSet<Tile> = plan
             .items
             .values()
@@ -367,9 +371,17 @@ impl GameState {
                 } => (missing(tile), Vec::new()),
                 _ => (false, Vec::new()),
             };
-            let needed = parts.into_iter().map(wants).max().unwrap_or(0);
+            let needed = parts.iter().copied().map(wants).max().unwrap_or(0);
+            let unresearched = parts.iter().any(|part| {
+                registry
+                    .listing(part)
+                    .and_then(|l| l.research.as_ref())
+                    .is_some_and(|r| !trust.has(registry, r))
+            });
             if needed > trusted {
                 locked.insert(id, Lock::Reputation(needed));
+            } else if unresearched {
+                locked.insert(id, Lock::Research);
             } else if land {
                 locked.insert(id, Lock::Land);
             }

@@ -37,6 +37,8 @@ pub const RACK_SPRITES: [&str; 4] = ["_0", "_1", "_2", "_3"];
 pub const SHELF_SPRITES: [&str; 2] = ["_x", "_y"];
 
 const MAX_RACK_UNITS: u8 = 48;
+/// The most research projects there can be: a done-list is kept in a word.
+pub const MAX_RESEARCH: usize = 64;
 const MAX_CABLE_M: u16 = 1000;
 
 pub(crate) struct Problem {
@@ -242,6 +244,8 @@ impl Checker<'_> {
                 && size.units <= MAX_RACK_UNITS
                 && size.cage_racks <= 16
                 && size.watts <= 1_000_000
+                && size.ai_score <= 1_000_000
+                && (size.ai_score == 0 || product == ProductKind::Dedicated)
                 && size.commit_mbps <= 1_000_000,
             "a size is out of range",
         );
@@ -393,6 +397,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
                 if let (Some(from), Some(until)) = (listing.available_from, listing.available_until)
                 {
                     $check.require(from <= until, "is withdrawn before it is available");
+                }
+                if let Some(wanted) = &listing.research {
+                    let found = registry.research.contains_key(wanted);
+                    $check.reference(wanted, "research", found);
                 }
                 let $item = &value.spec.item;
                 $body
@@ -946,7 +954,19 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
     plain!(shelving, |check, s| {
         check.money(&[s.price]);
         check.build_time(s.build_minutes);
-        check.positive(&[("store_units", s.store_units.into())]);
+        check.require(
+            s.store_units > 0 || s.seats > 0 || s.bench > 0 || s.amenity > 0,
+            "adds no store room, seats, bench or amenity",
+        );
+        check.require(
+            s.amenity == 0 || (s.seats == 0 && s.bench == 0),
+            "is an amenity as well as a desk or a bench",
+        );
+        check.require(
+            s.seats == 0 || s.bench == 0,
+            "is a desk or a bench, not both",
+        );
+        check.money(&[s.monthly]);
         check.sprite_set(&s.sprite, &SHELF_SPRITES);
     });
     plain!(server_design, |check, d| {
@@ -1088,6 +1108,63 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.reference(&wish.addon, "addon", exists);
             check.require(wish.percent <= 100, "an add-on wish is above 100 percent");
         }
+    });
+    plain!(research, |check, r| {
+        check.money(&[r.cost]);
+        check.positive(&[("work_days", r.work_days.into())]);
+        check.require(r.work_days <= 3650, "'work_days' is more than ten years");
+        check.require(
+            r.benches <= 8 && r.servers <= 32,
+            "asks too much of the lab",
+        );
+        check.require(
+            registry.research.len() <= MAX_RESEARCH,
+            "the content has too many research projects",
+        );
+        for before in &r.requires {
+            let found = registry.research.contains_key(before);
+            check.reference(before, "research", found);
+            check.require(*before != *check.entry, "needs itself done first");
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let mut pending: Vec<&Id> = r.requires.iter().collect();
+        while let Some(next) = pending.pop() {
+            if next == check.entry {
+                check.fail("needs itself done first, through others".to_owned());
+                break;
+            }
+            if seen.insert(next)
+                && let Some(entry) = registry.research.get(next)
+            {
+                pending.extend(entry.spec.requires.iter());
+            }
+        }
+    });
+    plain!(rival, |check, r| {
+        check.require(
+            (20..=300).contains(&r.price_percent),
+            "'price_percent' must be from 20 to 300",
+        );
+        check.require(r.quality <= 1000, "'quality' is above 1000");
+        check.require(r.outage_milli <= 1000, "'outage_milli' is above 1000");
+        check.require(!r.segments.is_empty(), "goes after no clients");
+        for segment in &r.segments {
+            let found = registry.segment.contains_key(segment);
+            check.reference(segment, "segment", found);
+        }
+    });
+    plain!(loan, |check, l| {
+        check.money(&[l.amount]);
+        check.require(l.amount > 0, "lends nothing");
+        check.require(
+            (1..=3650).contains(&l.days),
+            "'days' must be from 1 to 3650",
+        );
+        check.require(
+            l.rate_bps <= MAX_LOAN_RATE_BPS,
+            "'rate_bps' is out of range",
+        );
+        check.require(l.min_level >= 1, "'min_level' must be at least 1");
     });
     plain!(staff, |check, s| {
         check.require(

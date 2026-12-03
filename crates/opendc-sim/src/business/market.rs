@@ -98,6 +98,7 @@ pub(super) fn covers(plan: &PlanTerms, need: &Sizing) -> bool {
         return space && have.watts >= need.watts;
     }
     have.cores >= need.cores
+        && have.ai_score >= need.ai_score
         && have.memory_gb >= need.memory_gb
         // Faster space will do for slower, but not the reverse.
         && have.nvme_gb >= need.nvme_gb
@@ -172,7 +173,9 @@ impl Business {
         }
         let reputation = self.reputation();
         let unlocked = self.unlock_reputation();
-        let selling = u64::from(100 + self.staff_power(ground.registry, StaffJob::Sales));
+        let selling = u64::from(100 + self.staff_power(ground.registry, StaffJob::Sales))
+            * self.rival_leads(ground.registry)
+            / 100;
         let mut coming = Vec::new();
         for (id, entry) in &ground.registry.segment {
             let segment = &entry.spec;
@@ -183,12 +186,19 @@ impl Business {
                 // A month is thirty days here.
                 let chance = u64::from(want.leads_milli) * 1000 * pull(reputation) / 100 / 720;
                 let chance = chance * selling / 100;
+                let budget = self.ad_budget(id);
+                let chance = chance * (100 + super::ads::extra_percent(budget)) / 100;
                 let mut count = chance / MILLION;
                 if u64::from(ground.rng.below(MILLION as u32)) < chance % MILLION {
                     count += 1;
                 }
                 for _ in 0..count {
-                    coming.push(shopper(ground, id, segment, want));
+                    let mut one = shopper(ground, id, segment, want);
+                    // A big budget draws the occasional large client.
+                    if budget >= super::ads::BIG_BUDGET && ground.rng.below(4) == 0 {
+                        one.need = *want.sizes.last().unwrap_or(&one.need);
+                    }
+                    coming.push(one);
                 }
             }
         }
@@ -293,7 +303,12 @@ impl Business {
         offers.sort_by_key(|o| (o.strikes, o.plan));
         // A little known firm is taken a chance on less often.
         let trust = (85 + self.reputation().min(LEVEL_POINTS) / 10).min(100);
-        let chance = buy_chance(offers[0].strikes) * trust / 100;
+        let tour = if segment.tours {
+            self.tour_points(registry, ground.campus)
+        } else {
+            0
+        };
+        let chance = (buy_chance(offers[0].strikes) * trust / 100 + tour).min(100);
         let roll = ground.rng.below(100);
         if roll >= chance {
             if offers[0].strikes > 110 {
@@ -304,7 +319,7 @@ impl Business {
         let mut why = Lost::NoRoom;
         for offer in offers {
             // Nobody settles for something they would not have chosen.
-            if roll >= buy_chance(offer.strikes) * trust / 100 {
+            if roll >= (buy_chance(offer.strikes) * trust / 100 + tour).min(100) {
                 break;
             }
             let mut terms = offer.terms;

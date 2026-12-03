@@ -207,3 +207,61 @@ price = 120
 build_minutes = 15
 store_units = 30
 sprite = "base:sprite/shelving"
+
+# Desks and benches turn a room into a lab. A room with at least one of each
+# is a lab; a desk seats a researcher and each bench lets the lab run one more
+# project. `monthly` is upkeep, charged by the day.
+
+[[shelving]]
+id = "lab_desk"
+name = "Lab desk"
+description = "A desk with a screen and a chair. One researcher works at it."
+price = 450
+build_minutes = 20
+seats = 1
+monthly = 25
+sprite = "base:sprite/lab_desk"
+
+[[shelving]]
+id = "lab_bench"
+name = "Lab bench"
+description = "A bench with test gear and a rack of tools. Each lets the lab run one more project at once."
+price = 1200
+build_minutes = 35
+bench = 1
+monthly = 60
+sprite = "base:sprite/lab_bench"
+
+# Amenities: furniture for the room that is marked as the lobby. Each adds
+# `amenity` points to its tour score (100 at most counts), which raises the
+# chance that a client who tours the site signs: 25 points at a full score.
+
+[[shelving]]
+id = "lobby_desk"
+name = "Reception desk"
+description = "A desk with a screen where visitors are greeted. A marked lobby needs one to be taken seriously."
+price = 600
+build_minutes = 25
+amenity = 30
+monthly = 20
+sprite = "base:sprite/lobby_desk"
+
+[[shelving]]
+id = "plant_pot"
+name = "Potted plant"
+description = "A leafy plant that makes the lobby feel looked after."
+price = 80
+build_minutes = 10
+amenity = 10
+monthly = 5
+sprite = "base:sprite/plant_pot"
+
+[[shelving]]
+id = "lounge_sofa"
+name = "Lounge sofa"
+description = "A sofa for visitors to wait on."
+price = 900
+build_minutes = 30
+amenity = 20
+monthly = 15
+sprite = "base:sprite/lounge_sofa"

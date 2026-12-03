@@ -5,14 +5,14 @@ use opendc_data::defs::SlotKind;
 use opendc_data::{Date, Id, Registry};
 
 use super::rules::{part_listing, slot_count, unavailable};
-use super::{Design, Report, report, risks, trusted_with};
+use super::{Design, Report, Trust, report, risks, trusted_with};
 
 /// What a helper may buy: parts on sale that the company is trusted with,
 /// cheapest first.
 fn shelf<'a>(
     registry: &'a Registry,
     date: Date,
-    reputation: u32,
+    reputation: Trust,
     ids: impl Iterator<Item = &'a Id>,
 ) -> Vec<Id> {
     let mut found: Vec<(i64, &Id)> = ids
@@ -51,8 +51,9 @@ pub fn complete(
     registry: &Registry,
     design: &Design,
     date: Date,
-    reputation: u32,
+    reputation: impl Into<Trust>,
 ) -> Option<Design> {
+    let reputation = reputation.into();
     let mut design = design.clone();
     let offer = |ids: Vec<&Id>| shelf(registry, date, reputation, ids.into_iter());
 

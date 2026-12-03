@@ -35,6 +35,9 @@ const SSD: &[u32] = &[
 const HDD: &[u32] = &[
     0, 100, 250, 500, 1000, 2000, 4000, 8000, 16000, 32000, 64000,
 ];
+const AI: &[u32] = &[
+    0, 100, 250, 500, 1000, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000,
+];
 const PORTS: &[u32] = &[100, 1000, 2500, 10_000, 25_000, 40_000, 100_000];
 const TRAFFIC: &[u32] = &[
     0, 500, 1000, 2000, 3000, 5000, 10_000, 20_000, 50_000, 100_000,
@@ -147,6 +150,8 @@ enum Field {
     Nvme,
     Ssd,
     Hdd,
+    /// The AI score of the cards a dedicated server carries.
+    Ai,
     Units,
     Cage,
     Watts,
@@ -183,6 +188,7 @@ enum Extra {
     Traffic,
     Commit,
     Watts,
+    Ai,
 }
 
 impl Extra {
@@ -196,6 +202,7 @@ impl Extra {
             Self::Traffic => "up_traffic",
             Self::Commit => "up_commit",
             Self::Watts => "up_watts",
+            Self::Ai => "up_ai",
         }
     }
 
@@ -209,6 +216,7 @@ impl Extra {
             Self::Traffic => &mut upgrades.traffic_tb_cents,
             Self::Commit => &mut upgrades.commit_100mbps_cents,
             Self::Watts => &mut upgrades.watts_100_cents,
+            Self::Ai => &mut upgrades.ai_100_cents,
         }
     }
 
@@ -224,6 +232,7 @@ impl Extra {
             Self::Traffic => one.traffic_gb = 1000,
             Self::Commit => one.commit_mbps = 100,
             Self::Watts => one.watts = 100,
+            Self::Ai => one.ai_score = 100,
         }
         let rate = |size: &Sizing| {
             rate_of(world.registry, terms.product, terms.service.as_ref(), size).cents()
@@ -263,6 +272,7 @@ impl Extra {
                 Self::Nvme,
                 Self::Ssd,
                 Self::Hdd,
+                Self::Ai,
                 Self::Traffic,
                 Self::Commit,
             ],
@@ -279,9 +289,8 @@ fn fields(terms: &PlanTerms, addons: usize) -> Vec<Field> {
         out.push(F::Pool);
     }
     out.extend(match terms.product {
-        ProductKind::Dedicated | ProductKind::Vps => {
-            [F::Cores, F::Memory, F::Nvme, F::Ssd, F::Hdd].as_slice()
-        }
+        ProductKind::Dedicated => [F::Cores, F::Memory, F::Nvme, F::Ssd, F::Hdd, F::Ai].as_slice(),
+        ProductKind::Vps => [F::Cores, F::Memory, F::Nvme, F::Ssd, F::Hdd].as_slice(),
         ProductKind::Service => [F::Nvme, F::Ssd, F::Hdd].as_slice(),
         ProductKind::Colo => [F::Units, F::Cage, F::Watts].as_slice(),
     });
@@ -334,6 +343,14 @@ fn shown(world: &World<'_>, strings: &Strings, terms: &PlanTerms, field: Field) 
         F::Nvme => [text("nvme"), gb(size.nvme_gb)],
         F::Ssd => [text("ssd"), gb(size.ssd_gb)],
         F::Hdd => [text("hdd"), gb(size.hdd_gb)],
+        F::Ai => [
+            text("ai"),
+            if size.ai_score == 0 {
+                none()
+            } else {
+                size.ai_score.to_string()
+            },
+        ],
         F::Units => [text("units"), format!("{}U", size.units)],
         F::Cage => [text("cage"), size.cage_racks.to_string()],
         F::Watts => [text("watts"), quantity("w", size.watts.into())],
@@ -501,6 +518,7 @@ fn change(world: &World<'_>, terms: &mut PlanTerms, field: Field, up: bool) {
         F::Nvme => size(&mut sizing.nvme_gb, SSD),
         F::Ssd => size(&mut sizing.ssd_gb, SSD),
         F::Hdd => size(&mut sizing.hdd_gb, HDD),
+        F::Ai => size(&mut sizing.ai_score, AI),
         // Space is either units in shared racks or racks in a cage.
         F::Units => {
             sizing.units = small(sizing.units, UNITS).max(1);

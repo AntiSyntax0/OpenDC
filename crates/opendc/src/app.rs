@@ -525,7 +525,10 @@ impl App {
         {
             if matches!(
                 command,
-                Command::OrderHookup { .. } | Command::MoveHookup { .. } | Command::Move { .. }
+                Command::OrderHookup { .. }
+                    | Command::MoveHookup { .. }
+                    | Command::Move { .. }
+                    | Command::SetLobby { .. }
             ) {
                 // A connection is ordered once, and a thing moved once.
                 self.tool = None;
@@ -1242,6 +1245,8 @@ impl App {
             marks.extend(self.hud.cooling.room_marks(&self.registry, world.game));
         }
         marks.extend(self.hud.route_marks(&world, self.tool == Some(Tool::Via)));
+        let business = self.ui.is_open(Screen::Business.id());
+        marks.extend(self.hud.lobby_marks(&self.registry, world.game, business));
         if self.ui.is_open(Screen::Cabling.id()) {
             marks.extend(self.hud.pick_marks(&world));
         }

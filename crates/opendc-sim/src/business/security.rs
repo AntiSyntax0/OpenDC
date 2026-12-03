@@ -70,7 +70,7 @@ fn machine_of(plant: &Plant, client: &Client) -> Option<u32> {
 /// A number from 0 up to but not including `below`, which depends only on
 /// the game's seed, the day and what it is for. The game's own dice are left
 /// alone, so that what is rolled for here changes nothing else.
-fn dice(seed: u64, day: u32, salt: u64, below: u32) -> u32 {
+pub(super) fn dice(seed: u64, day: u32, salt: u64, below: u32) -> u32 {
     let mut z = seed
         .wrapping_add(u64::from(day).wrapping_mul(0x9E37_79B9_7F4A_7C15))
         .wrapping_add(salt.wrapping_mul(0xBF58_476D_1CE4_E5B9));

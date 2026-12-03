@@ -5,7 +5,7 @@ use opendc_data::defs::{CoolingRole, TrayMount, UnitRole};
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use opendc_sim::campus::{MAX_PIECES, TraySlot};
-use opendc_sim::plant::{Facing, Kind, MoveReport, Place, Placement, Plant};
+use opendc_sim::plant::{Facing, Kind, MoveReport, Place, Placement, Plant, room_of};
 use opendc_sim::{Command, CommandError, GameState, Quote};
 
 use crate::scene::{Ghost, Mark, Shape};
@@ -45,6 +45,8 @@ pub enum Tool {
     PickRacks,
     /// Drags boxes over an area to copy or move. It gives no command.
     SelectArea,
+    /// Marks the room of the clicked tile as the lobby.
+    Lobby,
     /// Chooses another wall for a connection to come in at.
     MoveHookup {
         hookup: u32,
@@ -297,6 +299,9 @@ pub fn command(
                 standing_place(*wall, drag.to, turned),
             ),
         },
+        Tool::Lobby => Command::SetLobby {
+            tile: Some(tile(drag.to)),
+        },
         Tool::Via | Tool::Blueprint | Tool::PickRacks | Tool::SelectArea => return None,
         Tool::MoveHookup { hookup } => Command::MoveHookup {
             hookup: *hookup,
@@ -415,6 +420,11 @@ pub fn preview(game: &GameState, registry: &Registry, command: &Command, pointer
                 Place::Wall { tile, .. } => vec![Mark::Tile(tile, color)],
                 Place::Store | Place::Rack { .. } | Place::Side { .. } => Vec::new(),
             })
+            .collect(),
+        // The room that would be the lobby.
+        Command::SetLobby { tile: Some(tile) } => room_of(registry, game.campus(), *tile)
+            .into_iter()
+            .map(|t| Mark::Tile(t, color))
             .collect(),
         Command::OrderHookup { edge, .. } | Command::MoveHookup { edge, .. } => {
             let mut marks = vec![Mark::Edge(*edge, color)];

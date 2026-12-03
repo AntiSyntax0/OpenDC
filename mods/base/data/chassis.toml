@@ -228,6 +228,7 @@ fan_power_w = 140
 
 [[chassis]]
 id = "g448"
+research = "base:research/gpu_training"
 hot_swap_drives = true
 hot_swap_psus = true
 hot_swap_fans = true
@@ -484,6 +485,7 @@ reputation = 1000
 
 [[chassis]]
 id = "g224"
+research = "base:research/gpu_cards"
 hot_swap_drives = true
 hot_swap_psus = true
 hot_swap_fans = true

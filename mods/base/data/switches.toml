@@ -45,6 +45,7 @@ inlets = 2
 
 [[switch]]
 id = "sfp28_48"
+research = "base:research/net_100g"
 pairing = true
 name = "Tern 48Y"
 description = "Forty-eight 25 gigabit ports and eight 100 gigabit uplinks."
@@ -126,6 +127,7 @@ inlets = 1
 
 [[switch]]
 id = "plover_48y"
+research = "base:research/net_100g"
 spanning_tree = "classic"
 capacity_gbps = 2000
 name = "Plover 48Y"
@@ -141,6 +143,7 @@ inlets = 1
 
 [[switch]]
 id = "aurelian_48g"
+research = "base:research/net_25g"
 pairing = true
 name = "Aurelian Access 48"
 description = "A premium gigabit switch: sips power and has 25 gigabit uplinks."
@@ -155,6 +158,7 @@ inlets = 2
 
 [[switch]]
 id = "aurelian_24x"
+research = "base:research/net_100g"
 pairing = true
 name = "Aurelian Core 24X"
 description = "Twenty-four SFP+ ports with 100 gigabit uplinks, and very frugal."
@@ -169,6 +173,7 @@ inlets = 2
 
 [[switch]]
 id = "tern_32c"
+research = "base:research/net_100g"
 pairing = true
 name = "Tern 32C"
 description = "Thirty-two 100 gigabit ports. The middle of a serious network."
@@ -183,6 +188,7 @@ inlets = 2
 
 [[switch]]
 id = "aurelian_32q"
+research = "base:research/net_400g"
 pairing = true
 name = "Aurelian Spine 32Q"
 description = "Thirty-two 400 gigabit ports. Check the circuit first."
@@ -294,6 +300,7 @@ inlets = 2
 
 [[switch]]
 id = "aurelian_e4c"
+research = "base:research/net_100g"
 name = "Aurelian Edge 4C"
 description = "A fixed edge router for 100 gigabit lines: four QSFP28 and eight SFP28 ports, two supplies."
 routing = "edge"
@@ -345,6 +352,7 @@ inlets = 2
 
 [[switch]]
 id = "aurelian_e2x"
+research = "base:research/net_25g"
 name = "Aurelian Edge 2X"
 description = "An edge router with two 25 gigabit SFP28 uplinks and eight SFP+ ports, two supplies."
 routing = "edge"
@@ -362,6 +370,7 @@ inlets = 2
 
 [[switch]]
 id = "tern_c16"
+research = "base:research/net_25g"
 name = "Tern Core 16X"
 description = "A fixed core router: sixteen SFP+ and four SFP28 ports, with room for many lines. Two supplies."
 routing = "core"
@@ -379,6 +388,7 @@ inlets = 2
 
 [[switch]]
 id = "aurelian_c8q"
+research = "base:research/net_100g"
 name = "Aurelian Core 8Q"
 description = "A fixed core router for big sites: eight SFP28 and four QSFP28 ports, two supplies."
 routing = "core"
@@ -429,6 +439,7 @@ inlets = 2
 
 [[switch]]
 id = "aurelian_fw100"
+research = "base:research/net_100g"
 name = "Aurelian Bastion 100"
 description = "A firewall for big sites: four QSFP28 and eight SFP28 ports, two supplies. It filters 300 Gb/s of attack."
 filter_gbps = 300

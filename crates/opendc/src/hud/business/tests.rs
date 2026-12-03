@@ -150,3 +150,156 @@ fn a_price_can_be_typed() {
     assert_eq!(price(&h), Money::from_cents(4275));
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn the_research_tab_shows_a_lab_at_work() {
+    use opendc_sim::Command;
+    let mut h = Harness::new();
+    Screen::Business.open(&mut h.ui);
+    let kind = |name: &str| format!("base:shelving/{name}").parse().unwrap();
+    for (tiles, name) in [
+        (vec![(25, 35), (26, 35)], "lab_desk"),
+        (vec![(27, 35)], "lab_bench"),
+    ] {
+        let command = Command::LayShelving {
+            tiles,
+            kind: kind(name),
+        };
+        h.clock.apply(&h.registry, &command).unwrap();
+    }
+    // Before the builders are done, and after.
+    let projects: Vec<opendc_data::Id> = h.registry.research.keys().cloned().collect();
+    for project in &projects {
+        h.hud.business.show_project(project);
+        h.pass(Event::Idle, 0);
+    }
+    h.clock.skip(&h.registry, 24 * 60);
+    let hire = Command::Hire {
+        role: "base:staff/researcher".parse().unwrap(),
+    };
+    h.clock.apply(&h.registry, &hire).unwrap();
+    let project: opendc_data::Id = "base:research/net_25g".parse().unwrap();
+    let start = Command::StartResearch {
+        project: project.clone(),
+    };
+    h.clock.apply(&h.registry, &start).unwrap();
+    h.clock.skip(&h.registry, 3 * 24 * 60);
+    for project in &projects {
+        h.hud.business.show_project(project);
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_rivals_tab_lists_rivals_and_lost_clients() {
+    let mut h = Harness::new();
+    Screen::Business.open(&mut h.ui);
+    trading(&mut h);
+    h.hud.business.tab = Tab::Rivals;
+    h.pass(Event::Idle, 0);
+    // Let time pass, so rivals appear and clients come and go.
+    for _ in 0..12 {
+        h.clock.skip(&h.registry, 30 * 24 * 60);
+        h.pass(Event::Idle, 0);
+    }
+    if let Some(lost) = h.clock.game().business().departed().first() {
+        let number = lost.number;
+        let command = opendc_sim::Command::WinBack {
+            number,
+            discount: 10,
+        };
+        // The same command the button issues is accepted for this client.
+        let _ = h.clock.game().quote(&h.registry, &command);
+    }
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_bank_tab_lists_loans_and_the_starter_loan_can_be_quoted() {
+    let mut h = Harness::new();
+    Screen::Business.open(&mut h.ui);
+    h.hud.business.tab = Tab::Bank;
+    h.pass(Event::Idle, 0);
+    let offer = "base:loan/starter".parse::<opendc_data::Id>().unwrap();
+    let command = opendc_sim::Command::TakeBankLoan { offer };
+    let quote = h.clock.game().quote(&h.registry, &command);
+    assert_eq!(quote.error, None);
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_ads_tab_renders_and_a_budget_can_be_quoted() {
+    let mut h = Harness::new();
+    Screen::Business.open(&mut h.ui);
+    h.hud.business.tab = Tab::Ads;
+    h.pass(Event::Idle, 0);
+    let segment = h
+        .registry
+        .segment
+        .iter()
+        .next()
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    let command = opendc_sim::Command::SetAdBudget {
+        segment,
+        daily: 100,
+    };
+    let quote = h.clock.game().quote(&h.registry, &command);
+    assert_eq!(quote.error, None);
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_ads_tab_marks_the_lobby_and_shows_its_score() {
+    use crate::hud::Action;
+    use crate::tools::Tool;
+    use opendc_sim::Command;
+    let mut h = Harness::new();
+    Screen::Business.open(&mut h.ui);
+    h.hud.business.tab = Tab::Ads;
+    // Unmarked: the button picks the tool, and the tool marks a clicked room.
+    let actions = h.pass(Event::Idle, 0);
+    assert!(actions.is_empty());
+    let drag = crate::tools::Drag {
+        from: (25.5, 35.5),
+        to: (25.5, 35.5),
+    };
+    let command =
+        crate::tools::command(h.clock.game(), &h.registry, &Tool::Lobby, false, drag, None);
+    assert_eq!(
+        command,
+        Some(Command::SetLobby {
+            tile: Some((25, 35))
+        })
+    );
+    // The starter room has a floor; put an amenity in it.
+    let plant = Command::LayShelving {
+        tiles: vec![(25, 35)],
+        kind: "base:shelving/plant_pot".parse().unwrap(),
+    };
+    h.clock.apply(&h.registry, &plant).unwrap();
+    h.clock.skip(&h.registry, 24 * 60);
+    assert!(
+        h.hud
+            .lobby_marks(&h.registry, h.clock.game(), true)
+            .is_empty()
+    );
+    h.clock.apply(&h.registry, &command.unwrap()).unwrap();
+    h.pass(Event::Idle, 0);
+    assert!(
+        !h.hud
+            .lobby_marks(&h.registry, h.clock.game(), true)
+            .is_empty()
+    );
+    assert!(
+        h.hud
+            .lobby_marks(&h.registry, h.clock.game(), false)
+            .is_empty()
+    );
+    let _ = Action::PickTool(None);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

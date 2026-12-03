@@ -166,7 +166,8 @@ pub fn rate_of(
             + per(size.memory_gb, 1, m.memory_gb_cents)
             + per(size.nvme_gb, 100, m.nvme_100gb_cents)
             + per(size.ssd_gb, 100, m.ssd_100gb_cents)
-            + per(size.hdd_gb, 100, m.hdd_100gb_cents);
+            + per(size.hdd_gb, 100, m.hdd_100gb_cents)
+            + per(size.ai_score, 100, m.ai_100_cents);
     }
     Money::from_cents(cents)
 }
@@ -234,6 +235,7 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
         } else {
             size.cores = cut(have.cores, need.cores);
             size.memory_gb = cut(have.memory_gb, need.memory_gb);
+            size.ai_score = cut(have.ai_score, need.ai_score);
             if disk > 0 {
                 // Faster space will do for slower, but not the reverse.
                 let others = have.ssd_gb.saturating_add(have.hdd_gb);
@@ -280,6 +282,7 @@ pub fn fit(registry: &Registry, plan: &PlanTerms, need: &Sizing) -> Option<PlanT
         more(&mut size.watts, need.watts, 100, offered.watts_100_cents)?;
     } else {
         more(&mut size.cores, need.cores, 1, offered.core_cents)?;
+        more(&mut size.ai_score, need.ai_score, 100, offered.ai_100_cents)?;
         more(
             &mut size.memory_gb,
             need.memory_gb,
@@ -360,6 +363,7 @@ impl Business {
             u.hdd_100gb_cents,
             u.traffic_tb_cents,
             u.watts_100_cents,
+            u.ai_100_cents,
         ];
         let prices = money
             .into_iter()
@@ -388,6 +392,8 @@ impl Business {
             && size.units <= 48
             && size.cage_racks <= 8
             && size.watts <= 1_000_000
+            && size.ai_score <= 1_000_000
+            && (size.ai_score == 0 || terms.product == ProductKind::Dedicated)
             && (size.commit_mbps == 0
                 || (size.traffic_gb == 0 && size.commit_mbps <= size.port_mbps));
         let promo_ok = terms.promo.is_none_or(|p| {

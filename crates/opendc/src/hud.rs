@@ -880,6 +880,8 @@ impl Hud {
             Some((text, theme::HEADING))
         } else if matches!(info.tool, Some(Tool::MoveHookup { .. })) {
             Some((self.strings.get("ui.status.move_hookup"), theme::HEADING))
+        } else if matches!(info.tool, Some(Tool::Lobby)) {
+            Some((self.strings.get("ui.status.mark_lobby"), theme::HEADING))
         } else if matches!(info.tool, Some(Tool::Hookup { .. })) {
             Some((self.strings.get("ui.status.place_hookup"), theme::HEADING))
         } else if matches!(
@@ -951,7 +953,7 @@ impl Hud {
 
     fn catalog_window(&mut self, pass: &mut Pass<'_>, world: &World<'_>) {
         let registry = world.registry;
-        let reputation = world.game.business().unlock_reputation();
+        let reputation = world.game.business().trust(registry);
         let title = self.strings.get("ui.window.catalog");
         let area = pass.window(Screen::Catalog.id(), &title, theme::TITLE_BROWN);
 

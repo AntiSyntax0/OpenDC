@@ -231,19 +231,8 @@ fn not_sold(strings: &Strings, world: &World<'_>, id: &Id) -> Option<String> {
     if let Some(reason) = unavailable(world.registry, id, world.game.date()) {
         return Some(say(strings, &reason));
     }
-    let reputation = world.game.business().unlock_reputation();
-    if trusted_with(world.registry, id, reputation) {
-        return None;
-    }
-    let needed = world.registry.listing(id).map_or(0, |l| l.reputation);
-    Some(words::fill(
-        strings,
-        "ui.servers.needs_reputation",
-        &[
-            &crate::strings::standing(strings, needed),
-            &crate::strings::standing(strings, reputation),
-        ],
-    ))
+    let trust = world.game.business().trust(world.registry);
+    words::locked_words(strings, world.registry, id, trust)
 }
 
 impl Hud {
@@ -481,7 +470,7 @@ impl Hud {
                 let under = format!("{kind}, {}", name_of(registry, &design.chassis));
                 let cost = price_of(world, design);
                 // A design is locked if any part in it is.
-                let reputation = world.game.business().unlock_reputation();
+                let reputation = world.game.business().trust(registry);
                 let locked = parts_list(registry, design)
                     .iter()
                     .any(|(id, _)| !trusted_with(registry, id, reputation));

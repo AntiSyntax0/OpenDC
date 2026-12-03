@@ -548,6 +548,10 @@ impl Hud {
                 ],
             );
             column.text(pass, &has, theme::TEXT);
+            if m.ai > 0 {
+                let ai = strings.with("ui.business.server_ai", &m.ai.to_string());
+                column.text(pass, &ai, theme::TEXT);
+            }
             let fee = business.licence_fee(world.registry, server);
             if fee > opendc_sim::Money::ZERO {
                 let text = strings.with("ui.business.licence_here", &money(fee));

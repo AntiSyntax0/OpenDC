@@ -170,7 +170,8 @@ can filter by; it changes nothing else, so give it its own price, delivery time
 and figures). The first word of a part's name is taken as its maker in the Maker
 filter, except for cables, breakers and power plant. Servers can only be ordered while their parts are on sale.
 Suppliers will not sell a part
-with a `reputation` to a company whose name is not that good yet. Every
+with a `reputation` to a company whose name is not that good yet. A part may also
+name a `research` project, which the lab has to have done before it is sold. Every
 `reputation` and `min_reputation` counts the points of all levels, 1,000 to a
 level: `1000` unlocks at level 2, `3000` at level 4, and `250` partway through
 level 1. A whole number of thousands is best, since a level is never lost but
@@ -206,7 +207,8 @@ basis points (hundredths of a percent).
 | `flooring` | `price`, `raised`, `perforated?` (a raised floor tile that lets the air of a CRAC unit up), `build_minutes`, `sprite` |
 | `wall` | `price`, `door`, `cage?` (a fence: floor closed in with one can be rented as a private cage), `containment?` (closes off an aisle without making a new room), `passes_air?` (a grille, which the air of a CRAC or CRAH gets through), `air_w_per_k?` (how much heat passes it; walls and doors have their usual figures), `build_minutes`, `sprite` (a name prefix) |
 | `tray` | `price`, `carries` (`power`, `data`, `pipe`, `cold_duct`, `hot_duct`), `vent?` (a length of duct that is a vent), `mount` (`overhead`, `underfloor`), `capacity` (cables), `build_minutes`, `sprite` (a name prefix) |
-| `shelving` | `price`, `store_units`, `build_minutes`, `sprite` (a name prefix) |
+| `shelving` | `price`, `store_units?` (room it adds to the store), `seats?` (researchers who sit at it: a lab desk), `bench?` (projects it lets a lab run at once: a lab bench), `monthly?` (upkeep, whole currency units), `build_minutes`, `sprite` (a name prefix). It adds store room, or is a desk or a bench, not both desk and bench |
+| `research` | `field` (`hardware`, `networking`, `power`, `software`), `cost` (whole currency units, paid when work starts), `work_days` (days of work for a researcher of power 100), `requires?` (projects to be done first), `benches?` (lab benches it needs), `servers?` (test servers that must be running in the lab), `min_reputation?`. At most 64 projects in all, and none may need itself |
 | `rack` | `units`, `side_slots?`, `enclosed?` (a cabinet; without it an open frame, which lets hot air round), `store_units`, `sprite` (a name prefix) |
 | `switch` | `rack_units`, `ports` (port groups), `idle_w`, `max_w`, `inlets`, `inlet?` (`c14`, `c20`), `routing?` (`edge` or `core`, which makes it a router), `spanning_tree?` (`none`, `classic` or `rapid`; rapid if left out), `pairing?` (two of the model can work as a switch pair), `lines?` (for a router: the internet lines it takes; 2 for edge and 8 for core if left out), `capacity_gbps?` (switching capacity, counting traffic both ways; without it, all ports at once), `mpps?` (million packets a second; without it, 0.744 for each Gb/s of capacity), `filter_gbps?` (how much of an attack on a client behind it it filters out; a device with it and no `routing` is a firewall) |
 | `net_chassis` | the case of a modular switch or router, for sale: `family` (`switch` or `router`), `rack_units` (more than `card_slots`, at most 20), `supervisor_slots` (1 or 2), `fabric_slots` and `supply_slots` (up to 8), `card_slots` (up to 16), `fan_slots` (up to 8), `fans_needed`, `idle_w` |
@@ -325,11 +327,13 @@ see [below](#contracts).
 |---|---|
 | `os` | `role` (`bare_metal`, `hypervisor`, `storage`, `web`, `game`, `mail`, `cloud`, `database`), `fee_cents?` (a month, for each unit of `licence`), `licence?` (`server`, `core`, `client`, `terabyte`; `server` if left out), `licence_min?` (fewest units billed for a server), `ticket_percent?`, `memory_percent?` (memory it can sell; above 100 shares it), `software_raid?` (RAID levels it builds without a card), `install_minutes`, `memory_gb` (kept for itself), `supported?` |
 | `service_type` | `role` (the pools it runs on), `thread_milli` (thousandths of a processor thread that an account keeps busy at most), `memory_mb`, `base_cents` and `per_100gb_cents` (the going monthly rate) |
-| `market` | `product` (`dedicated`, `vps`, `service`, `colo`), `base_cents`, and rates `core_cents?`, `memory_gb_cents?`, `nvme_100gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`, `port_100mbps_cents?`, `unit_cents?`, `watts_100_cents?`, `traffic_tb_cents?`, `commit_100mbps_cents?`. A service takes its rate from its `service_type`. |
+| `market` | `product` (`dedicated`, `vps`, `service`, `colo`), `base_cents`, and rates `core_cents?`, `memory_gb_cents?`, `nvme_100gb_cents?`, `ssd_100gb_cents?`, `hdd_100gb_cents?`, `port_100mbps_cents?`, `unit_cents?`, `watts_100_cents?`, `traffic_tb_cents?`, `commit_100mbps_cents?`, `ai_100_cents?` (each 100 points of AI score). A service takes its rate from its `service_type`. |
 | `addon` | `products`, `market_cents` (what clients expect to pay a month), `cost_cents` (what it costs you for each client), `backup_percent?` (storage taken, as a share of the plan's disk), `replica?` (the copy is kept live and takes over when their server stops; needs `backup_percent`), `ticket_percent?` (100 is usual), `due_percent?` (how long their tickets may wait), `penalty_percent?` (what a late one sours), `care_days?` (a system the company looks after: days between maintenance tickets; 0 or left out for none) |
 | `segment` | `min_reputation?`, `price_percent`, `uptime_percent`, `speed_percent` (how much each matters; 100 is usual), `supported_os?`, `patience` (0 to 1000), `tickets_milli` (thousandths of a ticket for each client a month), `cpu_percent`, `memory_percent`, `disk_percent` (use at busy times), `peak_hour`, `term_weights` (monthly, quarterly, yearly), `wants`, `addons?` (each an `addon` and a `percent` chance), `names` |
 | `ticket` | `products`, `cause` (`routine`, `slow`, `down`, `upgrade`, `care` for maintenance), `roles?` (keep a service ticket to the clients of these pool roles), `hands_on?`, `minutes`, `due_hours`, `weight`, `late_penalty` (satisfaction of 1000 lost for each day late), `automate_fee?` (leave out if it cannot be automated), `automate_monthly?`, `cases?` ([see below](#tickets-answered-by-hand)) |
-| `staff` | `about`, `job` (`support`, `night_support`, `technician`, `logistics`, `sales`), `power`, `hire_fee`, `monthly` (whole currency units) |
+| `rival` | `about`, `segments` (the kinds of client it goes after), `price_percent` (its price against the going rate, 20 to 300), `quality` (how content its clients are, of 1000), `outage_milli` (chance in a thousand of an outage on a day), `min_reputation?` (when it starts to compete) |
+| `loan` | `about`, `amount` (whole currency units), `rate_bps` (a year's interest in hundredths of a percent), `days` (repaid over this many days, 1 to 3650), `min_level` (the reputation level that opens it) |
+| `staff` | `about`, `job` (`support`, `night_support`, `technician`, `logistics`, `sales`, `researcher`), `power`, `hire_fee`, `monthly` (whole currency units) |
 | `plan_template` | `product`, `service?`, `size`, `price_cents`, `setup_cents?`, `overage_tb_cents?`, `overage_mbps_cents?` (burstable), `overage_kwh_cents?`, `addons?` (each an `addon` and its `price_cents`), `upgrades?`, `sell_smaller?` (on if left out) |
 
 A segment's `wants` are each a `product`, a `service?`, `leads_milli`
@@ -337,17 +341,31 @@ A segment's `wants` are each a `product`, a `service?`, `leads_milli`
 here and in a plan template, has any of `cores`, `memory_gb`, `nvme_gb` (must be on NVMe), `ssd_gb` (NVMe does too), `hdd_gb`,
 `port_mbps`, `traffic_gb` (0 is unmetered, or burstable with a commit),
 `commit_mbps` (burstable: the 95th percentile rate included), `units`,
-`cage_racks` and `watts`.
+`cage_racks`, `watts` and `ai_score` (the summed AI score of the accelerator cards a
+whole dedicated server must carry; only dedicated servers have it).
 
 A plan template's `upgrades` are monthly prices for going beyond its size:
 `core_cents?`, `memory_gb_cents?`, `nvme_100gb_cents?`, `ssd_100gb_cents?`,
-`hdd_100gb_cents?`, `traffic_tb_cents?`, `watts_100_cents?` and `commit_100mbps_cents?`. What is left
+`hdd_100gb_cents?`, `traffic_tb_cents?`, `watts_100_cents?`, `commit_100mbps_cents?` and `ai_100_cents?`. What is left
 out is not offered. With `sell_smaller`, a shopper who wants less than the plan
 may buy it cut down for less.
 
 A staff member's `power` is a support desk's speed in percent of the company
 desk's, or for the others the percent added to the technician's speed, taken off
-delivery times or added to the number of shoppers.
+delivery times or added to the number of shoppers. A researcher's is the points of
+work done in a day in the lab, 100 being a day of a project's `work_days`.
+
+### The lab and research
+
+A room with a shelving item that has `seats` and one that has `bench` is a lab.
+The room with the most of them is the one that counts. Researchers work at its
+desks, the best first, as many as there are seats, and every test server running
+in the room (a server in a rack there that is in no pool) adds 10 percent to
+their pace, up to 50. The lab runs as many projects at once as it has benches,
+and splits the day's points between them. A project needs its `benches` and
+`servers` in the lab each day to move. Desks and benches cost their `monthly`
+upkeep by the day. Parts of any kind, and so server designs and network devices,
+can name a project in `research`.
 
 ### Tickets answered by hand
 

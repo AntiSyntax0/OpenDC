@@ -651,6 +651,7 @@ fn rows(
                 Lock::Reputation(needed) => {
                     strings.with("ui.plans.locked_reputation", &needed.to_string())
                 }
+                Lock::Research => strings.get("ui.plans.locked_research"),
                 Lock::Land => strings.get("ui.plans.locked_land"),
             };
             (tag, theme::WARNING)

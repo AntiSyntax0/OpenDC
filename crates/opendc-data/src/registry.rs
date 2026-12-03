@@ -28,6 +28,9 @@ pub struct Listing {
     /// Reputation needed to buy it.
     #[serde(default)]
     pub reputation: u32,
+    /// A project of the lab that has to be done before it can be bought.
+    #[serde(default)]
+    pub research: Option<Id>,
     /// Hours until a supplier can have it here.
     #[serde(default = "usual_lead")]
     pub lead_hours: u16,
@@ -41,11 +44,12 @@ fn usual_lead() -> u16 {
     8
 }
 
-const LISTING_FIELDS: [&str; 6] = [
+const LISTING_FIELDS: [&str; 7] = [
     "price",
     "available_from",
     "available_until",
     "reputation",
+    "research",
     "lead_hours",
     "used",
 ];
@@ -275,6 +279,9 @@ registry! {
         sla: Sla,
         contract: Contract,
         net_os: NetOs,
+        research: Research,
+        rival: Rival,
+        loan: Loan,
     }
     parts {
         chassis: Chassis,

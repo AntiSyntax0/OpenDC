@@ -148,7 +148,7 @@ impl Hud {
             self.servers.parts.length = 0;
         }
         let at = shown.iter().position(|&i| i == chosen);
-        let reputation = world.game.business().unlock_reputation();
+        let reputation = world.game.business().trust(registry);
         let clicked = pass.list(
             LIST,
             list,

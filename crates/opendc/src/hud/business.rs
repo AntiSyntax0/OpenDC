@@ -1,11 +1,15 @@
 //! The business window: the money, the pools of servers, the plans on sale,
 //! the clients and their support tickets.
 
+mod ads;
+mod bank;
 mod clients;
 pub(super) mod contracts;
 mod overview;
 mod plans;
 mod pools;
+mod research;
+mod rivals;
 mod staff;
 pub(super) use pools::offline_reason;
 mod tickets;
@@ -33,10 +37,14 @@ pub enum Tab {
     Contracts,
     Tickets,
     Staff,
+    Research,
+    Rivals,
+    Bank,
+    Ads,
 }
 
 impl Tab {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Overview,
         Self::Pools,
         Self::Plans,
@@ -44,6 +52,10 @@ impl Tab {
         Self::Contracts,
         Self::Tickets,
         Self::Staff,
+        Self::Research,
+        Self::Rivals,
+        Self::Bank,
+        Self::Ads,
     ];
 
     pub fn name(self) -> &'static str {
@@ -55,6 +67,10 @@ impl Tab {
             Self::Contracts => "contracts",
             Self::Tickets => "tickets",
             Self::Staff => "staff",
+            Self::Research => "research",
+            Self::Rivals => "rivals",
+            Self::Bank => "bank",
+            Self::Ads => "ads",
         }
     }
 }
@@ -65,6 +81,7 @@ pub struct BusinessState {
     pools: pools::PoolsState,
     plans: plans::PlansState,
     staff: staff::StaffState,
+    research: research::ResearchState,
     pub contracts: contracts::ContractsState,
     /// The ticket being answered, by number.
     ticket: Option<u32>,
@@ -91,6 +108,11 @@ impl BusinessState {
     /// The price in the plan that is being worked on.
     pub fn drafted_price(&self) -> Option<opendc_sim::Money> {
         self.plans.drafted_price()
+    }
+
+    pub fn show_project(&mut self, project: &opendc_data::Id) {
+        self.tab = Tab::Research;
+        self.research.show(project);
     }
 
     pub fn show_client(&mut self, number: u32) {
@@ -184,6 +206,10 @@ impl Hud {
             Tab::Contracts => self.contracts_tab(pass, world, body, actions),
             Tab::Tickets => self.tickets_tab(pass, world, body, actions),
             Tab::Staff => self.staff_tab(pass, world, body, actions),
+            Tab::Research => self.research_tab(pass, world, body, actions),
+            Tab::Rivals => self.rivals_tab(pass, world, body, actions),
+            Tab::Bank => self.bank_tab(pass, world, body, actions),
+            Tab::Ads => self.ads_tab(pass, world, body, actions),
         }
     }
 }

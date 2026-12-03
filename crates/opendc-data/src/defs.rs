@@ -951,12 +951,27 @@ spec! {
 }
 
 spec! {
-    /// Shelves for the store room. The builders put them up.
+    /// Shelves for the store room, or the desks and benches of a lab. The
+    /// builders put them up.
     pub struct Shelving {
         /// Per tile, in whole currency units.
         pub price: i64,
         /// Room it adds to the store.
+        #[serde(default)]
         pub store_units: u16,
+        /// Researchers who can sit at it, in a room that is a lab.
+        #[serde(default)]
+        pub seats: u8,
+        /// Projects it lets the lab run at once.
+        #[serde(default)]
+        pub bench: u8,
+        /// Whole currency units a month, charged by the day.
+        #[serde(default)]
+        pub monthly: i64,
+        /// Points it adds to the tour score of the lobby, in a room that is
+        /// marked as the lobby.
+        #[serde(default)]
+        pub amenity: u8,
         pub build_minutes: u16,
         /// The start of two sprite names, which end in `_x` and `_y` for the
         /// way the shelves run as seen.
@@ -1289,6 +1304,9 @@ pub struct Sizing {
     pub cage_racks: u8,
     /// Power included with colocation.
     pub watts: u32,
+    /// The AI score of the accelerator cards that a dedicated server has to
+    /// carry, added up. Zero asks for none.
+    pub ai_score: u32,
 }
 
 impl Sizing {
@@ -1319,6 +1337,8 @@ pub struct Upgrades {
     pub watts_100_cents: i64,
     /// Burstable plans: each 100 Mb/s more of committed rate.
     pub commit_100mbps_cents: i64,
+    /// Each 100 points of AI score.
+    pub ai_100_cents: i64,
 }
 
 spec! {
@@ -1366,6 +1386,9 @@ spec! {
         /// Added for each 100 Mb/s committed on a burstable plan.
         #[serde(default)]
         pub commit_100mbps_cents: i64,
+        /// Added for each 100 points of AI score a dedicated server carries.
+        #[serde(default)]
+        pub ai_100_cents: i64,
     }
 }
 
@@ -1459,6 +1482,10 @@ spec! {
         /// Whether they insist on a supported operating system.
         #[serde(default)]
         pub supported_os: bool,
+        /// Whether they tour the site before signing, so that the lobby can
+        /// win them over.
+        #[serde(default)]
+        pub tours: bool,
         /// Below this satisfaction, of 1000, they may leave at once.
         pub patience: u16,
         /// Tickets each client opens a month, in thousandths.
@@ -1635,7 +1662,7 @@ spec! {
 }
 
 choice! {
-    pub enum StaffJob { Support, NightSupport, Technician, Logistics, Sales, }
+    pub enum StaffJob { Support, NightSupport, Technician, Logistics, Sales, Researcher, }
 }
 
 spec! {
@@ -1645,10 +1672,75 @@ spec! {
         pub about: String,
         pub job: StaffJob,
         /// A desk's speed in percent of the usual, or percent more from the
-        /// technician, off delivery times or on top of the shoppers.
+        /// technician, off delivery times or on top of the shoppers. For a
+        /// researcher, the points of work done in a day.
         pub power: u16,
         pub hire_fee: i64,
         pub monthly: i64,
+    }
+}
+
+choice! {
+    /// The shelf of the research list that a project is on.
+    pub enum ResearchField { Hardware, Networking, Power, Software, }
+}
+
+spec! {
+    /// Something the lab can work out. Parts and gear name it in their
+    /// listings, and cannot be bought until it is done. `cost` is in whole
+    /// currency units.
+    pub struct Research {
+        pub field: ResearchField,
+        /// Paid when work begins.
+        pub cost: i64,
+        /// Days of work for a researcher whose `power` is 100.
+        pub work_days: u16,
+        /// What has to be done first.
+        #[serde(default)]
+        pub requires: Vec<Id>,
+        /// Benches the lab needs for it, which is also how many projects run
+        /// at once.
+        #[serde(default)]
+        pub benches: u8,
+        /// Test servers that must be running in the lab.
+        #[serde(default)]
+        pub servers: u8,
+        #[serde(default)]
+        pub min_reputation: u32,
+    }
+}
+
+spec! {
+    /// A company that sells to the same clients. Clients up for renewal
+    /// compare what it offers with what they have.
+    pub struct Rival {
+        pub about: String,
+        /// The kinds of client it goes after.
+        pub segments: Vec<Id>,
+        /// Its price as a percent of the going rate.
+        pub price_percent: u16,
+        /// How content its clients are, of 1000.
+        pub quality: u16,
+        /// The chance in thousandths that it has an outage on a day.
+        pub outage_milli: u16,
+        /// Reputation at which it starts to compete with the company.
+        #[serde(default)]
+        pub min_reputation: u32,
+    }
+}
+
+spec! {
+    /// A loan the bank offers once the company's name is good enough. `amount`
+    /// is in whole currency units, and `rate_bps` is a year's interest in
+    /// hundredths of a percent.
+    pub struct Loan {
+        pub about: String,
+        pub amount: i64,
+        pub rate_bps: u32,
+        /// Days it is repaid over, by the day.
+        pub days: u16,
+        /// The reputation level that opens it.
+        pub min_level: u32,
     }
 }
 

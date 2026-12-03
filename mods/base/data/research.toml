@@ -1,0 +1,84 @@
+# What the lab can work out. A project costs `cost` (whole currency units) when
+# work begins and needs `work_days` of a researcher whose power is 100, so two
+# such researchers finish it in half the time. `benches` is how many lab
+# benches the lab needs, and `servers` how many test servers must be running in
+# the lab room. Parts name a project in their listing (`research = "..."`) and
+# cannot be bought until it is done. The numbers are placeholders until the
+# balance pass.
+
+[[research]]
+id = "net_25g"
+name = "25 GbE networking"
+description = "Cards, optics, cables and switches that run at 25 Gb/s."
+field = "networking"
+cost = 8000
+work_days = 20
+benches = 1
+
+[[research]]
+id = "net_100g"
+name = "100 GbE networking"
+description = "QSFP28 optics and cables, and switches with 100 Gb/s ports."
+field = "networking"
+cost = 30000
+work_days = 45
+requires = ["base:research/net_25g"]
+benches = 2
+servers = 2
+min_reputation = 500
+
+[[research]]
+id = "net_400g"
+name = "400 GbE networking"
+description = "The newest optics and the switch that has ports for them."
+field = "networking"
+cost = 90000
+work_days = 80
+requires = ["base:research/net_100g"]
+benches = 3
+servers = 4
+min_reputation = 2000
+
+[[research]]
+id = "gpu_cards"
+name = "GPU cards"
+description = "Accelerator cards that fit in a server, and the power and heat they bring."
+field = "hardware"
+cost = 6000
+work_days = 20
+benches = 1
+
+[[research]]
+id = "gpu_training"
+name = "Training accelerators"
+description = "Big cards for training models, which need a lot of power, cooling and network."
+field = "hardware"
+cost = 25000
+work_days = 45
+requires = ["base:research/gpu_cards"]
+benches = 2
+servers = 2
+min_reputation = 500
+
+[[research]]
+id = "gpu_cluster"
+name = "GPU clusters"
+description = "The densest accelerators, built to run in racks of their own."
+field = "hardware"
+cost = 60000
+work_days = 70
+requires = ["base:research/gpu_training", "base:research/net_100g"]
+benches = 3
+servers = 4
+min_reputation = 2000
+
+[[research]]
+id = "dense_cooling"
+name = "Dense racks"
+description = "How to carry the heat of racks that draw far more than usual."
+field = "power"
+cost = 12000
+work_days = 30
+benches = 2
+servers = 1
+min_reputation = 500

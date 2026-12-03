@@ -62,6 +62,8 @@ pub enum Leaving {
     Dropped,
     /// Left without paying what they owed.
     Unpaid,
+    /// Went to a rival.
+    Rival,
 }
 
 /// Rack space kept for a colocation client.
@@ -546,8 +548,9 @@ impl Business {
             // The next one gets a clean machine.
             self.wipe(ground.registry, host);
         }
+        self.note_departed(number, why, &client);
         let points = match why {
-            Leaving::Cancelled | Leaving::Declined | Leaving::Unpaid => 0,
+            Leaving::Cancelled | Leaving::Declined | Leaving::Unpaid | Leaving::Rival => 0,
             Leaving::Unhappy | Leaving::GaveUp => 2,
             Leaving::Dropped => 3,
         };
@@ -676,6 +679,7 @@ impl Business {
         let mut leaving = Vec::new();
         let mut moving_up = Vec::new();
         let market = self.market_percent;
+        let rivals = self.competitors(ground.registry);
         let (looked_after, room) = self.care_load(ground.registry);
         let stretched = looked_after > room;
         let late: BTreeSet<u32> = self
@@ -779,7 +783,21 @@ impl Business {
                         if loyal {
                             chance /= 2;
                         }
-                        if ground.rng.below(100) < chance {
+                        let pull = super::rivals::pull(
+                            &rivals,
+                            &client.segment,
+                            client.satisfaction,
+                            strikes,
+                        );
+                        let roll = ground.rng.below(100);
+                        if roll >= chance
+                            && i64::from(roll)
+                                < i64::from(chance) + pull.as_ref().map_or(0, |p| p.0)
+                            && let Some((_, rival)) = pull
+                        {
+                            self.rivals.taken.insert(number, rival);
+                            leaving.push((number, Leaving::Rival));
+                        } else if roll < chance {
                             let why = if client.satisfaction < 500 {
                                 Leaving::Unhappy
                             } else {

@@ -23,6 +23,7 @@ reach_m = 10000
 
 [[transceiver]]
 id = "sfp28_sr"
+research = "base:research/net_25g"
 name = "Lumen 25G SR"
 price = 55
 lead_hours = 4
@@ -33,6 +34,7 @@ reach_m = 100
 
 [[transceiver]]
 id = "sfp28_lr"
+research = "base:research/net_25g"
 name = "Lumen 25G LR"
 price = 140
 lead_hours = 4
@@ -43,6 +45,7 @@ reach_m = 10000
 
 [[transceiver]]
 id = "qsfp28_sr4"
+research = "base:research/net_100g"
 name = "Lumen 100G SR4"
 price = 130
 lead_hours = 4
@@ -53,6 +56,7 @@ reach_m = 100
 
 [[transceiver]]
 id = "qsfp28_lr4"
+research = "base:research/net_100g"
 name = "Lumen 100G LR4"
 price = 420
 lead_hours = 4
@@ -106,6 +110,7 @@ reach_m = 10000
 
 [[transceiver]]
 id = "wren_sfp28_sr"
+research = "base:research/net_25g"
 name = "Wrenfield 25G SR"
 price = 31
 lead_hours = 8
@@ -116,6 +121,7 @@ reach_m = 70
 
 [[transceiver]]
 id = "wren_qsfp28_sr4"
+research = "base:research/net_100g"
 name = "Wrenfield 100G SR4"
 price = 72
 lead_hours = 8
@@ -126,6 +132,7 @@ reach_m = 70
 
 [[transceiver]]
 id = "qsfp112_sr4"
+research = "base:research/net_400g"
 name = "Lumen 400G SR4"
 price = 780
 lead_hours = 24
@@ -138,6 +145,7 @@ reach_m = 50
 
 [[transceiver]]
 id = "qsfp112_fr4"
+research = "base:research/net_400g"
 name = "Lumen 400G FR4"
 price = 1900
 lead_hours = 24

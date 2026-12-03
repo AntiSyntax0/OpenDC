@@ -288,6 +288,38 @@ pub enum Command {
     Sell {
         items: Vec<SaleItem>,
     },
+    /// Starts work on a research project in the lab, or takes up one that was
+    /// stopped. The fee is paid the first time.
+    StartResearch {
+        project: Id,
+    },
+    /// Takes a project off the lab's benches. The work done is kept.
+    StopResearch {
+        project: Id,
+    },
+    /// Sets the daily advertising budget, in whole units, aimed at a kind of
+    /// client. Nothing stops it.
+    SetAdBudget {
+        segment: Id,
+        daily: u32,
+    },
+    /// Marks the room with this tile as the lobby, or none at all.
+    SetLobby {
+        tile: Option<Tile>,
+    },
+    /// Takes a loan the bank offers, by its id.
+    TakeBankLoan {
+        offer: Id,
+    },
+    /// Pays off a bank loan at once.
+    RepayBankLoan {
+        offer: Id,
+    },
+    /// Offers a client who left a discount, in percent, to come back.
+    WinBack {
+        number: u32,
+        discount: u8,
+    },
     /// Lets someone go, by their number.
     Dismiss {
         number: u32,
@@ -694,6 +726,19 @@ pub enum CommandError {
     SupplyOrdersFixed,
     UnknownLink,
     NeedsReputation,
+    /// The lab has no desk and bench, or fewer benches than a project needs.
+    NeedsLab,
+    /// Every bench in the lab has a project on it.
+    NoFreeBench,
+    /// A project needs another to be done first.
+    NeedsResearch,
+    AlreadyResearched,
+    /// There is no such loan on offer, or it is not being repaid.
+    UnknownLoan,
+    /// The bank lends nothing after a default.
+    LoanLocked,
+    /// That loan is already being repaid.
+    LoanTaken,
     UnknownPool,
     UnknownPlan,
     /// There is no such plan of the site.
@@ -866,6 +911,13 @@ impl CommandError {
             Self::SupplyOrdersFixed => "error.supply_orders_fixed",
             Self::UnknownLink => "error.unknown_link",
             Self::NeedsReputation => "error.needs_reputation",
+            Self::NeedsLab => "error.needs_lab",
+            Self::NoFreeBench => "error.no_free_bench",
+            Self::NeedsResearch => "error.needs_research",
+            Self::AlreadyResearched => "error.already_researched",
+            Self::UnknownLoan => "error.unknown_loan",
+            Self::LoanLocked => "error.loan_locked",
+            Self::LoanTaken => "error.loan_taken",
             Self::UnknownPool => "error.unknown_pool",
             Self::UnknownPlan => "error.unknown_plan",
             Self::UnknownSitePlan => "error.unknown_site_plan",
@@ -1480,6 +1532,13 @@ impl GameState {
             | Command::DeclineOffer { .. }
             | Command::CancelContract { .. }
             | Command::Hire { .. }
+            | Command::StartResearch { .. }
+            | Command::StopResearch { .. }
+            | Command::WinBack { .. }
+            | Command::TakeBankLoan { .. }
+            | Command::SetLobby { .. }
+            | Command::SetAdBudget { .. }
+            | Command::RepayBankLoan { .. }
             | Command::Dismiss { .. }
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. }
@@ -1590,6 +1649,13 @@ impl GameState {
                 | Command::DeclineOffer { .. }
                 | Command::CancelContract { .. }
                 | Command::Hire { .. }
+                | Command::StartResearch { .. }
+                | Command::StopResearch { .. }
+                | Command::WinBack { .. }
+                | Command::TakeBankLoan { .. }
+                | Command::SetLobby { .. }
+                | Command::SetAdBudget { .. }
+                | Command::RepayBankLoan { .. }
                 | Command::Dismiss { .. }
                 | Command::SuspendClient { .. }
                 | Command::SetAutoSuspend { .. }
@@ -1668,6 +1734,21 @@ impl GameState {
                 business.cancel_contract(&mut ground, contract)?;
             }
             Command::Hire { role } => cost = business.hire(&mut ground, role)?,
+            Command::StartResearch { project } => {
+                cost = business.start_research(&mut ground, project)?;
+            }
+            Command::StopResearch { project } => business.stop_research(project)?,
+            Command::SetAdBudget { segment, daily } => {
+                business.set_ad_budget(registry, segment, *daily)?;
+            }
+            &Command::SetLobby { tile } => {
+                business.mark_lobby(registry, ground.campus, tile)?;
+            }
+            Command::TakeBankLoan { offer } => business.take_bank_loan(&mut ground, offer)?,
+            Command::RepayBankLoan { offer } => business.repay_bank_loan(&mut ground, offer)?,
+            &Command::WinBack { number, discount } => {
+                business.win_back(&mut ground, number, discount)?;
+            }
             &Command::Dismiss { number } => business.dismiss(&mut ground, number)?,
             &Command::SuspendClient { client, suspend } => {
                 business.suspend_client(&mut ground, client, suspend)?;
@@ -1724,7 +1805,7 @@ impl GameState {
                 count,
             } => {
                 let when = (self.date(), self.tick());
-                let reputation = self.business.unlock_reputation();
+                let reputation = self.business.trust(registry);
                 let strict = self.level_of(Skill::Hardware) == Complexity::Expert;
                 require(
                     !strict || server::risks(registry, design).next().is_none(),
@@ -1741,7 +1822,7 @@ impl GameState {
             } => {
                 self.check_region(registry, part)?;
                 let when = (self.date(), self.tick());
-                let reputation = self.business.unlock_reputation();
+                let reputation = self.business.trust(registry);
                 let cost = shop.order_parts(registry, when, part, *length_m, *count, reputation)?;
                 self.check_room(registry, &shop)?;
                 cost
@@ -1761,7 +1842,7 @@ impl GameState {
             }
             Command::OrderChassis { design, count } => {
                 let when = (self.date(), self.tick());
-                let reputation = self.business.unlock_reputation();
+                let reputation = self.business.trust(registry);
                 let cost = shop.order_chassis(registry, when, design, *count, reputation)?;
                 self.check_room(registry, &shop)?;
                 cost
@@ -1954,7 +2035,7 @@ impl GameState {
             Command::Disconnect { links } => plant.disconnect(links)?,
             Command::RefitChassis { gear, build } => {
                 // What has to be bought has to be sold to this company.
-                let reputation = self.business.unlock_reputation();
+                let reputation = self.business.trust(registry);
                 if let Some(now) = plant.build_of(*gear) {
                     let trusted = beyond(build, now).iter().all(|part| {
                         let spare = Stock {

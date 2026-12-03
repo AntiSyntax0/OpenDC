@@ -11,7 +11,7 @@ use crate::{CommandError as E, Money};
 use crate::{Complexity, Skill};
 use opendc_data::Date;
 
-pub const MAX_STAFF: usize = 12;
+pub const MAX_STAFF: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Employee {
@@ -28,7 +28,7 @@ fn most(job: StaffJob) -> u32 {
         StaffJob::Technician => 300,
         StaffJob::Logistics => 40,
         StaffJob::Sales => 60,
-        StaffJob::Support | StaffJob::NightSupport => u32::MAX,
+        StaffJob::Support | StaffJob::NightSupport | StaffJob::Researcher => u32::MAX,
     }
 }
 
@@ -117,7 +117,7 @@ impl Business {
             }
         }
         wanted.extend(self.supplies_wanted(ground));
-        let reputation = self.unlock_reputation();
+        let reputation = self.trust(ground.registry);
         for (part, count) in wanted {
             let stock = Stock {
                 part: part.clone(),

@@ -66,6 +66,10 @@ pub struct Member {
     pub port_mbps: u32,
     /// The compute score of all its processors, as cooled and fed.
     pub compute: u32,
+    /// The AI score of the accelerator cards in each of its servers, as
+    /// cooled and linked.
+    #[serde(default)]
+    pub ai: u32,
     /// What the system's own RAID keeps for itself.
     /// Space in arrays that hold only backups, which is not sold.
     #[serde(default)]
@@ -373,6 +377,7 @@ impl Business {
             && m.ssd_gb / nodes >= size.solid_gb()
             && m.hdd_gb / nodes >= size.hdd_gb
             && m.port_mbps >= size.port_mbps
+            && m.ai >= size.ai_score
             && !shared
             && tenants < usize::from(m.places())
     }
@@ -706,6 +711,7 @@ impl Business {
             wired: wired_nodes(registry, plant, gear),
             install_left: os.spec.install_minutes,
             compute: figures.compute * all,
+            ai: figures.ai,
             cores: figures.cores * all,
             threads: figures.threads * all,
             memory_gb: figures.memory_gb * all,

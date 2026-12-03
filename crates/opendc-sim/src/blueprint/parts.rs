@@ -9,7 +9,7 @@ use opendc_data::{Id, Registry};
 use super::{Blueprint, BlueprintEnd, BlueprintGear, Socket, Spot};
 use crate::GameState;
 use crate::plant::{Kind, Plant, device_ports};
-use crate::server::{Design, part_listing, report, trusted_with, unavailable};
+use crate::server::{Design, SaleLock, lock_on, part_listing, report, unavailable};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartTrouble {
@@ -17,6 +17,8 @@ pub enum PartTrouble {
     Missing,
     /// Suppliers want this reputation first.
     Locked(u32),
+    /// Suppliers want a project of the lab done first.
+    NeedsResearch,
     /// Made for another part of the world's mains.
     WrongRegion,
     /// Not sold on the game's date.
@@ -275,9 +277,9 @@ fn apart(a: Option<i64>, b: i64) -> u64 {
 impl GameState {
     /// What keeps a part from being had here, if anything does.
     pub fn part_trouble(&self, registry: &Registry, part: &Id) -> Option<PartTrouble> {
-        let Some(listing) = registry.listing(part) else {
+        if registry.listing(part).is_none() {
             return Some(PartTrouble::Missing);
-        };
+        }
         let region = self.plant().region();
         let elsewhere = [
             registry.pdu.get(part).map(|p| &p.spec.item.regions),
@@ -293,8 +295,10 @@ impl GameState {
         if unavailable(registry, part, self.date()).is_some() {
             return Some(PartTrouble::NotSold);
         }
-        if !trusted_with(registry, part, self.business().unlock_reputation()) {
-            return Some(PartTrouble::Locked(listing.reputation));
+        match lock_on(registry, part, self.business().trust(registry)) {
+            Some(SaleLock::Reputation(needed)) => return Some(PartTrouble::Locked(needed)),
+            Some(SaleLock::Research(_)) => return Some(PartTrouble::NeedsResearch),
+            None => {}
         }
         None
     }

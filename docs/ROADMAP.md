@@ -140,7 +140,9 @@ Small additions, as test builds.
   errors and sagging power supplies in servers. See
   [the design notes](DESIGN.md#m4-networking-050).
 - **M5:** Career: research tree, reputation tiers, much more hardware, market
-  rivals, placement rules, difficulty settings, balance pass.
+  rivals, placement rules, difficulty settings, balance pass. Research is
+  built first: a lab of desks and benches with researchers, and projects that
+  open faster networking and, with the GPU work, accelerators.
 - **M6:** Staff and operations: technicians, shifts, skills, tickets, spares,
   shipping lead times, maintenance.
 - **Mod repositories (idea):** players add repositories of mods and browse and

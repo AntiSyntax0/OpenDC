@@ -1167,3 +1167,58 @@ fn the_outlook_agrees_with_the_weather() {
     let now = room.world.game().outside_temperature(&room.world.registry);
     assert_eq!(now, high);
 }
+
+#[test]
+fn a_client_lost_to_a_rival_can_be_won_back() {
+    let mut room = selling();
+    let world = &mut room.world;
+    let mut lost = None;
+    for _ in 0..40 {
+        world.run(10 * DAY);
+        if let Some(gone) = world.game().business().departed().first() {
+            lost = Some(gone.clone());
+            break;
+        }
+    }
+    let lost = lost.expect("somebody left in 400 days");
+    assert!(lost.days_left > 0);
+    let before = world.game().business().clients().count();
+    let command = Command::WinBack {
+        number: lost.number,
+        discount: 30,
+    };
+    // Too deep a discount is not allowed.
+    assert_eq!(
+        world.refused(Command::WinBack {
+            number: lost.number,
+            discount: 31,
+        }),
+        E::NothingToDo
+    );
+    match world.game_mut_try(command) {
+        // There was no room, and the offer stands.
+        Err(E::NoRoom) => {
+            assert!(
+                world
+                    .game()
+                    .business()
+                    .departed()
+                    .iter()
+                    .any(|d| d.number == lost.number)
+            );
+        }
+        Err(other) => panic!("{other:?}"),
+        // Taken up or turned down, the offer is spent.
+        Ok(()) => {
+            assert!(
+                !world
+                    .game()
+                    .business()
+                    .departed()
+                    .iter()
+                    .any(|d| d.number == lost.number)
+            );
+            assert!(world.game().business().clients().count() >= before);
+        }
+    }
+}

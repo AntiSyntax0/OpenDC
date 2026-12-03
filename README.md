@@ -13,7 +13,8 @@ is meant to be moddable.
 > tickets, take and bid for contracts, hire staff, save your game and add mods.
 > The second milestone (M2: backup power, sound, blueprints and more) is
 > released as 0.3.0, and the third (M3: cooling) as 0.4.0. The fourth (M4:
-> networking and software) has begun in 0.5.0 test builds. All prices are
+> networking and software) is in 0.5.0 test builds, and the fifth (M5: career)
+> has begun in 0.6.0 test builds. All prices are
 > placeholders and the economy is not balanced. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
@@ -153,6 +154,29 @@ blocks of addresses, and a machine beyond the addresses of its VLAN is off.
 At Technician all of this is handled for you, except that attacks that outgrow
 your filtering still take the client off.
 
+**Research** *(new in 0.6.0 test builds)*: build a lab. Lab desks and lab benches
+in one room make it a lab (they are in the build menu, with shelving), and hired
+researchers sit at the desks and work on the projects of the new **Research** tab
+of the business window. A project costs money to start and days of work, and
+each bench lets the lab run one at a time. The research list opens the fastest
+networking (25, 100 and 400 gigabit) and the cards and racks for dense,
+GPU-heavy servers; suppliers will not sell what it opens until it is done.
+Servers running in the lab room that serve no clients make the work go faster.
+Desks and benches cost upkeep every day.
+
+**Lobby** *(new in 0.6.0 test builds)*: furnish a room with a lobby desk, plants
+and sofas (all in the build menu) and mark it on the **Ads** tab with "Mark a
+room as the lobby", then click a tile of the room. The tab shows the tour score
+out of 100 and how many points more likely big clients touring the site are to
+sign. The room is tinted on the map while the tab is open.
+
+**Rivals, loans, ads and sales** *(new in 0.6.0 test builds)*: four rival companies
+compete for your clients at renewal and make news with price cuts, outages and
+launches; clients who leave can be won back with a discount. The bank lends more
+and cheaper as your reputation level rises, and a missed payment costs you. Pay
+for advertising by kind of client. Now and then one kind of part goes on sale
+for a few days.
+
 **Servers that wear** *(new in 0.5.0 test builds)*: dust builds up inside servers
 and makes them run warmer until the technician cleans it out. Memory and
 processors can start to give errors: a server with bad memory crashes now and
@@ -163,6 +187,13 @@ that would have died suddenly sometimes warns first, more often at the
 Technician level and never at Expert. While an array rebuilds, you see how far
 it has got, clients on that server are slow, and the other drives in it are
 three times as likely to fail.
+
+**AI clients** *(new in 0.6.0 test builds)*: AI start-ups and AI training
+labs rent whole servers with accelerator cards. A dedicated plan has an AI score,
+the summed score of the cards the server must carry, and only a server whose cards
+give that much, as cooled and linked, can be sold. Training labs also want a
+25 GbE port and a great deal of storage, and are upset by slowness, so the cards'
+heat has to be dealt with.
 
 **Live replication** *(new in 0.5.0 test builds)*: the replication add-on keeps
 a live copy of a client's disk on a second server, which the plan has to have room
@@ -486,8 +517,17 @@ Open **Business** (`T`) once a server is running and online.
    goes down. Each support desk can look after 15 of them (the company's own
    counts as one; a senior agent adds 26). Beyond that they all grow unhappy.
    Well looked after, they grow happier and are half as likely to leave.
-6. **Staff:** hire support for day or night, technicians, logistics and sales.
-   Wages are paid each day.
+6. **Staff:** hire support for day or night, technicians, logistics, sales and
+   researchers. Wages are paid each day.
+   **Research** lists the lab's projects, what each needs and what it opens.
+   **Rivals** lists the companies that compete with you and the clients who left,
+   with offers (and discounts) to win them back.
+   **Bank** lists the loans the bank offers as your reputation level grows,
+   and those you are repaying. Miss five days in a row and the bank takes
+   what is owed, with a penalty, and lends nothing for a while.
+   **Ads** sets a daily advertising budget for each kind of client you can
+   reach. More spending brings more shoppers of that kind, a little less for
+   each coin, and a large budget draws larger clients.
 7. **Overview** shows your reputation, the accounts and why shoppers went
    elsewhere.
 

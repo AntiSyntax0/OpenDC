@@ -1,0 +1,48 @@
+# Companies that sell to the same clients. A client up for renewal compares
+# what a rival offers (`price_percent` of the going rate, and `quality`, how
+# content its clients are, of 1000) with what the company gives. A rival starts
+# to compete once the company's reputation reaches `min_reputation`. It has an
+# outage on a day with chance `outage_milli` in a thousand. The numbers are
+# placeholders until the balance pass.
+
+[[rival]]
+id = "bargain_bytes"
+name = "Bargain Bytes"
+description = "A cheap budget host that cuts corners."
+about = "Rock-bottom prices, and it shows when something breaks."
+segments = ["base:segment/hobbyists", "base:segment/site_owners", "base:segment/developers"]
+price_percent = 70
+quality = 550
+outage_milli = 40
+
+[[rival]]
+id = "meridian"
+name = "Meridian Hosting"
+description = "A premium host with a good name and a high price."
+about = "Dear, quick and dependable, and loved by firms that can pay."
+segments = ["base:segment/small_business", "base:segment/agencies", "base:segment/enterprise"]
+price_percent = 125
+quality = 900
+outage_milli = 5
+min_reputation = 300
+
+[[rival]]
+id = "pixelforge"
+name = "PixelForge"
+description = "A specialist for game servers."
+about = "Fast machines for game servers, at a fair price."
+segments = ["base:segment/game_hosts"]
+price_percent = 95
+quality = 750
+outage_milli = 15
+
+[[rival]]
+id = "northgate"
+name = "Northgate Systems"
+description = "An enterprise and colocation provider."
+about = "Slow to sign, hard to leave, and priced to match."
+segments = ["base:segment/it_firms", "base:segment/anchor_tenants", "base:segment/colo_regulars"]
+price_percent = 110
+quality = 800
+outage_milli = 10
+min_reputation = 600

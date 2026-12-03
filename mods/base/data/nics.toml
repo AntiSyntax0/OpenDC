@@ -80,6 +80,7 @@ power_w = 14
 
 [[nic]]
 id = "qsfp28_2"
+research = "base:research/net_100g"
 name = "Sablewire C2"
 description = "Dual 100 gigabit."
 price = 820
@@ -94,6 +95,7 @@ power_w = 22
 
 [[nic]]
 id = "qsfp112_1"
+research = "base:research/net_400g"
 name = "Sablewire D1"
 description = "One 400 gigabit port, for those in a real hurry."
 price = 1900
@@ -135,6 +137,7 @@ power_w = 15
 
 [[nic]]
 id = "aurelian_a2"
+research = "base:research/net_25g"
 name = "Aurelian NX 25-2"
 description = "Dual 25 gigabit that barely warms up."
 price = 540
@@ -148,6 +151,7 @@ power_w = 10
 
 [[nic]]
 id = "aurelian_a4"
+research = "base:research/net_25g"
 name = "Aurelian NX 25-4"
 description = "Four 25 gigabit ports on one card."
 price = 940
@@ -162,6 +166,7 @@ power_w = 19
 
 [[nic]]
 id = "qsfp28_1"
+research = "base:research/net_100g"
 name = "Sablewire C1"
 description = "A single 100 gigabit port."
 price = 500

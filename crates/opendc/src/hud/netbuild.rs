@@ -12,7 +12,7 @@ use opendc_sim::{Command, Complexity, MAX_NAME_CHARS, Money, Skill};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::column::Column;
-use super::servers::words::{fill, name_of, say, summary};
+use super::servers::words::{fill, locked_words, name_of, say, summary};
 use super::servers::{TALL_ROW, action_button, row_colors, tall_row};
 use super::{Action, Hud, Screen, World, text_area, wrapped};
 use crate::catalog::{bandwidth, money, quantity};
@@ -146,19 +146,8 @@ fn barred(strings: &Strings, world: &World<'_>, part: &Id) -> Option<String> {
     if let Some(reason) = unavailable(world.registry, part, world.game.date()) {
         return Some(say(strings, &reason));
     }
-    let reputation = world.game.business().unlock_reputation();
-    if trusted_with(world.registry, part, reputation) {
-        return None;
-    }
-    let needed = world.registry.listing(part).map_or(0, |l| l.reputation);
-    Some(fill(
-        strings,
-        "ui.servers.needs_reputation",
-        &[
-            &crate::strings::standing(strings, needed),
-            &crate::strings::standing(strings, reputation),
-        ],
-    ))
+    let trust = world.game.business().trust(world.registry);
+    locked_words(strings, world.registry, part, trust)
 }
 
 fn price_of(world: &World<'_>, part: &Id) -> String {
@@ -172,7 +161,7 @@ fn may_buy(world: &World<'_>, part: &Id) -> bool {
         && trusted_with(
             world.registry,
             part,
-            world.game.business().unlock_reputation(),
+            world.game.business().trust(world.registry),
         )
 }
 

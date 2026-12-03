@@ -15,6 +15,7 @@ hdd_100gb_cents = 60
 port_100mbps_cents = 80
 traffic_tb_cents = 200
 commit_100mbps_cents = 2000
+ai_100_cents = 3800
 
 [[market]]
 id = "vps"

@@ -7,6 +7,8 @@ mod equipment;
 mod font;
 mod icons;
 pub mod installer;
+mod lab;
+mod office;
 mod paint;
 mod plant;
 mod props;
@@ -117,6 +119,14 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
     for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
         list.push((format!("panel_{axis_name}"), equipment::panel(axis)));
         list.push((format!("shelving_{axis_name}"), equipment::shelving(axis)));
+        list.push((format!("lab_desk_{axis_name}"), lab::desk(axis)));
+        list.push((format!("lab_bench_{axis_name}"), lab::bench(axis)));
+        list.push((format!("lobby_desk_{axis_name}"), office::lobby_desk(axis)));
+        list.push((format!("plant_pot_{axis_name}"), office::plant_pot(axis)));
+        list.push((
+            format!("lounge_sofa_{axis_name}"),
+            office::lounge_sofa(axis),
+        ));
     }
     for unit in equipment::UNITS {
         for &height in unit.heights() {

@@ -26,6 +26,7 @@ speed_mbps = 10000
 
 [[cable]]
 id = "dac_25g"
+research = "base:research/net_25g"
 name = "25G SFP28 DAC"
 description = "Fixed SFP28 ends, for short runs."
 price = 28
@@ -38,6 +39,7 @@ speed_mbps = 25000
 
 [[cable]]
 id = "dac_100g"
+research = "base:research/net_100g"
 name = "100G QSFP28 DAC"
 description = "Fixed QSFP28 ends, for short runs."
 price = 55
@@ -135,6 +137,7 @@ reach = [{ speed_mbps = 1000, metres = 100 }, { speed_mbps = 10000, metres = 100
 
 [[cable]]
 id = "dac_400g"
+research = "base:research/net_400g"
 name = "400G QSFP112 DAC"
 description = "Thick, stiff and quick. For very short runs."
 price = 160

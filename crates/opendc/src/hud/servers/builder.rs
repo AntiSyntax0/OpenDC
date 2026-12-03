@@ -255,7 +255,7 @@ impl Hud {
         fits: impl Fn(&Id) -> Option<String>,
     ) -> Vec<Offer> {
         let registry = world.registry;
-        let reputation = world.game.business().unlock_reputation();
+        let reputation = world.game.business().trust(registry);
         let (sort, hide) = self
             .servers
             .builder

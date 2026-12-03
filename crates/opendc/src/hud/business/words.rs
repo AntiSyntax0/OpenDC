@@ -113,6 +113,9 @@ pub fn size(strings: &Strings, of: ProductKind, size: &Sizing) -> String {
         let disk = gigabytes(size.hdd_gb.into());
         parts.push(strings.with("ui.business.size.hdd", &disk));
     }
+    if size.ai_score > 0 {
+        parts.push(strings.with("ui.business.size.ai", &number(size.ai_score)));
+    }
     if size.port_mbps > 0 {
         parts.push(bandwidth(size.port_mbps.into()));
     }

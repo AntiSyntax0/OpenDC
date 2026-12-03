@@ -1,6 +1,7 @@
 //! Selling to clients: pools of servers, the plans on offer, the clients who
 //! take them, their support tickets and the money that comes and goes.
 
+mod ads;
 mod backups;
 mod clients;
 mod collections;
@@ -10,10 +11,15 @@ mod drives;
 mod earnings;
 mod hardware;
 mod hours;
+mod loans;
+mod lobby;
 mod market;
 mod money;
 mod plans;
 mod pools;
+mod research;
+mod rivals;
+mod sales;
 mod security;
 mod staff;
 mod standing;
@@ -32,6 +38,7 @@ use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Company, Complexity, Levels, Money, Rng, Skill, TICKS_PER_DAY, Terms};
 
+pub use ads::{BIG_BUDGET, MOST_DAILY, extra_percent};
 pub use backups::{BACKUP_CHANGE_PERCENT, BackupJob, REPLICA_KBPS_PER_GB};
 pub use clients::FAILOVER_MINUTES;
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};
@@ -50,6 +57,8 @@ pub use drives::{
 pub use earnings::Earnings;
 use hours::Hours;
 pub use hours::{HOURS_SHOWN, HourSummary};
+pub use loans::{BankLoan, DEFAULT_DAYS, LOCK_DAYS, open_offers};
+pub use lobby::{FULL_SCORE, MOST_TOUR_POINTS};
 pub use market::{Lost, Unmet, buy_chance};
 pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
 pub use plans::{
@@ -57,6 +66,8 @@ pub use plans::{
     rate_of, terms_from_template,
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
+pub use research::{Lab, MOST_SERVER_PERCENT, POINTS_A_DAY, SERVER_PERCENT, Standing};
+pub use rivals::{Departed, MOST_DISCOUNT, RivalNow, WIN_BACK_DAYS};
 pub use security::{ABUSE_DAYS, Attack, FILTER_FEE_CENTS_A_DAY, HOLE_DAYS, Reach};
 pub use staff::{Employee, MAX_STAFF};
 pub use standing::LEVEL_POINTS;
@@ -220,6 +231,23 @@ pub enum Event {
     CpuErrors,
     /// A power supply that sags and trips its server now and then.
     SupplySags,
+    /// The lab finished a project. The plan's name is the project's.
+    ResearchDone,
+    /// A rival cut its prices. The client's name is the rival's, and the
+    /// plan's the percent.
+    RivalCut,
+    RivalOutage,
+    RivalLaunch,
+    /// A lost client came back, or turned an offer down.
+    WonBack,
+    WinBackRefused,
+    /// A loan payment was missed, or the loan went into default. The client's
+    /// name is the loan's.
+    LoanMissed,
+    LoanDefault,
+    /// One kind of part is on sale. The client's name is the kind, and the
+    /// plan's the percent off.
+    SaleBegins,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -309,6 +337,27 @@ pub struct Business {
     /// controller card.
     #[serde(default)]
     rebuilt: BTreeMap<u32, bool>,
+    /// What the lab has done and is doing.
+    #[serde(default)]
+    research: research::Projects,
+    /// The rivals, and the clients who left.
+    #[serde(default)]
+    rivals: rivals::Rivals,
+    /// Bank loans being repaid.
+    #[serde(default)]
+    loans: loans::Loans,
+    /// Days left of the sale of parts that is on.
+    #[serde(default)]
+    sale_days: u8,
+    /// A tile of the room marked as the lobby.
+    #[serde(default)]
+    lobby: Option<opendc_data::geom::Tile>,
+    /// Daily advertising budgets by kind of client, in whole units.
+    #[serde(default)]
+    ads: BTreeMap<Id, u32>,
+    /// Parts of a cent still owed for the lab's desks and benches.
+    #[serde(default)]
+    lab_owed: u64,
     /// Clients who pay to have attacks filtered out.
     #[serde(default)]
     filtered: BTreeSet<u32>,
@@ -419,6 +468,13 @@ impl Business {
             hole_numbers: 0,
             security_seed: seed ^ 0x5EC0_0D1E,
             rebuilt: BTreeMap::new(),
+            research: research::Projects::default(),
+            rivals: rivals::Rivals::default(),
+            loans: loans::Loans::default(),
+            sale_days: 0,
+            lobby: None,
+            ads: BTreeMap::new(),
+            lab_owed: 0,
             filtered: BTreeSet::new(),
             abuse: BTreeMap::new(),
             books: money::Books::default(),
@@ -592,6 +648,11 @@ impl Business {
     /// moves on.
     pub(crate) fn end_day(&mut self, ground: &mut Ground<'_>) {
         self.age_drives(ground);
+        self.research_day(ground);
+        self.rivals_day(ground);
+        self.loans_day(ground);
+        self.sales_day(ground);
+        self.ads_day(ground);
         self.security_day(ground);
         self.age_hardware(ground);
         self.age_tickets(ground);

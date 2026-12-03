@@ -19,7 +19,7 @@ const FEED: WidgetId = WidgetId("business.feed", 0);
 /// A line of the accounts: its text, its figure, and whether it is money in.
 type Line = (&'static str, fn(&Ledger) -> Money, bool);
 
-const LINES: [Line; 19] = [
+const LINES: [Line; 21] = [
     ("sales", |l| l.sales, true),
     ("setup", |l| l.setup, true),
     ("overage", |l| l.overage, true),
@@ -40,6 +40,8 @@ const LINES: [Line; 19] = [
     ("fuel", |l| l.fuel, false),
     ("upkeep", |l| l.upkeep, false),
     ("water", |l| l.water, false),
+    ("lab", |l| l.lab, false),
+    ("ads", |l| l.ads, false),
 ];
 
 fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
@@ -54,6 +56,15 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::Left(Leaving::Declined) => ("declined", theme::TEXT_SOFT),
         Event::Left(Leaving::Dropped) => ("dropped", theme::TEXT_SOFT),
         Event::Left(Leaving::Unpaid) => ("unpaid", theme::WARNING),
+        Event::Left(Leaving::Rival) => ("left_rival", theme::WARNING),
+        Event::RivalCut => ("rival_cut", theme::WARNING),
+        Event::RivalOutage => ("rival_outage", theme::TEXT),
+        Event::RivalLaunch => ("rival_launch", theme::WARNING),
+        Event::LoanMissed => ("loan_missed", theme::WARNING),
+        Event::LoanDefault => ("loan_default", theme::WARNING),
+        Event::SaleBegins => ("sale_begins", theme::MONEY),
+        Event::WonBack => ("won_back", theme::MONEY),
+        Event::WinBackRefused => ("win_back_refused", theme::TEXT_SOFT),
         Event::PaymentLate => ("payment_late", theme::WARNING),
         Event::Suspended => ("suspended", theme::TEXT),
         Event::Resumed => ("resumed", theme::TEXT),
@@ -73,6 +84,7 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::MemoryErrors => ("memory_errors", theme::WARNING),
         Event::CpuErrors => ("cpu_errors", theme::WARNING),
         Event::SupplySags => ("supply_sags", theme::WARNING),
+        Event::ResearchDone => ("research_done", theme::MONEY),
         Event::PartReplaced => ("part_replaced", theme::MONEY),
         Event::HardwareArrives => ("hardware_arrives", theme::HEADING),
         Event::AirflowChanges => ("airflow_changes", theme::HEADING),
@@ -241,7 +253,10 @@ impl Hud {
         let last = business.months().next_back().map(|m| m.ledger);
         for (key, amount, income) in LINES {
             let unused = |l: &Ledger| amount(l) == Money::ZERO;
-            if key == "mods" && unused(&today) && unused(&month) && last.is_none_or(|l| unused(&l))
+            if matches!(key, "mods" | "lab")
+                && unused(&today)
+                && unused(&month)
+                && last.is_none_or(|l| unused(&l))
             {
                 continue;
             }
