@@ -692,6 +692,7 @@ impl Hud {
             self.palette.active = false;
         }
         self.status_bar(pass, info, world);
+        self.paint_strip(pass, world, &mut actions);
         self.plans.faint = info.show_plans && info.planning.is_none();
         self.plans.on = info.planning.is_some();
         if let Some(plan) = &info.planning {

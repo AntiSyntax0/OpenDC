@@ -3405,3 +3405,4 @@
 "ui.undo.nothing_again" = "Nothing to do again."
 "ui.keys.action.undo" = "Take back the last thing (also Ctrl+Z)"
 "ui.keys.action.redo" = "Do again what was taken back (also Ctrl+Y)"
+"ui.paint.label" = "Paint this cable:"

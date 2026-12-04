@@ -275,4 +275,53 @@ impl Hud {
             }
         }
     }
+
+    /// While a cable is lit up, a strip of colors to paint that one run in.
+    pub(super) fn paint_strip(
+        &self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        actions: &mut Vec<Action>,
+    ) {
+        let Some(link) = self.shown_link else {
+            return;
+        };
+        let Some(run) = world.game.plant().link(link) else {
+            return;
+        };
+        let strings = &self.strings;
+        let now = world.game.style().link_color(link, &run.cable);
+        let (_, height) = pass.screen();
+        let label = strings.get("ui.paint.label");
+        let width = pass.font().width(&label) + 8 + 52 + i32::from(PALETTE_SIZE) * (SWATCH + 2) + 4;
+        let rect = Rect::new(4, height - super::STATUS_HEIGHT - 18, width, 16);
+        pass.fill(rect, theme::TOOLTIP);
+        pass.text(rect.x + 4, rect.y + 4, &label, theme::TEXT);
+        let mut x = rect.x + 8 + pass.font().width(&label);
+        let usual = strings.get("ui.customize.usual");
+        let button = Rect::new(x, rect.y + 1, 48, 14);
+        if pass.button(WidgetId("paint.usual", 0), button, &usual, false, "") {
+            actions.push(Action::Issue(Command::Style(StyleChange::LinkColor {
+                link,
+                color: None,
+            })));
+        }
+        x += 52;
+        for c in 0..PALETTE_SIZE {
+            let swatch = Rect::new(x, rect.y + 2, SWATCH, SWATCH);
+            x += SWATCH + 2;
+            let id = WidgetId("paint.swatch", u32::from(c));
+            let (hovered, clicked) = pass.region(id, swatch, "");
+            if now == Some(c) || hovered {
+                pass.fill(swatch.inset(-1), theme::TEXT);
+            }
+            pass.fill(swatch, palette::color(c));
+            if clicked && now != Some(c) {
+                actions.push(Action::Issue(Command::Style(StyleChange::LinkColor {
+                    link,
+                    color: Some(c),
+                })));
+            }
+        }
+    }
 }
