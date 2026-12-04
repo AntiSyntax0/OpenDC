@@ -509,7 +509,12 @@ impl Hud {
             actions.push(Action::Issue(Command::Style(change)));
         }
         let top = BUTTON + 4;
-        let text = Rect::new(details.x, details.y + top, details.w, details.h - below - top);
+        let text = Rect::new(
+            details.x,
+            details.y + top,
+            details.w,
+            details.h - below - top,
+        );
         let named = names(registry, &current.plan);
         let mut rows = Vec::new();
         let heading = format!("{} - {}", named.provider, named.plan);

@@ -57,7 +57,8 @@ impl Hud {
         for tag in &info.room_tags {
             let (x, y) = tag.at;
             let w = pass.font().width(&tag.name) + 8;
-            if x < 0 || y < super::TOOLBAR_HEIGHT || x > width || y > height - super::STATUS_HEIGHT {
+            if x < 0 || y < super::TOOLBAR_HEIGHT || x > width || y > height - super::STATUS_HEIGHT
+            {
                 continue;
             }
             let rect = Rect::new(x - w / 2, y - 6, w, 13);
@@ -69,7 +70,11 @@ impl Hud {
                     pass.fill(rect, face);
                     let [r, g, b, _] = face;
                     let bright = u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b);
-                    let ink = if bright > 1400 { theme::TEXT } else { [250, 250, 244, 255] };
+                    let ink = if bright > 1400 {
+                        theme::TEXT
+                    } else {
+                        [250, 250, 244, 255]
+                    };
                     pass.text(rect.x + 4, rect.y + 3, &tag.name, ink);
                 }
                 RoomNames::Floor => {
@@ -121,7 +126,12 @@ impl Hud {
         // The name.
         let left = area.x + 2;
         let wide = 250;
-        pass.text(left, area.y + 4, &strings.get("ui.room.name"), theme::HEADING);
+        pass.text(
+            left,
+            area.y + 4,
+            &strings.get("ui.room.name"),
+            theme::HEADING,
+        );
         let field = Rect::new(left, area.y + 16, wide, BUTTON);
         let help = strings.get("ui.room.name.help");
         let typing = pass.text_field(
@@ -145,7 +155,12 @@ impl Hud {
         let width = wide / 3;
         for (i, kind) in KINDS.into_iter().enumerate() {
             let (column, row) = (i as i32 % 3, i as i32 / 3);
-            let rect = Rect::new(left + column * width, y + row * (BUTTON + 2), width - 2, BUTTON);
+            let rect = Rect::new(
+                left + column * width,
+                y + row * (BUTTON + 2),
+                width - 2,
+                BUTTON,
+            );
             let text = strings.get(&format!("ui.room.kind.{kind}"));
             let tip = strings.get(&format!("ui.room.kind.{kind}.help"));
             let on = label.kind == kind;
@@ -164,8 +179,13 @@ impl Hud {
         y += 12;
         let none = Rect::new(left, y, SWATCH * 2, SWATCH);
         let text = strings.get("ui.room.color.none");
-        if pass.button(WidgetId("room.color", 99), none, &text, label.color.is_none(), "")
-            && label.color.is_some()
+        if pass.button(
+            WidgetId("room.color", 99),
+            none,
+            &text,
+            label.color.is_none(),
+            "",
+        ) && label.color.is_some()
         {
             actions.push(ask(RoomLabel {
                 color: None,
@@ -196,7 +216,8 @@ impl Hud {
 
         // What is in it, along the right.
         let x = left + wide + 14;
-        let mut column = super::column::Column::new(Rect::new(x, area.y + 2, area.right() - x, area.h));
+        let mut column =
+            super::column::Column::new(Rect::new(x, area.y + 2, area.right() - x, area.h));
         let plant = game.plant();
         let tiles: BTreeSet<Tile> = room.iter().copied().collect();
         let (mut racks, mut servers, mut coolers) = (0, 0, 0);

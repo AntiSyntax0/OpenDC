@@ -62,12 +62,7 @@ impl NotesState {
 
 impl Hud {
     /// Keeps what was typed into a note if its window has been closed.
-    pub(super) fn keep_notes(
-        &mut self,
-        open: bool,
-        info: &Info,
-        actions: &mut Vec<Action>,
-    ) {
+    pub(super) fn keep_notes(&mut self, open: bool, info: &Info, actions: &mut Vec<Action>) {
         if !open {
             self.notes.keep(actions, &info.global_notes);
         }
@@ -125,8 +120,7 @@ impl Hud {
             state.waiting = None;
             state.chosen = shown.last().map(|n| n.0);
         }
-        if state.chosen.is_none_or(|n| !shown.iter().any(|s| s.0 == n)) && state.waiting.is_none()
-        {
+        if state.chosen.is_none_or(|n| !shown.iter().any(|s| s.0 == n)) && state.waiting.is_none() {
             state.chosen = shown.first().map(|n| n.0);
         }
         if state.loaded != state.chosen.map(|n| (state.global, n))

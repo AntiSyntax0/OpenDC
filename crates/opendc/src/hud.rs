@@ -18,8 +18,8 @@ mod mods;
 mod monitor;
 mod music;
 mod netbuild;
-mod options;
 mod notes;
+mod options;
 pub use notes::MOST_GLOBAL as MOST_GLOBAL_NOTES;
 pub use rooms::room_tags_of;
 mod new_game;
@@ -229,7 +229,7 @@ impl Screen {
             Self::Music => (340, 312),
             Self::Notes => (480, 270),
             Self::Room => (430, 250),
-            Self::Customize => (520, 330),
+            Self::Customize => (520, 290),
             Self::Options => (470, 232),
         }
     }

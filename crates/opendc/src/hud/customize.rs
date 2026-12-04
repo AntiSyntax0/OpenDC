@@ -77,7 +77,12 @@ impl Hud {
         let label_w = 110;
         let box_w = 220;
         let mut y = area.y;
-        pass.text(left, y + 4, &strings.get("ui.customize.company"), theme::TEXT);
+        pass.text(
+            left,
+            y + 4,
+            &strings.get("ui.customize.company"),
+            theme::TEXT,
+        );
         let field = Rect::new(left + label_w, y, box_w, BUTTON);
         let help = strings.get("ui.customize.company.help");
         let typing = pass.text_field(
@@ -118,10 +123,31 @@ impl Hud {
         let palettes = style.palettes;
         pass.text(left, y, &strings.get("ui.customize.colors"), theme::HEADING);
         y += 12;
-        let rows: [(&'static str, &str, Option<u8>, fn(&mut Palettes, Option<u8>)); 3] = [
-            ("customize.walls", "ui.customize.walls", palettes.walls, |p, c| p.walls = c),
-            ("customize.floors", "ui.customize.floors", palettes.floors, |p, c| p.floors = c),
-            ("customize.trays", "ui.customize.trays", palettes.trays, |p, c| p.trays = c),
+        #[allow(clippy::type_complexity)]
+        let rows: [(
+            &'static str,
+            &str,
+            Option<u8>,
+            fn(&mut Palettes, Option<u8>),
+        ); 3] = [
+            (
+                "customize.walls",
+                "ui.customize.walls",
+                palettes.walls,
+                |p, c| p.walls = c,
+            ),
+            (
+                "customize.floors",
+                "ui.customize.floors",
+                palettes.floors,
+                |p, c| p.floors = c,
+            ),
+            (
+                "customize.trays",
+                "ui.customize.trays",
+                palettes.trays,
+                |p, c| p.trays = c,
+            ),
         ];
         for (name, key, now, set) in rows {
             pass.text(left, y + 3, &strings.get(key), theme::TEXT);
@@ -143,12 +169,18 @@ impl Hud {
             .iter()
             .map(|(id, entry)| (id, entry.name.as_str()))
             .collect();
-        if state.cable.as_ref().is_none_or(|c| !cables.iter().any(|(id, _)| *id == c)) {
+        if state
+            .cable
+            .as_ref()
+            .is_none_or(|c| !cables.iter().any(|(id, _)| *id == c))
+        {
             state.cable = cables.first().map(|(id, _)| (*id).clone());
         }
         let list_h = area.bottom() - BUTTON - 4 - y;
         let list = Rect::new(left, y, 230, list_h);
-        let selected = cables.iter().position(|(id, _)| Some(*id) == state.cable.as_ref());
+        let selected = cables
+            .iter()
+            .position(|(id, _)| Some(*id) == state.cable.as_ref());
         let clicked = pass.list(
             CABLES,
             list,
@@ -159,7 +191,10 @@ impl Hud {
                 let name = pass.font().fit(cables[i].1, row.w - 24);
                 tall_row(pass, row, row_colors(Some(i) == selected), [&name, ""], "");
                 if let Some(c) = style.cable_color(cables[i].0) {
-                    pass.fill(Rect::new(row.right() - 16, row.y + 2, 12, 9), palette::color(c));
+                    pass.fill(
+                        Rect::new(row.right() - 16, row.y + 2, 12, 9),
+                        palette::color(c),
+                    );
                 }
             },
         );
@@ -169,12 +204,22 @@ impl Hud {
         if let Some(cable) = state.cable.clone() {
             let x = list.right() + 10;
             let now = style.cable_color(&cable);
-            pass.text(x, y + 2, &strings.get("ui.customize.cable_color"), theme::TEXT);
+            pass.text(
+                x,
+                y + 2,
+                &strings.get("ui.customize.cable_color"),
+                theme::TEXT,
+            );
             // Two rows of eight, then the usual.
             let at = y + 16;
             let none = Rect::new(x, at, 60, BUTTON - 2);
-            if pass.button(WidgetId("customize.cable", 99), none, &usual, now.is_none(), "")
-                && now.is_some()
+            if pass.button(
+                WidgetId("customize.cable", 99),
+                none,
+                &usual,
+                now.is_none(),
+                "",
+            ) && now.is_some()
             {
                 actions.push(Action::Issue(Command::Style(StyleChange::CableColor {
                     cable: cable.clone(),
@@ -183,7 +228,12 @@ impl Hud {
             }
             for c in 0..PALETTE_SIZE {
                 let (col, row) = (i32::from(c % 8), i32::from(c / 8));
-                let rect = Rect::new(x + col * (SWATCH + 4), at + 20 + row * (SWATCH + 4), SWATCH + 2, SWATCH + 2);
+                let rect = Rect::new(
+                    x + col * (SWATCH + 4),
+                    at + 20 + row * (SWATCH + 4),
+                    SWATCH + 2,
+                    SWATCH + 2,
+                );
                 let (hovered, clicked) =
                     pass.region(WidgetId("customize.cable", u32::from(c)), rect, "");
                 if now == Some(c) || hovered {
@@ -201,14 +251,26 @@ impl Hud {
 
         // How room names show.
         let y = area.bottom() - BUTTON;
-        pass.text(left, y + 4, &strings.get("ui.customize.room_names"), theme::TEXT);
+        pass.text(
+            left,
+            y + 4,
+            &strings.get("ui.customize.room_names"),
+            theme::TEXT,
+        );
         let mut x = left + 110;
         for (i, mode) in RoomNames::ALL.into_iter().enumerate() {
             let rect = Rect::new(x, y, 80, BUTTON);
             x += 82;
             let text = strings.get(&format!("ui.room_names.{}", mode.name()));
             let on = info.room_names == mode;
-            if pass.button(WidgetId("customize.room_names", i as u32), rect, &text, on, "") && !on {
+            if pass.button(
+                WidgetId("customize.room_names", i as u32),
+                rect,
+                &text,
+                on,
+                "",
+            ) && !on
+            {
                 actions.push(Action::SetRoomNames(mode));
             }
         }

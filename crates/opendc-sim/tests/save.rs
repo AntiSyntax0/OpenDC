@@ -211,3 +211,28 @@ fn drop_field(value: &mut rmpv::Value, name: &str) {
         }
     }
 }
+
+/// Writes `tests/saves/<SAVE_VERSION>.sav` and `.expect` from a game with a
+/// name and colors set. Run it once when raising the version:
+/// `cargo test -p opendc-sim --test save -- --ignored write_fixture`.
+#[test]
+#[ignore = "writes the fixtures for the current layout"]
+fn write_fixture() {
+    use opendc_sim::Command;
+    use opendc_sim::style::{Palettes, StyleChange};
+    let mut room = room("na");
+    let world = &mut room.world;
+    world.run(DAY);
+    world.apply(Command::Style(StyleChange::SiteName("North Hall".into())));
+    world.apply(Command::Style(StyleChange::Palettes(Palettes {
+        walls: Some(2),
+        floors: Some(5),
+        trays: None,
+    })));
+    let header = SaveHeader::of(&world.registry, Vec::new(), world.game(), "Mine", 7);
+    let bytes = encode(&header, world.game());
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/saves");
+    std::fs::write(folder.join(format!("{SAVE_VERSION}.sav")), &bytes).unwrap();
+    let state = rmp_serde::to_vec_named(world.game()).unwrap();
+    std::fs::write(folder.join(format!("{SAVE_VERSION}.expect")), state).unwrap();
+}

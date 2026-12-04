@@ -42,7 +42,13 @@ impl Hud {
         {
             let rect = Rect::new(area.x + i as i32 * 102, area.y, 100, BUTTON);
             let text = strings.get(key);
-            if pass.button(WidgetId("options.tab", i as u32), rect, &text, state.tab == tab, "") {
+            if pass.button(
+                WidgetId("options.tab", i as u32),
+                rect,
+                &text,
+                state.tab == tab,
+                "",
+            ) {
                 state.tab = tab;
             }
         }
@@ -85,16 +91,25 @@ impl Hud {
                         (text, g.fps_cap == cap)
                     })
                     .collect();
-                if let Some(i) = row(pass, 0, "options.fps", &strings.get("ui.options.fps"), &caps)
-                {
+                if let Some(i) = row(
+                    pass,
+                    0,
+                    "options.fps",
+                    &strings.get("ui.options.fps"),
+                    &caps,
+                ) {
                     next = Some(Graphics {
                         fps_cap: FPS_CAPS[i],
                         ..g.clone()
                     });
                 }
-                if let Some(i) =
-                    row(pass, 1, "options.vsync", &strings.get("ui.options.vsync"), &on_off(g.vsync))
-                {
+                if let Some(i) = row(
+                    pass,
+                    1,
+                    "options.vsync",
+                    &strings.get("ui.options.vsync"),
+                    &on_off(g.vsync),
+                ) {
                     next = Some(Graphics {
                         vsync: i == 0,
                         ..g.clone()
@@ -116,7 +131,12 @@ impl Hud {
                 }
                 let modes: Vec<(String, bool)> = WindowMode::ALL
                     .iter()
-                    .map(|&m| (strings.get(&format!("ui.options.mode.{}", m.name())), g.mode == m))
+                    .map(|&m| {
+                        (
+                            strings.get(&format!("ui.options.mode.{}", m.name())),
+                            g.mode == m,
+                        )
+                    })
                     .collect();
                 let label = strings.get("ui.options.mode");
                 if let Some(i) = row(pass, 4, "options.mode", &label, &modes) {
@@ -127,7 +147,12 @@ impl Hud {
                 }
                 let looks: Vec<(String, bool)> = Visuals::ALL
                     .iter()
-                    .map(|&v| (strings.get(&format!("ui.options.visuals.{}", v.name())), g.visuals == v))
+                    .map(|&v| {
+                        (
+                            strings.get(&format!("ui.options.visuals.{}", v.name())),
+                            g.visuals == v,
+                        )
+                    })
                     .collect();
                 let label = strings.get("ui.options.visuals");
                 if let Some(i) = row(pass, 5, "options.visuals", &label, &looks) {
@@ -155,8 +180,13 @@ impl Hud {
                 let usual = strings.get("ui.options.size_usual");
                 let rect = Rect::new(x, y, 56, BUTTON);
                 x += 58;
-                if pass.button(WidgetId("options.size", 99), rect, &usual, g.size.is_none(), "")
-                    && g.size.is_some()
+                if pass.button(
+                    WidgetId("options.size", 99),
+                    rect,
+                    &usual,
+                    g.size.is_none(),
+                    "",
+                ) && g.size.is_some()
                 {
                     next = Some(Graphics {
                         size: None,
@@ -197,18 +227,27 @@ impl Hud {
                     next = Some(Autosave { on: i == 0, ..a });
                 }
                 // Minutes between saves, and how many are kept.
+                #[allow(clippy::type_complexity)]
                 let steppers: [(&'static str, &str, String, (i32, i32, i32)); 2] = [
                     (
                         "options.minutes",
                         "ui.options.minutes",
                         strings.with("ui.options.minutes_value", &a.minutes.to_string()),
-                        (i32::from(a.minutes), i32::from(AUTOSAVE_MINUTES.0), i32::from(AUTOSAVE_MINUTES.1)),
+                        (
+                            i32::from(a.minutes),
+                            i32::from(AUTOSAVE_MINUTES.0),
+                            i32::from(AUTOSAVE_MINUTES.1),
+                        ),
                     ),
                     (
                         "options.keep",
                         "ui.options.keep",
                         a.keep.to_string(),
-                        (i32::from(a.keep), i32::from(AUTOSAVE_KEEP.0), i32::from(AUTOSAVE_KEEP.1)),
+                        (
+                            i32::from(a.keep),
+                            i32::from(AUTOSAVE_KEEP.0),
+                            i32::from(AUTOSAVE_KEEP.1),
+                        ),
                     ),
                 ];
                 for (n, (name, key, text, (now, least, most))) in steppers.into_iter().enumerate() {
@@ -216,14 +255,24 @@ impl Hud {
                     pass.text(below.x + 3, y + 4, &strings.get(key), theme::TEXT);
                     let left = below.x + LABEL;
                     let step = if n == 0 { 5 } else { 1 };
-                    for (i, (sign, to)) in [("-", now - step), ("+", now + step)].into_iter().enumerate() {
+                    for (i, (sign, to)) in [("-", now - step), ("+", now + step)]
+                        .into_iter()
+                        .enumerate()
+                    {
                         let rect = Rect::new(left + i as i32 * 90, y, 22, BUTTON);
                         let to = to.clamp(least, most);
-                        if pass.button(WidgetId(name, i as u32), rect, sign, false, "") && to != now {
+                        if pass.button(WidgetId(name, i as u32), rect, sign, false, "") && to != now
+                        {
                             next = Some(if n == 0 {
-                                Autosave { minutes: to as u16, ..a }
+                                Autosave {
+                                    minutes: to as u16,
+                                    ..a
+                                }
                             } else {
-                                Autosave { keep: to as u8, ..a }
+                                Autosave {
+                                    keep: to as u8,
+                                    ..a
+                                }
                             });
                         }
                     }

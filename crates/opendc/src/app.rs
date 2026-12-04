@@ -491,7 +491,13 @@ impl App {
             return Vec::new();
         }
         let game = self.clock.game();
-        crate::hud::room_tags_of(&self.registry, game, &self.camera, viewport, self.ui_scale())
+        crate::hud::room_tags_of(
+            &self.registry,
+            game,
+            &self.camera,
+            viewport,
+            self.ui_scale(),
+        )
     }
 
     /// Where on the screen each plan is labeled, in interface pixels.
@@ -919,7 +925,11 @@ impl App {
             .graphics
             .as_ref()
             .and_then(|g| g.window.current_monitor())
-            .map(|m| m.video_modes().map(|v| (v.size().width, v.size().height)).collect())
+            .map(|m| {
+                m.video_modes()
+                    .map(|v| (v.size().width, v.size().height))
+                    .collect()
+            })
             .unwrap_or_default();
         sizes.retain(|&(w, h)| w >= 1024 && h >= 600);
         sizes.sort_unstable();
@@ -957,9 +967,14 @@ impl App {
                 // The size asked for, or else the biggest, at the best rate.
                 let best = modes
                     .into_iter()
-                    .filter(|v| wanted.is_none_or(|(w, h)| (v.size().width, v.size().height) == (w, h)))
+                    .filter(|v| {
+                        wanted.is_none_or(|(w, h)| (v.size().width, v.size().height) == (w, h))
+                    })
                     .max_by_key(|v| {
-                        (v.size().width * v.size().height, v.refresh_rate_millihertz())
+                        (
+                            v.size().width * v.size().height,
+                            v.refresh_rate_millihertz(),
+                        )
                     });
                 match best {
                     Some(mode) => window.set_fullscreen(Some(Fullscreen::Exclusive(mode))),
@@ -1443,7 +1458,9 @@ impl App {
             marks.extend(box_tiles(from, to).map(|tile| scene::Mark::Tile(tile, PICK_BOX_MARK)));
         }
         let view = View {
-            style: blueprints::games(&self.bench, &self.planner, &self.clock).0.style(),
+            style: blueprints::games(&self.bench, &self.planner, &self.clock)
+                .0
+                .style(),
             walls: self.walls,
             light: self.light(),
             hover,
@@ -1684,8 +1701,9 @@ impl ApplicationHandler<Opened> for App {
                 .with_min_inner_size(LogicalSize::new(640.0, 400.0));
             match graphics.mode {
                 WindowMode::Maximized => attributes.with_maximized(true),
-                WindowMode::Borderless => attributes
-                    .with_fullscreen(Some(winit::window::Fullscreen::Borderless(None))),
+                WindowMode::Borderless => {
+                    attributes.with_fullscreen(Some(winit::window::Fullscreen::Borderless(None)))
+                }
                 // Exclusive mode needs the window to find its monitor first.
                 WindowMode::Windowed | WindowMode::Exclusive => attributes,
             }

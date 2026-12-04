@@ -39,8 +39,8 @@ use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Company, Complexity, Levels, Money, Rng, Skill, TICKS_PER_DAY, Terms};
 
-pub use approval::{Approval, ApprovalMode, WAIT_DAYS};
 pub use ads::{BIG_BUDGET, MOST_DAILY, extra_percent};
+pub use approval::{Approval, ApprovalMode, WAIT_DAYS};
 pub use backups::{BACKUP_CHANGE_PERCENT, BackupJob, REPLICA_KBPS_PER_GB};
 pub use clients::FAILOVER_MINUTES;
 pub use clients::{Client, ClientState, Leaving, Span, Waiting};

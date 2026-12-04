@@ -294,7 +294,12 @@ impl Settings {
             settings.notes = notes
                 .iter()
                 .filter_map(toml::Value::as_table)
-                .map(|t| (text(t, "title").unwrap_or_default(), text(t, "text").unwrap_or_default()))
+                .map(|t| {
+                    (
+                        text(t, "title").unwrap_or_default(),
+                        text(t, "text").unwrap_or_default(),
+                    )
+                })
                 .take(crate::hud::MOST_GLOBAL_NOTES)
                 .collect();
         }
@@ -416,6 +421,15 @@ mod tests {
             day_night: false,
             turn_with: TurnWith::QAndE,
             room_names: RoomNames::Sign,
+            graphics: crate::options::Graphics {
+                fps_cap: 60,
+                ..Default::default()
+            },
+            autosave: crate::options::Autosave {
+                minutes: 20,
+                ..Default::default()
+            },
+            notes: vec![],
             rack_names: Some(130),
             show_plans: false,
             weather: false,

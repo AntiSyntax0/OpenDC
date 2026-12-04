@@ -2548,3 +2548,25 @@ audio mixer by category.
 
 ### Shipping
 Pushed to main as a test build, no stable release.
+
+### As built (my choices, marked as such)
+Built: mute music when the window loses focus; the Customize window (company
+and site names, wall, floor and tray palettes, a color for each kind of cable);
+rooms with names, types and colors, shown on the floor; utility box names; the
+notepad (per save and Global); client approval; the Graphics and saving window
+(frame rate cap, vsync, frame counter, window mode and size, day-night Off/Subtle/
+Full, resting when idle; autosave on/interval/keep, rotating "Autosave <date>"
+files plus one "Autosave" kept at exit). Save layout 35 adds the style state
+(`35.sav`, `35.expect`); older saves load with the usual look.
+
+*My choices:* "Rest when idle" draws 10 frames a second while the window is
+not in use and 30 while paused. Exclusive fullscreen uses the biggest video mode,
+or the size chosen. A window size takes effect on the next start for borderless.
+Auto-by-rules approval is held by the plan's own "requested" flag first.
+
+*Not built in this pass (left for a later 0.8.x):* horizontal servers in racks,
+per-run cable paint tool and legend, decoration items and room comfort,
+undo/redo, command palette, notification log, tooltips with numbers, rack tag
+editing, build cost preview, layer toggles, room templates, photo mode,
+colorblind palettes, text size, pause-on-event settings, audio mixer. Keybinds
+menu: see below if it landed.

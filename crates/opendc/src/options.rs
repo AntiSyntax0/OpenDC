@@ -121,7 +121,9 @@ impl Graphics {
         found.visuals = pick(&Visuals::ALL, text("visuals"), Visuals::name).unwrap_or_default();
         let number = |key: &str| {
             let value = table.get(key).and_then(toml::Value::as_integer)?;
-            u32::try_from(value).ok().filter(|v| (320..=16384).contains(v))
+            u32::try_from(value)
+                .ok()
+                .filter(|v| (320..=16384).contains(v))
         };
         found.size = number("width").zip(number("height"));
         found
@@ -230,7 +232,10 @@ mod tests {
         assert_eq!(read.size, None);
         let table: toml::Table = "minutes = 1\nkeep = 99".parse().unwrap();
         let read = Autosave::read(&table);
-        assert_eq!((read.minutes, read.keep), (AUTOSAVE_MINUTES.0, AUTOSAVE_KEEP.1));
+        assert_eq!(
+            (read.minutes, read.keep),
+            (AUTOSAVE_MINUTES.0, AUTOSAVE_KEEP.1)
+        );
     }
 
     #[test]

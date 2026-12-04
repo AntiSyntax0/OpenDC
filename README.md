@@ -155,6 +155,17 @@ blocks of addresses, and a machine beyond the addresses of its VLAN is off.
 At Technician all of this is handled for you, except that attacks that outgrow
 your filtering still take the client off.
 
+**Quality of life** *(new in 0.8.0 test builds)*: the **Customize** window (open it
+from Settings) names your company and data center and colors walls, floors, trays
+and each kind of cable. Click a room's floor to open the **Room** window and name
+it; the name shows on the floor. Utility boxes can be named too. A **Notepad**
+keeps several notes for each save, and a Global set for all games. Under
+Settings, **Graphics, saving...** sets a frame rate limit, vsync, a frame
+counter, window mode and size, day-night strength, and how often the game
+autosaves and how many autosaves it keeps. The music mutes when the window loses
+focus. In the Business window you can choose to approve clients by hand, all
+automatically (the default), or by type of service and price.
+
 **Staff and operations** *(new in 0.7.0 test builds)*: every technician you hire is
 a worker of their own, and several work at once on different jobs from the one
 queue. Each person has a shift (day, evening or night) and only works then,

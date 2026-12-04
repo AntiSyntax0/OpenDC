@@ -3,9 +3,8 @@
 use opendc_data::defs::ProductKind;
 use opendc_render::Rgba;
 use opendc_sim::business::{
-    Approval, ApprovalMode, WAIT_DAYS,
-    AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Client, ClientState,
-    FILTER_FEE_CENTS_A_DAY, Waiting,
+    AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Approval, ApprovalMode,
+    Client, ClientState, FILTER_FEE_CENTS_A_DAY, WAIT_DAYS, Waiting,
 };
 use opendc_sim::plant::{SHARED_VLAN, VlanPurpose};
 use opendc_sim::{Command, Complexity, Money, Skill};
@@ -280,7 +279,10 @@ fn approval_rows(
         let rect = Rect::new(x + i as i32 * 64, y, 22, BUTTON);
         let id = WidgetId("business.approval.wait", i as u32);
         if pass.button(id, rect, sign, false, "") && to != wait {
-            let approval = Approval { wait_days: to, ..now };
+            let approval = Approval {
+                wait_days: to,
+                ..now
+            };
             actions.push(Action::Issue(Command::SetApproval { approval }));
         }
     }
@@ -321,7 +323,10 @@ fn approval_rows(
             let rect = Rect::new(x + i as i32 * 100, y, 22, BUTTON);
             let id = WidgetId("business.approval.hold", i as u32);
             if pass.button(id, rect, sign, false, "") && to != from {
-                let approval = Approval { hold_from: to, ..now };
+                let approval = Approval {
+                    hold_from: to,
+                    ..now
+                };
                 actions.push(Action::Issue(Command::SetApproval { approval }));
             }
         }

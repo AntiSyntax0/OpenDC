@@ -243,8 +243,8 @@ impl Style {
                 require(set(&mut self.tray_colors, *slot, *color), E::NothingToDo)?;
             }
             StyleChange::Note { id, title, text } => {
-                let plain = title.chars().count() <= MAX_NAME_CHARS
-                    && !title.chars().any(char::is_control);
+                let plain =
+                    title.chars().count() <= MAX_NAME_CHARS && !title.chars().any(char::is_control);
                 require(plain, E::InvalidName)?;
                 require(text.chars().count() <= MAX_NOTE_CHARS, E::InvalidName)?;
                 match id {
