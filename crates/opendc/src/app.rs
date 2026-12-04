@@ -936,6 +936,7 @@ impl App {
                 .map(|p| p.name.clone()),
             show_plans: self.prefs.kept.show_plans,
             show_weather: self.prefs.kept.weather,
+            global_notes: self.prefs.kept.notes.clone(),
             plan_tags: if self.prefs.kept.show_plans && !self.planner.on {
                 self.plan_tags()
             } else {
@@ -1008,7 +1009,10 @@ impl App {
             PhysicalKey::Code(KeyCode::Backspace) => {
                 self.ui_input(event_loop, Event::Backspace);
             }
-            PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Escape) => {
+            PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => {
+                self.ui_input(event_loop, Event::Enter);
+            }
+            PhysicalKey::Code(KeyCode::Escape) => {
                 self.ui_input(event_loop, Event::Done);
             }
             _ => {
@@ -1023,6 +1027,10 @@ impl App {
     fn apply(&mut self, action: Action) {
         match action {
             Action::TogglePlanning => self.toggle_planning(),
+            Action::SetNotes(notes) => {
+                self.prefs.kept.notes = notes;
+                self.keep_settings();
+            }
             Action::SetShowWeather(show) => {
                 self.prefs.kept.weather = show;
                 self.keep_settings();

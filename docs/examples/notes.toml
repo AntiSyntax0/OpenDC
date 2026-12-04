@@ -1,0 +1,9 @@
+# Two notes in the notepad. Look at them with:
+#
+#   opendc --start base:start/starter_room --commands docs/examples/notes.toml --open notes
+
+[[command]]
+Style = { Note = { title = "Rack plan", text = "Buy 4 racks.\nCheck cooling before the audit." } }
+
+[[command]]
+Style = { Note = { title = "Ideas", text = "Lounge near the door." } }

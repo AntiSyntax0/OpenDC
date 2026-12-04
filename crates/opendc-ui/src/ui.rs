@@ -48,6 +48,8 @@ pub enum Event {
     Backspace,
     /// Leaves the text field.
     Done,
+    /// Enter: leaves a one-line field, and starts a new line in a longer one.
+    Enter,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -511,7 +513,7 @@ impl Pass<'_> {
                 Event::Backspace => {
                     text.pop();
                 }
-                Event::Done => {
+                Event::Done | Event::Enter => {
                     self.ui.typing = None;
                     focused = false;
                 }
@@ -540,6 +542,69 @@ impl Pass<'_> {
         if focused {
             let x = rect.x + 5 + self.skin.font.width(shown);
             self.fill(Rect::new(x, y - 1, 1, 9), theme::TEXT);
+        }
+        focused
+    }
+
+    /// A box for several lines of text. Enter starts a new line and Escape
+    /// or a click elsewhere gives the keyboard back. While it has the
+    /// keyboard the end of the text is in sight; otherwise the start is.
+    /// Returns whether it has the keyboard.
+    pub fn text_area(
+        &mut self,
+        id: WidgetId,
+        rect: Rect,
+        text: &mut String,
+        most: usize,
+        tooltip: &str,
+    ) -> bool {
+        let key = (self.surface, id);
+        let (hovered, _, _) = self.interact(id, rect);
+        if hovered {
+            if self.event == Event::Press {
+                self.ui.typing = Some(key);
+            }
+            self.hint(tooltip);
+        }
+        let mut focused = self.ui.typing == Some(key);
+        if focused {
+            match self.event {
+                Event::Type(c) if !c.is_control() && text.chars().count() < most => {
+                    text.push(c);
+                }
+                Event::Enter if text.chars().count() < most => text.push('\n'),
+                Event::Backspace => {
+                    text.pop();
+                }
+                Event::Done => {
+                    self.ui.typing = None;
+                    focused = false;
+                }
+                _ => {}
+            }
+        }
+        self.typing_seen |= focused;
+        let face = if focused { theme::TOOLTIP } else { theme::WELL };
+        self.bevel(rect, face, false);
+        let room = rect.w - 10;
+        let mut lines: Vec<String> = Vec::new();
+        for line in text.split('\n') {
+            lines.extend(self.skin.font.wrap(line, room));
+        }
+        let rows = ((rect.h - 6) / 10).max(1) as usize;
+        let first = if focused {
+            lines.len().saturating_sub(rows)
+        } else {
+            0
+        };
+        for (n, line) in lines.iter().skip(first).take(rows).enumerate() {
+            self.text(rect.x + 4, rect.y + 4 + n as i32 * 10, line, theme::TEXT);
+        }
+        if focused {
+            let last = lines.last().map_or("", String::as_str);
+            let n = (lines.len() - first).saturating_sub(1) as i32;
+            let x = rect.x + 5 + self.skin.font.width(last);
+            self.fill(Rect::new(x, rect.y + 3 + n * 10, 1, 9), theme::TEXT);
         }
         focused
     }

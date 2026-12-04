@@ -64,6 +64,8 @@ pub struct Settings {
     /// in step between computers.
     pub saves_folder: Option<String>,
     pub sound: SoundSettings,
+    /// Notes kept for every game, as title and text.
+    pub notes: Vec<(String, String)>,
     /// Which mods are wanted.
     pub mods: Choice,
     pub updates: UpdateSettings,
@@ -83,6 +85,7 @@ impl Default for Settings {
             units: None,
             saves_folder: None,
             sound: SoundSettings::default(),
+            notes: Vec::new(),
             mods: Choice::default(),
             updates: UpdateSettings::default(),
         }
@@ -244,6 +247,17 @@ impl Settings {
         if let Some(sound) = table.get("sound").and_then(toml::Value::as_table) {
             settings.sound = SoundSettings::read(sound);
         }
+        if let Some(notes) = table.get("notes").and_then(toml::Value::as_array) {
+            let text = |t: &toml::Table, key: &str| {
+                t.get(key).and_then(toml::Value::as_str).map(str::to_owned)
+            };
+            settings.notes = notes
+                .iter()
+                .filter_map(toml::Value::as_table)
+                .map(|t| (text(t, "title").unwrap_or_default(), text(t, "text").unwrap_or_default()))
+                .take(crate::hud::MOST_GLOBAL_NOTES)
+                .collect();
+        }
         if let Some(mods) = table.get("mods").and_then(toml::Value::as_table) {
             let list = |key: &str| {
                 let found = mods.get(key).and_then(toml::Value::as_array);
@@ -294,6 +308,15 @@ impl Settings {
         }
         if self.sound != SoundSettings::default() {
             table.insert("sound".into(), self.sound.write().into());
+        }
+        if !self.notes.is_empty() {
+            let notes = self.notes.iter().map(|(title, text)| {
+                let mut t = toml::Table::new();
+                t.insert("title".into(), title.as_str().into());
+                t.insert("text".into(), text.as_str().into());
+                toml::Value::Table(t)
+            });
+            table.insert("notes".into(), toml::Value::Array(notes.collect()));
         }
         if self.mods != Choice::default() {
             let list = |ids: &mut dyn Iterator<Item = &String>| {

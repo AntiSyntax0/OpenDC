@@ -3203,3 +3203,22 @@
 # --- M7 decorations (text for that work goes only here) ---
 
 # --- M7 rack art (text for that work goes only here) ---
+
+# --- M7 notepad ---
+"ui.window.notes" = "Notes"
+"ui.tool.notes" = "Notes"
+"ui.notes.game" = "This game"
+"ui.notes.game.help" = "Notes kept in this game's save"
+"ui.notes.global" = "All games"
+"ui.notes.global.help" = "Notes kept with your settings, for every game"
+"ui.notes.untitled" = "New note"
+"ui.notes.none" = "No notes yet"
+"ui.notes.pick" = "Make a note, or pick one"
+"ui.notes.new" = "New"
+"ui.notes.delete" = "Delete"
+"ui.notes.sure" = "Sure?"
+"ui.notes.title.help" = "The name of the note"
+"ui.notes.text.help" = "Click to type. Enter starts a new line; Escape stops typing"
+"error.bad_color" = "That color is not in the palette"
+"error.too_many_notes" = "There are as many notes as can be kept"
+"error.unknown_note" = "There is no such note"

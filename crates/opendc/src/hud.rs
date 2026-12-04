@@ -17,6 +17,8 @@ mod mods;
 mod monitor;
 mod music;
 mod netbuild;
+mod notes;
+pub use notes::MOST_GLOBAL as MOST_GLOBAL_NOTES;
 mod new_game;
 mod plans;
 mod pointing;
@@ -143,10 +145,12 @@ pub enum Screen {
     Cooling,
     /// Modular switches and routers.
     NetBuild,
+    /// Notes kept with the game and for every game.
+    Notes,
 }
 
 impl Screen {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -173,6 +177,7 @@ impl Screen {
         Self::Blueprints,
         Self::Cooling,
         Self::NetBuild,
+        Self::Notes,
     ];
 
     pub fn id(self) -> WindowId {
@@ -209,6 +214,7 @@ impl Screen {
             // Narrow, so that the land stays in sight beside it.
             Self::Plans => (300, 322),
             Self::Music => (340, 312),
+            Self::Notes => (480, 270),
         }
     }
 
@@ -240,6 +246,7 @@ impl Screen {
             Self::Cooling => "cooling",
             Self::NetBuild => "netbuild",
             Self::Music => "music",
+            Self::Notes => "notes",
         }
     }
 
@@ -273,6 +280,8 @@ pub enum Action {
     /// Whether planned things show over the site when not planning.
     SetShowPlans(bool),
     SetShowWeather(bool),
+    /// Replaces the notes kept for every game.
+    SetNotes(Vec<(String, String)>),
     Toggle(Screen),
     Close(Screen),
     /// Opens a window, or brings it to the front.
@@ -371,6 +380,8 @@ pub struct Info {
     pub show_plans: bool,
     /// Whether the weather shows in the bottom bar.
     pub show_weather: bool,
+    /// The notes kept for every game, as title and text.
+    pub global_notes: Vec<(String, String)>,
     /// Where on the screen to label each plan, in interface pixels.
     pub plan_tags: Vec<(u32, (i32, i32))>,
     /// The tile under the pointer.
@@ -451,6 +462,7 @@ pub struct Hud {
     pub business: business::BusinessState,
     pub saves: saves::SavesState,
     music: music::MusicState,
+    notes: notes::NotesState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -543,6 +555,7 @@ impl Hud {
             saves: saves::SavesState::playing(registry.fingerprint(), &outcome.report),
             tutorial: tutorial::TutorialState::default(),
             music: music::MusicState::default(),
+            notes: notes::NotesState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -640,8 +653,11 @@ impl Hud {
                 Screen::Blueprints => self.blueprints_window(pass, world, &mut actions),
                 Screen::Cooling => self.cooling_window(pass, world, info.heat, &mut actions),
                 Screen::NetBuild => self.netbuild_window(pass, world, &mut actions),
+                Screen::Notes => self.notes_window(pass, info, world, &mut actions),
             }
         }
+        let open = pass.windows().contains(&Screen::Notes.id());
+        self.keep_notes(open, info, &mut actions);
         self.show_arrays(&mut actions);
         self.show_drives(&mut actions);
         self.cost_label(pass, info);
@@ -801,6 +817,11 @@ impl Hud {
                     icons.music,
                     "ui.tool.music",
                     (Action::Toggle(Screen::Music), false),
+                ),
+                (
+                    icons.notes,
+                    "ui.tool.notes",
+                    (Action::Toggle(Screen::Notes), false),
                 ),
                 (
                     icons.saves,

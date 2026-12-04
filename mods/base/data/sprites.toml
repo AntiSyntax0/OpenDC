@@ -4505,3 +4505,12 @@ y = 0
 width = 12
 height = 12
 anchor = [0, 0]
+
+[[sprite]]
+id = "icon_notes"
+image = "base:image/icons"
+x = 364
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]

@@ -316,6 +316,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
             .map(|p| p.name.clone()),
         show_plans: true,
         show_weather: true,
+        global_notes: Vec::new(),
         plan_tags: plan_tags
             .into_iter()
             .map(|(id, (x, y))| (id, interface_point((x as i32, y as i32))))
