@@ -430,9 +430,13 @@ impl Painter<'_> {
         };
         let shade = tint(self, rack.installed);
         let sprites = self.sprites;
+        let frame_shade = match rack.color {
+            Some(c) => modulate(shade, crate::palette::soft(c)),
+            None => shade,
+        };
         sprites
             .rack(&rack.part, facing)
-            .draw(&mut self.frame, at, shade);
+            .draw(&mut self.frame, at, frame_shade);
         // The front shows when it points down the screen; otherwise the back
         // does.
         let front = facing < 2;

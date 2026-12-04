@@ -49,6 +49,8 @@ pub struct Rack {
     pub facing: Facing,
     pub part: Id,
     pub installed: bool,
+    /// The color the player tagged it with.
+    pub color: Option<u8>,
     /// Lowest first.
     pub devices: Vec<Device>,
 }
@@ -187,6 +189,7 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                         facing,
                         part: part.clone(),
                         installed: gear.installed,
+                        color: game.style().tag(id).and_then(|t| t.color),
                         devices,
                     },
                 );
