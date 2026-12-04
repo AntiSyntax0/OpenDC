@@ -1180,6 +1180,20 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             "'month_humidity' must be 1 to 100",
         );
     });
+    plain!(safeguard, |check, s| {
+        check.money(&[s.price, s.monthly]);
+        check.require(
+            (1..=100).contains(&s.cut_percent),
+            "'cut_percent' must be 1 to 100",
+        );
+    });
+    plain!(policy, |check, p| {
+        check.money(&[p.monthly_per_risk]);
+        check.require(
+            (1..=100).contains(&p.cover_percent),
+            "'cover_percent' must be 1 to 100",
+        );
+    });
     plain!(landmass, |check, l| {
         check.require(l.points.len() >= 3, "an outline needs three corners");
     });

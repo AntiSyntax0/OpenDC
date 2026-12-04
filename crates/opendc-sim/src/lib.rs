@@ -10,6 +10,7 @@
 pub mod blueprint;
 pub mod business;
 pub mod campus;
+pub mod disaster;
 mod command;
 pub mod grid;
 mod money;

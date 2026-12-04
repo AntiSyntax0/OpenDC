@@ -284,6 +284,8 @@ registry! {
         loan: Loan,
         place: Place,
         landmass: Landmass,
+        safeguard: Safeguard,
+        policy: Policy,
     }
     parts {
         chassis: Chassis,

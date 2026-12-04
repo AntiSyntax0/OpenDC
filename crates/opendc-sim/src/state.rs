@@ -174,6 +174,9 @@ pub struct GameState {
     /// The company's other sites, and which one is on view.
     #[serde(default)]
     pub(crate) sites: Sites,
+    /// What may strike the site on view, and what guards it.
+    #[serde(default)]
+    pub(crate) disasters: crate::disaster::Disasters,
 }
 
 impl GameState {
@@ -252,6 +255,7 @@ impl GameState {
             planning: Planning::default(),
             moves: Moves::default(),
             style: crate::style::Style::default(),
+            disasters: crate::disaster::Disasters::new(options.seed),
             sites: Sites {
                 active: 0,
                 next: 1,
@@ -726,11 +730,13 @@ impl GameState {
         swap(&mut self.planning, &mut other.planning);
         swap(&mut self.moves, &mut other.moves);
         swap(&mut self.style, &mut other.style);
+        swap(&mut self.disasters, &mut other.disasters);
     }
 
     /// One minute of one site.
     fn step_minute(&mut self, registry: &Registry) {
         let now = self.tick;
+        self.step_disasters(registry);
         self.campus.call_trucks(now, &mut self.street);
         self.shop.call_trucks(now, &mut self.street);
         self.plant.call_truck(&self.campus, now, &mut self.street);
@@ -911,6 +917,7 @@ impl GameState {
         company.upkeep_remainder = (accrued % DAYS_PER_YEAR) as u32;
         company.cash = company.cash.minus(due);
         self.business.record_upkeep(due);
+        self.charge_disaster_fees(registry);
         let drawn = self.plant.take_water_drawn();
         let price = water_price(registry, &self.campus);
         let owed = u128::from(drawn) * u128::from(price) + u128::from(self.company.water_remainder);
@@ -950,18 +957,43 @@ impl GameState {
     /// The heat waves, and the news of them. A game where nothing goes wrong
     /// has none.
     fn new_weather(&mut self, registry: &Registry) {
+        self.plan_disasters(registry);
         let region = self.plant.climate(registry);
         let day = self.tick / u64::from(TICKS_PER_DAY);
         let wanted = self.difficulty.terms().outage_percent > 0;
         for news in self.weather.new_day(region, day, self.date, wanted) {
             let (days, lasting, event) = match news {
-                WeatherNews::Forecast { in_days, days } => (
+                WeatherNews::Forecast {
+                    in_days,
+                    days,
+                    cold,
+                } => (
                     in_days.to_string(),
                     days.to_string(),
-                    Event::HeatWaveForecast,
+                    if cold {
+                        Event::ColdSnapForecast
+                    } else {
+                        Event::HeatWaveForecast
+                    },
                 ),
-                WeatherNews::Begins => (String::new(), String::new(), Event::HeatWaveBegins),
-                WeatherNews::Ends => (String::new(), String::new(), Event::HeatWaveEnds),
+                WeatherNews::Begins { cold } => (
+                    String::new(),
+                    String::new(),
+                    if cold {
+                        Event::ColdSnapBegins
+                    } else {
+                        Event::HeatWaveBegins
+                    },
+                ),
+                WeatherNews::Ends { cold } => (
+                    String::new(),
+                    String::new(),
+                    if cold {
+                        Event::ColdSnapEnds
+                    } else {
+                        Event::HeatWaveEnds
+                    },
+                ),
             };
             self.business.tell(self.date, &days, &lasting, event);
         }

@@ -75,9 +75,15 @@ pub enum WeatherNews {
     Forecast {
         in_days: u64,
         days: u16,
+        /// Whether it is a spell of cold and not of heat.
+        cold: bool,
     },
-    Begins,
-    Ends,
+    Begins {
+        cold: bool,
+    },
+    Ends {
+        cold: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +134,18 @@ impl Weather {
         self.waves.iter().map(|w| w.added(day)).max().unwrap_or(0)
     }
 
+    /// Plans a spell of extreme heat, or of cold if `extra` is below zero,
+    /// from a day. It is forecast by the news a few days before.
+    pub(crate) fn plan_spell(&mut self, from_day: u64, days: u16, extra: i32) {
+        self.waves.push(HeatWave {
+            from_day,
+            days,
+            extra,
+            told: false,
+            begun: false,
+        });
+    }
+
     /// For tests: brings a heat wave at once.
     #[doc(hidden)]
     pub fn bring_now(&mut self, day: u64, days: u16, extra: i32) {
@@ -158,6 +176,9 @@ impl Weather {
         let spell = today + (next - today) * minute as i32 / TICKS_PER_DAY as i32;
         match self.extra(day) {
             0 => spell,
+            // No day of a heat wave is a cold one, nor any of a cold spell
+            // a warm one.
+            wave if wave < 0 => wave + spell.min(0),
             wave => wave + spell.max(0),
         }
     }
@@ -185,14 +206,19 @@ impl Weather {
                 news.push(WeatherNews::Forecast {
                     in_days: wave.from_day.saturating_sub(day),
                     days: wave.days,
+                    cold: wave.extra < 0,
                 });
             }
             if !wave.begun && wave.on(day) {
                 wave.begun = true;
-                news.push(WeatherNews::Begins);
+                news.push(WeatherNews::Begins {
+                    cold: wave.extra < 0,
+                });
             }
             if day == wave.from_day + u64::from(wave.days) {
-                news.push(WeatherNews::Ends);
+                news.push(WeatherNews::Ends {
+                    cold: wave.extra < 0,
+                });
             }
         }
         self.waves.retain(|w| day < w.from_day + u64::from(w.days));

@@ -41,6 +41,18 @@ pub enum Command {
     SwitchSite {
         site: u32,
     },
+    /// Insures the site on view by a policy, or by none.
+    SetInsurance {
+        policy: Option<Id>,
+    },
+    /// Builds protection against a kind of disaster at the site on view.
+    BuildSafeguard {
+        safeguard: Id,
+    },
+    /// Stops paying to keep a safeguard.
+    RemoveSafeguard {
+        safeguard: Id,
+    },
     TakeLoan {
         amount: Money,
     },
@@ -1088,6 +1100,9 @@ impl GameState {
             }
             Command::BuySite { place, name } => self.buy_site(registry, place, name)?,
             &Command::SwitchSite { site } => self.switch_site(site)?,
+            Command::SetInsurance { policy } => self.set_policy(registry, policy.as_ref())?,
+            Command::BuildSafeguard { safeguard } => self.build_safeguard(registry, safeguard)?,
+            Command::RemoveSafeguard { safeguard } => self.remove_safeguard(safeguard)?,
             &Command::TakeLoan { amount } => {
                 require(amount > Money::ZERO, E::AmountNotPositive)?;
                 require(
@@ -1349,10 +1364,24 @@ impl GameState {
                 },
             };
         }
+        if let Command::BuildSafeguard { safeguard } = command {
+            return match self.check_safeguard(registry, safeguard) {
+                Ok(cost) => Quote {
+                    cost,
+                    error: (!self.can_afford(cost)).then_some(CommandError::NotEnoughCash),
+                },
+                Err(error) => Quote {
+                    cost: Money::ZERO,
+                    error: Some(error),
+                },
+            };
+        }
         let money_only = matches!(
             command,
             Command::Style(_)
                 | Command::SwitchSite { .. }
+                | Command::SetInsurance { .. }
+                | Command::RemoveSafeguard { .. }
                 | Command::RenameCompany { .. }
                 | Command::TakeLoan { .. }
                 | Command::RepayLoan { .. }
@@ -1504,6 +1533,9 @@ impl GameState {
             | Command::RenameCompany { .. }
             | Command::BuySite { .. }
             | Command::SwitchSite { .. }
+            | Command::SetInsurance { .. }
+            | Command::BuildSafeguard { .. }
+            | Command::RemoveSafeguard { .. }
             | Command::TakeLoan { .. }
             | Command::RepayLoan { .. } => unreachable!("handled by the caller"),
             Command::Script { .. } => unreachable!("handled above"),

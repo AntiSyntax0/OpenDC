@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::business::Business;
 use crate::campus::{Campus, Street};
+use crate::disaster::Disasters;
 use crate::grid::Grid;
 use crate::moves::Moves;
 use crate::planning::Planning;
@@ -38,6 +39,7 @@ pub(crate) struct World {
     pub planning: Planning,
     pub moves: Moves,
     pub style: Style,
+    pub disasters: Disasters,
 }
 
 /// What the company knows of a site apart from its contents.
@@ -188,6 +190,7 @@ impl GameState {
             planning: Planning::default(),
             moves: Moves::default(),
             style,
+            disasters: Disasters::new(seed),
         };
         self.company.cash = self.company.cash.minus(price);
         self.sites.stored.insert(id, world);
@@ -222,6 +225,7 @@ impl GameState {
             }],
             stored: BTreeMap::new(),
         };
+        self.give_old_save_disasters();
     }
 
     /// Puts another site on view.

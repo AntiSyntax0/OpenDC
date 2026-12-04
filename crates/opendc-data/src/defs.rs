@@ -826,6 +826,45 @@ const fn a_hundred() -> u16 {
     100
 }
 
+choice! {
+    /// The kinds of disaster that can strike a site.
+    pub enum Hazard {
+        Hurricane,
+        Tornado,
+        Blizzard,
+        Flood,
+        Wildfire,
+        Quake,
+        Tsunami,
+        Blackout,
+        Extreme,
+    }
+}
+
+spec! {
+    /// Something a site can have built against a kind of disaster. Money is in
+    /// whole currency units.
+    pub struct Safeguard {
+        pub protects: Hazard,
+        pub price: i64,
+        /// Charged by the month.
+        pub monthly: i64,
+        /// How much of the damage it prevents, in percent.
+        pub cut_percent: u8,
+    }
+}
+
+spec! {
+    /// A policy that pays for part of what disasters cost. The premium is a
+    /// month's `monthly_per_risk` for each point of a place's risk (the sum of
+    /// how often each disaster strikes it in ten years).
+    pub struct Policy {
+        pub monthly_per_risk: i64,
+        /// The share of the cost of clearing up that it pays, in percent.
+        pub cover_percent: u8,
+    }
+}
+
 spec! {
     /// A rough outline of land for the world map: corners in tenths of a
     /// degree east and north.

@@ -1,0 +1,101 @@
+# Protection against disasters and the insurance that pays for what is left.
+# Money is in whole currency units. These numbers are placeholders until the
+# balance pass. `protects` is one of hurricane, tornado, blizzard, flood,
+# wildfire, quake, tsunami, blackout or extreme. A site cuts the cost and the
+# damage of that kind of disaster by the most that any one safeguard of it
+# gives, and the share of the rest that is lost.
+
+[[safeguard]]
+id = "storm_shutters"
+name = "Storm shutters and tie-downs"
+description = "Shutters, anchored roofs and strapped outdoor units. Saves what the wind would take."
+protects = "hurricane"
+price = 12000
+monthly = 60
+cut_percent = 55
+
+[[safeguard]]
+id = "reinforced_roof"
+name = "Reinforced roof and walls"
+description = "Heavier framing against the funnel of a tornado."
+protects = "tornado"
+price = 18000
+monthly = 40
+cut_percent = 45
+
+[[safeguard]]
+id = "heated_gutters"
+name = "Snow load bracing and heat tracing"
+description = "Stronger roof, heated drains and plows contracted for the yard."
+protects = "blizzard"
+price = 9000
+monthly = 90
+cut_percent = 50
+
+[[safeguard]]
+id = "flood_barrier"
+name = "Flood barrier and sump pumps"
+description = "Deployable walls at the doors and pumps in the floor. Gear stays dry."
+protects = "flood"
+price = 15000
+monthly = 70
+cut_percent = 65
+
+[[safeguard]]
+id = "defensible_space"
+name = "Defensible space and ember screens"
+description = "A cleared belt around the site and screens over every intake."
+protects = "wildfire"
+price = 8000
+monthly = 110
+cut_percent = 60
+
+[[safeguard]]
+id = "seismic_bracing"
+name = "Seismic bracing and isolation"
+description = "Braced racks, flexible cable runs and isolation under the floor."
+protects = "quake"
+price = 25000
+monthly = 50
+cut_percent = 60
+
+[[safeguard]]
+id = "sea_wall"
+name = "Sea wall and raised plant"
+description = "Raises the plant above where a wave would reach."
+protects = "tsunami"
+price = 40000
+monthly = 80
+cut_percent = 70
+
+[[safeguard]]
+id = "grid_tie_backup"
+name = "Second feed and grid-event islanding"
+description = "Switchgear that disconnects from a failing grid cleanly and keeps the site on its own power longer."
+protects = "blackout"
+price = 20000
+monthly = 100
+cut_percent = 40
+
+[[safeguard]]
+id = "climate_hardening"
+name = "Insulation and spare cooling margin"
+description = "Shading, insulation and a margin of cooling for extremes of heat and cold."
+protects = "extreme"
+price = 10000
+monthly = 30
+cut_percent = 35
+
+[[policy]]
+id = "basic"
+name = "Basic cover"
+description = "Pays for about half of what clearing up costs."
+monthly_per_risk = 12
+cover_percent = 50
+
+[[policy]]
+id = "full"
+name = "Full cover"
+description = "Pays for most of what clearing up costs. Dear where disasters are common."
+monthly_per_risk = 28
+cover_percent = 85

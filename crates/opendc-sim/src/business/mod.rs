@@ -196,6 +196,19 @@ pub enum Event {
     HeatWaveForecast,
     HeatWaveBegins,
     HeatWaveEnds,
+    /// The same for a spell of extreme cold.
+    ColdSnapForecast,
+    ColdSnapBegins,
+    ColdSnapEnds,
+    /// A disaster is forecast: the first name is the kind, the second the
+    /// days until it comes.
+    DisasterForecast,
+    /// A disaster has struck: the kind and how bad it is, from 1 to 3.
+    DisasterStruck,
+    /// A disaster is over: the kind.
+    DisasterOver,
+    /// What clearing up cost, and what insurance paid.
+    DisasterBill,
     /// The water line is out, and back.
     WaterFailed,
     WaterBack,
