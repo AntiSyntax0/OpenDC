@@ -3397,3 +3397,11 @@
 "ui.rack.tag_none" = "No color tag"
 "ui.keys.action.photo_mode" = "Photo mode: hide the interface"
 "ui.keys.action.trays" = "Show or hide trays"
+
+# --- M7 undo ---
+"ui.undo.done" = "Taken back."
+"ui.undo.none" = "Nothing to take back."
+"ui.undo.redone" = "Done again."
+"ui.undo.nothing_again" = "Nothing to do again."
+"ui.keys.action.undo" = "Take back the last thing (also Ctrl+Z)"
+"ui.keys.action.redo" = "Do again what was taken back (also Ctrl+Y)"

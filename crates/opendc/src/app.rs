@@ -885,6 +885,38 @@ impl App {
         Screen::Cooling.open(&mut self.ui);
     }
 
+    /// Takes back the last thing done.
+    pub fn undo(&mut self) {
+        if self.bench.is_some() {
+            return;
+        }
+        let said = if self.clock.undo(&self.registry) {
+            self.changes += 1;
+            self.refresh_plan();
+            self.sound.effect(Sfx::Click);
+            self.hud.say("ui.undo.done")
+        } else {
+            self.hud.say("ui.undo.none")
+        };
+        self.notify(said);
+    }
+
+    /// Does again what was taken back.
+    pub fn redo(&mut self) {
+        if self.bench.is_some() {
+            return;
+        }
+        let said = if self.clock.redo(&self.registry) {
+            self.changes += 1;
+            self.refresh_plan();
+            self.sound.effect(Sfx::Click);
+            self.hud.say("ui.undo.redone")
+        } else {
+            self.hud.say("ui.undo.nothing_again")
+        };
+        self.notify(said);
+    }
+
     /// Pauses or slows the clock when bad news arrives, if asked to.
     fn check_alerts(&mut self) {
         let business = self.clock.game().business();
@@ -1688,6 +1720,14 @@ impl App {
                 self.camera = scene::default_camera(campus, self.camera.zoom);
                 None
             }
+            KeyAction::Undo => {
+                self.undo();
+                None
+            }
+            KeyAction::Redo => {
+                self.redo();
+                None
+            }
             KeyAction::PhotoMode => {
                 self.photo = !self.photo;
                 None
@@ -1946,6 +1986,25 @@ impl ApplicationHandler<Opened> for App {
                     ) =>
             {
                 self.set_scale(None);
+                self.redraw_soon();
+            }
+            // Ctrl+Z takes back, Ctrl+Shift+Z or Ctrl+Y does again.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && (self.modifiers.control_key() || self.modifiers.super_key())
+                    && !self.ui.typing()
+                    && matches!(
+                        event.physical_key,
+                        PhysicalKey::Code(KeyCode::KeyZ | KeyCode::KeyY)
+                    ) =>
+            {
+                let again = event.physical_key == PhysicalKey::Code(KeyCode::KeyY)
+                    || self.modifiers.shift_key();
+                if again {
+                    self.redo();
+                } else {
+                    self.undo();
+                }
                 self.redraw_soon();
             }
             // Ctrl+K, or Cmd+K: a box to type what to open.

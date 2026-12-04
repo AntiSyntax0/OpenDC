@@ -39,6 +39,11 @@ impl LogState {
 }
 
 impl Hud {
+    /// The words for a short message, to say on the status bar.
+    pub fn say(&self, key: &str) -> (String, bool) {
+        (self.strings.get(key), false)
+    }
+
     /// Writes down what the status bar is saying.
     pub(super) fn record_messages(&mut self, info: &Info, world: &World<'_>) {
         let day = world.real.date().to_string();

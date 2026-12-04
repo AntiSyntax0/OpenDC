@@ -17,6 +17,7 @@ mod clock;
 mod daylight;
 mod fixtures;
 mod gear;
+mod history;
 mod hud;
 mod keys;
 mod library;

@@ -78,6 +78,8 @@ actions! {
     TurnRack "turn_rack" [KeyR],
     Walls "walls" [KeyC],
     DayNight "day_night" [KeyN],
+    Undo "undo" [F6],
+    Redo "redo" [F8],
     PhotoMode "photo_mode" [F10],
     Trays "trays" [F7],
     Back "back" [Escape],

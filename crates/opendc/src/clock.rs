@@ -7,6 +7,7 @@ use opendc_sim::{
 };
 use web_time::Instant;
 
+use crate::history::History;
 use crate::hud::Setup;
 use crate::scripting::{Said, Scripts};
 
@@ -43,6 +44,7 @@ pub struct Clock {
     /// Mods' scripts, run as the game goes, and what they have said.
     scripts: Scripts,
     said: Vec<Said>,
+    history: History,
 }
 
 impl Clock {
@@ -79,6 +81,7 @@ impl Clock {
             animation: 0.0,
             scripts: Scripts::default(),
             said: Vec::new(),
+            history: History::default(),
         })
     }
 
@@ -93,6 +96,7 @@ impl Clock {
             animation: 0.0,
             scripts: Scripts::default(),
             said: Vec::new(),
+            history: History::default(),
         }
     }
 
@@ -108,7 +112,42 @@ impl Clock {
 
     /// Carries out something the player asked for. It does not advance time.
     pub fn apply(&mut self, registry: &Registry, command: &Command) -> Result<(), CommandError> {
-        self.game.apply(registry, command)
+        let before = self.history.before(&self.game);
+        let tick = self.game.tick();
+        self.game.apply(registry, command)?;
+        self.history.done(registry, before, tick, command);
+        Ok(())
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.history.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.history.can_redo()
+    }
+
+    /// Takes back the last thing done, leaving time as it is. Returns whether
+    /// there was anything to take back.
+    pub fn undo(&mut self, registry: &Registry) -> bool {
+        match self.history.undo(registry, self.game.tick()) {
+            Some(game) => {
+                self.game = game;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Does again what was taken back.
+    pub fn redo(&mut self, registry: &Registry) -> bool {
+        let mut kept = self.history.take_redo();
+        let Some(command) = kept.pop() else {
+            return false;
+        };
+        let done = self.apply(registry, &command).is_ok();
+        self.history.keep_redo(kept);
+        done
     }
 
     /// Simulates the time since the previous call.
@@ -244,6 +283,30 @@ mod tests {
             .set_speed(&game.0, Speed::Fast, start + Duration::from_secs(10));
         let fast = run(&mut game, start, 100, 200);
         assert!((359..=361).contains(&fast), "{fast}");
+    }
+
+    #[test]
+    fn undo_takes_back_a_command_but_not_the_time() {
+        use opendc_sim::Command;
+        use opendc_sim::style::StyleChange;
+        let (registry, mut clock) = clock();
+        // The same game, left alone, to compare with.
+        let mut control = clock.game().clone();
+        let name = Command::Style(StyleChange::SiteName("North Hall".into()));
+        clock.apply(&registry, &name).unwrap();
+        clock.skip(&registry, 120);
+        for _ in 0..120 {
+            control.step(&registry);
+        }
+        assert_eq!(clock.game().style().site_name, "North Hall");
+        assert!(clock.undo(&registry));
+        assert_eq!(clock.game().tick(), control.tick());
+        assert_eq!(clock.game().hash(), control.hash());
+        assert!(!clock.undo(&registry));
+        assert!(clock.can_redo());
+        assert!(clock.redo(&registry));
+        assert_eq!(clock.game().style().site_name, "North Hall");
+        assert!(clock.can_undo() && !clock.can_redo());
     }
 
     #[test]
