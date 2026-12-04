@@ -7,7 +7,7 @@ use opendc_sim::{Command, MAX_NAME_CHARS};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::servers::{row_colors, tall_row};
-use super::{Action, Hud, Info, Screen, World};
+use super::{Action, Hud, Info, World};
 use crate::palette;
 use crate::settings::RoomNames;
 
@@ -53,16 +53,15 @@ fn swatches(
 }
 
 impl Hud {
-    pub(super) fn customize_window(
+    pub(super) fn customize_tab(
         &mut self,
         pass: &mut Pass<'_>,
+        area: Rect,
         info: &Info,
         world: &World<'_>,
         actions: &mut Vec<Action>,
     ) {
         let strings = &self.strings;
-        let title = strings.get("ui.window.customize");
-        let area = pass.window(Screen::Customize.id(), &title, theme::TITLE_GREEN);
         let state = &mut self.customize;
         let game = world.game;
         let style = game.style();

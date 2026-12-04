@@ -195,6 +195,12 @@ pub struct Mixer {
     rng: Rng,
     music: f32,
     effects: f32,
+    /// How far the music is shut away behind a door, from 0 to 1, and how far
+    /// it is heading.
+    muffle: f32,
+    muffle_goal: f32,
+    /// What the muffling filter remembers, by side.
+    low: [f32; 2],
     /// How loud each kind of effect is, from 0 to 1, by `Category`.
     mix: [f32; 5],
     banks: Vec<Arc<Vec<f32>>>,
@@ -234,6 +240,9 @@ impl Mixer {
             rng: Rng::new(seed),
             music: 0.0,
             effects: 0.0,
+            muffle: 0.0,
+            muffle_goal: 0.0,
+            low: [0.0; 2],
             mix: [1.0; 5],
             banks,
             sounding: Vec::with_capacity(MOST_EFFECTS),
@@ -245,6 +254,12 @@ impl Mixer {
 
     pub fn tracks(&self) -> &[Track] {
         &self.tracks
+    }
+
+    /// Shuts the music away behind a door, or opens it. The change is
+    /// gradual.
+    pub fn set_muffled(&mut self, muffled: bool) {
+        self.muffle_goal = if muffled { 1.0 } else { 0.0 };
     }
 
     /// Volumes from 0 to 100.
@@ -473,12 +488,38 @@ impl Mixer {
     }
 
     /// Fills a buffer of frames with `channels` samples each.
+    /// The music as it sounds with the door shut: quieter, and without its
+    /// high notes.
+    fn muffled(&mut self, music: [f32; 2]) -> [f32; 2] {
+        // About a third of a second to close or open it.
+        let step = 1.0 / (0.35 * self.rate);
+        if self.muffle < self.muffle_goal {
+            self.muffle = (self.muffle + step).min(self.muffle_goal);
+        } else if self.muffle > self.muffle_goal {
+            self.muffle = (self.muffle - step).max(self.muffle_goal);
+        }
+        if self.muffle == 0.0 {
+            self.low = music;
+            return music;
+        }
+        // A one-pole filter, from open down to a few hundred hertz.
+        let pass = 1.0 - self.muffle * 0.96;
+        let level = 1.0 - self.muffle * 0.55;
+        let mut out = [0.0; 2];
+        for (i, sample) in music.into_iter().enumerate() {
+            self.low[i] += (sample - self.low[i]) * pass;
+            out[i] = self.low[i] * level;
+        }
+        out
+    }
+
     pub fn fill(&mut self, out: &mut [f32], channels: usize) {
         for frame in out.chunks_mut(channels.max(1)) {
             self.clock += 1;
             // A turned down track still goes on, so that it is where it
             // should be when turned up.
             let music = self.music_sample();
+            let music = self.muffled(music);
             let mut extra = self.ambience.sample() * self.mix[4];
             self.sounding.retain_mut(|effect| {
                 let Some(&sample) = effect.samples.get(effect.at) else {

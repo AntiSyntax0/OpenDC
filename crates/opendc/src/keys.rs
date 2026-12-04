@@ -70,8 +70,7 @@ actions! {
     Mods "mods" [KeyM],
     Settings "settings" [KeyO],
     Saves "saves" [KeyL],
-    Music "music" [KeyF],
-    Tutorial "tutorial" [KeyH],
+    Tutorial "tutorial" [F1],
     QuickSave "quick_save" [F5],
     QuickLoad "quick_load" [F9],
     Remove "remove" [KeyX],
@@ -348,8 +347,8 @@ mod tests {
         let refused = keys.bind(KeyAction::Build, 0, KeyCode::KeyU);
         assert_eq!(refused, Err(Refused::Taken(KeyAction::Utilities)));
         assert_eq!(keys, Keys::default());
-        let refused = keys.bind(KeyAction::Build, 1, KeyCode::KeyF);
-        assert_eq!(refused, Err(Refused::Taken(KeyAction::Music)));
+        let refused = keys.bind(KeyAction::Build, 1, KeyCode::F1);
+        assert_eq!(refused, Err(Refused::Taken(KeyAction::Tutorial)));
         keys.bind(KeyAction::Build, 1, KeyCode::F11).unwrap();
         let both = [Some(KeyCode::KeyG), Some(KeyCode::F11)];
         assert_eq!(keys.get(KeyAction::Build), both);

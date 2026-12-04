@@ -5,7 +5,8 @@ use opendc_audio::Mood;
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::finder;
-use super::{Action, Hud, Info, Screen};
+use super::settings::{LABEL, slider};
+use super::{Action, Hud, Info};
 use crate::audio::{self, Deck};
 use crate::settings::SoundSettings;
 
@@ -48,14 +49,13 @@ fn flip(set: &mut std::collections::BTreeSet<String>, key: &str) {
 }
 
 impl Hud {
-    pub(super) fn music_window(
+    pub(super) fn sound_settings(
         &mut self,
         pass: &mut Pass<'_>,
+        area: Rect,
         info: &Info,
         actions: &mut Vec<Action>,
     ) {
-        let title = self.strings.get("ui.window.music");
-        let area = pass.window(Screen::Music.id(), &title, theme::TITLE_BLUE);
         for (i, (tab, key)) in [
             (Tab::Jukebox, "ui.music.jukebox"),
             (Tab::Sound, "ui.music.sound"),
@@ -277,112 +277,141 @@ impl Hud {
     ) {
         let strings = &self.strings;
         let settings = &info.jukebox.settings;
-        let left = area.x + 110;
+        let left = area.x + LABEL;
         let label = |pass: &mut Pass<'_>, y: i32, key: &str| {
             pass.text(area.x + 3, y + 4, &strings.get(key), theme::TEXT);
         };
-        type Set = fn(&mut SoundSettings, bool);
-        let switches: [(&str, bool, Set); 3] = [
-            ("ui.music.all", !settings.muted, |s, on| s.muted = !on),
-            ("ui.music.music", settings.music_on, |s, on| s.music_on = on),
-            ("ui.music.effects", settings.effects_on, |s, on| {
-                s.effects_on = on;
-            }),
-        ];
-        // The rows: all sound, then music and effects, each with its volume.
-        for (n, (key, is_on, set)) in switches.into_iter().enumerate() {
-            let y = area.y + 2 + [0, 24, 62][n];
-            label(pass, y, key);
+        let on_off = |pass: &mut Pass<'_>, y: i32, id: &'static str, now: bool, tip: &str| {
+            let mut chosen = None;
             for (i, on) in [true, false].into_iter().enumerate() {
                 let rect = Rect::new(left + i as i32 * 46, y, 44, BUTTON);
                 let text = strings.get(if on { "ui.on" } else { "ui.off" });
-                let id = WidgetId("music.switch", (n * 2 + i) as u32);
-                if pass.button(id, rect, &text, is_on == on, "") && is_on != on {
-                    change(info, actions, |s| set(s, on));
+                if pass.button(WidgetId(id, i as u32), rect, &text, now == on, tip) && now != on {
+                    chosen = Some(on);
                 }
             }
+            chosen
+        };
+        // A volume, with - and + beside a bar showing how loud.
+        let volume_bar =
+            |pass: &mut Pass<'_>, x: i32, y: i32, id: &'static str, n: u32, volume: u8| {
+                let steps = [
+                    ("-", volume.saturating_sub(VOLUME_STEP)),
+                    ("+", volume.saturating_add(VOLUME_STEP).min(100)),
+                ];
+                let mut chosen = None;
+                for (i, (sign, to)) in steps.into_iter().enumerate() {
+                    let rect = Rect::new(x + i as i32 * 114, y, BUTTON + 5, BUTTON);
+                    if pass.button(WidgetId(id, n * 2 + i as u32), rect, sign, false, "")
+                        && to != volume
+                    {
+                        chosen = Some(to);
+                    }
+                }
+                let bar = Rect::new(x + 24, y + 3, 86, BUTTON - 6);
+                pass.fill(bar, theme::WELL);
+                let full = Rect::new(bar.x, bar.y, bar.w * i32::from(volume) / 100, bar.h);
+                pass.fill(full, theme::SELECTED);
+                pass.text(x + 140, y + 4, &format!("{volume}%"), theme::TEXT);
+                chosen
+            };
+
+        // Master volume: a slider that multiplies everything else, 0x to 1x.
+        let y = area.y + 2;
+        label(pass, y, "ui.music.all");
+        let bar = Rect::new(left + 2, y + 3, 230, BUTTON - 6);
+        let tip = strings.get("ui.music.all.help");
+        if let Some(to) = slider(
+            pass,
+            WidgetId("music.master", 0),
+            bar,
+            settings.master,
+            &tip,
+        ) {
+            change(info, actions, |s| s.master = to);
         }
+        let text = format!("{:.2}x", f32::from(settings.master) / 100.0);
+        pass.text(bar.right() + 8, y + 4, &text, theme::TEXT);
+
+        type Set = fn(&mut SoundSettings, bool);
         type Turn = fn(&mut SoundSettings, u8);
-        let volumes: [(u8, Turn); 2] = [
-            (settings.music, |s, v| s.music = v),
-            (settings.effects, |s, v| s.effects = v),
+        let rows: [(&str, bool, u8, Set, Turn); 2] = [
+            (
+                "ui.music.music",
+                settings.music_on,
+                settings.music,
+                |s, on| s.music_on = on,
+                |s, v| s.music = v,
+            ),
+            (
+                "ui.music.effects",
+                settings.effects_on,
+                settings.effects,
+                |s, on| s.effects_on = on,
+                |s, v| s.effects = v,
+            ),
         ];
-        for (n, (volume, set)) in volumes.into_iter().enumerate() {
-            let y = area.y + 2 + [42, 80][n];
-            label(pass, y, "ui.music.volume");
-            let steps = [
-                ("-", volume.saturating_sub(VOLUME_STEP)),
-                ("+", volume.saturating_add(VOLUME_STEP).min(100)),
-            ];
-            for (i, (sign, to)) in steps.into_iter().enumerate() {
-                let rect = Rect::new(left + i as i32 * 150, y, BUTTON + 5, BUTTON);
-                let id = WidgetId("music.volume", (n * 2 + i) as u32);
-                if pass.button(id, rect, sign, false, "") && to != volume {
-                    change(info, actions, |s| set(s, to));
-                }
+        for (n, (key, is_on, volume, set, turn)) in rows.into_iter().enumerate() {
+            let y = area.y + 2 + 24 * (n as i32 + 1);
+            label(pass, y, key);
+            let id = ["music.music_on", "music.effects_on"][n];
+            if let Some(on) = on_off(pass, y, id, is_on, "") {
+                change(info, actions, |s| set(s, on));
             }
-            let bar = Rect::new(left + 24, y + 3, 90, BUTTON - 6);
-            pass.fill(bar, theme::WELL);
-            let full = Rect::new(bar.x, bar.y, bar.w * i32::from(volume) / 100, bar.h);
-            pass.fill(full, theme::SELECTED);
-            let text = format!("{volume}%");
-            pass.text(left + 119, y + 4, &text, theme::TEXT);
+            if let Some(to) = volume_bar(pass, left + 100, y, "music.volume", n as u32, volume) {
+                change(info, actions, |s| turn(s, to));
+            }
         }
-        let y = area.y + 108;
+        let y = area.y + 2 + 24 * 3;
         label(pass, y, "ui.music.mute_unfocused");
-        for (i, on) in [true, false].into_iter().enumerate() {
-            let rect = Rect::new(left + i as i32 * 46, y, 44, BUTTON);
-            let text = strings.get(if on { "ui.on" } else { "ui.off" });
-            let id = WidgetId("music.mute_unfocused", i as u32);
-            let tip = strings.get("ui.music.mute_unfocused.help");
-            let now = settings.mute_unfocused;
-            if pass.button(id, rect, &text, now == on, &tip) && now != on {
-                change(info, actions, |s| s.mute_unfocused = on);
-            }
+        let tip = strings.get("ui.music.mute_unfocused.help");
+        if let Some(on) = on_off(
+            pass,
+            y,
+            "music.mute_unfocused",
+            settings.mute_unfocused,
+            &tip,
+        ) {
+            change(info, actions, |s| s.mute_unfocused = on);
         }
-        let y = area.y + 136;
-        label(pass, y, "ui.music.heard");
-        let width = (area.right() - left) / 2;
+        let y = area.y + 2 + 24 * 4;
+        label(pass, y, "ui.music.menu_music");
+        if let Some(on) = on_off(pass, y, "music.menu_music", settings.menu_music, "") {
+            change(info, actions, |s| s.menu_music = on);
+        }
+
+        // What kinds of effect are heard, and how loud each is.
+        let y = area.y + 2 + 24 * 5 + 4;
+        pass.text(
+            area.x + 3,
+            y,
+            &strings.get("ui.music.heard"),
+            theme::HEADING,
+        );
         for (i, (_, name)) in audio::categories().into_iter().enumerate() {
-            let (column, line) = (i as i32 % 2, i as i32 / 2);
-            let rect = Rect::new(
-                left + column * width,
-                y + line * (BUTTON + 2),
-                width - 2,
-                BUTTON,
-            );
+            let y = y + 12 + i as i32 * (BUTTON + 2);
             let on = !settings.effects_off.contains(name);
             let text = strings.get(&format!("ui.music.category.{name}"));
             let tip = strings.get(&format!("ui.music.category.{name}.help"));
             let id = WidgetId("music.category", i as u32);
-            let name_rect = Rect::new(rect.x, rect.y, rect.w - 38, rect.h);
-            if pass.button(id, name_rect, &text, on, &tip) {
+            let rect = Rect::new(area.x + 3, y, LABEL - 8, BUTTON);
+            if pass.button(id, rect, &text, on, &tip) {
                 change(info, actions, |s| flip(&mut s.effects_off, name));
             }
-            // How loud, in steps: full, three quarters, a half, a quarter.
             let loud = settings.mix.get(name).copied().unwrap_or(100);
-            let pct = Rect::new(rect.right() - 36, rect.y, 36, rect.h);
-            let id = WidgetId("music.mix", i as u32);
-            let tip = strings.get("ui.music.mix.help");
-            if pass.button(id, pct, &format!("{loud}%"), false, &tip) {
-                let next = match loud {
-                    76..=100 => 75,
-                    51..=75 => 50,
-                    26..=50 => 25,
-                    _ => 100,
-                };
+            if let Some(to) = volume_bar(pass, left + 100, y, "music.mix", i as u32, loud) {
                 change(info, actions, |s| {
-                    if next == 100 {
+                    if to >= 100 {
                         s.mix.remove(name);
                     } else {
-                        s.mix.insert(name.to_owned(), next);
+                        s.mix.insert(name.to_owned(), to);
                     }
                 });
             }
         }
         if !info.jukebox.available {
             let note = strings.get("ui.music.no_device");
-            pass.text(area.x + 3, y + 61, &note, theme::WARNING);
+            pass.text(area.x + 3, area.bottom() - 10, &note, theme::WARNING);
         }
     }
 }

@@ -89,6 +89,11 @@ pub struct Settings {
     pub currency: Option<String>,
     /// How lengths are shown, or none to follow the computer.
     pub units: Option<Units>,
+    /// The language of the interface by its code, or none to follow the
+    /// computer.
+    pub language: Option<String>,
+    /// Whether a game that is begun or loaded starts with the clock stopped.
+    pub pause_on_join: bool,
     /// A folder of the player's choosing for saves, such as one that is kept
     /// in step between computers.
     pub saves_folder: Option<String>,
@@ -119,6 +124,8 @@ impl Default for Settings {
             rack_names: None,
             currency: None,
             units: None,
+            language: None,
+            pause_on_join: false,
             saves_folder: None,
             sound: SoundSettings::default(),
             notes: Vec::new(),
@@ -135,8 +142,11 @@ pub struct SoundSettings {
     /// Volumes from 0 to 100.
     pub music: u8,
     pub effects: u8,
-    /// Everything is silent.
-    pub muted: bool,
+    /// How loud everything is, from 0 to 100: what each volume is multiplied
+    /// by.
+    pub master: u8,
+    /// Whether the main menu has music.
+    pub menu_music: bool,
     pub music_on: bool,
     pub effects_on: bool,
     pub shuffle: bool,
@@ -158,7 +168,8 @@ impl Default for SoundSettings {
         Self {
             music: 40,
             effects: 40,
-            muted: false,
+            master: 100,
+            menu_music: true,
             music_on: true,
             effects_on: true,
             shuffle: true,
@@ -184,7 +195,12 @@ impl SoundSettings {
             let found = table.get(key).and_then(toml::Value::as_bool);
             found.unwrap_or(usual)
         };
-        sound.muted = switch("muted", sound.muted);
+        sound.menu_music = switch("menu_music", sound.menu_music);
+        // Files from before the master volume could silence everything.
+        if switch("muted", false) {
+            sound.master = 0;
+        }
+        sound.master = volume("master", sound.master);
         sound.music_on = switch("music_on", sound.music_on);
         sound.effects_on = switch("effects_on", sound.effects_on);
         sound.shuffle = switch("shuffle", sound.shuffle);
@@ -213,7 +229,8 @@ impl SoundSettings {
         let mut table = toml::Table::new();
         table.insert("music".into(), i64::from(self.music).into());
         table.insert("effects".into(), i64::from(self.effects).into());
-        table.insert("muted".into(), self.muted.into());
+        table.insert("master".into(), i64::from(self.master).into());
+        table.insert("menu_music".into(), self.menu_music.into());
         table.insert("music_on".into(), self.music_on.into());
         table.insert("effects_on".into(), self.effects_on.into());
         table.insert("shuffle".into(), self.shuffle.into());
@@ -238,7 +255,13 @@ impl SoundSettings {
 
     /// The volumes in force, music then effects.
     pub fn volumes(&self) -> (u8, u8) {
-        let heard = |on: bool, volume: u8| if on && !self.muted { volume } else { 0 };
+        let heard = |on: bool, volume: u8| {
+            if on {
+                (u16::from(volume) * u16::from(self.master.min(100)) / 100) as u8
+            } else {
+                0
+            }
+        };
         (
             heard(self.music_on, self.music),
             heard(self.effects_on, self.effects),
@@ -300,6 +323,15 @@ impl Settings {
         if let Some(name) = table.get("units").and_then(toml::Value::as_str) {
             settings.units = Units::ALL.into_iter().find(|u| u.name() == name);
         }
+        if let Some(code) = table.get("language").and_then(toml::Value::as_str) {
+            settings.language = crate::locale::LANGUAGES
+                .iter()
+                .find(|(c, _)| *c == code)
+                .map(|(c, _)| (*c).to_owned());
+        }
+        if let Some(on) = table.get("pause_on_join").and_then(toml::Value::as_bool) {
+            settings.pause_on_join = on;
+        }
         if let Some(path) = table.get("saves_folder").and_then(toml::Value::as_str)
             && !path.is_empty()
         {
@@ -352,6 +384,12 @@ impl Settings {
         if let Some(check) = text("check").and_then(CheckMode::named) {
             settings.updates.check = check;
         }
+        // Before there was a switch for it, `auto` put new builds in.
+        settings.updates.auto_install =
+            match updates.get("auto_install").and_then(toml::Value::as_bool) {
+                Some(on) => on,
+                None => text("check") == Some("auto"),
+            };
         if let Some(channel) = text("channel").and_then(Channel::named) {
             settings.updates.channel = channel;
         }
@@ -380,6 +418,12 @@ impl Settings {
         }
         if let Some(units) = self.units {
             table.insert("units".into(), units.name().into());
+        }
+        if let Some(code) = &self.language {
+            table.insert("language".into(), code.as_str().into());
+        }
+        if self.pause_on_join {
+            table.insert("pause_on_join".into(), true.into());
         }
         if let Some(path) = &self.saves_folder {
             table.insert("saves_folder".into(), path.as_str().into());
@@ -423,6 +467,7 @@ impl Settings {
         }
         let mut updates = toml::Table::new();
         updates.insert("check".into(), self.updates.check.name().into());
+        updates.insert("auto_install".into(), self.updates.auto_install.into());
         updates.insert("channel".into(), self.updates.channel.name().into());
         updates.insert("repository".into(), self.updates.repo.as_str().into());
         table.insert("updates".into(), updates.into());
@@ -477,6 +522,8 @@ mod tests {
             weather: false,
             currency: Some("base:currency/eur".into()),
             units: Some(Units::Imperial),
+            language: Some("fr".into()),
+            pause_on_join: true,
             saves_folder: Some(r"G:\My Drive\OpenDC saves".into()),
             notes: vec![("Title".to_owned(), "Text".to_owned())],
             alerts: crate::options::Alerts::Slow,
@@ -489,7 +536,8 @@ mod tests {
             sound: SoundSettings {
                 music: 70,
                 effects: 10,
-                muted: true,
+                master: 80,
+                menu_music: false,
                 music_on: false,
                 effects_on: false,
                 shuffle: false,
@@ -505,8 +553,9 @@ mod tests {
                 order: vec!["mine".into(), "painted-walls".into()],
             },
             updates: UpdateSettings {
-                check: CheckMode::Manual,
-                channel: Channel::Stable,
+                check: CheckMode::Automatic,
+                auto_install: true,
+                channel: Channel::Testing,
                 repo: "someone/Fork".into(),
             },
         };
@@ -530,7 +579,8 @@ mod tests {
         let settings = Settings::parse(text);
         assert_eq!(settings.ui_scale, Some(500));
         assert_eq!(settings.walls, WallMode::Cutaway);
-        assert_eq!(settings.updates.check, CheckMode::Auto);
+        assert_eq!(settings.updates.check, CheckMode::Launch);
+        assert!(settings.updates.auto_install);
         assert_eq!(settings.updates.repo, UpdateSettings::default().repo);
         assert_eq!(Settings::parse("[[["), Settings::default());
     }

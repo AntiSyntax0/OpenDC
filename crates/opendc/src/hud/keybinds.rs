@@ -3,7 +3,7 @@
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 use winit::keyboard::KeyCode;
 
-use super::{Action, Hud, Info, Screen};
+use super::{Action, Hud, Info};
 use crate::keys::{self, KeyAction, Keys, Refused, SLOTS};
 
 const LIST: WidgetId = WidgetId("keys.list", 0);
@@ -66,26 +66,40 @@ impl Hud {
         Some(new)
     }
 
-    pub(super) fn keybinds_window(
+    pub(super) fn keybinds_tab(
         &mut self,
         pass: &mut Pass<'_>,
+        area: Rect,
         info: &Info,
         actions: &mut Vec<Action>,
     ) {
-        let title = self.strings.get("ui.window.keybinds");
-        let area = pass.window(Screen::Keybinds.id(), &title, theme::TITLE_BLUE);
-        let help = match self.keybinds.waiting {
-            Some(_) => self.strings.get("ui.keys.waiting"),
-            None => self.strings.get("ui.keys.help"),
-        };
-        let mut y = area.y + 1;
-        for line in pass.font().wrap(&help, area.w - 4) {
-            pass.text(area.x + 2, y, &line, theme::TEXT_SOFT);
-            y += 10;
+        let help = self.strings.get("ui.keys.help");
+        let mut y = area.y;
+        pass.text(area.x + 2, y, &help, theme::TEXT_SOFT);
+        y += 12;
+        // The columns: what the key does, and its two keys.
+        let reset_x = area.right() - 9 - RESET_WIDTH;
+        let headers = ["ui.keys.name", "ui.keys.primary", "ui.keys.secondary"];
+        for (i, key) in headers.into_iter().enumerate() {
+            let text = self.strings.get(key);
+            let x = match i {
+                0 => area.x + 2,
+                _ => {
+                    let at = reset_x - (SLOTS + 1 - i) as i32 * SLOT_WIDTH;
+                    at + (SLOT_WIDTH - 2 - pass.font().width(&text)) / 2
+                }
+            };
+            pass.text(x, y, &text, theme::HEADING);
         }
-        let foot = area.bottom() - BUTTON - 12;
-        let list = Rect::new(area.x, y + 2, area.w, foot - y - 2);
-        let all = KeyAction::ALL;
+        y += 11;
+        let foot = area.bottom() - BUTTON - 4;
+        let list = Rect::new(area.x, y, area.w, foot - y);
+        // Escape always goes back, so it is not on the list.
+        let all: Vec<KeyAction> = KeyAction::ALL
+            .iter()
+            .copied()
+            .filter(|a| *a != KeyAction::Back)
+            .collect();
         let mut clicked = None;
         let mut reset = None;
         let waiting = self.keybinds.waiting;

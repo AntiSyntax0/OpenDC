@@ -284,6 +284,8 @@ pub struct Desk {
     pub watch: Watch,
     effects_off: Vec<Category>,
     folder: String,
+    /// Which menu is up, which changes what is heard.
+    menu: Option<crate::hud::Menu>,
 }
 
 const CATEGORIES: [(Category, &str); 5] = [
@@ -350,7 +352,13 @@ impl Desk {
             .filter(|(_, name)| settings.effects_off.contains(*name))
             .map(|(category, _)| category)
             .collect();
-        let (music, effects) = settings.volumes();
+        let (mut music, effects) = settings.volumes();
+        if self.menu == Some(crate::hud::Menu::Main) {
+            // The main menu has its own say over music.
+            let loud = u16::from(settings.music) * u16::from(settings.master.min(100)) / 100;
+            music = if settings.menu_music { loud as u8 } else { 0 };
+        }
+        let muffled = self.menu == Some(crate::hud::Menu::Pause);
         let mix = CATEGORIES.map(|(_, name)| settings.mix.get(name).copied().unwrap_or(100));
         let off = settings.tracks_off.clone();
         let moods = settings.moods_off.iter().filter_map(|m| Mood::named(m));
@@ -358,9 +366,19 @@ impl Desk {
         if let Some(output) = &self.output {
             output.with(|mixer| {
                 mixer.set_volumes(music, effects);
+                mixer.set_muffled(muffled);
                 mixer.set_mix(mix);
                 mixer.choose(off, moods, settings.shuffle);
             });
+        }
+    }
+
+    /// Tells it which menu is up, if one is, and does what the settings ask
+    /// for in that case.
+    pub fn in_menu(&mut self, menu: Option<crate::hud::Menu>, settings: &SoundSettings) {
+        if self.menu != menu {
+            self.menu = menu;
+            self.apply(settings);
         }
     }
 
@@ -463,7 +481,9 @@ mod tests {
         assert_eq!(settings.volumes(), (40, 40));
         settings.music_on = false;
         assert_eq!(settings.volumes(), (0, 40));
-        settings.muted = true;
+        settings.master = 50;
+        assert_eq!(settings.volumes(), (0, 20));
+        settings.master = 0;
         assert_eq!(settings.volumes(), (0, 0));
     }
 }

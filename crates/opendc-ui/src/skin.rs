@@ -11,6 +11,10 @@ pub const ICON_SIZE: i32 = 12;
 pub struct Glyph {
     pub sprite: SpriteId,
     pub width: i32,
+    /// Rows down from the top of the line to the first row of the picture.
+    /// A letter with an accent above it, or a tall character, reaches above
+    /// the line and has a negative one.
+    pub dy: i32,
 }
 
 /// A proportional pixel font. Each glyph includes no spacing; one pixel is

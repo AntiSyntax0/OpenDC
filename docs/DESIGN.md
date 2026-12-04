@@ -2639,3 +2639,59 @@ countries in Europe and major cities elsewhere.
 - **Build window pages (asked for during this update):** land, floors, walls,
   doors, trays, shelves; picking a tool elsewhere brings its page forward.
 - Not tried: audio, play on real hardware, and long runs of many sites.
+
+## M9: polish (0.10.0, part one)
+
+The owner gave this as the first part of the last milestone before release, with
+exact wording for every label. It ships as a test build, not as a stable
+release and not as 1.0.0.
+
+### Asked for
+- Settings as a tab view (General, Customization, Graphics, Locale,
+  Accessibility, Sound, Saving, Keybinds, Updates), opening on General, with the
+  button first on the toolbar. The old Customize, Graphics and saving, Keybinds,
+  Music and sound and Updates windows are gone, and so is anything not listed
+  (the choice of how a rack turns, the Quit button, the Messages link).
+- A pause screen that `Esc` opens when no window is open: blurred game, quieter
+  and muffled music, buttons Resume, Save, Load, Exit to Main Menu, Exit to
+  Desktop. It is not the game's own pause.
+- A main menu on launch and on Exit to Main Menu, over a picture that scales with
+  the window: Continue Game, New Game, Load Game, Settings, Exit to Desktop.
+
+### As built (my choices, marked as such)
+- **Complexity** shows each area with a Global row above; it was already by
+  area underneath.
+- **On Alert:** Carry on, Slow down, Pause became Ignore, 1x Speed, Pause.
+- **Pause on Join** starts a new game paused. A loaded game already opens paused.
+- **Weather Flashes** is the old weather on or off setting, renamed.
+- **Language:** twelve choices plus the computer's own, kept in settings. The owner
+  asked for every language to ship, so all eleven non-English files (fr, it, de, es,
+  mx, cn, jp, ko, pt, ru, pl) were machine-translated from `en.toml` by parallel
+  agents, checked for the same keys and `{}` counts by `tools/dev/check_lang.py`.
+  No native speaker has read them; `mx` is `es` with Latin American wording.
+  Language names in the picker are in English, as asked.
+- **Fonts:** the hand-drawn font is ASCII only. Other characters come from Ark Pixel
+  (10 px, Latin and Cyrillic) and Fusion Pixel (12 px, Chinese, Japanese, Korean),
+  kept as a small generated file; see `docs/FONTS.md`. Glyphs have a vertical offset,
+  so accents on capitals and 12 px characters reach above the line. The CJK
+  characters are 3 px taller than the English text, which fits buttons and rows
+  but makes paragraph lines a little tight.
+- **Reduce FPS in Background** draws 15 frames a second while the window is not in
+  use. **Master Volume** is a 0x to 1x multiplier on every other volume.
+  **Main Menu Music** on or off is separate from the music in play.
+- **Auto Check** On Launch, Automatic (every 15 minutes, not said in the game) or
+  Manual; **Auto Install** on or off; the update address is a full `.git` URL
+  (the default is the project's own), and Main Branch puts it back.
+- **Version line:** `v 0.10.0-NN (commit)` on the testing channel, `Version
+  0.10.0` on stable. The "(branch)" of the request is the short commit, which
+  is what a test build knows.
+- **Pause menu and the game clock:** the menu does not stop time, as asked: it is
+  not the game's own pause.
+- **Blur** is a real two-pass blur of the drawn game on the graphics card, darkened.
+  **Muffle** is a one-pole low-pass and a drop in volume on the music, faded in over
+  about a third of a second.
+- **Main menu picture:** a 3 MB JPEG kept in `packaging/art`, decoded when first
+  needed, and scaled to cover the window.
+- Not tried: audio (the muffle and the menu music cannot be heard here), play on
+  real hardware, and a native read of any translation. Each language was looked at in
+  screenshots of Settings only, not every window.

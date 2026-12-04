@@ -42,44 +42,55 @@ pub const MANIFEST: &str = "opendc-update.json";
 /// The layout of the manifest that this game reads.
 pub const MANIFEST_FORMAT: u32 = 1;
 
+/// When the game looks for a newer build.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CheckMode {
-    /// Look when the game starts, and ask before fetching anything.
+    /// Look when the game starts.
     #[default]
-    Ask,
-    /// Look when the game starts, and fetch and install by itself.
-    Auto,
+    Launch,
+    /// Look again every now and then while the game runs, as well as at the
+    /// start.
+    Automatic,
     /// Look only when told to.
     Manual,
 }
 
+/// How long the game goes between looks, when it is set to look by itself.
+pub const AUTOMATIC_MINUTES: u64 = 15;
+
 impl CheckMode {
-    pub const ALL: [Self; 3] = [Self::Ask, Self::Auto, Self::Manual];
+    pub const ALL: [Self; 3] = [Self::Launch, Self::Automatic, Self::Manual];
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Ask => "ask",
-            Self::Auto => "auto",
+            Self::Launch => "launch",
+            Self::Automatic => "automatic",
             Self::Manual => "manual",
         }
     }
 
+    /// From its name in the settings file. Files from before there were three
+    /// ways also say `ask` and `auto`, which looked at the start.
     pub fn named(name: &str) -> Option<Self> {
+        let name = match name {
+            "ask" | "auto" => "launch",
+            other => other,
+        };
         Self::ALL.into_iter().find(|m| m.name() == name)
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Channel {
-    /// Every change that passes its checks.
-    #[default]
-    Testing,
     /// Only the releases that were meant for everyone.
+    #[default]
     Stable,
+    /// Every change that passes its checks.
+    Testing,
 }
 
 impl Channel {
-    pub const ALL: [Self; 2] = [Self::Testing, Self::Stable];
+    pub const ALL: [Self; 2] = [Self::Stable, Self::Testing];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -96,6 +107,9 @@ impl Channel {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpdateSettings {
     pub check: CheckMode,
+    /// Whether a newer build that can load the saves is fetched and put in
+    /// without asking.
+    pub auto_install: bool,
     pub channel: Channel,
     /// A GitHub repository, as its owner and name.
     pub repo: String,
@@ -105,10 +119,16 @@ impl Default for UpdateSettings {
     fn default() -> Self {
         Self {
             check: CheckMode::default(),
+            auto_install: false,
             channel: Channel::default(),
             repo: DEFAULT_REPO.into(),
         }
     }
+}
+
+/// The address of a repository, as it is shown and typed.
+pub fn repo_url(repo: &str) -> String {
+    format!("https://github.com/{repo}.git")
 }
 
 /// A repository's owner and name, from what a player typed or pasted. It goes
@@ -307,6 +327,7 @@ pub enum UpdateAction {
     /// Closes the game and starts the installed build.
     Restart,
     SetCheck(CheckMode),
+    SetAutoInstall(bool),
     SetChannel(Channel),
     SetRepo(String),
 }

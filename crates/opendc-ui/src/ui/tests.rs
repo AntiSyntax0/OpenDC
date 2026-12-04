@@ -8,7 +8,11 @@ use crate::Glyph;
 /// A font whose glyphs are all five pixels wide.
 fn skin() -> Skin {
     let sprite = AtlasBuilder::default().add(Image::new(1, 1));
-    let glyph = Glyph { sprite, width: 5 };
+    let glyph = Glyph {
+        sprite,
+        width: 5,
+        dy: 0,
+    };
     Skin {
         white: sprite,
         font: Font::new(BTreeMap::new(), glyph),

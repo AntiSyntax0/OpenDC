@@ -7,7 +7,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use super::App;
-use crate::hud::{self, Screen};
+use crate::hud::{self, Screen, SettingsTab as Tab};
 use crate::locale;
 use crate::saves;
 use crate::settings::Settings;
@@ -135,6 +135,10 @@ mod desktop {
         content: u64,
         /// Whether the check under way is the one made at the start.
         at_start: bool,
+        /// Whether the check under way was made by itself, and when the last
+        /// was begun.
+        by_itself: bool,
+        last_check: web_time::Instant,
         /// What to start once the game has closed.
         pub restart: Option<std::process::Command>,
     }
@@ -151,6 +155,8 @@ mod desktop {
                 updater: Updater::new(),
                 content,
                 at_start: false,
+                by_itself: false,
+                last_check: web_time::Instant::now(),
                 restart: None,
             }
         }
@@ -183,6 +189,23 @@ mod desktop {
                 && self.options.exit_after.is_none()
             {
                 self.updates.at_start = true;
+                self.updates.last_check = Instant::now();
+                self.updates.updater.check(settings);
+            }
+        }
+
+        /// Looks again now and then, if the player set the game to.
+        pub(in crate::app) fn check_by_itself(&mut self) {
+            let settings = &self.prefs.kept.updates;
+            let every = std::time::Duration::from_secs(60 * crate::update::AUTOMATIC_MINUTES);
+            if settings.check == CheckMode::Automatic
+                && self.updates.updater.build().number != 0
+                && self.options.exit_after.is_none()
+                && !self.updates.updater.status().busy()
+                && self.updates.last_check.elapsed() >= every
+            {
+                self.updates.last_check = Instant::now();
+                self.updates.by_itself = true;
                 self.updates.updater.check(settings);
             }
         }
@@ -194,8 +217,9 @@ mod desktop {
             }
             match self.updates.updater.status() {
                 Status::Available(found) => {
-                    let auto = self.prefs.kept.updates.check == CheckMode::Auto;
+                    let auto = self.prefs.kept.updates.auto_install;
                     let at_start = std::mem::take(&mut self.updates.at_start);
+                    let by_itself = std::mem::take(&mut self.updates.by_itself);
                     // A build that cannot load the saves is never put in
                     // without asking.
                     let safe = keeps_saves(&found.manifest, self.updates.content);
@@ -203,15 +227,23 @@ mod desktop {
                         if self.ready_saves() {
                             self.updates.updater.install();
                         }
-                    } else if at_start || auto {
-                        Screen::Updates.open(&mut self.ui);
+                    } else if at_start {
+                        self.hud.settings.show(Tab::Updates);
+                        Screen::Settings.open(&mut self.ui);
+                    } else if by_itself {
+                        let number = found.manifest.build.to_string();
+                        let text = self.hud.text("ui.updates.notice_found", &number);
+                        self.notify((text, false));
                     }
                 }
                 Status::Ready(build) => {
                     let text = self.hud.text("ui.updates.notice_ready", &build.to_string());
                     self.notify((text, false));
                 }
-                Status::UpToDate | Status::Failed(_) => self.updates.at_start = false,
+                Status::UpToDate | Status::Failed(_) => {
+                    self.updates.at_start = false;
+                    self.updates.by_itself = false;
+                }
                 _ => {}
             }
             self.redraw_soon();
@@ -252,6 +284,7 @@ mod desktop {
             match action {
                 UpdateAction::Check => {
                     self.updates.at_start = false;
+                    self.updates.last_check = Instant::now();
                     self.updates.updater.check(settings);
                 }
                 UpdateAction::Install => {
@@ -274,6 +307,10 @@ mod desktop {
                 }
                 UpdateAction::SetCheck(check) => {
                     settings.check = check;
+                    self.keep_settings();
+                }
+                UpdateAction::SetAutoInstall(on) => {
+                    settings.auto_install = on;
                     self.keep_settings();
                 }
                 UpdateAction::SetChannel(channel) => {
@@ -311,6 +348,8 @@ impl App {
     pub(super) fn check_at_start(&mut self) {}
 
     pub(super) fn watch_updates(&mut self) {}
+
+    pub(super) fn check_by_itself(&mut self) {}
 
     pub(super) fn update(&mut self, _: UpdateAction) {}
 }

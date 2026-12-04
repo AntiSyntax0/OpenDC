@@ -3,7 +3,7 @@
 
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
-use super::{Action, Hud, Info, STATUS_HEIGHT, World};
+use super::{Hud, Info, STATUS_HEIGHT, World};
 use crate::locale::{degrees, temperature, temperature_rise};
 
 /// The days ahead that the bar shows.
@@ -88,30 +88,6 @@ impl Hud {
             x += pass.font().width(text) + GAP;
         }
         end
-    }
-
-    /// The setting that shows or hides the weather.
-    pub(super) fn weather_row(
-        &self,
-        pass: &mut Pass<'_>,
-        area: Rect,
-        info: &Info,
-        actions: &mut Vec<Action>,
-    ) {
-        let y = area.y + 2 + 20 * 7;
-        let label = self.strings.get("ui.settings.weather");
-        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
-        let left = area.x + 96;
-        let width = (area.right() - left) / 2;
-        for (i, show) in [true, false].into_iter().enumerate() {
-            let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
-            let name = self.strings.get(if show { "ui.on" } else { "ui.off" });
-            let on = info.show_weather == show;
-            let id = WidgetId("settings.weather", i as u32);
-            if pass.button(id, rect, &name, on, "") && !on {
-                actions.push(Action::SetShowWeather(show));
-            }
-        }
     }
 
     /// On the heat map, the temperature of the tile under the pointer, below

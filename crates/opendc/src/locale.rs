@@ -16,6 +16,61 @@ pub const BASE_CURRENCY: &str = "base:currency/usd";
 /// Where lengths are still given in feet and inches.
 const IMPERIAL_COUNTRIES: [&str; 3] = ["US", "LR", "MM"];
 
+/// The languages the interface can be in, by the code of the language file
+/// that holds its text, and the key of its name. A language with no file
+/// shows English.
+pub const LANGUAGES: [(&str, &str); 12] = [
+    ("en", "english"),
+    ("fr", "french"),
+    ("it", "italian"),
+    ("de", "german"),
+    ("es", "spanish"),
+    ("cn", "chinese"),
+    ("jp", "japanese"),
+    ("ko", "korean"),
+    ("pt", "portuguese"),
+    ("ru", "russian"),
+    ("pl", "polish"),
+    ("mx", "latin_spanish"),
+];
+
+/// Where Spanish is the Latin American kind.
+const LATIN_AMERICA: [&str; 20] = [
+    "MX", "AR", "BO", "CL", "CO", "CR", "CU", "DO", "EC", "GT", "HN", "NI", "PA", "PE", "PR", "PY",
+    "SV", "UY", "VE", "419",
+];
+
+/// The language a locale name such as `de_DE.UTF-8` or `zh-Hans-CN` stands
+/// for, as one of [`LANGUAGES`]. What is not one of them gives English.
+pub fn language_of(locale: &str) -> &'static str {
+    let name = locale.split(['.', '@']).next().unwrap_or("");
+    let mut parts = name.split(['-', '_']);
+    let language = parts.next().unwrap_or("").to_ascii_lowercase();
+    let rest: Vec<String> = parts.map(str::to_ascii_uppercase).collect();
+    let region = rest.iter().find(|p| p.len() == 2 || p.as_str() == "419");
+    match language.as_str() {
+        // Only the simplified kind of Chinese is here.
+        "zh" if rest
+            .iter()
+            .any(|p| p == "HANT" || p == "TW" || p == "HK" || p == "MO") =>
+        {
+            "en"
+        }
+        "zh" => "cn",
+        "ja" => "jp",
+        "es" if region.is_some_and(|r| LATIN_AMERICA.contains(&r.as_str())) => "mx",
+        other => ["en", "fr", "it", "de", "es", "ko", "pt", "ru", "pl"]
+            .into_iter()
+            .find(|code| *code == other)
+            .unwrap_or("en"),
+    }
+}
+
+/// The language the computer is set to.
+pub fn language_of_this_computer() -> &'static str {
+    sys_locale::get_locale().map_or("en", |locale| language_of(&locale))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
     Metric,
@@ -485,6 +540,26 @@ mod tests {
         assert_eq!(chosen_one.symbol, "\u{a3}");
         let gone = chosen(&registry, Some("old:currency/groat"), None, &at("DE"));
         assert_eq!(gone.symbol, "\u{20ac}");
+    }
+
+    #[test]
+    fn locale_names_give_languages() {
+        for (name, code) in [
+            ("en_US.UTF-8", "en"),
+            ("fr-CA", "fr"),
+            ("de_DE@euro", "de"),
+            ("zh-Hans-CN", "cn"),
+            ("zh_TW", "en"),
+            ("ja_JP", "jp"),
+            ("es_ES", "es"),
+            ("es-MX", "mx"),
+            ("es", "es"),
+            ("pt_BR", "pt"),
+            ("sv_SE", "en"),
+            ("", "en"),
+        ] {
+            assert_eq!(language_of(name), code, "{name}");
+        }
     }
 
     #[test]

@@ -286,6 +286,10 @@ struct App {
     changes: u64,
     /// Whether there is a game worth saving: one the player began or loaded.
     playing: bool,
+    /// The menu that is up over everything, if one is.
+    menu: Option<hud::Menu>,
+    /// The save that Continue Game opens.
+    continue_file: Option<String>,
     last_autosave: Instant,
     /// The newest news seen, to tell what is new.
     last_news: Option<Option<opendc_sim::business::News>>,
@@ -739,6 +743,11 @@ impl App {
                 self.start_scripts();
                 self.ui.close(Screen::NewGame.id());
                 self.playing = true;
+                self.menu = None;
+                if self.prefs.kept.pause_on_join {
+                    self.clock
+                        .set_speed(&self.registry, Speed::Paused, Instant::now());
+                }
                 self.last_autosave = Instant::now();
                 true
             }
@@ -848,6 +857,7 @@ impl App {
                 self.ui.close(Screen::NewGame.id());
                 self.ui.close(Screen::Saves.id());
                 self.playing = true;
+                self.menu = None;
                 self.last_autosave = Instant::now();
                 let said = self.hud.loaded(&loaded.header.name, loaded.other_content);
                 self.notify(said);
@@ -971,7 +981,7 @@ impl App {
 
     /// The last save as the player leaves, kept under one name.
     fn autosave_on_exit(&mut self) {
-        if self.playing && !self.options.demo && self.prefs.kept.autosave.on {
+        if self.playing && !self.options.demo && self.prefs.kept.autosave.on_exit {
             self.save(saves::AUTOSAVE);
         }
     }
@@ -979,7 +989,43 @@ impl App {
     /// Looks at the save folder again.
     fn look_for_saves(&mut self) {
         let place = saves::place();
-        self.hud.show_saves(saves::list(&place.folder), &place);
+        let slots = saves::list(&place.folder);
+        // The newest save that can be opened.
+        self.continue_file = slots
+            .iter()
+            .find(|slot| slot.header.is_ok())
+            .map(|slot| slot.file.clone());
+        self.hud.show_saves(slots, &place);
+    }
+
+    /// A button of the main menu or the pause menu.
+    fn menu_choice(&mut self, choice: hud::MenuChoice) {
+        use hud::MenuChoice::*;
+        match choice {
+            Resume => self.menu = None,
+            Save | Load | LoadGame => {
+                self.hud.stop_browsing();
+                self.look_for_saves();
+                Screen::Saves.open(&mut self.ui);
+            }
+            Continue => {
+                if let Some(file) = self.continue_file.clone() {
+                    self.load(&file);
+                }
+            }
+            New => Screen::NewGame.open(&mut self.ui),
+            Settings => Screen::Settings.open(&mut self.ui),
+            ToMain => {
+                self.autosave_on_exit();
+                self.playing = false;
+                self.close_bench();
+                self.menu = Some(hud::Menu::Main);
+                self.clock
+                    .set_speed(&self.registry, Speed::Paused, Instant::now());
+                self.look_for_saves();
+            }
+            ToDesktop => self.quitting = true,
+        }
     }
 
     /// The tile under the pointer, unless the interface is in the way.
@@ -1170,6 +1216,10 @@ impl App {
             heat: self.heat,
             scale_choice: self.prefs.scale,
             turn_with: self.prefs.kept.turn_with,
+            menu: self.menu,
+            can_continue: self.continue_file.is_some(),
+            language: self.prefs.kept.language.clone(),
+            pause_on_join: self.prefs.kept.pause_on_join,
             room_names: self.prefs.kept.room_names,
             graphics: self.prefs.kept.graphics.clone(),
             autosave: self.prefs.kept.autosave,
@@ -1413,10 +1463,17 @@ impl App {
                 self.tool = tool;
             }
             Action::SetRemove(remove) => self.remove = remove,
-            Action::SetTurnWith(with) => {
-                self.prefs.kept.turn_with = with;
+            Action::SetLanguage(code) => {
+                self.prefs.kept.language = code;
+                self.hud
+                    .set_language(&self.registry, self.prefs.kept.language.as_deref());
                 self.keep_settings();
             }
+            Action::SetPauseOnJoin(on) => {
+                self.prefs.kept.pause_on_join = on;
+                self.keep_settings();
+            }
+            Action::Menu(choice) => self.menu_choice(choice),
             Action::SetRoomNames(mode) => {
                 self.prefs.kept.room_names = mode;
                 self.keep_settings();
@@ -1575,7 +1632,18 @@ impl App {
         let campus = blueprints::games(&self.bench, &self.planner, &self.clock)
             .0
             .campus();
-        let mut frame = scene::build_frame(&self.sprites, campus, &self.camera, viewport, view);
+        let mut frame = if self.menu == Some(hud::Menu::Main) {
+            // The picture is all that is seen.
+            let mut frame = Frame::new(crate::art::BACKGROUND, 1);
+            frame.set_backdrop(true);
+            frame
+        } else {
+            scene::build_frame(&self.sprites, campus, &self.camera, viewport, view)
+        };
+        if self.menu == Some(hud::Menu::Pause) {
+            frame.blur_here();
+        }
+        self.sound.in_menu(self.menu, &self.prefs.kept.sound);
         if !self.photo {
             self.run_ui(Event::Idle, preview.as_ref(), &mut frame);
         }
@@ -1604,7 +1672,7 @@ impl App {
         if !self.hud.keys_waiting() {
             return false;
         }
-        if !self.ui.windows().contains(&Screen::Keybinds.id()) {
+        if !self.ui.windows().contains(&Screen::Settings.id()) {
             self.hud.keys_cancel();
             return false;
         }
@@ -1653,6 +1721,10 @@ impl App {
         if repeat {
             return;
         }
+        // Under a menu, Escape is the only key.
+        if self.menu.is_some() && self.prefs.kept.keys.action_for(code) != Some(KeyAction::Back) {
+            return;
+        }
         if self.turn_key(code) {
             self.redraw_soon();
             return;
@@ -1689,7 +1761,6 @@ impl App {
             }
             KeyAction::Saves => Some(Action::Toggle(Screen::Saves)),
             KeyAction::Tutorial => Some(Action::Toggle(Screen::Tutorial)),
-            KeyAction::Music if !self.options.demo => Some(Action::Toggle(Screen::Music)),
             KeyAction::QuickSave => {
                 self.playing = true;
                 self.save(saves::QUICKSAVE);
@@ -1753,8 +1824,14 @@ impl App {
                         self.finish_via();
                     } else if self.tool.is_some() {
                         self.cancel_tool();
-                    } else if !self.ui.close_front() {
-                        self.hud.shown_link = None;
+                    } else if !self.ui.close_front() && self.hud.shown_link.take().is_none() {
+                        // Nothing left to close: the pause menu, or back
+                        // to the game from it.
+                        self.menu = match self.menu {
+                            None if self.playing && !self.options.demo => Some(hud::Menu::Pause),
+                            Some(hud::Menu::Pause) => None,
+                            other => other,
+                        };
                     }
                 }
                 None
@@ -1807,8 +1884,16 @@ impl App {
         for screen in &self.options.open {
             screen.open(&mut self.ui);
         }
+        self.menu = self.options.menu;
         // Without a start on the command line, ask for one.
-        if self.options.start.is_none() && self.options.commands.is_empty() {
+        if self.options.start.is_none()
+            && self.options.commands.is_empty()
+            && self.options.menu.is_none()
+            && !self.options.demo
+        {
+            self.menu = Some(hud::Menu::Main);
+            self.look_for_saves();
+        } else if self.options.start.is_none() && self.options.commands.is_empty() {
             Screen::NewGame.open(&mut self.ui);
             self.clock
                 .set_speed(&self.registry, Speed::Paused, Instant::now());
@@ -2049,7 +2134,7 @@ impl ApplicationHandler<Opened> for App {
                 self.focused = false;
                 if self.prefs.kept.sound.mute_unfocused {
                     let mut quiet = self.prefs.kept.sound.clone();
-                    quiet.muted = true;
+                    quiet.master = 0;
                     self.sound.apply(&quiet);
                 }
                 self.held.clear();
@@ -2081,6 +2166,14 @@ impl ApplicationHandler<Opened> for App {
                     return;
                 };
                 graphics.renderer.set_vision(vision);
+                if frame.backdrop()
+                    && !graphics.renderer.has_backdrop()
+                    && let Some(image) = crate::backdrop::decode()
+                {
+                    graphics
+                        .renderer
+                        .set_backdrop(&graphics.device, &graphics.queue, &image);
+                }
                 match graphics.draw(&frame) {
                     Ok(true) => {
                         self.frames += 1;
@@ -2121,6 +2214,7 @@ impl ApplicationHandler<Opened> for App {
         self.pan_from_keys();
         self.watch_trial();
         self.watch_updates();
+        self.check_by_itself();
         if self.quitting {
             event_loop.exit();
         }
@@ -2178,6 +2272,7 @@ pub fn run(mut options: Options) -> Result<()> {
     let clock = crate::new_clock(&outcome.registry, &options, options.time.unwrap_or(8 * 60))?;
     let tool = crate::chosen_tool(&outcome.registry, &options)?;
     let mut hud = Hud::new(&outcome, &unreadable);
+    hud.set_language(&outcome.registry, kept.language.as_deref());
     if crate::open_design(&mut hud, &outcome.registry, &options)?
         && !options.open.contains(&Screen::Servers)
     {
@@ -2242,6 +2337,8 @@ pub fn run(mut options: Options) -> Result<()> {
         planned: None,
         changes: 0,
         playing: false,
+        menu: None,
+        continue_file: None,
         last_autosave: Instant::now(),
         last_news: None,
         notice: None,

@@ -9,7 +9,7 @@ const FIELD: WidgetId = WidgetId("palette.field", 0);
 const LIST: WidgetId = WidgetId("palette.list", 0);
 
 /// The windows that can be opened from nothing but their name.
-const GOTO: [Screen; 30] = [
+const GOTO: [Screen; 25] = [
     Screen::Build,
     Screen::Utilities,
     Screen::Servers,
@@ -23,7 +23,6 @@ const GOTO: [Screen; 30] = [
     Screen::Monitor,
     Screen::Saves,
     Screen::Tutorial,
-    Screen::Updates,
     Screen::Problems,
     Screen::Arrays,
     Screen::Drives,
@@ -32,13 +31,9 @@ const GOTO: [Screen; 30] = [
     Screen::Blueprints,
     Screen::Cooling,
     Screen::NetBuild,
-    Screen::Music,
     Screen::Notes,
     Screen::Map,
     Screen::Company,
-    Screen::Customize,
-    Screen::Options,
-    Screen::Keybinds,
     Screen::Log,
 ];
 

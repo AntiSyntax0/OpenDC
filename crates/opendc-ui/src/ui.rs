@@ -368,7 +368,7 @@ impl Pass<'_> {
         let mut x = x;
         for c in text.chars() {
             let glyph = self.skin.font.glyph(c);
-            self.frame.draw(glyph.sprite, x, y, color);
+            self.frame.draw(glyph.sprite, x, y + glyph.dy, color);
             x += glyph.width + 1;
         }
     }
@@ -408,6 +408,15 @@ impl Pass<'_> {
         self.surface = Surface::Float(index);
         self.ui.floating.push((index, rect));
         self.bevel(rect, theme::FACE, true);
+    }
+
+    /// An area that takes the pointer from the world but draws nothing:
+    /// widgets after this belong to it. A menu that covers the whole screen
+    /// makes one, so that nothing under it can be clicked. Each in a pass needs
+    /// its own `index`, and all come before the windows.
+    pub fn panel(&mut self, index: u32, rect: Rect) {
+        self.surface = Surface::Float(index);
+        self.ui.floating.push((index, rect));
     }
 
     fn is_hovered(&self, rect: Rect) -> bool {

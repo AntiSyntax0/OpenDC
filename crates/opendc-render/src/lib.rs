@@ -12,7 +12,7 @@ pub mod rack;
 pub use atlas::{Atlas, AtlasBuilder, SpriteId};
 pub use frame::{Frame, Quad, WHITE, modulate};
 pub use gpu::SpriteRenderer;
-pub use headless::render_offscreen;
+pub use headless::{render_offscreen, render_offscreen_with};
 pub use image::{Image, Rgba};
 
 pub use wgpu;

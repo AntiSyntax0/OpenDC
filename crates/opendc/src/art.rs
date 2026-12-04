@@ -67,6 +67,41 @@ pub struct Icons {
     pub company: SpriteId,
 }
 
+/// The letters of the fallback font, made by `tools/dev/make_fallback_font.py`
+/// from Ark Pixel Font (SIL Open Font License 1.1).
+const FALLBACK_FONT: &[u8] = include_bytes!("../assets/fallback_font.bin");
+
+/// The fallback font's characters as white pictures, each with how far above
+/// or below the line's top it starts and how wide it is.
+fn fallback_glyphs() -> Vec<(char, i32, i32, Image)> {
+    let mut out = Vec::new();
+    let mut rest = FALLBACK_FONT;
+    while rest.len() >= 9 {
+        let code = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]);
+        let (dy, width) = (i32::from(rest[4] as i8), i32::from(rest[5]));
+        let (cols, rows) = (u32::from(rest[6]), u32::from(rest[7]));
+        let size = 8 + rows as usize * 2;
+        if rest.len() < size {
+            break;
+        }
+        let mut image = Image::new(cols.max(1), rows.max(1));
+        for y in 0..rows {
+            let at = 8 + y as usize * 2;
+            let bits = u16::from_be_bytes([rest[at], rest[at + 1]]);
+            for x in 0..cols {
+                if bits & (0x8000 >> x) != 0 {
+                    image.put(x, y, [255; 4]);
+                }
+            }
+        }
+        if let Some(c) = char::from_u32(code) {
+            out.push((c, dy, width, image));
+        }
+        rest = &rest[size..];
+    }
+    out
+}
+
 const ICON_NAMES: [&str; 31] = [
     "pause",
     "speed_1",
@@ -532,6 +567,16 @@ pub fn build(registry: &Registry) -> Result<Art> {
         .iter()
         .map(|(&c, id)| (c, loader.get_id(&id.to_string())))
         .collect();
+    // What the game's own font does not draw comes from the fallback font,
+    // unless a mod provides it.
+    let mut extra: BTreeMap<char, (i32, i32, usize)> = BTreeMap::new();
+    for (c, dy, width, image) in fallback_glyphs() {
+        if !glyph_ids.contains_key(&c) {
+            loader.images.push(image);
+            loader.anchors.push([0, 0]);
+            extra.insert(c, (dy, width, loader.images.len() - 1));
+        }
+    }
     // A plain white pixel for filling rectangles. It is not up to mods.
     let mut white = Image::new(1, 1);
     white.put(0, 0, [255; 4]);
@@ -665,16 +710,27 @@ pub fn build(registry: &Registry) -> Result<Art> {
         globe,
         company,
     ] = rest;
-    let glyphs: BTreeMap<char, Glyph> = glyphs
+    let mut glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
         .map(|(c, i)| {
             let glyph = Glyph {
                 sprite: ids[i],
                 width: loader.images[i].width() as i32,
+                dy: 0,
             };
             (c, glyph)
         })
         .collect();
+    for (c, (dy, width, i)) in extra {
+        glyphs.insert(
+            c,
+            Glyph {
+                sprite: ids[i],
+                width,
+                dy,
+            },
+        );
+    }
     let fallback = glyphs[&'?'];
     let interface = Interface {
         skin: Skin {
@@ -736,7 +792,24 @@ mod tests {
         let font = build(&registry).unwrap().interface.skin.font;
         assert_eq!(font.glyph('\u{fc}').width, font.glyph('M').width);
         // Anything else without a glyph shows as a question mark.
-        assert_eq!(font.glyph('\u{4e00}').sprite, font.glyph('?').sprite);
+        assert_eq!(font.glyph('\u{1f600}').sprite, font.glyph('?').sprite);
+    }
+
+    #[test]
+    fn every_language_can_be_drawn() {
+        let registry = mods::load_bundled().unwrap().0.registry;
+        let font = build(&registry).unwrap().interface.skin.font;
+        let unknown = font.glyph('\u{1f600}').sprite;
+        for (code, table) in &registry.lang {
+            for text in table.values() {
+                for c in text
+                    .chars()
+                    .filter(|c| *c > '~' && !c.is_control() && *c != '\u{ad}')
+                {
+                    assert_ne!(font.glyph(c).sprite, unknown, "{code}: {c:?}");
+                }
+            }
+        }
     }
 
     #[test]

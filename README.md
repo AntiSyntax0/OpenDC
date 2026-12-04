@@ -170,14 +170,32 @@ wages, mains and climate follow the place; money also shows in the local
 currency. The Build window now has pages for land, floors, walls, doors, trays
 and shelves.
 
-**Quality of life** *(new in 0.8.0 test builds)*: the **Customize** window (open it
-from Settings) names your company and data center and colors walls, floors, trays
+**Languages** *(new in 0.10.0 test builds)*: the interface can be shown in
+English, French, Italian, German, European and Latin American Spanish,
+Portuguese, Polish, Russian, Simplified Chinese, Japanese and Korean (Settings,
+Locale tab; the computer's language is used until you pick one). The
+translations are machine-made first drafts that no native speaker has reviewed
+yet, so wording may be off; fixes are welcome in `mods/base/lang`. Letters the
+game's own font lacks are drawn with open pixel fonts, credited in
+[docs/FONTS.md](docs/FONTS.md).
+
+**Polish, part one** *(new in 0.10.0 test builds)*: the game opens to a **main
+menu** (Continue Game, New Game, Load Game, Settings, Exit to Desktop) over a
+picture. `Esc`, with every window closed, opens a **pause menu** over the
+blurred game (Resume, Save, Load, Exit to Main Menu, Exit to Desktop), and the
+music goes quiet and muffled, as if behind a door. **Settings** is now the
+first button of the toolbar and has tabs: General, Customization, Graphics,
+Locale, Accessibility, Sound, Saving, Keybinds and Updates. The Settings
+section below says what each holds.
+
+**Quality of life** *(new in 0.8.0 test builds)*: the **Customization** tab of
+Settings names your company and data center and colors walls, floors, trays
 and each kind of cable. Click a room's floor to open the **Room** window and name
 it; the name shows on the floor. Utility boxes can be named too. A **Notepad**
 keeps several notes for each save, and a Global set for all games. Under
-Settings, **Graphics, saving...** sets a frame rate limit, vsync, a frame
+Settings, the **Graphics** and **Saving** tabs set a frame rate limit, vsync, a frame
 counter, window mode and size, day-night strength, and how often the game
-autosaves and how many autosaves it keeps. A **Keybinds** window rebinds every keyboard action. The music mutes when the window loses
+autosaves and how many autosaves it keeps. The **Keybinds** tab rebinds every keyboard action. The music mutes when the window loses
 focus. In the Business window you can choose to approve clients by hand, all
 automatically (the default), or by type of service and price.
 Also: **undo and redo** (Ctrl+Z, Ctrl+Y; up to 100 steps), a **Go to** palette
@@ -690,9 +708,28 @@ numbers, the loaded game may not behave.
 
 ## Settings
 
-Press `O` or the gear button. **Interface size** follows your display, or type
-any size from 50% to 500% in steps of 10 and press `Enter`. A size that may be
-hard to use goes back after ten seconds unless you keep it.
+Press `O` or the gear button at the left of the toolbar. Its tabs:
+
+- **General:** the complexity of each part of the game, with a **Global** row
+  that sets them all; what to do **On Alert** (Ignore, 1x Speed or Pause); and
+  **Pause on Join**, which starts a new game paused.
+- **Customization:** company and data center name, building colors, cable
+  colors, and whether room names are Shown, Outlined or Hidden.
+- **Graphics:** FPS limit, V-Sync, Show FPS, Reduce FPS When Idle, Reduce FPS in
+  Background (15 frames a second while the window is not in use), Resolution
+  and **UI Scale**. UI Scale follows your display, or type any size from 50% to
+  500% in steps of 10 and press `Enter`. A size that may be hard to use goes
+  back after ten seconds unless you keep it.
+- **Locale:** the language (the computer's unless you pick one), currency and
+  units. Eleven languages ship; a text that a language file lacks shows in English.
+- **Accessibility:** Weather Flashes, Colorblind Mode and the Day/Night Cycle.
+- **Sound:** the Music jukebox, and a Master Volume that multiplies everything,
+  music and effects volumes, a volume for each kind of effect, and whether the
+  main menu has music.
+- **Saving:** autosave, how often, how many are kept, and Autosave on Exit.
+- **Keybinds:** a Primary and a Secondary key for each action.
+- **Updates:** Auto Check, Auto Install, Stable or Testing, the update address,
+  and Check for Updates.
 
 Settings are saved in `settings.toml` in the folder above `saves` (for example
 `%APPDATA%\OpenDC`), or beside the program in a portable copy.
@@ -743,23 +780,22 @@ see what it does. Drag a window by its title bar.
 | `I` | Monitor |
 | `L` | Save and load window |
 | `F5` / `F9` | Quicksave, load the quicksave |
-| `H` | Tutorial |
+| `F1` | Tutorial |
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
 | `M` | Mods |
 | `Y` | Problems: everything that is wrong, with a way to each |
 | `F2` / `F3` | Heat map / Cooling window |
 | `O` | Settings |
-| `F` | Music and sound |
 | `Ctrl`+`0` (`Cmd`+`0` on macOS) | Interface size back to automatic |
 | Right or middle drag, `WASD`, arrow keys | Pan; a right click during a tool drag cancels it |
 | Mouse wheel, trackpad scroll, `+` / `-` | Zoom; over a list, the wheel scrolls it |
 | `Q` / `E` | Rotate the view |
-| `R`, `Shift`+`R` | Turn the rack you are placing (Settings can change this to `Q` / `E`, or to the pointer) |
+| `R`, `Shift`+`R` | Turn the rack you are placing (`R` by default) |
 | `C` | Walls: cutaway, full height, hidden |
 | `N` | Day and night tint on or off |
 | `Home` | Reset the view |
-| `Esc` | Cancel a drag, else put the tool away, else close the front window, else stop lighting a cable (quit from Settings or close the game window) |
+| `Esc` | Cancel a drag, else put the tool away, else close the front window, else stop lighting a cable, else open the pause menu (and close it again) |
 
 ## Download
 

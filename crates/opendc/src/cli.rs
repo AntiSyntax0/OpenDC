@@ -41,6 +41,12 @@ Usage: opendc [OPTIONS]
                           settings, saves, tutorial, new_game, plans or
                           blueprints, cooling, map or company (may be repeated)
   --plan <NUMBER>         show this plan of the site in planning mode
+  --language <CODE>       the language of the interface for a screenshot: en, fr,
+                          it, de, es, cn, jp, ko, pt, ru, pl or mx
+  --tab <NAME>            the tab of the settings window to show: general,
+                          customization, graphics, locale, accessibility,
+                          sound, saving, keybinds or updates
+  --menu <main|pause>     start in the main menu or the pause menu
   --why <NUMBER>          open the Why? window on a piece of equipment
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
   --front                 with --rack, see the front instead
@@ -109,6 +115,12 @@ pub struct Options {
     pub ui_scale: Option<u16>,
     /// Windows open at the start.
     pub open: Vec<Screen>,
+    /// The language of the interface, by code, for a picture.
+    pub language: Option<String>,
+    /// The tab of the Settings window to show.
+    pub tab: Option<crate::hud::SettingsTab>,
+    /// A menu to start in, for a picture of it.
+    pub menu: Option<crate::hud::Menu>,
     /// The rack to show in the rack window.
     pub rack: Option<u32>,
     /// Equipment to open the "Why?" window about.
@@ -191,6 +203,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         heat: false,
         ui_scale: None,
         open: Vec::new(),
+        language: None,
+        tab: None,
+        menu: None,
         design: None,
         plan: None,
         rack: None,
@@ -295,6 +310,23 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                     .find(|screen| screen.name() == name)
                     .context("--open expects the name of a window; see --help")?;
                 options.open.push(screen);
+            }
+            "--language" => options.language = Some(value()?),
+            "--tab" => {
+                let name = value()?;
+                options.tab = Some(
+                    crate::hud::SettingsTab::ALL
+                        .into_iter()
+                        .find(|t| t.key() == name)
+                        .context("--tab expects a tab of the settings window; see --help")?,
+                );
+            }
+            "--menu" => {
+                options.menu = Some(match value()?.as_str() {
+                    "main" => crate::hud::Menu::Main,
+                    "pause" => crate::hud::Menu::Pause,
+                    _ => bail!("--menu expects main or pause"),
+                });
             }
             "--rack" => {
                 options.rack = Some(value()?.parse().context("--rack expects a number")?);

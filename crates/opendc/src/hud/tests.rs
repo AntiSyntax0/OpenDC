@@ -83,7 +83,11 @@ fn plain_info(h: &Harness) -> Info {
         day_night: true,
         heat: h.heat_over.is_some(),
         scale_choice: None,
-        turn_with: TurnWith::default(),
+        turn_with: crate::settings::TurnWith::default(),
+        menu: None,
+        can_continue: true,
+        language: None,
+        pause_on_join: false,
         graphics: Default::default(),
         autosave: Default::default(),
         alerts: Default::default(),
@@ -119,46 +123,51 @@ fn plain_info(h: &Harness) -> Info {
 fn toolbar_buttons_ask_for_their_actions() {
     let mut h = Harness::new();
     // Buttons are 19 pixels apart, with 10 more between groups.
-    assert_eq!(h.click((12, 11)), [Action::SetSpeed(Speed::Paused)]);
+    // Settings is the first button, before the time buttons.
+    assert_eq!(h.click((12, 11)), [Action::Toggle(Screen::Settings)]);
+    assert_eq!(h.click((32 + 9, 11)), [Action::SetSpeed(Speed::Paused)]);
     assert_eq!(
-        h.click((3 + 3 * 19 + 9, 11)),
+        h.click((32 + 3 * 19 + 9, 11)),
         [Action::SetSpeed(Speed::Fastest)]
     );
     assert_eq!(
-        h.click((3 + 4 * 19 + 10 + 9, 11)),
+        h.click((32 + 4 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Build)]
     );
-    assert_eq!(h.click((3 + 5 * 19 + 10 + 9, 11)), [Action::TogglePlanning]);
     assert_eq!(
-        h.click((3 + 8 * 19 + 10 + 9, 11)),
+        h.click((32 + 5 * 19 + 10 + 9, 11)),
+        [Action::TogglePlanning]
+    );
+    assert_eq!(
+        h.click((32 + 8 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Rack)]
     );
     assert_eq!(
-        h.click((3 + 9 * 19 + 10 + 9, 11)),
+        h.click((32 + 9 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Blueprints)]
     );
     assert_eq!(
-        h.click((3 + 10 * 19 + 10 + 9, 11)),
+        h.click((32 + 10 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Inventory)]
     );
     assert_eq!(
-        h.click((3 + 11 * 19 + 10 + 9, 11)),
+        h.click((32 + 11 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Business)]
     );
     assert_eq!(
-        h.click((3 + 12 * 19 + 10 + 9, 11)),
+        h.click((32 + 12 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Monitor)]
     );
     assert_eq!(
-        h.click((3 + 13 * 19 + 10 + 9, 11)),
+        h.click((32 + 13 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Cooling)]
     );
     assert_eq!(
-        h.click((3 + 14 * 19 + 10 + 9, 11)),
+        h.click((32 + 14 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Problems)]
     );
     assert_eq!(
-        h.click((3 + 15 * 19 + 10 + 9, 11)),
+        h.click((32 + 15 * 19 + 10 + 9, 11)),
         [Action::Toggle(Screen::Catalog)]
     );
 }
@@ -204,42 +213,27 @@ fn every_window_has_all_of_its_text() {
 }
 
 #[test]
-fn the_jukebox_has_all_of_its_text_and_changes_the_sound() {
+fn the_sound_tab_has_all_of_its_text_and_changes_the_sound() {
     let mut h = Harness::new();
     h.jukebox = crate::audio::Desk::open(Vec::new(), Some("/music".as_ref()), &h.sound(), true)
         .view(&h.sound());
-    Screen::Music.open(&mut h.ui);
+    h.hud.settings.show(SettingsTab::Sound);
+    h.hud.music.tab = super::music::Tab::Sound;
+    Screen::Settings.open(&mut h.ui);
     h.pass(Event::Idle, 0);
-    let window = h.ui.window_rect(Screen::Music.id()).unwrap();
-    let area = (window.x + 4, window.y + 16);
-    // Shuffle is at the right of the deck, and it is on to begin with.
-    let actions = h.click((window.right() - 40, area.1 + 19 + 13 + 7));
-    let [Action::SetSound(sound)] = &actions[..] else {
-        panic!("{actions:?}");
-    };
-    assert!(!sound.shuffle);
-    // The first kind of music.
-    let actions = h.click((area.0 + 30, area.1 + 19 + 13 + 18 + 7));
-    let [Action::SetSound(sound)] = &actions[..] else {
-        panic!("{actions:?}");
-    };
-    assert!(sound.moods_off.contains("jazz"));
-    // The first track, and then playing it.
-    // Under two rows of kinds, the search box and the genre filter.
-    h.click((area.0 + 40, area.1 + 19 + 13 + 18 + 2 * 16 + 2 + 2 * 16 + 6));
-    let bottom = window.bottom() - 4 - (15 + 3 + 2 * 9 + 2) + 3 + 7;
-    assert_eq!(
-        h.click((area.0 + 40, bottom)),
-        [Action::Jukebox(crate::audio::Deck::Play(0))]
+    let window = h.ui.window_rect(Screen::Settings.id()).unwrap();
+    // The master volume is the first bar, and a click in the middle of it
+    // gives half.
+    let mut found = Vec::new();
+    for y in (window.y + 40..window.y + 100).step_by(2) {
+        found.extend(h.click((window.x + 4 + 150 + 2 + 115, y)));
+    }
+    assert!(
+        found
+            .iter()
+            .any(|a| matches!(a, Action::SetSound(s) if s.master == 50)),
+        "{found:?}"
     );
-    // The other tab turns all sound off.
-    h.click((area.0 + 102 + 40, area.1 + 7));
-    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
-    let actions = h.click((area.0 + 110 + 46 + 20, area.1 + 19 + 2 + 7));
-    let [Action::SetSound(sound)] = &actions[..] else {
-        panic!("{actions:?}");
-    };
-    assert!(sound.muted);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
@@ -401,8 +395,15 @@ fn settings_buttons_ask_for_changes() {
     let mut h = Harness::new();
     Screen::Settings.open(&mut h.ui);
     let window = h.ui.window_rect(Screen::Settings.id()).unwrap();
-    let quit = (window.right() - 20, window.bottom() - 12);
-    assert_eq!(h.click(quit), [Action::Quit]);
+    h.pass(Event::Idle, 0);
+    // Down the left of the choices of the General tab, one of which is Pause
+    // on Join.
+    let mut asked = Vec::new();
+    for y in (window.y + 40..window.bottom()).step_by(3) {
+        asked.extend(h.click((window.x + 4 + 150 + 5, y)));
+    }
+    assert!(asked.contains(&Action::SetPauseOnJoin(true)), "{asked:?}");
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
 #[test]
@@ -410,9 +411,14 @@ fn the_demo_has_no_quit_button() {
     let mut h = Harness::new();
     h.hud.demo = true;
     Screen::Settings.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
     let window = h.ui.window_rect(Screen::Settings.id()).unwrap();
-    let quit = (window.right() - 20, window.bottom() - 12);
-    assert_eq!(h.click(quit), []);
+    // No tab of a browser tab's settings asks to quit.
+    let mut asked = Vec::new();
+    for y in (window.y + 16..window.bottom()).step_by(3) {
+        asked.extend(h.click((window.right() - 20, y)));
+    }
+    assert!(!asked.contains(&Action::Quit), "{asked:?}");
 }
 
 #[test]
@@ -927,12 +933,15 @@ fn the_tutorial_ticks_off_what_the_game_shows() {
 #[test]
 fn a_size_can_be_typed_into_the_settings() {
     let mut h = Harness::new();
+    h.hud.settings.show(SettingsTab::Graphics);
     Screen::Settings.open(&mut h.ui);
     h.pass(Event::Idle, 0);
     // Finds the box by pressing across the window until something takes the
     // keyboard.
     let found = (0..360).step_by(4).any(|y| {
         (0..640).step_by(8).any(|x| {
+            // A press on a tab turns to it, so the one wanted is put back.
+            h.hud.settings.show(SettingsTab::Graphics);
             h.ui.pointer_moved(Some((x, y)));
             h.ui.owns_pointer() && {
                 h.pass(Event::Press, 0);

@@ -33,6 +33,8 @@ pub struct Frame {
     /// Screen pixels per art pixel. Applies to what is drawn from now on.
     pub zoom: f32,
     quads: Vec<Quad>,
+    backdrop: bool,
+    blur_at: Option<usize>,
 }
 
 impl Frame {
@@ -41,7 +43,30 @@ impl Frame {
             clear,
             zoom: zoom as f32,
             quads: Vec::new(),
+            backdrop: false,
+            blur_at: None,
         }
+    }
+
+    /// Asks for the backdrop picture, if the renderer has one, to be drawn
+    /// first, filling the screen.
+    pub fn set_backdrop(&mut self, on: bool) {
+        self.backdrop = on;
+    }
+
+    pub fn backdrop(&self) -> bool {
+        self.backdrop
+    }
+
+    /// Blurs and darkens everything drawn so far, as a pane of frosted glass
+    /// that what is drawn after it lies on.
+    pub fn blur_here(&mut self) {
+        self.blur_at = Some(self.quads.len());
+    }
+
+    /// How many of the quads lie under the blur, if there is one.
+    pub fn blur_at(&self) -> Option<usize> {
+        self.blur_at
     }
 
     /// Draws a sprite with its top-left corner at `(x, y)`. Each of its pixels

@@ -153,6 +153,10 @@ Small additions, as test builds.
   home and redundancy contracts, WAN links, natural disasters with insurance and
   safeguards, a company window. The build window gained pages. See
   [the design notes](DESIGN.md#m8-globalization-090).
+- **M9 (0.10.0, in progress):** Polish before release, part one: Settings in tabs
+  (General, Customization, Graphics, Locale, Accessibility, Sound, Saving,
+  Keybinds, Updates), a main menu, and a pause menu. More polish follows.
+  See [the design notes](DESIGN.md#m9-polish-0100-part-one).
 - **Mod repositories (idea):** players add repositories of mods and browse and
   install from them in the game, like a workshop anyone can host. See
   [the design notes](DESIGN.md#mod-repositories-idea-not-built).

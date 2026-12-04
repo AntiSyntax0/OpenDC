@@ -8,6 +8,7 @@
 mod app;
 mod art;
 mod audio;
+mod backdrop;
 mod blueprints;
 #[cfg(any(target_arch = "wasm32", test))]
 mod bundled;
@@ -44,7 +45,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use opendc_data::{Id, LoadOutcome, Registry};
-use opendc_render::{Frame, Image, render_offscreen};
+use opendc_render::{Frame, Image, render_offscreen_with};
 use opendc_ui::{Event, TOOLTIP_DELAY_MS, Ui};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -301,6 +302,21 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
 
     let scale = hud::scale(options.ui_scale, 1.0, options.size);
+    if let Some(code) = &options.language {
+        hud.set_language(registry, Some(code));
+    }
+    if let Some(tab) = options.tab {
+        hud.settings.show(tab);
+    }
+    let backdrop = (options.menu == Some(hud::Menu::Main))
+        .then(backdrop::decode)
+        .flatten();
+    if backdrop.is_some() {
+        frame = Frame::new(art::BACKGROUND, 1);
+        frame.set_backdrop(true);
+    } else if options.menu == Some(hud::Menu::Pause) {
+        frame.blur_here();
+    }
     let mut ui = Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT);
     ui.set_screen(hud::room(scale, options.size));
     for screen in &options.open {
@@ -343,6 +359,11 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         show_weather: true,
         global_notes: Vec::new(),
         keys: Default::default(),
+        menu: options.menu,
+        can_continue: true,
+        language: None,
+        pause_on_join: false,
+        turn_with: settings::TurnWith::default(),
         plan_tags: plan_tags
             .into_iter()
             .map(|(id, (x, y))| (id, interface_point((x as i32, y as i32))))
@@ -360,7 +381,6 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         day_night: options.day_night,
         heat: options.heat,
         scale_choice: options.ui_scale,
-        turn_with: settings::TurnWith::default(),
         graphics: Default::default(),
         autosave: Default::default(),
         alerts: Default::default(),
@@ -396,7 +416,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     draw(0, &mut first);
     frame.zoom = scale;
     draw(TOOLTIP_DELAY_MS, &mut frame);
-    write_png(path, &render_offscreen(art.atlas, options.size, &frame)?)
+    let image = render_offscreen_with(art.atlas, backdrop.as_ref(), options.size, &frame)?;
+    write_png(path, &image)
 }
 
 /// The browser demo. There is no command line, and nothing is saved.

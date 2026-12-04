@@ -5,16 +5,16 @@ use opendc_render::Rgba;
 use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
 use super::servers::action_button;
-use super::{Action, Hud, Screen, text_area, wrapped};
+use super::settings::LABEL;
+use super::{Action, Hud, text_area, wrapped};
 use crate::strings::Strings;
 use crate::update::{
     Channel, CheckMode, DEFAULT_REPO, Problem, Status, UpdateAction, UpdateView, VERSION,
-    parse_repo,
+    parse_repo, repo_url,
 };
 
 /// The longest address that can be typed or pasted.
 const MOST_REPO: usize = 140;
-const LABEL: i32 = 90;
 const ROW: i32 = 18;
 const TEXT: WidgetId = WidgetId("updates.text", 0);
 
@@ -69,9 +69,9 @@ impl Hud {
         text: impl Fn(T) -> String,
     ) -> Option<T> {
         let label = self.strings.get(&format!("ui.updates.{name}"));
-        pass.text(area.x + 2, y + 4, &label, theme::TEXT);
+        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
         let left = area.x + LABEL;
-        let width = (area.right() - left) / all.len() as i32;
+        let width = ((area.right() - left) / all.len() as i32).min(110);
         let mut clicked = None;
         for (i, &choice) in all.iter().enumerate() {
             let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
@@ -91,24 +91,28 @@ impl Hud {
         clicked
     }
 
-    pub(super) fn updates_window(&mut self, pass: &mut Pass<'_>, actions: &mut Vec<Action>) {
-        let title = self.strings.get("ui.window.updates");
-        let area = pass.window(Screen::Updates.id(), &title, theme::TITLE_BLUE);
+    pub(super) fn updates_tab(
+        &mut self,
+        pass: &mut Pass<'_>,
+        area: Rect,
+        actions: &mut Vec<Action>,
+    ) {
         let view = self.updates.view.clone();
         let strings = &self.strings;
         let build = view.build;
-        let this = if build.number == 0 {
+        // The testing builds are told apart by their number.
+        let this = if build.number == 0 || view.settings.channel == Channel::Stable {
             strings.with("ui.updates.own_build", VERSION)
         } else {
             let text = strings.with("ui.updates.build", VERSION);
             let text = text.replacen("{}", &build.number.to_string(), 1);
-            format!("{text} ({})", build.short_commit())
+            text.replacen("{}", build.short_commit(), 1)
         };
-        pass.text(area.x + 2, area.y + 2, &this, theme::HEADING);
+        pass.text(area.x + 3, area.y + 2, &this, theme::HEADING);
 
         // While files are on their way, nothing about where from can change.
         let free = !matches!(view.status, Status::Fetching(..) | Status::Ready(_));
-        let mut y = area.y + 14;
+        let mut y = area.y + 16;
         let named = |strings: &Strings, kind: &str, name: &str| {
             strings.get(&format!("ui.updates.{kind}.{name}"))
         };
@@ -123,6 +127,19 @@ impl Hud {
             |m| named(strings, "mode", m.name()),
         ) {
             actions.push(Action::Update(UpdateAction::SetCheck(mode)));
+        }
+        y += ROW;
+        if let Some(on) = self.choices(
+            pass,
+            area,
+            y,
+            "auto_install",
+            &[true, false],
+            view.settings.auto_install,
+            true,
+            |on| strings.get(if on { "ui.on" } else { "ui.off" }),
+        ) {
+            actions.push(Action::Update(UpdateAction::SetAutoInstall(on)));
         }
         y += ROW;
         if let Some(channel) = self.choices(
@@ -159,26 +176,26 @@ impl Hud {
         let state = &mut self.updates;
         let current = state.view.settings.repo.clone();
         if state.shown != current {
-            state.repo.clone_from(&current);
+            state.repo = repo_url(&current);
             state.shown.clone_from(&current);
             state.asked = None;
             state.bad = false;
         }
         let label = strings.get("ui.updates.repo");
-        pass.text(area.x + 2, y + 4, &label, theme::TEXT);
-        let field = Rect::new(area.x + LABEL, y + 1, area.w - LABEL - 122, 14);
+        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
+        let field = Rect::new(area.x + LABEL, y + 1, area.w - LABEL - 150, 14);
         let tip = strings.get("ui.updates.repo_help");
         let id = WidgetId("updates.repo", 0);
         pass.text_field(id, field, &mut state.repo, MOST_REPO, &tip);
         let typed = parse_repo(&state.repo);
-        let changed = state.repo != current;
+        let changed = typed.as_deref() != Some(current.as_str());
         let use_it = Rect::new(field.right() + 2, y, 52, 16);
         let id = WidgetId("updates.repo_use", 0);
         let label = strings.get("ui.updates.use");
         if action_button(pass, id, use_it, &label, free && changed, "") {
             match typed {
                 Some(repo) if repo == current => {
-                    state.repo = repo;
+                    state.repo = repo_url(&repo);
                 }
                 Some(repo) if repo.eq_ignore_ascii_case(DEFAULT_REPO) => {
                     actions.push(Action::Update(UpdateAction::SetRepo(repo)));
@@ -190,7 +207,7 @@ impl Hud {
                 None => state.bad = true,
             }
         }
-        let usual = Rect::new(use_it.right() + 2, y, 66, 16);
+        let usual = Rect::new(use_it.right() + 2, y, 92, 16);
         let id = WidgetId("updates.repo_usual", 0);
         let label = strings.get("ui.updates.usual");
         let other = current != DEFAULT_REPO;
@@ -202,7 +219,7 @@ impl Hud {
             free && (other || changed),
             DEFAULT_REPO,
         ) {
-            state.repo = DEFAULT_REPO.into();
+            state.repo = repo_url(DEFAULT_REPO);
             state.asked = None;
             state.bad = false;
             if other {
@@ -240,7 +257,8 @@ impl Hud {
                 Status::Idle => add(pass, &strings.get("ui.updates.idle"), theme::TEXT),
                 Status::Checking => add(pass, &strings.get("ui.updates.checking"), theme::TEXT),
                 Status::UpToDate => {
-                    add(pass, &strings.get("ui.updates.up_to_date"), theme::MONEY);
+                    let text = strings.with("ui.updates.up_to_date", VERSION);
+                    add(pass, &text, theme::MONEY);
                 }
                 Status::Available(found) => {
                     let number = found.manifest.build.to_string();
@@ -306,7 +324,7 @@ impl Hud {
             }
             if button(pass, 1, "ui.updates.cancel", "", true) {
                 state.asked = None;
-                state.repo.clone_from(&state.view.settings.repo);
+                state.repo = repo_url(&state.view.settings.repo);
             }
             return;
         }
@@ -338,8 +356,8 @@ impl Hud {
                 view.status,
                 Status::Checking | Status::Fetching(..) | Status::Ready(_)
             );
-            let number = previous.to_string();
-            if button(pass, 2, "ui.updates.back", &number, still) {
+            let _ = previous;
+            if button(pass, 2, "ui.updates.back", "", still) {
                 state.going_back = true;
             }
         }
@@ -351,13 +369,15 @@ mod tests {
     use opendc_ui::Event;
 
     use super::*;
+    use crate::hud::Screen;
     use crate::hud::tests::Harness;
     use crate::update::{Asset, Found, Manifest};
 
     #[test]
     fn every_state_has_all_of_its_text() {
         let mut h = Harness::new();
-        Screen::Updates.open(&mut h.ui);
+        Screen::Settings.open(&mut h.ui);
+        h.hud.settings.show(crate::hud::SettingsTab::Updates);
         let found = Box::new(Found {
             repo: DEFAULT_REPO.into(),
             manifest: Manifest {
@@ -420,6 +440,10 @@ mod tests {
         h.pass(Event::Idle, 0);
         for screen in [Screen::Settings, Screen::KeepScale] {
             screen.open(&mut h.ui);
+            h.pass(Event::Idle, 0);
+        }
+        for tab in crate::hud::SettingsTab::ALL {
+            h.hud.settings.show(tab);
             h.pass(Event::Idle, 0);
         }
         assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());

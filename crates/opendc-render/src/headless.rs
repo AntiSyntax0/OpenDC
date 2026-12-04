@@ -8,6 +8,16 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Renders one frame into a CPU image.
 pub fn render_offscreen(atlas: Atlas, size: (u32, u32), frame: &Frame) -> Result<Image> {
+    render_offscreen_with(atlas, None, size, frame)
+}
+
+/// The same, with a picture that the frame may ask to fill the screen with.
+pub fn render_offscreen_with(
+    atlas: Atlas,
+    backdrop: Option<&Image>,
+    size: (u32, u32),
+    frame: &Frame,
+) -> Result<Image> {
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     // Fall back to a software adapter on machines without a usable GPU.
@@ -48,6 +58,9 @@ pub fn render_offscreen(atlas: Atlas, size: (u32, u32), frame: &Frame) -> Result
         .and_then(|v| v.parse().ok())
     {
         renderer.set_vision(mode);
+    }
+    if let Some(image) = backdrop {
+        renderer.set_backdrop(&device, &queue, image);
     }
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     renderer.render(&device, &queue, &view, size, frame);

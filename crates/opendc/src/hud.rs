@@ -18,13 +18,14 @@ mod keybinds;
 mod levels;
 mod log;
 mod map;
+mod menu;
 mod mods;
 mod monitor;
 mod music;
 mod netbuild;
 mod notes;
-mod options;
 mod palette;
+mod settings;
 pub use notes::MOST_GLOBAL as MOST_GLOBAL_NOTES;
 pub use rooms::room_tags_of;
 mod new_game;
@@ -51,9 +52,9 @@ use std::collections::BTreeMap;
 
 use opendc_data::{Id, LoadOutcome, Registry};
 use opendc_render::Rgba;
+use opendc_sim::Levels;
 use opendc_sim::plant::MoveReport;
 use opendc_sim::{Command, CommandError, GameState, Money, Quote};
-use opendc_sim::{Complexity, Levels};
 use opendc_ui::{Font, Pass, Rect, Ui, WidgetId, WindowId, theme};
 
 use crate::art::Interface;
@@ -64,13 +65,14 @@ use crate::locale::Units;
 use crate::mods::Choice;
 use crate::scene::WallMode;
 use crate::settings::SoundSettings;
-use crate::settings::{SCALE_STEP, TurnWith, nearest_scale};
 use crate::strings::Strings;
 use crate::tools::Tool;
 use crate::update::UpdateAction;
 
 pub use blueprints::{BenchPanel, BlueprintAction};
+pub use menu::{Menu, MenuChoice};
 pub use new_game::{Setup, starts, usual_region};
+pub use settings::Tab as SettingsTab;
 #[cfg(test)]
 pub use utilities::Tab;
 
@@ -131,7 +133,6 @@ pub enum Screen {
     Monitor,
     Saves,
     Tutorial,
-    Updates,
     /// Asks whether to keep a size of the interface that may not be usable.
     KeepScale,
     /// Everything that wants attention.
@@ -140,8 +141,6 @@ pub enum Screen {
     Why,
     /// How a server's drives are set up.
     Arrays,
-    /// The jukebox, and how loud things are.
-    Music,
     /// How worn the drives are.
     Drives,
     /// Cabling many things at once.
@@ -158,16 +157,10 @@ pub enum Screen {
     Notes,
     /// A walled room: its name, use and what is in it.
     Room,
-    /// Names and colors for the data center.
-    Customize,
     /// The world map, to buy land in other places.
     Map,
     /// Every site of the company on one page.
     Company,
-    /// How the game is drawn and saved.
-    Options,
-    /// The keys of every keyboard action.
-    Keybinds,
     /// What the status bar said lately.
     Log,
     /// A box to type what to open.
@@ -175,7 +168,7 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 30] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -190,12 +183,10 @@ impl Screen {
         Self::Monitor,
         Self::Saves,
         Self::Tutorial,
-        Self::Updates,
         Self::KeepScale,
         Self::Problems,
         Self::Why,
         Self::Arrays,
-        Self::Music,
         Self::Drives,
         Self::Cabling,
         Self::Plans,
@@ -204,11 +195,8 @@ impl Screen {
         Self::NetBuild,
         Self::Notes,
         Self::Room,
-        Self::Customize,
         Self::Map,
         Self::Company,
-        Self::Options,
-        Self::Keybinds,
         Self::Log,
         Self::Palette,
     ];
@@ -232,8 +220,7 @@ impl Screen {
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (470, 270),
-            Self::Settings => (380, 276),
-            Self::Updates => (440, 300),
+            Self::Settings => (632, 322),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
             Self::Problems => (470, 270),
@@ -246,14 +233,10 @@ impl Screen {
             Self::NetBuild => (632, 322),
             // Narrow, so that the land stays in sight beside it.
             Self::Plans => (300, 322),
-            Self::Music => (340, 312),
             Self::Notes => (480, 270),
             Self::Room => (430, 250),
-            Self::Customize => (520, 290),
             Self::Map => (632, 322),
             Self::Company => (632, 322),
-            Self::Options => (470, 232),
-            Self::Keybinds => (360, 300),
             Self::Log => (420, 250),
             Self::Palette => (300, 200),
         }
@@ -275,7 +258,6 @@ impl Screen {
             Self::Monitor => "monitor",
             Self::Saves => "saves",
             Self::Tutorial => "tutorial",
-            Self::Updates => "updates",
             Self::KeepScale => "keep_scale",
             Self::Problems => "problems",
             Self::Why => "why",
@@ -286,14 +268,10 @@ impl Screen {
             Self::Blueprints => "blueprints",
             Self::Cooling => "cooling",
             Self::NetBuild => "netbuild",
-            Self::Music => "music",
             Self::Notes => "notes",
             Self::Room => "room",
-            Self::Customize => "customize",
             Self::Map => "map",
             Self::Company => "company",
-            Self::Options => "options",
-            Self::Keybinds => "keybinds",
             Self::Log => "log",
             Self::Palette => "palette",
         }
@@ -339,7 +317,8 @@ pub enum Action {
     Open(Screen),
     PickTool(Option<Tool>),
     SetRemove(bool),
-    SetTurnWith(TurnWith),
+    SetLanguage(Option<String>),
+    SetPauseOnJoin(bool),
     SetRoomNames(crate::settings::RoomNames),
     SetGraphics(crate::options::Graphics),
     SetAutosave(crate::options::Autosave),
@@ -409,6 +388,8 @@ pub enum Action {
     /// Changes how the game sounds.
     SetSound(SoundSettings),
     Jukebox(Deck),
+    /// A button of the main menu or the pause menu.
+    Menu(MenuChoice),
     Quit,
 }
 
@@ -422,6 +403,12 @@ pub struct RoomTag {
 }
 
 pub struct Info {
+    /// How a rack being placed is turned, which its hint tells.
+    pub turn_with: crate::settings::TurnWith,
+    /// The menu that is up over everything, if one is.
+    pub menu: Option<Menu>,
+    /// Whether there is a save to carry on from.
+    pub can_continue: bool,
     pub jukebox: Jukebox,
     pub date: String,
     pub cash: String,
@@ -436,7 +423,9 @@ pub struct Info {
     pub day_night: bool,
     pub heat: bool,
     pub scale_choice: Option<u16>,
-    pub turn_with: TurnWith,
+    /// The language by its code, or none to follow the computer.
+    pub language: Option<String>,
+    pub pause_on_join: bool,
     pub room_names: crate::settings::RoomNames,
     pub graphics: crate::options::Graphics,
     pub autosave: crate::options::Autosave,
@@ -516,8 +505,6 @@ enum Line {
 
 pub struct Hud {
     strings: Strings,
-    /// Whether the settings window shows each area's level.
-    levels_shown: bool,
     /// The same for the new game window.
     new_game_levels: bool,
     categories: Vec<Category>,
@@ -554,7 +541,7 @@ pub struct Hud {
     pub place: Option<Id>,
     rooms: rooms::RoomsState,
     customize: customize::CustomizeState,
-    options: options::OptionsState,
+    pub settings: settings::SettingsState,
     keybinds: keybinds::KeybindsState,
     log: log::LogState,
     palette: palette::PaletteState,
@@ -619,6 +606,17 @@ fn currencies(registry: &Registry) -> Vec<(String, String)> {
 }
 
 impl Hud {
+    /// Changes the language of the text, which is the computer's when none is
+    /// given. What the language files do not have is shown in English.
+    pub fn set_language(&mut self, registry: &Registry, language: Option<&str>) {
+        let code = language.unwrap_or_else(|| crate::locale::language_of_this_computer());
+        self.strings = Strings::new(registry, code);
+        self.categories = catalog::build(registry, &self.strings);
+        self.chosen = vec![0; self.categories.len()];
+        self.category = 0;
+        self.build_items = build::items(registry, &self.strings);
+    }
+
     pub fn new(outcome: &LoadOutcome, unreadable: &[String]) -> Self {
         let registry: &Registry = &outcome.registry;
         let strings = Strings::new(registry, "en");
@@ -629,7 +627,6 @@ impl Hud {
             categories,
             category: 0,
             finds: finder::Finds::default(),
-            levels_shown: false,
             new_game_levels: false,
             mod_problems: unreadable.len() + outcome.report.disabled.len(),
             mod_report,
@@ -658,7 +655,7 @@ impl Hud {
             place: None,
             rooms: rooms::RoomsState::default(),
             customize: customize::CustomizeState::default(),
-            options: options::OptionsState::default(),
+            settings: settings::SettingsState::default(),
             keybinds: keybinds::KeybindsState::default(),
             log: log::LogState::default(),
             palette: palette::PaletteState::default(),
@@ -713,27 +710,31 @@ impl Hud {
             // A move that was not finished is forgotten with the window.
             self.racks.moving = None;
         }
-        self.toolbar(pass, art, info, &mut actions);
-        self.record_messages(info, world);
-        if !pass.windows().contains(&Screen::Palette.id()) {
-            self.palette.active = false;
-        }
-        self.status_bar(pass, info, world);
-        self.paint_strip(pass, world, &mut actions);
-        self.plans.faint = info.show_plans && info.planning.is_none();
-        self.plans.on = info.planning.is_some();
-        if let Some(plan) = &info.planning {
-            // With its window closed, planning mode needs a way back to it.
-            if !pass.windows().contains(&Screen::Plans.id()) {
-                self.plan_return(pass, plan, &mut actions);
+        if let Some(menu) = info.menu {
+            self.menu_buttons(pass, menu, info, &mut actions);
+        } else {
+            self.toolbar(pass, art, info, &mut actions);
+            self.record_messages(info, world);
+            if !pass.windows().contains(&Screen::Palette.id()) {
+                self.palette.active = false;
             }
-        } else if info.show_plans {
-            self.plan_tags(pass, info, world, &mut actions);
-        }
-        self.room_tags(pass, info);
-        self.show_fps(pass, info);
-        if !pass.windows().contains(&Screen::Blueprints.id()) {
-            self.blueprint_return(pass, &mut actions);
+            self.status_bar(pass, info, world);
+            self.paint_strip(pass, world, &mut actions);
+            self.plans.faint = info.show_plans && info.planning.is_none();
+            self.plans.on = info.planning.is_some();
+            if let Some(plan) = &info.planning {
+                // With its window closed, planning mode needs a way back to it.
+                if !pass.windows().contains(&Screen::Plans.id()) {
+                    self.plan_return(pass, plan, &mut actions);
+                }
+            } else if info.show_plans {
+                self.plan_tags(pass, info, world, &mut actions);
+            }
+            self.room_tags(pass, info);
+            self.show_fps(pass, info);
+            if !pass.windows().contains(&Screen::Blueprints.id()) {
+                self.blueprint_return(pass, &mut actions);
+            }
         }
         for id in pass.windows() {
             let Some(screen) = Screen::ALL.into_iter().find(|s| s.id() == id) else {
@@ -751,8 +752,7 @@ impl Hud {
                 Screen::Mods => self.mods_window(pass, &mut actions),
                 Screen::Problems => self.problems_window(pass, world, &mut actions),
                 Screen::Why => self.why_window(pass, world, &mut actions),
-                Screen::Settings => self.settings_window(pass, info, &mut actions),
-                Screen::Updates => self.updates_window(pass, &mut actions),
+                Screen::Settings => self.settings_window(pass, info, world, &mut actions),
                 Screen::KeepScale => self.keep_scale_window(pass, info, &mut actions),
                 // The company and its readings are never the planned ones.
                 Screen::Business => self.business_window(pass, &world.built(), &mut actions),
@@ -762,16 +762,12 @@ impl Hud {
                 Screen::Arrays => self.arrays_window(pass, world, &mut actions),
                 Screen::Drives => self.drives_window(pass, world, &mut actions),
                 Screen::Cabling => self.cabling_window(pass, world, &mut actions),
-                Screen::Music => self.music_window(pass, info, &mut actions),
                 Screen::Plans => self.plans_window(pass, info, world, &mut actions),
                 Screen::Blueprints => self.blueprints_window(pass, world, &mut actions),
                 Screen::Cooling => self.cooling_window(pass, world, info.heat, &mut actions),
                 Screen::NetBuild => self.netbuild_window(pass, world, &mut actions),
                 Screen::Notes => self.notes_window(pass, info, world, &mut actions),
                 Screen::Room => self.rooms_window(pass, world, &mut actions),
-                Screen::Customize => self.customize_window(pass, info, world, &mut actions),
-                Screen::Options => self.options_window(pass, info, &mut actions),
-                Screen::Keybinds => self.keybinds_window(pass, info, &mut actions),
                 Screen::Log => self.log_window(pass, &mut actions),
                 Screen::Map => self.map_window(pass, world, &mut actions),
                 Screen::Company => self.company_window(pass, &world.built(), &mut actions),
@@ -868,7 +864,12 @@ impl Hud {
         let walls = Action::SetWalls(info.walls.next());
         let day_night = Action::SetDayNight(!info.day_night);
         // Each group is set apart by a gap.
-        let groups: [&[_]; 3] = [
+        let groups: [&[_]; 4] = [
+            &[(
+                icons.settings,
+                "ui.tool.settings",
+                (Action::Toggle(Screen::Settings), false),
+            )],
             &[
                 (icons.pause, "ui.tool.pause", speed(Speed::Paused)),
                 (icons.speeds[0], "ui.tool.speed_1", speed(Speed::Normal)),
@@ -945,16 +946,6 @@ impl Hud {
                     (Action::Toggle(Screen::Mods), false),
                 ),
                 (
-                    icons.settings,
-                    "ui.tool.settings",
-                    (Action::Toggle(Screen::Settings), false),
-                ),
-                (
-                    icons.music,
-                    "ui.tool.music",
-                    (Action::Toggle(Screen::Music), false),
-                ),
-                (
                     icons.notes,
                     "ui.tool.notes",
                     (Action::Toggle(Screen::Notes), false),
@@ -1011,7 +1002,7 @@ impl Hud {
         for group in groups {
             for (icon, tip, (action, on)) in group {
                 // The demo has nowhere to save to, and no sound.
-                let left_out = [Screen::Saves, Screen::Music].map(Action::Toggle);
+                let left_out = [Screen::Saves].map(Action::Toggle);
                 if self.demo && left_out.contains(action) {
                     continue;
                 }
@@ -1270,293 +1261,9 @@ impl Hud {
         crate::catalog::money(company.cash)
     }
 
-    fn settings_window(&mut self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {
-        let title = self.strings.get("ui.window.settings");
-        let area = pass.window(Screen::Settings.id(), &title, theme::TITLE_BLUE);
-        if self.levels_shown {
-            self.settings_levels(pass, area, info, actions);
-            return;
-        }
-        self.scale_row(pass, area, info, actions);
-        let strings = &self.strings;
-
-        // A labeled row of choices, one of which is pressed in.
-        let mut row = |pass: &mut Pass<'_>,
-                       line: i32,
-                       name: &'static str,
-                       label: &str,
-                       choices: &[(String, Action, bool)]| {
-            let y = area.y + 2 + 20 * line;
-            pass.text(area.x + 3, y + 4, &strings.get(label), theme::TEXT);
-            let left = area.x + 96;
-            let width = (area.right() - left) / choices.len() as i32;
-            for (i, (text, action, on)) in choices.iter().enumerate() {
-                let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
-                if pass.button(WidgetId(name, i as u32), rect, text, *on, "") && !on {
-                    actions.push(action.clone());
-                }
-            }
-        };
-        let walls: Vec<_> = [WallMode::Cutaway, WallMode::Full, WallMode::Hidden]
-            .map(|mode| {
-                let text = strings.get(&format!("ui.walls.{}", mode.name()));
-                (text, Action::SetWalls(mode), info.walls == mode)
-            })
-            .into();
-        row(pass, 1, "settings.walls", "ui.settings.walls", &walls);
-        let day_night = [true, false].map(|on| {
-            let text = strings.get(if on { "ui.on" } else { "ui.off" });
-            (text, Action::SetDayNight(on), info.day_night == on)
-        });
-        row(
-            pass,
-            2,
-            "settings.day_night",
-            "ui.settings.day_night",
-            &day_night,
-        );
-        let turns = TurnWith::ALL.map(|with| {
-            let text = strings.get(&format!("ui.turn_with.{}", with.name()));
-            (text, Action::SetTurnWith(with), info.turn_with == with)
-        });
-        row(pass, 3, "settings.turn", "ui.settings.turn", &turns);
-        let y = area.y + 2 + 20 * 4;
-        let label = strings.get("ui.settings.complexity");
-        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
-        let left = area.x + 96;
-        // The three levels for everything, and the way to each area's own.
-        let width = (area.right() - left) / (Complexity::ALL.len() as i32 + 1);
-        let mixed = info.levels.overall().is_none();
-        let rect = Rect::new(left + 3 * width, y, width - 1, 16);
-        let name = strings.get("ui.levels.by_area");
-        let tip = strings.get("ui.levels.by_area.help");
-        if pass.button(WidgetId("settings.by_area", 0), rect, &name, mixed, &tip) {
-            self.levels_shown = true;
-        }
-        for (i, complexity) in Complexity::ALL.into_iter().enumerate() {
-            let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
-            let key = new_game::complexity_key(complexity);
-            let name = strings.get(&format!("ui.complexity.{key}"));
-            let tip = strings.get(&format!("ui.complexity.{key}.help"));
-            let id = WidgetId("settings.complexity", i as u32);
-            let on = info.levels.overall() == Some(complexity);
-            if pass.button(id, rect, &name, on, &tip) && !on {
-                actions.push(Action::Issue(Command::SetComplexity { complexity }));
-            }
-        }
-
-        self.money_rows(pass, area, info, actions);
-        self.weather_row(pass, area, info, actions);
-        let strings = &self.strings;
-
-        // A browser tab keeps nothing, brings itself up to date and is closed
-        // by the browser.
-        if self.demo {
-            let note = strings.get("ui.settings.not_saved");
-            pass.text(area.x + 3, area.y + 166, &note, theme::TEXT_SOFT);
-            return;
-        }
-        let updates = Rect::new(area.x, area.bottom() - 18, 80, 16);
-        let label = strings.get("ui.settings.updates");
-        if pass.button(WidgetId("settings.updates", 0), updates, &label, false, "") {
-            actions.push(Action::Open(Screen::Updates));
-        }
-        let sound = Rect::new(area.x + 82, area.bottom() - 18, 118, 16);
-        let label = strings.get("ui.settings.sound");
-        if pass.button(WidgetId("settings.sound", 0), sound, &label, false, "") {
-            actions.push(Action::Open(Screen::Music));
-        }
-        let messages = Rect::new(area.x, area.bottom() - 58, 110, 16);
-        let label = strings.get("ui.settings.log");
-        if pass.button(WidgetId("settings.log", 0), messages, &label, false, "") {
-            actions.push(Action::Open(Screen::Log));
-        }
-        let custom = Rect::new(area.x, area.bottom() - 38, 110, 16);
-        let label = strings.get("ui.settings.customize");
-        if pass.button(WidgetId("settings.customize", 0), custom, &label, false, "") {
-            actions.push(Action::Open(Screen::Customize));
-        }
-        let more = Rect::new(area.x + 112, area.bottom() - 38, 118, 16);
-        let label = strings.get("ui.settings.options");
-        if pass.button(WidgetId("settings.options", 0), more, &label, false, "") {
-            actions.push(Action::Open(Screen::Options));
-        }
-        let keys = Rect::new(area.x + 232, area.bottom() - 38, 100, 16);
-        let label = strings.get("ui.settings.keys");
-        if pass.button(WidgetId("settings.keys", 0), keys, &label, false, "") {
-            actions.push(Action::Open(Screen::Keybinds));
-        }
-        let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
-        let label = strings.get("ui.settings.quit");
-        if pass.button(WidgetId("settings.quit", 0), quit, &label, false, "") {
-            actions.push(Action::Quit);
-        }
-    }
-
-    /// The settings window turned to the level of each area.
-    fn settings_levels(
-        &mut self,
-        pass: &mut Pass<'_>,
-        area: Rect,
-        info: &Info,
-        actions: &mut Vec<Action>,
-    ) {
-        let strings = &self.strings;
-        let mut y = area.y + 2;
-        for line in pass.font().wrap(&strings.get("ui.levels.help"), area.w - 6) {
-            pass.text(area.x + 3, y, &line, theme::TEXT_SOFT);
-            y += 10;
-        }
-        let (chosen, y) =
-            levels::level_rows(pass, strings, area, y + 4, "settings.skill", info.levels);
-        if let Some((skill, level)) = chosen {
-            actions.push(Action::Issue(Command::SetLevel { skill, level }));
-        }
-        let mut y = y;
-        if info.to_separate > 0 && info.levels.network == opendc_sim::Complexity::Technician {
-            let text = strings.with("ui.levels.separate", &info.to_separate.to_string());
-            for line in pass.font().wrap(&text, area.w - 6) {
-                pass.text(area.x + 3, y + 4, &line, theme::TEXT_SOFT);
-                y += 10;
-            }
-        }
-        let back = Rect::new(area.x + 3, y + 4, 90, 16);
-        let name = strings.get("ui.levels.back");
-        if pass.button(WidgetId("settings.back", 0), back, &name, false, "") {
-            self.levels_shown = false;
-        }
-    }
-
-    /// The currency, picked by stepping through them, and the units.
-    fn money_rows(&self, pass: &mut Pass<'_>, area: Rect, info: &Info, actions: &mut Vec<Action>) {
-        let strings = &self.strings;
-        let left = area.x + 96;
-        let auto = strings.get("ui.settings.auto");
-        let auto_help = strings.get("ui.settings.auto.help");
-
-        let y = area.y + 2 + 20 * 5;
-        let label = strings.get("ui.settings.currency");
-        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
-        let following = info.currency_choice.is_none();
-        let rect = Rect::new(left, y, 70, 16);
-        let id = WidgetId("settings.currency", 0);
-        if pass.button(id, rect, &auto, following, &auto_help) && !following {
-            actions.push(Action::SetCurrency(None));
-        }
-        let count = self.currencies.len();
-        let at = info
-            .currency_choice
-            .as_ref()
-            .and_then(|id| self.currencies.iter().position(|(c, _)| c == id));
-        let help = strings.get("ui.settings.currency.help");
-        for (i, (arrow, x, step)) in [
-            ("<", left + 74, count.saturating_sub(1)),
-            (">", area.right() - 18, 1),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let id = WidgetId("settings.currency", 1 + i as u32);
-            if pass.button(id, Rect::new(x, y, 17, 16), arrow, false, &help) && count > 0 {
-                // Stepping from the computer's choice starts at an end.
-                let next = at.map_or(if i == 0 { count - 1 } else { 0 }, |at| (at + step) % count);
-                actions.push(Action::SetCurrency(Some(self.currencies[next].0.clone())));
-            }
-        }
-        // What is in use, and what a thousand comes to in it.
-        let thousand = crate::catalog::money(Money::from_units(1000));
-        let text = match at {
-            Some(at) => format!("{}  ({thousand})", self.currencies[at].1),
-            None => thousand,
-        };
-        let room = area.right() - 22 - (left + 95);
-        let text = pass.font().fit(&text, room);
-        let x = left + 95 + (room - pass.font().width(&text)) / 2;
-        pass.text(x, y + 4, &text, theme::TEXT);
-
-        let y = y + 20;
-        let label = strings.get("ui.settings.units");
-        pass.text(area.x + 3, y + 4, &label, theme::TEXT);
-        let choices = [None, Some(Units::Metric), Some(Units::Imperial)];
-        let width = (area.right() - left) / choices.len() as i32;
-        for (i, choice) in choices.into_iter().enumerate() {
-            let rect = Rect::new(left + i as i32 * width, y, width - 1, 16);
-            let (name, tip) = match choice {
-                None => (auto.clone(), auto_help.as_str()),
-                Some(units) => (strings.get(&format!("ui.settings.{}", units.name())), ""),
-            };
-            let id = WidgetId("settings.units", i as u32);
-            let on = info.units_choice == choice;
-            if pass.button(id, rect, &name, on, tip) && !on {
-                actions.push(Action::SetUnits(choice));
-            }
-        }
-    }
-
-    /// The size of the interface: following the display, or typed in.
     /// A line from the language files, with `value` where it leaves room.
     pub fn text(&self, key: &str, value: &str) -> String {
         self.strings.with(key, value)
-    }
-
-    fn scale_row(
-        &mut self,
-        pass: &mut Pass<'_>,
-        area: Rect,
-        info: &Info,
-        actions: &mut Vec<Action>,
-    ) {
-        let strings = &self.strings;
-        let y = area.y + 2;
-        pass.text(
-            area.x + 3,
-            y + 4,
-            &strings.get("ui.settings.scale"),
-            theme::TEXT,
-        );
-        let left = area.x + 96;
-        let auto = Rect::new(left, y, 70, 16);
-        let on = info.scale_choice.is_none();
-        let label = strings.get("ui.settings.auto");
-        if pass.button(WidgetId("settings.scale", 0), auto, &label, on, "") && !on {
-            actions.push(Action::SetScale(None));
-        }
-        let step = |pass: &mut Pass<'_>, i: u32, x: i32, label: &str, by: i32| {
-            let rect = Rect::new(x, y, 18, 16);
-            if !pass.button(WidgetId("settings.scale", i), rect, label, false, "") {
-                return None;
-            }
-            let next = i32::from(info.scale_percent) + by;
-            Some(nearest_scale(next.max(0) as u32))
-        };
-        let down = step(pass, 1, left + 76, "-", -i32::from(SCALE_STEP));
-        let field = Rect::new(left + 96, y + 1, 40, 14);
-        let up = step(pass, 2, left + 154, "+", i32::from(SCALE_STEP));
-        if let Some(percent) = down.or(up) {
-            actions.push(Action::SetScale(Some(percent)));
-        }
-        let tip = strings.get("ui.settings.scale_help");
-        let id = WidgetId("settings.scale_text", 0);
-        let typing = pass.text_field(id, field, &mut self.scale_text, 3, &tip);
-        pass.text(field.right() + 3, y + 4, "%", theme::TEXT);
-        if typing {
-            // Taking up the box empties it, ready for a new size.
-            if !std::mem::replace(&mut self.scale_typed, true) {
-                self.scale_text.clear();
-            }
-            self.scale_text.retain(|c| c.is_ascii_digit());
-        } else {
-            // What was typed takes hold on leaving the box.
-            if std::mem::take(&mut self.scale_typed)
-                && let Ok(percent) = self.scale_text.parse()
-            {
-                let percent = nearest_scale(percent);
-                if percent != info.scale_percent || info.scale_choice.is_none() {
-                    actions.push(Action::SetScale(Some(percent)));
-                }
-            }
-            self.scale_text = info.scale_percent.to_string();
-        }
     }
 
     fn keep_scale_window(&self, pass: &mut Pass<'_>, info: &Info, actions: &mut Vec<Action>) {

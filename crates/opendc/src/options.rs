@@ -4,8 +4,9 @@
 
 /// Frame rate limits, in frames a second. Zero is no limit.
 pub const FPS_CAPS: [u16; 7] = [30, 60, 90, 120, 144, 240, 0];
-/// The frame rate while the window is not the one in use.
-pub const IDLE_FPS: u16 = 10;
+/// The frame rate while the window is not the one in use, if that is asked
+/// for.
+pub const IDLE_FPS: u16 = 15;
 /// And while the game is paused.
 pub const PAUSED_FPS: u16 = 30;
 /// Window sizes offered when there is no list from the display.
@@ -76,8 +77,10 @@ pub struct Graphics {
     /// The size of the window or of the screen, or none for the usual.
     pub size: Option<(u32, u32)>,
     pub visuals: Visuals,
-    /// Draws less often while the window is not in use or the game is paused.
+    /// Draws less often while the game is paused.
     pub idle_saving: bool,
+    /// Draws less often while the window is not the one in use.
+    pub background_saving: bool,
 }
 
 impl Default for Graphics {
@@ -90,6 +93,7 @@ impl Default for Graphics {
             size: None,
             visuals: Visuals::default(),
             idle_saving: true,
+            background_saving: true,
         }
     }
 }
@@ -117,6 +121,7 @@ impl Graphics {
         found.vsync = flag("vsync", found.vsync);
         found.show_fps = flag("show_fps", found.show_fps);
         found.idle_saving = flag("idle_saving", found.idle_saving);
+        found.background_saving = flag("background_saving", found.background_saving);
         found.mode = pick(&WindowMode::ALL, text("mode"), WindowMode::name).unwrap_or_default();
         found.visuals = pick(&Visuals::ALL, text("visuals"), Visuals::name).unwrap_or_default();
         let number = |key: &str| {
@@ -135,6 +140,7 @@ impl Graphics {
         table.insert("vsync".into(), self.vsync.into());
         table.insert("show_fps".into(), self.show_fps.into());
         table.insert("idle_saving".into(), self.idle_saving.into());
+        table.insert("background_saving".into(), self.background_saving.into());
         table.insert("mode".into(), self.mode.name().into());
         table.insert("visuals".into(), self.visuals.name().into());
         if let Some((w, h)) = self.size {
@@ -147,14 +153,14 @@ impl Graphics {
     /// The frames a second to hold to, given what the player is doing.
     pub fn limit(&self, focused: bool, paused: bool) -> u16 {
         let idle = match (focused, paused) {
-            (false, _) => IDLE_FPS,
-            (true, true) => PAUSED_FPS,
-            (true, false) => 0,
+            (false, _) if self.background_saving => IDLE_FPS,
+            (true, true) if self.idle_saving => PAUSED_FPS,
+            _ => 0,
         };
-        match (self.fps_cap, self.idle_saving && idle > 0) {
-            (0, true) => idle,
-            (cap, true) => cap.min(idle),
-            (cap, false) => cap,
+        match (self.fps_cap, idle) {
+            (cap, 0) => cap,
+            (0, idle) => idle,
+            (cap, idle) => cap.min(idle),
         }
     }
 }
@@ -166,6 +172,8 @@ pub const AUTOSAVE_KEEP: (u8, u8) = (1, 20);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Autosave {
     pub on: bool,
+    /// Whether the game is saved as the player leaves it.
+    pub on_exit: bool,
     pub minutes: u16,
     pub keep: u8,
 }
@@ -174,6 +182,7 @@ impl Default for Autosave {
     fn default() -> Self {
         Self {
             on: true,
+            on_exit: true,
             minutes: 10,
             keep: 5,
         }
@@ -185,6 +194,9 @@ impl Autosave {
         let mut found = Self::default();
         if let Some(on) = table.get("on").and_then(toml::Value::as_bool) {
             found.on = on;
+        }
+        if let Some(on) = table.get("on_exit").and_then(toml::Value::as_bool) {
+            found.on_exit = on;
         }
         let number = |key: &str| table.get(key).and_then(toml::Value::as_integer);
         if let Some(m) = number("minutes").and_then(|m| u16::try_from(m).ok()) {
@@ -199,6 +211,7 @@ impl Autosave {
     pub fn write(&self) -> toml::Table {
         let mut table = toml::Table::new();
         table.insert("on".into(), self.on.into());
+        table.insert("on_exit".into(), self.on_exit.into());
         table.insert("minutes".into(), i64::from(self.minutes).into());
         table.insert("keep".into(), i64::from(self.keep).into());
         table
@@ -307,6 +320,7 @@ mod tests {
             size: Some((1920, 1080)),
             visuals: Visuals::Subtle,
             idle_saving: false,
+            background_saving: false,
         };
         assert_eq!(Graphics::read(&graphics.write()), graphics);
         assert_eq!(Graphics::read(&toml::Table::new()), Graphics::default());
@@ -351,7 +365,10 @@ mod tests {
         graphics.fps_cap = 60;
         assert_eq!(graphics.limit(true, false), 60);
         assert_eq!(graphics.limit(true, true), PAUSED_FPS);
+        assert_eq!(graphics.limit(false, true), IDLE_FPS);
         graphics.idle_saving = false;
+        assert_eq!(graphics.limit(true, true), 60);
+        graphics.background_saving = false;
         assert_eq!(graphics.limit(false, true), 60);
     }
 }
