@@ -143,8 +143,11 @@ Small additions, as test builds.
   rivals, placement rules, difficulty settings, balance pass. Research is
   built first: a lab of desks and benches with researchers, and projects that
   open faster networking and, with the GPU work, accelerators.
-- **M6 (0.7.0, in test builds):** Staff and operations: technicians, shifts, skills, tickets, spares,
+- **M6 (0.7.0):** Staff and operations: technicians, shifts, skills, tickets, spares,
   shipping lead times, maintenance.
+- **M7 (0.8.0, in progress):** Quality of life: graphics, audio and keybind
+  menus, rooms with names and types, decorations, cable colors, notepad, client
+  approval, undo, search and more. See [the design notes](DESIGN.md#m7-quality-of-life-080).
 - **Mod repositories (idea):** players add repositories of mods and browse and
   install from them in the game, like a workshop anyone can host. See
   [the design notes](DESIGN.md#mod-repositories-idea-not-built).

@@ -2502,3 +2502,49 @@ Answers to the numbers, asked at the start of the build (2026-12-04):
   of 0.4.0; the support trade learning from tickets. No balance pass was done,
   and nobody has seen the new Staff tab or the inventory controls in a real
   window.
+
+## M7: quality of life (0.8.0)
+
+Answers from the owner (the first group were asked for by the owner; the rest
+were chosen from Claude's suggestions). The owner asked for the whole milestone
+to be done without further questions.
+
+### Asked for
+- **Settings:** mute music on focus loss; a graphics menu (FPS cap and vsync,
+  Windowed, Borderless, Exclusive fullscreen and Start maximized, a resolution
+  list, day-night visuals Off/Subtle/Full, a lower frame rate when unfocused or
+  paused); a keybinds menu where every keyboard action can be changed, up to two
+  keys each, **keyboard only and no conflicts allowed** (a clash is refused and
+  names the action that has the key). The speed keys can be rebound too.
+- **Rack servers** are drawn lying flat (horizontal) in the rack picture.
+- **Company and data center names**, more palettes (walls, floors and so on),
+  and cable and tray colors: a color for each kind of cable, plus a paint tool
+  to recolor a single run or tray, with a legend.
+- **Utility boxes** can be named.
+- **Rooms:** a walled room is found by itself. Clicking its floor opens a Room
+  window (name, type, color, zone, cooling and other figures). The name shows on
+  the floor, on a wall sign, both or neither (a setting). Types (data, so mods can
+  add more): server hall, lounge, break room, restrooms, office, storage, lab,
+  network closet, other. Staff-use types give a small comfort bonus (faster
+  fatigue recovery) when decorated; no type gates any rule.
+- **Decorations:** plants, sofas, tables, desks, vending and coffee machines,
+  water coolers, posters, lockers, toilets and sinks, rugs, TVs. Cosmetic, with a
+  small purchase price and upkeep, and a comfort score for staff-use rooms.
+- **Notepad:** several notes, kept in the save, with a Global set kept in the
+  player settings; rename, delete, search.
+- **Client approval:** per game, changeable any time: Manual, Auto all (the
+  default, for every complexity level) or Auto by rules (service types ticked,
+  plus a "only if there is capacity" check). Anything not approved waits and
+  expires after N days (a setting, 3 to 30).
+
+### Chosen from suggestions
+Autosave (every 10 minutes, keep 5, on; interval and count set); undo and redo
+for building **and** settings changes (100 steps, cleared on load); pause-on-
+event and alert settings, with auto-slow; text size next to the existing UI
+scale; command palette (Ctrl+K); numbers in tooltips; notification history;
+room templates; tags on racks; build cost preview with warnings; layers for
+cables and a wall fade; colorblind palettes and high contrast; photo mode;
+audio mixer by category.
+
+### Shipping
+Pushed to main as a test build, no stable release.
