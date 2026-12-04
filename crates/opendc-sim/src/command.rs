@@ -545,6 +545,10 @@ pub enum Command {
     PatchDevice {
         gear: u32,
     },
+    /// How orders from new clients are answered, for the whole game.
+    SetApproval {
+        approval: crate::business::Approval,
+    },
     /// When the nightly backup jobs start, at the expert level of the network.
     SetBackupHour {
         hour: u8,
@@ -1581,6 +1585,7 @@ impl GameState {
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. }
             | Command::SetBackupHour { .. }
+            | Command::SetApproval { .. }
             | Command::SetClientVlan { .. }
             | Command::SetFiltered { .. }
             | Command::SetNullRoute { .. }
@@ -1675,6 +1680,7 @@ impl GameState {
                 | Command::SetTicketPriority { .. }
                 | Command::SetAutomation { .. }
                 | Command::SetBackupHour { .. }
+                | Command::SetApproval { .. }
                 | Command::SetClientVlan { .. }
                 | Command::SetFiltered { .. }
                 | Command::SetNullRoute { .. }
@@ -1811,6 +1817,7 @@ impl GameState {
             }
             &Command::SetAutoSuspend { months } => cost = business.set_auto_suspend(months)?,
             &Command::SetBackupHour { hour } => business.set_backup_hour(hour)?,
+            &Command::SetApproval { approval } => business.set_approval(&mut ground, approval)?,
             &Command::SetClientVlan { client, vlan } => {
                 business.set_client_vlan(ground.plant, client, vlan)?;
             }

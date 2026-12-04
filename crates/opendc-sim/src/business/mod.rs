@@ -2,6 +2,7 @@
 //! take them, their support tickets and the money that comes and goes.
 
 mod ads;
+mod approval;
 mod backups;
 mod clients;
 mod collections;
@@ -38,6 +39,7 @@ use crate::plant::{Network, Plant, PowerFlow};
 use crate::server::Shop;
 use crate::{Company, Complexity, Levels, Money, Rng, Skill, TICKS_PER_DAY, Terms};
 
+pub use approval::{Approval, ApprovalMode, WAIT_DAYS};
 pub use ads::{BIG_BUDGET, MOST_DAILY, extra_percent};
 pub use backups::{BACKUP_CHANGE_PERCENT, BackupJob, REPLICA_KBPS_PER_GB};
 pub use clients::FAILOVER_MINUTES;
@@ -355,6 +357,9 @@ pub struct Business {
     /// Days left of the sale of parts that is on.
     #[serde(default)]
     sale_days: u8,
+    /// How orders are answered.
+    #[serde(default)]
+    approval: Approval,
     /// A tile of the room marked as the lobby.
     #[serde(default)]
     lobby: Option<opendc_data::geom::Tile>,
@@ -482,6 +487,7 @@ impl Business {
             loans: loans::Loans::default(),
             sale_days: 0,
             lobby: None,
+            approval: Approval::default(),
             ads: BTreeMap::new(),
             lab_owed: 0,
             filtered: BTreeSet::new(),

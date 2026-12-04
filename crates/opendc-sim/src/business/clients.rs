@@ -20,8 +20,6 @@ pub const FAILOVER_MINUTES: u16 = 10;
 
 /// Days a month of a term counts as.
 pub(super) const DAYS_PER_MONTH: u32 = 30;
-/// Days an order waits for approval.
-const APPROVAL_DAYS: u32 = 3;
 /// Days of waiting for service before it starts to grate, and before they give
 /// up. Colocation clients allow more, as they have to ship their gear.
 const SETUP_GRACE_DAYS: u32 = 3;
@@ -417,7 +415,6 @@ impl Business {
             return false;
         }
         let name = self.new_name(ground, &signing.segment);
-        let approval = signing.terms.approval;
         let number = self.next_number();
         let promo = signing
             .terms
@@ -465,6 +462,10 @@ impl Business {
             excuse_over: false,
         };
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
+        let approval = client.terms.approval
+            || self
+                .approval
+                .holds(client.terms.product, client.monthly_price());
         self.clients.insert(number, client);
         if approval {
             self.tell(ground.date, &who, &plan, Event::Asked);
@@ -504,6 +505,20 @@ impl Business {
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
         self.tell(ground.date, &who, &plan, Event::Signed);
         Ok(())
+    }
+
+    /// The orders that wait but that the rules would now accept.
+    pub(super) fn waiting_orders(&self) -> Vec<u32> {
+        let approval = &self.approval;
+        let mut ready = Vec::new();
+        for client in self.clients.values() {
+            let held = client.terms.approval
+                || approval.holds(client.terms.product, client.monthly_price());
+            if client.state == ClientState::Requested && !held {
+                ready.push(client.number);
+            }
+        }
+        ready
     }
 
     pub(crate) fn answer_request(
@@ -674,6 +689,7 @@ impl Business {
     /// stay.
     pub(super) fn judge_clients(&mut self, ground: &mut Ground<'_>) {
         let numbers: Vec<u32> = self.clients.keys().copied().collect();
+        let wait_days = u32::from(self.approval.wait_days);
         let progress = i64::from(self.level_progress());
         let mut praise = 0;
         let mut leaving = Vec::new();
@@ -703,7 +719,7 @@ impl Business {
                 // Nothing to judge while they are cut off.
                 ClientState::Suspended => {}
                 ClientState::Requested => {
-                    if waited >= APPROVAL_DAYS {
+                    if waited >= wait_days {
                         leaving.push((number, Leaving::Declined));
                     }
                 }
