@@ -1879,6 +1879,16 @@ impl ApplicationHandler<Opened> for App {
                 self.set_scale(None);
                 self.redraw_soon();
             }
+            // Ctrl+K, or Cmd+K: a box to type what to open.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && (self.modifiers.control_key() || self.modifiers.super_key())
+                    && event.physical_key == PhysicalKey::Code(KeyCode::KeyK) =>
+            {
+                Screen::Palette.open(&mut self.ui);
+                self.redraw_soon();
+            }
             WindowEvent::KeyboardInput { event, .. } if self.rebinding(&event) => {}
             WindowEvent::KeyboardInput { event, .. } if self.ui.typing() => {
                 if event.state == ElementState::Pressed {

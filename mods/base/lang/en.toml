@@ -3357,3 +3357,16 @@
 "ui.keys.action.walls" = "Walls: cutaway, full or hidden"
 "ui.keys.action.day_night" = "Day and night tint"
 "ui.keys.action.back" = "Close, cancel or go back"
+
+# --- M7 messages ---
+"ui.window.log" = "Messages"
+"ui.settings.log" = "Messages..."
+"ui.log.all" = "Show all"
+"ui.log.only_bad" = "Only problems"
+"ui.log.clear" = "Clear"
+"ui.log.empty" = "Nothing has been said yet."
+
+# --- M7 command palette ---
+"ui.window.palette" = "Go to"
+"ui.palette.help" = "Type part of a window name, then press Enter."
+"ui.palette.none" = "No window has that name."

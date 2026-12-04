@@ -14,6 +14,8 @@ mod finder;
 mod health;
 pub mod inventory;
 mod keybinds;
+mod log;
+mod palette;
 mod levels;
 mod mods;
 mod monitor;
@@ -160,10 +162,14 @@ pub enum Screen {
     Options,
     /// The keys of every keyboard action.
     Keybinds,
+    /// What the status bar said lately.
+    Log,
+    /// A box to type what to open.
+    Palette,
 }
 
 impl Screen {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -195,6 +201,8 @@ impl Screen {
         Self::Customize,
         Self::Options,
         Self::Keybinds,
+        Self::Log,
+        Self::Palette,
     ];
 
     pub fn id(self) -> WindowId {
@@ -216,7 +224,7 @@ impl Screen {
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (470, 270),
-            Self::Settings => (380, 256),
+            Self::Settings => (380, 276),
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
@@ -236,6 +244,8 @@ impl Screen {
             Self::Customize => (520, 290),
             Self::Options => (470, 232),
             Self::Keybinds => (360, 300),
+            Self::Log => (420, 250),
+            Self::Palette => (300, 200),
         }
     }
 
@@ -272,6 +282,8 @@ impl Screen {
             Self::Customize => "customize",
             Self::Options => "options",
             Self::Keybinds => "keybinds",
+            Self::Log => "log",
+            Self::Palette => "palette",
         }
     }
 
@@ -516,6 +528,8 @@ pub struct Hud {
     customize: customize::CustomizeState,
     options: options::OptionsState,
     keybinds: keybinds::KeybindsState,
+    log: log::LogState,
+    palette: palette::PaletteState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -613,6 +627,8 @@ impl Hud {
             customize: customize::CustomizeState::default(),
             options: options::OptionsState::default(),
             keybinds: keybinds::KeybindsState::default(),
+            log: log::LogState::default(),
+            palette: palette::PaletteState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -665,6 +681,10 @@ impl Hud {
             self.racks.moving = None;
         }
         self.toolbar(pass, art, info, &mut actions);
+        self.record_messages(info, world);
+        if !pass.windows().contains(&Screen::Palette.id()) {
+            self.palette.active = false;
+        }
         self.status_bar(pass, info, world);
         self.plans.faint = info.show_plans && info.planning.is_none();
         self.plans.on = info.planning.is_some();
@@ -718,6 +738,8 @@ impl Hud {
                 Screen::Customize => self.customize_window(pass, info, world, &mut actions),
                 Screen::Options => self.options_window(pass, info, &mut actions),
                 Screen::Keybinds => self.keybinds_window(pass, info, &mut actions),
+                Screen::Log => self.log_window(pass, &mut actions),
+                Screen::Palette => self.palette_window(pass, &mut actions),
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());
@@ -1270,6 +1292,11 @@ impl Hud {
         let label = strings.get("ui.settings.sound");
         if pass.button(WidgetId("settings.sound", 0), sound, &label, false, "") {
             actions.push(Action::Open(Screen::Music));
+        }
+        let messages = Rect::new(area.x, area.bottom() - 58, 110, 16);
+        let label = strings.get("ui.settings.log");
+        if pass.button(WidgetId("settings.log", 0), messages, &label, false, "") {
+            actions.push(Action::Open(Screen::Log));
         }
         let custom = Rect::new(area.x, area.bottom() - 38, 110, 16);
         let label = strings.get("ui.settings.customize");

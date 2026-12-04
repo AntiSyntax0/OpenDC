@@ -546,6 +546,16 @@ impl Pass<'_> {
         focused
     }
 
+    /// Gives the keyboard to a text box of this window, as if it was clicked.
+    pub fn take_keyboard(&mut self, id: WidgetId) {
+        self.ui.typing = Some((self.surface, id));
+    }
+
+    /// Whether Enter was pressed this frame.
+    pub fn entered(&self) -> bool {
+        self.event == Event::Enter
+    }
+
     /// A box for several lines of text. Enter starts a new line and Escape
     /// or a click elsewhere gives the keyboard back. While it has the
     /// keyboard the end of the text is in sight; otherwise the start is.
