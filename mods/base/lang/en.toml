@@ -3395,3 +3395,5 @@
 "ui.status.cash_tip" = "In a month, as things stand: clients pay {}, wages cost {}, utilities cost {}."
 "ui.rack.tag" = "Tag"
 "ui.rack.tag_none" = "No color tag"
+"ui.keys.action.photo_mode" = "Photo mode: hide the interface"
+"ui.keys.action.trays" = "Show or hide trays"

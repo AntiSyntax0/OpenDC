@@ -302,6 +302,10 @@ struct App {
     day_night: bool,
     /// Whether the floor is colored by temperature.
     heat: bool,
+    /// The interface is hidden, for a picture of the site.
+    photo: bool,
+    /// Trays are not drawn, to see what is under and beside them.
+    hide_trays: bool,
     started: Instant,
     next_animation: Instant,
     /// Whether the last frame had crews that are on the move.
@@ -1194,6 +1198,9 @@ impl App {
 
     /// Gives the interface an input event and does what it asks for.
     fn ui_input(&mut self, event_loop: &ActiveEventLoop, event: Event) {
+        if self.photo {
+            return;
+        }
         self.sync_ui();
         let mut unused = Frame::new(crate::art::BACKGROUND, 1);
         let build_was_open = self.ui.is_open(Screen::Build.id());
@@ -1525,13 +1532,16 @@ impl App {
             life: &life,
             // The workbench has trays all over, which would hide what is on
             // it. They show while one is being laid or taken up.
-            trays: self.bench.is_none() || matches!(self.tool, Some(Tool::Tray(_))),
+            trays: (self.bench.is_none() && !self.hide_trays)
+                || matches!(self.tool, Some(Tool::Tray(_))),
         };
         let campus = blueprints::games(&self.bench, &self.planner, &self.clock)
             .0
             .campus();
         let mut frame = scene::build_frame(&self.sprites, campus, &self.camera, viewport, view);
-        self.run_ui(Event::Idle, preview.as_ref(), &mut frame);
+        if !self.photo {
+            self.run_ui(Event::Idle, preview.as_ref(), &mut frame);
+        }
         frame
     }
 
@@ -1676,6 +1686,18 @@ impl App {
                     .0
                     .campus();
                 self.camera = scene::default_camera(campus, self.camera.zoom);
+                None
+            }
+            KeyAction::PhotoMode => {
+                self.photo = !self.photo;
+                None
+            }
+            KeyAction::Trays => {
+                self.hide_trays = !self.hide_trays;
+                None
+            }
+            KeyAction::Back if self.photo => {
+                self.photo = false;
                 None
             }
             KeyAction::Back => {
@@ -2172,6 +2194,8 @@ pub fn run(mut options: Options) -> Result<()> {
         },
         day_night: options.day_night && prefs.kept.day_night,
         heat: options.heat,
+        photo: false,
+        hide_trays: false,
         prefs,
         countries: locale::Countries::of_this_computer(),
         scripts: outcome.scripts,
