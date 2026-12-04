@@ -49,6 +49,9 @@ pub struct UtilitiesState {
     connection: Option<u32>,
     /// Whether changes of plan are to be hurried.
     express: bool,
+    /// What is in the name box, and for which connection.
+    name: String,
+    name_for: Option<u32>,
 }
 
 /// Plans for a service, by provider and then capacity.
@@ -434,11 +437,15 @@ impl Hud {
                 let subscription = hookup.subscription();
                 let named = names(registry, &subscription.plan);
                 let size = capacity(subscription.service, u64::from(subscription.capacity));
+                let title = match game.style().box_name(hookups[i].0) {
+                    Some(own) => own,
+                    None => named.provider,
+                };
                 tall_row(
                     pass,
                     row,
                     i == chosen,
-                    named.provider,
+                    title,
                     &status(hookups[i].0, hookup),
                     &size,
                 );
@@ -477,7 +484,32 @@ impl Hud {
         if change_rows > 0 {
             below += change_rows * BUTTON + 2 + 11;
         }
-        let text = Rect::new(details.x, details.y, details.w, details.h - below);
+        // The player's name for it.
+        let kept = game.style().box_name(number).unwrap_or_default().to_owned();
+        let state = &mut self.utilities;
+        if state.name_for != Some(number) {
+            state.name_for = Some(number);
+            state.name.clone_from(&kept);
+        }
+        let field = Rect::new(details.x, details.y, details.w, BUTTON);
+        let tip = strings.get("ui.utilities.name.help");
+        let typing = pass.text_field(
+            WidgetId("utilities.name", 0),
+            field,
+            &mut state.name,
+            opendc_sim::MAX_NAME_CHARS,
+            &tip,
+        );
+        if !typing && state.name != kept {
+            let name = state.name.trim().to_owned();
+            let change = opendc_sim::style::StyleChange::BoxName {
+                hookup: number,
+                name,
+            };
+            actions.push(Action::Issue(Command::Style(change)));
+        }
+        let top = BUTTON + 4;
+        let text = Rect::new(details.x, details.y + top, details.w, details.h - below - top);
         let named = names(registry, &current.plan);
         let mut rows = Vec::new();
         let heading = format!("{} - {}", named.provider, named.plan);

@@ -55,7 +55,6 @@ const PAN_SPEED: f32 = 600.0;
 /// How long the reason for a refusal stays on show.
 const REFUSAL_SHOWS: Duration = Duration::from_secs(4);
 /// How often a game in play saves itself.
-const AUTOSAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Trackpad scroll distance, in logical pixels, for one zoom step. Browsers
 /// report a notch of a mouse wheel as about 100 pixels.
 const SCROLL_PER_STEP: f64 = if cfg!(target_arch = "wasm32") {
@@ -80,6 +79,14 @@ const FIRST_WITH_UPKEEP: u16 = 22;
 /// open frames let hot air round.
 const FIRST_WITH_DUCTS: u16 = 23;
 
+fn present_mode(vsync: bool) -> wgpu::PresentMode {
+    if vsync {
+        wgpu::PresentMode::AutoVsync
+    } else {
+        wgpu::PresentMode::AutoNoVsync
+    }
+}
+
 struct Graphics {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
@@ -92,7 +99,12 @@ struct Graphics {
 impl Graphics {
     /// A browser answers the requests made here later, so nothing may wait
     /// for them by blocking.
-    async fn new(display: OwnedDisplayHandle, window: Arc<Window>, atlas: Atlas) -> Result<Self> {
+    async fn new(
+        display: OwnedDisplayHandle,
+        window: Arc<Window>,
+        atlas: Atlas,
+        vsync: bool,
+    ) -> Result<Self> {
         let descriptor =
             wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(display));
         let instance = wgpu::Instance::new(descriptor);
@@ -126,7 +138,7 @@ impl Graphics {
         if surface.get_capabilities(&adapter).formats.contains(&linear) {
             config.format = linear;
         }
-        config.present_mode = wgpu::PresentMode::AutoVsync;
+        config.present_mode = present_mode(vsync);
         surface.configure(&device, &config);
 
         let renderer = SpriteRenderer::new(&device, &queue, config.format, atlas);
@@ -142,6 +154,14 @@ impl Graphics {
 
     fn viewport(&self) -> (u32, u32) {
         (self.config.width, self.config.height)
+    }
+
+    fn set_vsync(&mut self, on: bool) {
+        let mode = present_mode(on);
+        if self.config.present_mode != mode {
+            self.config.present_mode = mode;
+            self.surface.configure(&self.device, &self.config);
+        }
     }
 
     fn resize(&mut self, size: PhysicalSize<u32>) {
@@ -285,6 +305,13 @@ struct App {
     crews_moving: bool,
     quitting: bool,
     frames: u32,
+    /// When the last frame was drawn, and whether one is owed to the limit.
+    last_draw: Instant,
+    owed_frame: bool,
+    /// Frames drawn in the second so far, and the count of the last.
+    fps_frames: u16,
+    fps_since: Instant,
+    fps_shown: u16,
     error: Option<anyhow::Error>,
 }
 
@@ -840,9 +867,30 @@ impl App {
         Screen::Cooling.open(&mut self.ui);
     }
 
+    /// Saves by itself, keeping the last few such saves.
     fn autosave(&mut self) {
         self.last_autosave = Instant::now();
-        if self.playing && !self.options.demo {
+        let settings = self.prefs.kept.autosave;
+        if !self.playing || self.options.demo || !settings.on {
+            return;
+        }
+        let minute = self.clock.minute_of_day();
+        let name = format!(
+            "{} {} {:02}.{:02}",
+            saves::AUTOSAVE,
+            self.clock.game().date(),
+            minute / 60,
+            minute % 60
+        );
+        self.save(&name);
+        saves::prune_autosaves(&saves::folder(), usize::from(settings.keep));
+        let place = saves::place();
+        self.hud.show_saves(saves::list(&place.folder), &place);
+    }
+
+    /// The last save as the player leaves, kept under one name.
+    fn autosave_on_exit(&mut self) {
+        if self.playing && !self.options.demo && self.prefs.kept.autosave.on {
             self.save(saves::AUTOSAVE);
         }
     }
@@ -863,6 +911,106 @@ impl App {
         let map = scene::map_size(self.site().campus());
         self.camera
             .tile_at(map, graphics.viewport(), (cursor.x as f32, cursor.y as f32))
+    }
+
+    /// The sizes of screen this display can be set to, widest last.
+    fn screen_sizes(&self) -> Vec<(u32, u32)> {
+        let mut sizes: Vec<(u32, u32)> = self
+            .graphics
+            .as_ref()
+            .and_then(|g| g.window.current_monitor())
+            .map(|m| m.video_modes().map(|v| (v.size().width, v.size().height)).collect())
+            .unwrap_or_default();
+        sizes.retain(|&(w, h)| w >= 1024 && h >= 600);
+        sizes.sort_unstable();
+        sizes.dedup();
+        if sizes.is_empty() {
+            sizes = crate::options::SIZES.to_vec();
+        }
+        sizes
+    }
+
+    /// Puts the window in the mode and size the settings ask for.
+    fn apply_window(&mut self) {
+        use crate::options::WindowMode;
+        use winit::window::Fullscreen;
+        let graphics = self.prefs.kept.graphics.clone();
+        let Some(shown) = &self.graphics else {
+            return;
+        };
+        let window = &shown.window;
+        match graphics.mode {
+            WindowMode::Windowed | WindowMode::Maximized => {
+                window.set_fullscreen(None);
+                window.set_maximized(graphics.mode == WindowMode::Maximized);
+                if let (WindowMode::Windowed, Some((w, h))) = (graphics.mode, graphics.size) {
+                    let _ = window.request_inner_size(PhysicalSize::new(w, h));
+                }
+            }
+            WindowMode::Borderless => window.set_fullscreen(Some(Fullscreen::Borderless(None))),
+            WindowMode::Exclusive => {
+                let modes: Vec<_> = window
+                    .current_monitor()
+                    .map(|m| m.video_modes().collect())
+                    .unwrap_or_default();
+                let wanted = graphics.size;
+                // The size asked for, or else the biggest, at the best rate.
+                let best = modes
+                    .into_iter()
+                    .filter(|v| wanted.is_none_or(|(w, h)| (v.size().width, v.size().height) == (w, h)))
+                    .max_by_key(|v| {
+                        (v.size().width * v.size().height, v.refresh_rate_millihertz())
+                    });
+                match best {
+                    Some(mode) => window.set_fullscreen(Some(Fullscreen::Exclusive(mode))),
+                    None => window.set_fullscreen(Some(Fullscreen::Borderless(None))),
+                }
+            }
+        }
+        if let Some(shown) = &mut self.graphics {
+            shown.set_vsync(graphics.vsync);
+        }
+        self.redraw_soon();
+    }
+
+    /// The shortest time between frames, if frames are limited.
+    fn frame_gap(&self) -> Option<Duration> {
+        if self.options.exit_after.is_some() {
+            return None;
+        }
+        let paused = self.clock.speed() == Speed::Paused;
+        let limit = self.prefs.kept.graphics.limit(self.focused, paused);
+        (limit > 0).then(|| Duration::from_micros(1_000_000 / u64::from(limit)))
+    }
+
+    /// Counts frames for the frame rate that can be shown.
+    fn count_frame(&mut self) {
+        self.fps_frames = self.fps_frames.saturating_add(1);
+        if self.fps_since.elapsed() >= Duration::from_secs(1) {
+            self.fps_shown = self.fps_frames;
+            self.fps_frames = 0;
+            self.fps_since = Instant::now();
+        }
+    }
+
+    /// The light the picture is lit by.
+    fn light(&self) -> daylight::Light {
+        use crate::options::Visuals;
+        if !self.day_night {
+            return daylight::NOON;
+        }
+        let real = daylight::at(self.clock.minute_of_day());
+        match self.prefs.kept.graphics.visuals {
+            Visuals::Full => real,
+            Visuals::Off => daylight::NOON,
+            // Half way to plain daylight.
+            Visuals::Subtle => daylight::Light {
+                ambient: std::array::from_fn(|i| {
+                    ((u16::from(real.ambient[i]) + u16::from(daylight::NOON.ambient[i])) / 2) as u8
+                }),
+                lamps: real.lamps / 2,
+            },
+        }
     }
 
     fn redraw_soon(&self) {
@@ -933,6 +1081,10 @@ impl App {
             scale_choice: self.prefs.scale,
             turn_with: self.prefs.kept.turn_with,
             room_names: self.prefs.kept.room_names,
+            graphics: self.prefs.kept.graphics.clone(),
+            autosave: self.prefs.kept.autosave,
+            fps: self.prefs.kept.graphics.show_fps.then_some(self.fps_shown),
+            screen_sizes: self.screen_sizes(),
             room_tags: self.room_tags(),
             rack_names: self.prefs.kept.rack_names,
             scale_percent: (scale * 100.0).round() as u16,
@@ -1041,6 +1193,15 @@ impl App {
     fn apply(&mut self, action: Action) {
         match action {
             Action::TogglePlanning => self.toggle_planning(),
+            Action::SetGraphics(graphics) => {
+                self.prefs.kept.graphics = graphics;
+                self.apply_window();
+                self.keep_settings();
+            }
+            Action::SetAutosave(autosave) => {
+                self.prefs.kept.autosave = autosave;
+                self.keep_settings();
+            }
             Action::SetNotes(notes) => {
                 self.prefs.kept.notes = notes;
                 self.keep_settings();
@@ -1284,11 +1445,7 @@ impl App {
         let view = View {
             style: blueprints::games(&self.bench, &self.planner, &self.clock).0.style(),
             walls: self.walls,
-            light: if self.day_night {
-                daylight::at(self.clock.minute_of_day())
-            } else {
-                daylight::NOON
-            },
+            light: self.light(),
             hover,
             marks: &marks,
             ghosts: &ghosts,
@@ -1474,6 +1631,7 @@ impl App {
         graphics.window.request_redraw();
         self.graphics = Some(graphics);
         self.starting = true;
+        self.apply_window();
     }
 
     /// Opens the windows asked for, once the screen they are centered on has
@@ -1517,9 +1675,21 @@ impl ApplicationHandler<Opened> for App {
         };
         // In a browser the page decides the size of the canvas.
         #[cfg(not(target_arch = "wasm32"))]
-        let attributes = attributes
-            .with_inner_size(LogicalSize::new(1280.0, 800.0))
-            .with_min_inner_size(LogicalSize::new(640.0, 400.0));
+        let attributes = {
+            use crate::options::WindowMode;
+            let graphics = &self.prefs.kept.graphics;
+            let (w, h) = graphics.size.unwrap_or((1280, 800));
+            let attributes = attributes
+                .with_inner_size(PhysicalSize::new(w, h))
+                .with_min_inner_size(LogicalSize::new(640.0, 400.0));
+            match graphics.mode {
+                WindowMode::Maximized => attributes.with_maximized(true),
+                WindowMode::Borderless => attributes
+                    .with_fullscreen(Some(winit::window::Fullscreen::Borderless(None))),
+                // Exclusive mode needs the window to find its monitor first.
+                WindowMode::Windowed | WindowMode::Exclusive => attributes,
+            }
+        };
         #[cfg(target_arch = "wasm32")]
         let attributes = {
             use winit::platform::web::WindowAttributesExtWebSys;
@@ -1533,7 +1703,12 @@ impl ApplicationHandler<Opened> for App {
                 return;
             }
         };
-        let opening = Graphics::new(event_loop.owned_display_handle(), window, atlas);
+        let opening = Graphics::new(
+            event_loop.owned_display_handle(),
+            window,
+            atlas,
+            self.prefs.kept.graphics.vsync,
+        );
         #[cfg(not(target_arch = "wasm32"))]
         self.graphics_ready(event_loop, pollster::block_on(opening));
         #[cfg(target_arch = "wasm32")]
@@ -1695,6 +1870,16 @@ impl ApplicationHandler<Opened> for App {
                 if self.starting && viewport.0 > 1 && viewport.1 > 1 {
                     self.open_first_windows();
                 }
+                if let Some(gap) = self.frame_gap()
+                    && self.last_draw.elapsed() < gap
+                {
+                    // Too soon: the frame is drawn when the limit allows.
+                    self.owed_frame = true;
+                    return;
+                }
+                self.owed_frame = false;
+                self.last_draw = Instant::now();
+                self.count_frame();
                 let frame = self.compose(viewport);
                 let Some(graphics) = &mut self.graphics else {
                     return;
@@ -1729,7 +1914,7 @@ impl ApplicationHandler<Opened> for App {
     }
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
-        self.autosave();
+        self.autosave_on_exit();
         // An update that is moving files must not be cut off.
         #[cfg(not(target_arch = "wasm32"))]
         crate::update::install::settle();
@@ -1743,7 +1928,8 @@ impl ApplicationHandler<Opened> for App {
             event_loop.exit();
         }
         let now = Instant::now();
-        if self.last_autosave.elapsed() >= AUTOSAVE_EVERY {
+        let every = Duration::from_secs(u64::from(self.prefs.kept.autosave.minutes) * 60);
+        if self.last_autosave.elapsed() >= every {
             self.autosave();
         }
         if now >= self.next_animation {
@@ -1758,11 +1944,23 @@ impl ApplicationHandler<Opened> for App {
             self.next_animation = now + step;
             self.redraw_soon();
         }
+        // A frame held back by the limit is drawn when it is due.
+        let mut wake = self.next_animation;
+        if self.owed_frame
+            && let Some(gap) = self.frame_gap()
+        {
+            let due = self.last_draw + gap;
+            if now >= due {
+                self.redraw_soon();
+            } else {
+                wake = wake.min(due);
+            }
+        }
         // Sleep until the lights next change, unless a key is moving the view.
-        event_loop.set_control_flow(if self.last_pan.is_some() {
+        event_loop.set_control_flow(if self.last_pan.is_some() && !self.owed_frame {
             ControlFlow::Poll
         } else {
-            ControlFlow::WaitUntil(self.next_animation)
+            ControlFlow::WaitUntil(wake)
         });
     }
 }
@@ -1870,6 +2068,11 @@ pub fn run(mut options: Options) -> Result<()> {
         started: Instant::now(),
         next_animation: Instant::now(),
         crews_moving: false,
+        last_draw: Instant::now(),
+        owed_frame: false,
+        fps_frames: 0,
+        fps_since: Instant::now(),
+        fps_shown: 0,
         options,
         graphics: None,
         camera,

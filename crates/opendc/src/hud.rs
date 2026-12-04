@@ -18,6 +18,7 @@ mod mods;
 mod monitor;
 mod music;
 mod netbuild;
+mod options;
 mod notes;
 pub use notes::MOST_GLOBAL as MOST_GLOBAL_NOTES;
 pub use rooms::room_tags_of;
@@ -154,10 +155,12 @@ pub enum Screen {
     Room,
     /// Names and colors for the data center.
     Customize,
+    /// How the game is drawn and saved.
+    Options,
 }
 
 impl Screen {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -187,6 +190,7 @@ impl Screen {
         Self::Notes,
         Self::Room,
         Self::Customize,
+        Self::Options,
     ];
 
     pub fn id(self) -> WindowId {
@@ -226,6 +230,7 @@ impl Screen {
             Self::Notes => (480, 270),
             Self::Room => (430, 250),
             Self::Customize => (520, 330),
+            Self::Options => (470, 232),
         }
     }
 
@@ -260,6 +265,7 @@ impl Screen {
             Self::Notes => "notes",
             Self::Room => "room",
             Self::Customize => "customize",
+            Self::Options => "options",
         }
     }
 
@@ -303,6 +309,8 @@ pub enum Action {
     SetRemove(bool),
     SetTurnWith(TurnWith),
     SetRoomNames(crate::settings::RoomNames),
+    SetGraphics(crate::options::Graphics),
+    SetAutosave(crate::options::Autosave),
     /// The width of the names in the rack window, or none to fit them.
     SetRackNames(Option<u16>),
     /// A currency by its ID, or none to follow the computer.
@@ -393,6 +401,12 @@ pub struct Info {
     pub scale_choice: Option<u16>,
     pub turn_with: TurnWith,
     pub room_names: crate::settings::RoomNames,
+    pub graphics: crate::options::Graphics,
+    pub autosave: crate::options::Autosave,
+    /// The frames a second drawn lately, if it is to be shown.
+    pub fps: Option<u16>,
+    /// The sizes the screen can be set to.
+    pub screen_sizes: Vec<(u32, u32)>,
     /// Where on the screen each room's name goes.
     pub room_tags: Vec<RoomTag>,
     pub rack_names: Option<u16>,
@@ -490,6 +504,7 @@ pub struct Hud {
     notes: notes::NotesState,
     rooms: rooms::RoomsState,
     customize: customize::CustomizeState,
+    options: options::OptionsState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -585,6 +600,7 @@ impl Hud {
             notes: notes::NotesState::default(),
             rooms: rooms::RoomsState::default(),
             customize: customize::CustomizeState::default(),
+            options: options::OptionsState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -648,6 +664,7 @@ impl Hud {
             self.plan_tags(pass, info, world, &mut actions);
         }
         self.room_tags(pass, info);
+        self.show_fps(pass, info);
         if !pass.windows().contains(&Screen::Blueprints.id()) {
             self.blueprint_return(pass, &mut actions);
         }
@@ -686,6 +703,7 @@ impl Hud {
                 Screen::Notes => self.notes_window(pass, info, world, &mut actions),
                 Screen::Room => self.rooms_window(pass, world, &mut actions),
                 Screen::Customize => self.customize_window(pass, info, world, &mut actions),
+                Screen::Options => self.options_window(pass, info, &mut actions),
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());
@@ -1243,6 +1261,11 @@ impl Hud {
         let label = strings.get("ui.settings.customize");
         if pass.button(WidgetId("settings.customize", 0), custom, &label, false, "") {
             actions.push(Action::Open(Screen::Customize));
+        }
+        let more = Rect::new(area.x + 112, area.bottom() - 38, 118, 16);
+        let label = strings.get("ui.settings.options");
+        if pass.button(WidgetId("settings.options", 0), more, &label, false, "") {
+            actions.push(Action::Open(Screen::Options));
         }
         let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
         let label = strings.get("ui.settings.quit");

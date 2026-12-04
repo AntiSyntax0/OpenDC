@@ -21,6 +21,7 @@ mod hud;
 mod library;
 mod locale;
 mod mods;
+mod options;
 mod palette;
 mod planmode;
 mod saves;
@@ -340,6 +341,10 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         heat: options.heat,
         scale_choice: options.ui_scale,
         turn_with: settings::TurnWith::default(),
+        graphics: Default::default(),
+        autosave: Default::default(),
+        fps: None,
+        screen_sizes: Vec::new(),
         room_names: settings::RoomNames::default(),
         room_tags: hud::room_tags_of(registry, real, &camera, options.size, scale),
         rack_names: None,

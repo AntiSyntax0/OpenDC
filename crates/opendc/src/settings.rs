@@ -74,6 +74,8 @@ pub struct Settings {
     pub day_night: bool,
     pub turn_with: TurnWith,
     pub room_names: RoomNames,
+    pub graphics: crate::options::Graphics,
+    pub autosave: crate::options::Autosave,
     /// Whether planned things show over the site when not planning.
     pub show_plans: bool,
     /// Whether the weather shows in the bottom bar.
@@ -103,6 +105,8 @@ impl Default for Settings {
             day_night: true,
             turn_with: TurnWith::default(),
             room_names: RoomNames::default(),
+            graphics: crate::options::Graphics::default(),
+            autosave: crate::options::Autosave::default(),
             show_plans: true,
             weather: true,
             rack_names: None,
@@ -274,6 +278,12 @@ impl Settings {
         {
             settings.saves_folder = Some(path.to_owned());
         }
+        if let Some(graphics) = table.get("graphics").and_then(toml::Value::as_table) {
+            settings.graphics = crate::options::Graphics::read(graphics);
+        }
+        if let Some(autosave) = table.get("autosave").and_then(toml::Value::as_table) {
+            settings.autosave = crate::options::Autosave::read(autosave);
+        }
         if let Some(sound) = table.get("sound").and_then(toml::Value::as_table) {
             settings.sound = SoundSettings::read(sound);
         }
@@ -336,6 +346,12 @@ impl Settings {
         }
         if let Some(path) = &self.saves_folder {
             table.insert("saves_folder".into(), path.as_str().into());
+        }
+        if self.graphics != crate::options::Graphics::default() {
+            table.insert("graphics".into(), self.graphics.write().into());
+        }
+        if self.autosave != crate::options::Autosave::default() {
+            table.insert("autosave".into(), self.autosave.write().into());
         }
         if self.sound != SoundSettings::default() {
             table.insert("sound".into(), self.sound.write().into());

@@ -302,6 +302,31 @@ pub fn list(folder: &Path) -> Vec<Slot> {
     slots
 }
 
+/// Which of the game's own saves, as (file, time written), are older than the
+/// newest `keep`. The one kept at exit is not among them.
+fn stale_autosaves(mut found: Vec<(String, u64)>, keep: usize) -> Vec<String> {
+    let prefix = format!("{AUTOSAVE} ");
+    found.retain(|(file, _)| file.starts_with(&prefix));
+    found.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    found.into_iter().skip(keep).map(|(file, _)| file).collect()
+}
+
+/// Throws away the game's own saves but the newest `keep`.
+pub fn prune_autosaves(folder: &Path, keep: usize) {
+    let found = list(folder)
+        .into_iter()
+        .map(|s| {
+            let written = s.written();
+            (s.file, written)
+        })
+        .collect();
+    for file in stale_autosaves(found, keep) {
+        if let Err(error) = delete(folder, &file) {
+            log::warn!("could not delete the old autosave {file}: {error}");
+        }
+    }
+}
+
 /// Seconds since 1970, by the computer's clock.
 pub fn now() -> u64 {
     SystemTime::now()
@@ -311,6 +336,19 @@ pub fn now() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_oldest_autosaves_are_stale() {
+        let found = vec![
+            ("Autosave 2027-01-01 10_00".to_owned(), 10),
+            ("Autosave 2027-01-01 11_00".to_owned(), 30),
+            ("Autosave 2027-01-01 12_00".to_owned(), 20),
+            ("Autosave".to_owned(), 1),
+            ("Mine".to_owned(), 2),
+        ];
+        let stale = super::stale_autosaves(found, 2);
+        assert_eq!(stale, ["Autosave 2027-01-01 10_00"]);
+    }
+
     use super::*;
 
     fn place_for_test(
