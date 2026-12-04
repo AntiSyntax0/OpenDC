@@ -245,6 +245,10 @@ impl Hud {
             ("ui.room.coolers", coolers.to_string()),
             ("ui.room.warmest", temperature(hottest)),
             ("ui.room.coolest", temperature(coolest)),
+            (
+                "ui.room.comfort",
+                world.game.style().comfort_of(world.registry, world.game.campus(), &room).to_string(),
+            ),
         ] {
             column.text(pass, &strings.with(key, &value), theme::TEXT);
         }
@@ -255,6 +259,8 @@ impl Hud {
         column.text(pass, &strings.get(climate), theme::TEXT_SOFT);
         if is_for_staff(&label.kind) {
             column.text(pass, &strings.get("ui.room.for_staff"), theme::TEXT_SOFT);
+            let bonus = world.game.style().rest_bonus(world.registry, world.game.campus());
+            column.text(pass, &strings.with("ui.room.rest_bonus", &bonus.to_string()), theme::TEXT_SOFT);
         }
     }
 }

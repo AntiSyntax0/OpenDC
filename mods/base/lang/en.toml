@@ -3406,3 +3406,5 @@
 "ui.keys.action.undo" = "Take back the last thing (also Ctrl+Z)"
 "ui.keys.action.redo" = "Do again what was taken back (also Ctrl+Y)"
 "ui.paint.label" = "Paint this cable:"
+"ui.room.comfort" = "Comfort: {}"
+"ui.room.rest_bonus" = "Staff rest {}% better, from all such rooms (at most 50)"

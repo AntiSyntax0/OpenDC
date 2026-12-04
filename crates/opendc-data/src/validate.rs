@@ -955,8 +955,8 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         check.money(&[s.price]);
         check.build_time(s.build_minutes);
         check.require(
-            s.store_units > 0 || s.seats > 0 || s.bench > 0 || s.amenity > 0,
-            "adds no store room, seats, bench or amenity",
+            s.store_units > 0 || s.seats > 0 || s.bench > 0 || s.amenity > 0 || s.comfort > 0,
+            "adds no store room, seats, bench, amenity or comfort",
         );
         check.require(
             s.amenity == 0 || (s.seats == 0 && s.bench == 0),

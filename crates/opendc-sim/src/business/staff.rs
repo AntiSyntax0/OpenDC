@@ -413,6 +413,7 @@ impl Business {
         date: Date,
         worked: &[Worked],
         minute: u32,
+        rest_bonus: u32,
     ) {
         let mut news: Vec<u32> = Vec::new();
         for e in &mut self.staff {
@@ -443,7 +444,11 @@ impl Business {
                         e.fatigue = (e.fatigue + 2).min(1000);
                     }
                 }
-                None => e.fatigue = e.fatigue.saturating_sub(1),
+                None => {
+                    // Comfort adds a rest now and then, spread evenly.
+                    let extra = u16::from(minute * rest_bonus % 100 < rest_bonus);
+                    e.fatigue = e.fatigue.saturating_sub(1 + extra);
+                }
             }
         }
         for number in news {

@@ -686,8 +686,9 @@ impl GameState {
         let (mut finished, worked) =
             self.plant
                 .step_tech(registry, &self.campus, (now, &hands), &mut self.street);
+        let rest_bonus = self.style.rest_bonus(registry, &self.campus);
         self.business
-            .after_minute(registry, self.date, &worked, minute);
+            .after_minute(registry, self.date, &worked, minute, rest_bonus);
         let power = self.level_of(Skill::Power);
         let mut failed = self.plant.step_switches(registry, &self.campus);
         failed.extend(self.plant.step_power(registry, &self.campus, power));

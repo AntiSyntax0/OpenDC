@@ -120,7 +120,46 @@ fn color_ok(color: Option<u8>) -> bool {
     color.is_none_or(|c| c < PALETTE_SIZE)
 }
 
+/// The kinds of room that staff use to rest in.
+pub const STAFF_ROOMS: [&str; 4] = ["lounge", "break_room", "restrooms", "office"];
+/// The most the comfort of the site can help staff rest, in percent.
+pub const MOST_REST_BONUS: u32 = 50;
+
 impl Style {
+    /// The points of comfort that a room's furnishings add up to.
+    pub fn comfort_of(&self, registry: &Registry, campus: &Campus, room: &[Tile]) -> u32 {
+        room.iter()
+            .filter_map(|&at| campus.shelf(at).filter(|s| s.todo == 0))
+            .filter_map(|shelf| registry.shelving.get(&shelf.kind))
+            .map(|entry| u32::from(entry.spec.comfort))
+            .sum()
+    }
+
+    /// How much better staff rest for what the site has in its lounges, break
+    /// rooms, restrooms and offices, in percent.
+    pub fn rest_bonus(&self, registry: &Registry, campus: &Campus) -> u32 {
+        let mut counted: std::collections::BTreeSet<Tile> = std::collections::BTreeSet::new();
+        let mut total = 0;
+        for (tile, shelf) in campus.shelves() {
+            let comforts = registry
+                .shelving
+                .get(&shelf.kind)
+                .is_some_and(|e| e.spec.comfort > 0);
+            if shelf.todo > 0 || !comforts || counted.contains(&tile) {
+                continue;
+            }
+            let room = crate::plant::room_of(registry, campus, tile);
+            counted.extend(room.iter().copied());
+            let staff = self
+                .room(&room)
+                .is_some_and(|l| STAFF_ROOMS.contains(&l.kind.as_str()));
+            if staff {
+                total += self.comfort_of(registry, campus, &room);
+            }
+        }
+        total.min(MOST_REST_BONUS)
+    }
+
     pub fn room(&self, room: &[Tile]) -> Option<&RoomLabel> {
         room.iter().find_map(|t| self.rooms.get(t))
     }

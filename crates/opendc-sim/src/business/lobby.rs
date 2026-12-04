@@ -60,7 +60,7 @@ impl Business {
             .shelves()
             .filter(|(_, shelf)| shelf.todo == 0)
             .filter_map(|(_, shelf)| registry.shelving.get(&shelf.kind))
-            .filter(|entry| entry.spec.amenity > 0)
+            .filter(|entry| entry.spec.amenity > 0 || entry.spec.comfort > 0)
             .map(|entry| entry.spec.monthly)
             .sum();
         Money::from_units(units)

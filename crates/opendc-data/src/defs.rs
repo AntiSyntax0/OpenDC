@@ -972,6 +972,10 @@ spec! {
         /// marked as the lobby.
         #[serde(default)]
         pub amenity: u8,
+        /// Points it adds to the comfort of a room. In a room used by staff,
+        /// comfort helps them rest.
+        #[serde(default)]
+        pub comfort: u8,
         pub build_minutes: u16,
         /// The start of two sprite names, which end in `_x` and `_y` for the
         /// way the shelves run as seen.

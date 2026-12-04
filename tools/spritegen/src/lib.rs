@@ -2,6 +2,7 @@
 //! `mods/base`, so players and modders see ordinary PNG files.
 
 mod cooling;
+mod decor;
 mod crew;
 mod equipment;
 mod font;
@@ -127,6 +128,21 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
             format!("lounge_sofa_{axis_name}"),
             office::lounge_sofa(axis),
         ));
+        for (name, draw) in [
+            ("office_desk", decor::office_desk as fn(Axis) -> _),
+            ("table", decor::table),
+            ("vending_machine", decor::vending_machine),
+            ("coffee_machine", decor::coffee_machine),
+            ("water_cooler", decor::water_cooler),
+            ("locker", decor::locker),
+            ("toilet", decor::toilet),
+            ("sink", decor::sink),
+            ("rug", decor::rug),
+            ("tv", decor::tv),
+            ("poster", decor::poster),
+        ] {
+            list.push((format!("{name}_{axis_name}"), draw(axis)));
+        }
     }
     for unit in equipment::UNITS {
         for &height in unit.heights() {

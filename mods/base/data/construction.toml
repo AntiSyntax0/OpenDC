@@ -265,3 +265,117 @@ build_minutes = 30
 amenity = 20
 monthly = 15
 sprite = "base:sprite/lounge_sofa"
+
+# Furnishings for lounges, break rooms, restrooms and offices. They cost a
+# little each month, and add comfort to their room. In a room that is marked as
+# a lounge, break room, restrooms or office, comfort helps staff rest.
+
+[[shelving]]
+id = "office_desk"
+name = "Office desk"
+description = "A desk with a screen and a chair, for the office."
+price = 350
+build_minutes = 20
+comfort = 4
+monthly = 10
+sprite = "base:sprite/office_desk"
+
+[[shelving]]
+id = "table"
+name = "Table"
+description = "A table with chairs' worth of space around it. A place to sit and eat."
+price = 180
+build_minutes = 12
+comfort = 2
+monthly = 4
+sprite = "base:sprite/table"
+
+[[shelving]]
+id = "vending_machine"
+name = "Vending machine"
+description = "Snacks and cold drinks for the staff."
+price = 1400
+build_minutes = 30
+comfort = 6
+monthly = 25
+sprite = "base:sprite/vending_machine"
+
+[[shelving]]
+id = "coffee_machine"
+name = "Coffee machine"
+description = "A counter with a proper coffee machine. People rest better with it."
+price = 600
+build_minutes = 20
+comfort = 6
+monthly = 12
+sprite = "base:sprite/coffee_machine"
+
+[[shelving]]
+id = "water_cooler"
+name = "Water cooler"
+description = "Cold water and a place to stop and talk."
+price = 260
+build_minutes = 10
+comfort = 3
+monthly = 5
+sprite = "base:sprite/water_cooler"
+
+[[shelving]]
+id = "locker"
+name = "Lockers"
+description = "A locker for each person's things."
+price = 380
+build_minutes = 15
+comfort = 2
+monthly = 3
+sprite = "base:sprite/locker"
+
+[[shelving]]
+id = "toilet"
+name = "Toilet"
+description = "A toilet. Every restroom needs one."
+price = 320
+build_minutes = 25
+comfort = 3
+monthly = 6
+sprite = "base:sprite/toilet"
+
+[[shelving]]
+id = "sink"
+name = "Hand basin"
+description = "A basin with a tap."
+price = 220
+build_minutes = 15
+comfort = 2
+monthly = 4
+sprite = "base:sprite/sink"
+
+[[shelving]]
+id = "rug"
+name = "Rug"
+description = "A rug that makes a room feel lived in."
+price = 90
+build_minutes = 6
+comfort = 2
+monthly = 1
+sprite = "base:sprite/rug"
+
+[[shelving]]
+id = "tv"
+name = "Television"
+description = "A screen on a cabinet, for the break room."
+price = 700
+build_minutes = 15
+comfort = 5
+monthly = 10
+sprite = "base:sprite/tv"
+
+[[shelving]]
+id = "poster"
+name = "Poster"
+description = "A framed picture for a bare wall."
+price = 60
+build_minutes = 6
+comfort = 1
+monthly = 0
+sprite = "base:sprite/poster"
