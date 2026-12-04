@@ -172,6 +172,8 @@ struct Deck {
 struct Effect {
     samples: Arc<Vec<f32>>,
     at: usize,
+    /// How loud this kind of effect is, from the mixer.
+    gain: f32,
 }
 
 pub struct Mixer {
@@ -193,6 +195,8 @@ pub struct Mixer {
     rng: Rng,
     music: f32,
     effects: f32,
+    /// How loud each kind of effect is, from 0 to 1, by `Category`.
+    mix: [f32; 5],
     banks: Vec<Arc<Vec<f32>>>,
     sounding: Vec<Effect>,
     /// When each effect was last begun, in samples.
@@ -230,6 +234,7 @@ impl Mixer {
             rng: Rng::new(seed),
             music: 0.0,
             effects: 0.0,
+            mix: [1.0; 5],
             banks,
             sounding: Vec::with_capacity(MOST_EFFECTS),
             began: vec![None; Sfx::ALL.len()],
@@ -246,6 +251,12 @@ impl Mixer {
     pub fn set_volumes(&mut self, music: u8, effects: u8) {
         self.music = gain(music);
         self.effects = gain(effects);
+    }
+
+    /// How loud each kind of effect is, as a percent, in the order of
+    /// `Category`.
+    pub fn set_mix(&mut self, percent: [u8; 5]) {
+        self.mix = percent.map(|p| f32::from(p.min(100)) / 100.0);
     }
 
     /// What is left out, and whether tracks come in a shuffled order. A track
@@ -399,6 +410,7 @@ impl Mixer {
         self.sounding.push(Effect {
             samples: self.banks[index].clone(),
             at: 0,
+            gain: self.mix[effect.category() as usize],
         });
     }
 
@@ -467,13 +479,13 @@ impl Mixer {
             // A turned down track still goes on, so that it is where it
             // should be when turned up.
             let music = self.music_sample();
-            let mut extra = self.ambience.sample();
+            let mut extra = self.ambience.sample() * self.mix[4];
             self.sounding.retain_mut(|effect| {
                 let Some(&sample) = effect.samples.get(effect.at) else {
                     return false;
                 };
                 effect.at += 1;
-                extra += sample * 0.6;
+                extra += sample * 0.6 * effect.gain;
                 true
             });
             let side = |i: usize| soften(music[i] * self.music + extra * self.effects);

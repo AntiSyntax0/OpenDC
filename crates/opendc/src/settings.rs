@@ -148,6 +148,8 @@ pub struct SoundSettings {
     pub tracks_off: BTreeSet<String>,
     /// Kinds of effects that are left out, by name.
     pub effects_off: BTreeSet<String>,
+    /// How loud each kind of effect is, as a percent, where not full.
+    pub mix: std::collections::BTreeMap<String, u8>,
 }
 
 impl Default for SoundSettings {
@@ -164,6 +166,7 @@ impl Default for SoundSettings {
             moods_off: BTreeSet::new(),
             tracks_off: BTreeSet::new(),
             effects_off: BTreeSet::new(),
+            mix: Default::default(),
         }
     }
 }
@@ -194,6 +197,15 @@ impl SoundSettings {
         sound.moods_off = list("moods_off");
         sound.tracks_off = list("tracks_off");
         sound.effects_off = list("effects_off");
+        if let Some(mix) = table.get("mix").and_then(toml::Value::as_table) {
+            for (name, value) in mix {
+                if let Some(v) = value.as_integer().and_then(|v| u8::try_from(v).ok())
+                    && v < 100
+                {
+                    sound.mix.insert(name.clone(), v);
+                }
+            }
+        }
         sound
     }
 
@@ -206,6 +218,10 @@ impl SoundSettings {
         table.insert("effects_on".into(), self.effects_on.into());
         table.insert("shuffle".into(), self.shuffle.into());
         table.insert("mute_unfocused".into(), self.mute_unfocused.into());
+        if !self.mix.is_empty() {
+            let mix = self.mix.iter().map(|(k, v)| (k.clone(), i64::from(*v).into()));
+            table.insert("mix".into(), toml::Value::Table(mix.collect()));
+        }
         for (key, set) in [
             ("moods_off", &self.moods_off),
             ("tracks_off", &self.tracks_off),
@@ -478,6 +494,7 @@ mod tests {
                 moods_off: ["funk".to_owned()].into(),
                 tracks_off: ["Load Test".to_owned()].into(),
                 effects_off: ["alerts".to_owned()].into(),
+                mix: [("world".to_owned(), 50)].into(),
             },
             mods: Choice {
                 on: ["painted-walls".to_owned()].into(),

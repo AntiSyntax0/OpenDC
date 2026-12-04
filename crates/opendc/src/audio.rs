@@ -351,12 +351,14 @@ impl Desk {
             .map(|(category, _)| category)
             .collect();
         let (music, effects) = settings.volumes();
+        let mix = CATEGORIES.map(|(_, name)| settings.mix.get(name).copied().unwrap_or(100));
         let off = settings.tracks_off.clone();
         let moods = settings.moods_off.iter().filter_map(|m| Mood::named(m));
         let moods = moods.collect();
         if let Some(output) = &self.output {
             output.with(|mixer| {
                 mixer.set_volumes(music, effects);
+                mixer.set_mix(mix);
                 mixer.choose(off, moods, settings.shuffle);
             });
         }

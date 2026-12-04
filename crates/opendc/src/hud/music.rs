@@ -355,8 +355,29 @@ impl Hud {
             let text = strings.get(&format!("ui.music.category.{name}"));
             let tip = strings.get(&format!("ui.music.category.{name}.help"));
             let id = WidgetId("music.category", i as u32);
-            if pass.button(id, rect, &text, on, &tip) {
+            let name_rect = Rect::new(rect.x, rect.y, rect.w - 38, rect.h);
+            if pass.button(id, name_rect, &text, on, &tip) {
                 change(info, actions, |s| flip(&mut s.effects_off, name));
+            }
+            // How loud, in steps: full, three quarters, a half, a quarter.
+            let loud = settings.mix.get(name).copied().unwrap_or(100);
+            let pct = Rect::new(rect.right() - 36, rect.y, 36, rect.h);
+            let id = WidgetId("music.mix", i as u32);
+            let tip = strings.get("ui.music.mix.help");
+            if pass.button(id, pct, &format!("{loud}%"), false, &tip) {
+                let next = match loud {
+                    76..=100 => 75,
+                    51..=75 => 50,
+                    26..=50 => 25,
+                    _ => 100,
+                };
+                change(info, actions, |s| {
+                    if next == 100 {
+                        s.mix.remove(name);
+                    } else {
+                        s.mix.insert(name.to_owned(), next);
+                    }
+                });
             }
         }
         if !info.jukebox.available {

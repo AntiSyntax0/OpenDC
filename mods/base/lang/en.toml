@@ -3387,3 +3387,6 @@
 "ui.options.vision.blue_yellow" = "Blue-yellow"
 "ui.options.vision.high_contrast" = "Contrast"
 "ui.options.vision_note" = "Red-green and Blue-yellow move colors that look alike for color-blind players apart, in the whole picture, lights included. Contrast makes light and dark stand further apart. The size of text is the Interface size in Settings."
+
+# --- M7 mixer ---
+"ui.music.mix.help" = "How loud this kind of sound is. Click to step through full, three quarters, half and a quarter."
