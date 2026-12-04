@@ -2421,3 +2421,34 @@ Owner's answers, before any building (marked where a choice is Claude's):
 - **Parts on sale:** parts go on sale for a few days with a news item. Stock
   up cheap, but stored parts take space.
 - **Still to do:** the balance pass, after the above is in.
+
+## M6: staff and operations (0.7.0)
+
+Asked and answered on 2026-12-04. Built in stages: crews, shifts, skills,
+spares and maintenance, then interface and docs.
+
+- **Technicians:** every hired technician is a walking worker of their own, and
+  several work at once from the shared job queue. Today's single worker and the
+  speed percentage from hires are replaced by this.
+- **Shifts:** each person has a shift (day, evening or night). Work outside a
+  person's shift waits unless overtime is paid or someone is on call.
+- **Skills:** each person has their own skills that grow by doing jobs, and
+  courses can be paid for. Hard jobs need a minimum skill.
+- **Maintenance and spares:** scheduled maintenance plans, spares with minimum
+  levels that reorder themselves, and shipping options. These are tools from
+  the **Engineer level and up**; the Technician level keeps automating them as
+  it does now.
+- **Hiring:** a **recruiter** is a staff role. Candidates come through the
+  recruiter, and without one the pool of candidates is small.
+- **Ticket routing:** automatic by skill and priority. Idle staff on shift with
+  enough skill take the highest-priority ticket, and a kind of ticket can be
+  pinned to a person or team.
+- **Shipping:** standard and rush. Each supplier has a lead time in days with
+  some variation from the security dice, rush costs a fee and cuts the time, and
+  logistics staff still shave time off as now.
+- **Morale:** long overtime builds fatigue (slower work, more mistakes), and
+  unhappy or unpaid staff can quit, taking their skills with them.
+
+Still to settle with the owner as stages begin (Claude's proposals, not yet
+confirmed): skill names and levels, wage scale by skill, overtime rate, the
+size of the candidate pool, course prices, and rush fees.
