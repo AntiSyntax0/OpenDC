@@ -17,6 +17,11 @@ const FIRST_SATISFACTION: u16 = 750;
 /// How long the copy of a client's data takes to take over from a server that
 /// has stopped, in minutes.
 pub const FAILOVER_MINUTES: u16 = 10;
+/// Of clients signing at a company with several sites, how many ask for a
+/// redundancy contract, in percent.
+const REDUNDANT_PERCENT: u32 = 15;
+/// What a redundancy contract pays more, in percent.
+pub const REDUNDANT_PREMIUM: u64 = 35;
 
 /// Days a month of a term counts as.
 pub(super) const DAYS_PER_MONTH: u32 = 30;
@@ -164,6 +169,14 @@ pub struct Client {
     /// Whether that ends once this day has been judged.
     #[serde(default)]
     pub(super) excuse_over: bool,
+    /// Where on the map the client is, which decides how long their messages
+    /// take to reach the site.
+    #[serde(default)]
+    pub home: Option<Id>,
+    /// A client on a redundancy contract: they pay more, and are only kept
+    /// content if another site of the company can take over.
+    #[serde(default)]
+    pub redundant: bool,
 }
 
 impl Client {
@@ -460,6 +473,9 @@ impl Business {
             vlan: None,
             excused: 0,
             excuse_over: false,
+            home: crate::geo::roll_home(ground.registry, ground.place.as_ref(), ground.rng),
+            // Only a company with a second site is asked.
+            redundant: ground.sites > 1 && ground.rng.below(100) < REDUNDANT_PERCENT,
         };
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
         let approval = client.terms.approval
@@ -587,6 +603,7 @@ impl Business {
     ) {
         let step = super::SAMPLE_MINUTES as u16;
         let mut ready = Vec::new();
+        let (mut active, mut active_up) = (0u32, 0u32);
         let broken = self.out_of_service();
         let reach = self.reach(ground.plant, ground.registry, network);
         for client in self.clients.values_mut() {
@@ -619,6 +636,8 @@ impl Business {
                     }
                 }
                 ClientState::Active => {
+                    active += 1;
+                    active_up += u32::from(up);
                     self.usage.service_minutes += u64::from(step);
                     // With a live copy, a stopped server is covered by the
                     // copy's after a short gap.
@@ -633,7 +652,9 @@ impl Business {
                     } else {
                         client.gap_minutes.saturating_add(step)
                     };
-                    let covered = copy && client.gap_minutes > FAILOVER_MINUTES;
+                    // Another site, over a link, takes a redundant client over.
+                    let abroad = client.redundant && ground.partner_up;
+                    let covered = (copy || abroad) && client.gap_minutes > FAILOVER_MINUTES;
                     let up = up || covered;
                     // A machine slowed by heat gives half the service.
                     let slowed = client.host.is_some_and(|host| {
@@ -660,6 +681,8 @@ impl Business {
                 _ => {}
             }
         }
+        // The site serves if anyone it hosts is being served, or no one is.
+        self.serving = active == 0 || active_up > 0;
         for number in ready {
             self.start_service(ground, number);
         }
@@ -748,6 +771,22 @@ impl Business {
                     let slow =
                         i64::from(client.slow_hours) * i64::from(segment.speed_percent) * 4 / 100;
                     client.upset(outage + slow);
+                    // The further away they are, the slower everything feels.
+                    if let (Some(home), Some(here)) = (&client.home, &ground.place)
+                        && let Some(km) = crate::geo::between(ground.registry, home, here)
+                    {
+                        let ms = i64::from(crate::geo::latency_ms(km));
+                        if ms > 90 {
+                            client.upset(((ms - 90) / 40).min(6));
+                        } else if ms <= 30 && client.down_minutes == 0 {
+                            client.please(1);
+                        }
+                    }
+                    // A redundancy contract is judged on whether anything
+                    // stood behind the site on a bad day.
+                    if client.redundant && client.down_minutes > 0 {
+                        client.upset(outage);
+                    }
                     let strikes = strikes(market, ground.registry, client);
                     if client.down_minutes == 0 && client.slow_hours == 0 {
                         // Good days settle them where the price leaves them.

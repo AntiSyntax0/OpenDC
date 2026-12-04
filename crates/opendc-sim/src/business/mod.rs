@@ -451,6 +451,13 @@ pub struct Business {
     room: i64,
     #[serde(default)]
     lost_today: i64,
+    /// Whether the site is serving anyone, or has no one to serve.
+    #[serde(default = "yes")]
+    pub(crate) serving: bool,
+}
+
+const fn yes() -> bool {
+    true
 }
 
 /// The rest of the game, as the business sees and changes it.
@@ -463,6 +470,15 @@ pub(crate) struct Ground<'a> {
     pub rng: &'a mut Rng,
     pub date: Date,
     pub now: u64,
+    /// The city the site is in.
+    pub place: Option<Id>,
+    /// How many sites the company has.
+    pub sites: usize,
+    /// Whether another site, linked to this one and far enough away, is
+    /// serving.
+    pub partner_up: bool,
+    /// What staff are paid here, in percent of the usual.
+    pub wage_percent: u16,
 }
 
 impl Business {
@@ -528,6 +544,7 @@ impl Business {
             levels: Levels::default(),
             market_percent: 100,
             all_unlocked: false,
+            serving: true,
         }
     }
 }

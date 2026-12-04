@@ -41,6 +41,27 @@ pub enum Command {
     SwitchSite {
         site: u32,
     },
+    /// Puts in a line between two sites, for replication and failover.
+    LinkSites {
+        a: u32,
+        b: u32,
+    },
+    UnlinkSites {
+        a: u32,
+        b: u32,
+    },
+    /// Sends a member of staff to another site.
+    TransferStaff {
+        employee: u32,
+        to: u32,
+    },
+    /// Ships spare parts from the store to another site's.
+    ShipSpares {
+        part: Id,
+        length_m: u16,
+        count: u32,
+        to: u32,
+    },
     /// Insures the site on view by a policy, or by none.
     SetInsurance {
         policy: Option<Id>,
@@ -1100,6 +1121,23 @@ impl GameState {
             }
             Command::BuySite { place, name } => self.buy_site(registry, place, name)?,
             &Command::SwitchSite { site } => self.switch_site(site)?,
+            &Command::LinkSites { a, b } => self.link_sites(registry, a, b)?,
+            &Command::UnlinkSites { a, b } => self.unlink_sites(a, b)?,
+            &Command::TransferStaff { employee, to } => {
+                self.transfer_staff(registry, employee, to)?
+            }
+            Command::ShipSpares {
+                part,
+                length_m,
+                count,
+                to,
+            } => {
+                let stock = crate::plant::Stock {
+                    part: part.clone(),
+                    length_m: *length_m,
+                };
+                self.ship_spares(registry, &stock, *count, *to)?
+            }
             Command::SetInsurance { policy } => self.set_policy(registry, policy.as_ref())?,
             Command::BuildSafeguard { safeguard } => self.build_safeguard(registry, safeguard)?,
             Command::RemoveSafeguard { safeguard } => self.remove_safeguard(safeguard)?,
@@ -1364,6 +1402,32 @@ impl GameState {
                 },
             };
         }
+        match command {
+            &Command::TransferStaff { to, .. } => {
+                return self.quote_trip(self.move_price(registry, to).map(|(c, _)| c), command, registry);
+            }
+            &Command::ShipSpares { to, count, .. } => {
+                return self.quote_trip(
+                    self.ship_price(registry, to)
+                        .map(|(c, _)| Money::from_cents(c.cents() * i64::from(count))),
+                    command,
+                    registry,
+                );
+            }
+            _ => {}
+        }
+        if let &Command::LinkSites { a, b } = command {
+            return match self.link_price(registry, a, b) {
+                Ok((cost, _)) => Quote {
+                    cost,
+                    error: (!self.can_afford(cost)).then_some(CommandError::NotEnoughCash),
+                },
+                Err(error) => Quote {
+                    cost: Money::ZERO,
+                    error: Some(error),
+                },
+            };
+        }
         if let Command::BuildSafeguard { safeguard } = command {
             return match self.check_safeguard(registry, safeguard) {
                 Ok(cost) => Quote {
@@ -1381,6 +1445,7 @@ impl GameState {
             Command::Style(_)
                 | Command::SwitchSite { .. }
                 | Command::SetInsurance { .. }
+                | Command::UnlinkSites { .. }
                 | Command::RemoveSafeguard { .. }
                 | Command::RenameCompany { .. }
                 | Command::TakeLoan { .. }
@@ -1396,6 +1461,26 @@ impl GameState {
             Ok(work) => Quote {
                 cost: work.cost,
                 error: (!self.can_afford(work.cost)).then_some(CommandError::NotEnoughCash),
+            },
+            Err(error) => Quote {
+                cost: Money::ZERO,
+                error: Some(error),
+            },
+        }
+    }
+
+    /// A quote for a command that moves things between sites: the price is
+    /// known, and what else might refuse it is found by trying it.
+    fn quote_trip(
+        &self,
+        price: Result<Money, CommandError>,
+        command: &Command,
+        registry: &Registry,
+    ) -> Quote {
+        match price {
+            Ok(cost) => Quote {
+                cost,
+                error: self.clone().apply(registry, command).err(),
             },
             Err(error) => Quote {
                 cost: Money::ZERO,
@@ -1534,6 +1619,10 @@ impl GameState {
             | Command::BuySite { .. }
             | Command::SwitchSite { .. }
             | Command::SetInsurance { .. }
+            | Command::TransferStaff { .. }
+            | Command::ShipSpares { .. }
+            | Command::LinkSites { .. }
+            | Command::UnlinkSites { .. }
             | Command::BuildSafeguard { .. }
             | Command::RemoveSafeguard { .. }
             | Command::TakeLoan { .. }

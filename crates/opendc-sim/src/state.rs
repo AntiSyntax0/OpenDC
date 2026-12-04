@@ -265,6 +265,10 @@ impl GameState {
                     since: start.date,
                 }],
                 stored: BTreeMap::new(),
+                current: 0,
+                links: Vec::new(),
+                serving: BTreeMap::new(),
+                transit: Vec::new(),
             },
             difficulty: terms.difficulty,
             script_state: BTreeMap::new(),
@@ -701,6 +705,17 @@ impl GameState {
         }
         self.step_minute(registry);
         self.for_each_stored(|game| game.step_minute(registry));
+        self.deliver_transit();
+        // Which sites are serving, for the next minute's failover.
+        let here = self.sites.current;
+        self.sites.serving.insert(here, self.business.serving);
+        let stored: Vec<(u32, bool)> = self
+            .sites
+            .stored
+            .iter()
+            .map(|(&id, world)| (id, world.business.serving))
+            .collect();
+        self.sites.serving.extend(stored);
     }
 
     /// Runs something for each site that is not on view, as if it were.
@@ -708,8 +723,11 @@ impl GameState {
         let ids: Vec<u32> = self.sites.stored.keys().copied().collect();
         for id in ids {
             if let Some(mut world) = self.sites.stored.remove(&id) {
+                let on_view = self.sites.current;
                 self.swap_world(&mut world);
+                self.sites.current = id;
                 each(self);
+                self.sites.current = on_view;
                 self.swap_world(&mut world);
                 self.sites.stored.insert(id, world);
             }
@@ -866,6 +884,12 @@ impl GameState {
         &'a mut self,
         registry: &'a Registry,
     ) -> (&'a mut Business, Ground<'a>) {
+        let place = self.plant.place().cloned();
+        let partner_up = self.partner_up(registry);
+        let wage_percent = place
+            .as_ref()
+            .and_then(|p| registry.place.get(p))
+            .map_or(100, |p| p.spec.wage_percent);
         let ground = Ground {
             registry,
             plant: &mut self.plant,
@@ -875,6 +899,10 @@ impl GameState {
             rng: &mut self.rng,
             date: self.date,
             now: self.tick,
+            place,
+            sites: self.sites.count(),
+            partner_up,
+            wage_percent,
         };
         (&mut self.business, ground)
     }
@@ -918,6 +946,7 @@ impl GameState {
         company.cash = company.cash.minus(due);
         self.business.record_upkeep(due);
         self.charge_disaster_fees(registry);
+        self.charge_links();
         let drawn = self.plant.take_water_drawn();
         let price = water_price(registry, &self.campus);
         let owed = u128::from(drawn) * u128::from(price) + u128::from(self.company.water_remainder);
@@ -937,6 +966,7 @@ impl GameState {
         self.business.record_licences(due);
         let (business, mut ground) = self.ground(registry);
         business.end_day(&mut ground);
+        self.charge_tax(registry);
         let ledger = self.business.close_day();
 
         if self.history.len() == HISTORY_DAYS {

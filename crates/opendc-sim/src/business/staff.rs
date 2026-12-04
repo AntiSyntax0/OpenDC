@@ -532,6 +532,14 @@ impl Business {
         Ok(())
     }
 
+    /// Takes on someone who has come from another site, as they were.
+    pub(crate) fn admit(&mut self, mut employee: Employee) {
+        employee.number = self.next_number();
+        employee.course = None;
+        employee.unpaid_days = 0;
+        self.staff.push(employee);
+    }
+
     pub(crate) fn dismiss(&mut self, ground: &mut Ground<'_>, number: u32) -> Result<(), E> {
         let at = self.staff.iter().position(|e| e.number == number);
         self.staff.remove(at.ok_or(E::NothingToDo)?);

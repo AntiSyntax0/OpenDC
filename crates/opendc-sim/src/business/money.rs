@@ -58,6 +58,9 @@ pub struct Ledger {
     /// Servicing and repairs of the power gear, and service contracts.
     #[serde(default)]
     pub upkeep: Money,
+    /// Tax on the site's profit.
+    #[serde(default)]
+    pub tax: Money,
     /// Water from the water line.
     #[serde(default)]
     pub water: Money,
@@ -103,9 +106,15 @@ impl Ledger {
             self.upkeep,
             self.lab,
             self.ads,
+            self.tax,
         ]
         .into_iter()
         .fold(Money::ZERO, Money::plus)
+    }
+
+    /// What the day made before tax.
+    pub fn profit(&self) -> Money {
+        self.income().minus(self.costs().minus(self.tax))
     }
 
     pub fn net(&self) -> Money {
@@ -133,6 +142,7 @@ impl Ledger {
         sum(&mut self.water, other.water);
         sum(&mut self.resale, other.resale);
         sum(&mut self.upkeep, other.upkeep);
+        sum(&mut self.tax, other.tax);
         sum(&mut self.lab, other.lab);
         sum(&mut self.ads, other.ads);
         sum(&mut self.late_fees, other.late_fees);
@@ -231,7 +241,12 @@ impl Business {
             }
             // Nobody pays for the time their service was down.
             let up = u128::from(24 * 60 - client.down_minutes.min(24 * 60));
-            let amount = client.price_today().cents().max(0) as u128 * 12 * up;
+            let premium = if client.redundant {
+                100 + u128::from(super::clients::REDUNDANT_PREMIUM)
+            } else {
+                100
+            };
+            let amount = client.price_today().cents().max(0) as u128 * 12 * up * premium / 100;
             let mut owed = u64::from(client.pay_remainder);
             let fee = settle(&mut owed, amount, DAYS_PER_YEAR * 24 * 60);
             match &mut client.arrears {
@@ -280,7 +295,8 @@ impl Business {
             .auto_suspend
             .map_or(0, |_| monthly(super::AUTO_SUSPEND_MONTHLY.cents()));
         let tools = settle(&mut self.books.owed[3], tools + suspending, DAYS_PER_YEAR);
-        let wages = monthly(self.monthly_wages(registry).cents());
+        let wages = monthly(self.monthly_wages(registry).cents()) * u128::from(ground.wage_percent)
+            / 100;
         let wages = settle(&mut self.books.owed[4], wages, DAYS_PER_YEAR);
         let today = &mut self.books.today;
         today.power = today.power.plus(power);
@@ -309,6 +325,15 @@ impl Business {
 
     pub(crate) fn record_licences(&mut self, cost: Money) {
         self.books.today.licences = self.books.today.licences.plus(cost);
+    }
+
+    pub(crate) fn record_tax(&mut self, cost: Money) {
+        self.books.today.tax = self.books.today.tax.plus(cost);
+    }
+
+    /// Notes what links to other sites cost, among the utilities.
+    pub(crate) fn record_links(&mut self, cost: Money) {
+        self.books.today.utilities = self.books.today.utilities.plus(cost);
     }
 
     pub(crate) fn record_upkeep(&mut self, cost: Money) {

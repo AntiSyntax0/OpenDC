@@ -9,13 +9,13 @@ use std::collections::{BTreeMap, VecDeque};
 use opendc_data::{Date, Id};
 use serde::{Deserialize, Serialize};
 
-use crate::business::Business;
+use crate::business::{Business, Employee};
 use crate::campus::{Campus, Street};
 use crate::disaster::Disasters;
 use crate::grid::Grid;
 use crate::moves::Moves;
 use crate::planning::Planning;
-use crate::plant::Plant;
+use crate::plant::{Plant, Stock};
 use crate::server::Shop;
 use crate::state::DaySummary;
 use crate::style::Style;
@@ -39,6 +39,7 @@ pub(crate) struct World {
     pub planning: Planning,
     pub moves: Moves,
     pub style: Style,
+    #[serde(default)]
     pub disasters: Disasters,
 }
 
@@ -63,6 +64,45 @@ pub struct Sites {
     pub(crate) list: Vec<SiteInfo>,
     /// The sites not on view.
     pub(crate) stored: BTreeMap<u32, World>,
+    /// The site whose world is in the game's own fields just now: the one on
+    /// view, except while another is being run.
+    #[serde(default)]
+    pub(crate) current: u32,
+    /// Links between sites, by the numbers of the two, lower first.
+    #[serde(default)]
+    pub(crate) links: Vec<Link>,
+    /// Whether each site was serving its clients at the last look.
+    #[serde(default)]
+    pub(crate) serving: BTreeMap<u32, bool>,
+    /// People and parts on the way from one site to another.
+    #[serde(default)]
+    pub(crate) transit: Vec<Transit>,
+}
+
+/// What is on its way between two sites.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cargo {
+    /// Someone moving to work at the other site.
+    Staff(Box<Employee>),
+    /// Spare parts.
+    Spares { stock: Stock, count: u32 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Transit {
+    pub from: u32,
+    pub to: u32,
+    pub arrives: u64,
+    pub cargo: Cargo,
+}
+
+/// A line between two sites that carries replication and failover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Link {
+    pub a: u32,
+    pub b: u32,
+    /// What it costs a month, kept the day it was put in.
+    pub monthly: Money,
 }
 
 impl Sites {
@@ -76,6 +116,19 @@ impl Sites {
 
     pub fn count(&self) -> usize {
         self.list.len().max(1)
+    }
+
+    pub fn transit(&self) -> &[Transit] {
+        &self.transit
+    }
+
+    pub fn links(&self) -> &[Link] {
+        &self.links
+    }
+
+    /// Whether a site was serving its clients, or had none to serve.
+    pub fn serving(&self, id: u32) -> bool {
+        self.serving.get(&id).copied().unwrap_or(true)
     }
 
     pub fn info(&self, id: u32) -> Option<&SiteInfo> {
@@ -224,6 +277,10 @@ impl GameState {
                 since,
             }],
             stored: BTreeMap::new(),
+            current: 0,
+            links: Vec::new(),
+            serving: BTreeMap::new(),
+            transit: Vec::new(),
         };
         self.give_old_save_disasters();
     }
@@ -238,7 +295,239 @@ impl GameState {
         let was = self.sites.active;
         self.sites.stored.insert(was, world);
         self.sites.active = site;
+        self.sites.current = site;
         Ok(())
+    }
+
+    /// Whether a site linked to this one, and far enough from it that one
+    /// disaster would not take both, is serving.
+    pub(crate) fn partner_up(&self, registry: &Registry) -> bool {
+        let here = self.sites.current;
+        let Some(mine) = self.site_place(here).and_then(|p| registry.place.get(p)) else {
+            return false;
+        };
+        self.sites.links.iter().any(|link| {
+            let other = if link.a == here {
+                link.b
+            } else if link.b == here {
+                link.a
+            } else {
+                return false;
+            };
+            self.sites.serving(other)
+                && self
+                    .site_place(other)
+                    .and_then(|p| registry.place.get(p))
+                    .is_some_and(|theirs| {
+                        crate::geo::distance_km(&mine.spec, &theirs.spec) >= crate::geo::APART_KM
+                    })
+        })
+    }
+
+    /// What linking two sites costs to put in, and a month.
+    pub fn link_price(
+        &self,
+        registry: &Registry,
+        a: u32,
+        b: u32,
+    ) -> Result<(Money, Money), E> {
+        if a == b {
+            return Err(E::NothingToDo);
+        }
+        let spot = |site| {
+            self.site_place(site)
+                .and_then(|p| registry.place.get(p))
+                .map(|p| &p.spec)
+                .ok_or(E::UnknownSite)
+        };
+        let (install, monthly) = crate::geo::link_prices(spot(a)?, spot(b)?);
+        Ok((Money::from_units(install), Money::from_units(monthly)))
+    }
+
+    pub(crate) fn link_sites(&mut self, registry: &Registry, a: u32, b: u32) -> Result<(), E> {
+        let (a, b) = (a.min(b), a.max(b));
+        let (install, monthly) = self.link_price(registry, a, b)?;
+        if self.sites.links.iter().any(|l| l.a == a && l.b == b) {
+            return Err(E::NothingToDo);
+        }
+        if !self.can_afford(install) {
+            return Err(E::NotEnoughCash);
+        }
+        self.company.cash = self.company.cash.minus(install);
+        self.sites.links.push(Link { a, b, monthly });
+        Ok(())
+    }
+
+    pub(crate) fn unlink_sites(&mut self, a: u32, b: u32) -> Result<(), E> {
+        let (a, b) = (a.min(b), a.max(b));
+        let before = self.sites.links.len();
+        self.sites.links.retain(|l| !(l.a == a && l.b == b));
+        if self.sites.links.len() == before {
+            return Err(E::NothingToDo);
+        }
+        Ok(())
+    }
+
+    /// How far apart two sites are.
+    fn site_km(&self, registry: &Registry, a: u32, b: u32) -> Result<u32, E> {
+        let spot = |site| {
+            self.site_place(site)
+                .and_then(|p| registry.place.get(p))
+                .map(|p| &p.spec)
+                .ok_or(E::UnknownSite)
+        };
+        Ok(crate::geo::distance_km(spot(a)?, spot(b)?))
+    }
+
+    /// What sending someone to another site costs, and the minutes it takes.
+    pub fn move_price(&self, registry: &Registry, to: u32) -> Result<(Money, u64), E> {
+        let km = self.site_km(registry, self.sites.current, to)?;
+        let cost = Money::from_units(500 + i64::from(km) / 4);
+        Ok((cost, 120 + u64::from(km) * 60 / 800))
+    }
+
+    /// What shipping a part costs each, and the minutes it takes.
+    pub fn ship_price(&self, registry: &Registry, to: u32) -> Result<(Money, u64), E> {
+        let km = self.site_km(registry, self.sites.current, to)?;
+        let cost = Money::from_units(40 + i64::from(km) / 40);
+        Ok((cost, 24 * 60 + u64::from(km) * 60 / 40 / 24))
+    }
+
+    /// Sends a member of staff to work at another site. They are on the way
+    /// until they arrive.
+    pub(crate) fn transfer_staff(
+        &mut self,
+        registry: &Registry,
+        employee: u32,
+        to: u32,
+    ) -> Result<(), E> {
+        if to == self.sites.current || !self.sites.list.iter().any(|s| s.id == to) {
+            return Err(E::UnknownSite);
+        }
+        let (cost, minutes) = self.move_price(registry, to)?;
+        if !self.can_afford(cost) {
+            return Err(E::NotEnoughCash);
+        }
+        let staff = self
+            .business
+            .staff()
+            .iter()
+            .find(|e| e.number == employee)
+            .cloned()
+            .ok_or(E::NothingToDo)?;
+        if staff.course.is_some() {
+            return Err(E::NothingToDo);
+        }
+        let (business, mut ground) = self.ground(registry);
+        business.dismiss(&mut ground, employee)?;
+        let (from, arrives) = (self.sites.current, self.tick() + minutes);
+        self.company.cash = self.company.cash.minus(cost);
+        self.sites.transit.push(Transit {
+            from,
+            to,
+            arrives,
+            cargo: Cargo::Staff(Box::new(staff)),
+        });
+        Ok(())
+    }
+
+    /// Ships spare parts to another site.
+    pub(crate) fn ship_spares(
+        &mut self,
+        registry: &Registry,
+        stock: &Stock,
+        count: u32,
+        to: u32,
+    ) -> Result<(), E> {
+        if to == self.sites.current || !self.sites.list.iter().any(|s| s.id == to) {
+            return Err(E::UnknownSite);
+        }
+        if count == 0 {
+            return Err(E::AmountNotPositive);
+        }
+        let (each, minutes) = self.ship_price(registry, to)?;
+        let cost = Money::from_cents(each.cents() * i64::from(count));
+        if !self.can_afford(cost) {
+            return Err(E::NotEnoughCash);
+        }
+        if self.plant.spare_count(stock) < count {
+            return Err(E::NothingToDo);
+        }
+        for _ in 0..count {
+            self.plant.take_spare(stock);
+        }
+        let (from, arrives) = (self.sites.current, self.tick() + minutes);
+        self.company.cash = self.company.cash.minus(cost);
+        self.sites.transit.push(Transit {
+            from,
+            to,
+            arrives,
+            cargo: Cargo::Spares {
+                stock: stock.clone(),
+                count,
+            },
+        });
+        Ok(())
+    }
+
+    /// Hands over what has arrived.
+    pub(crate) fn deliver_transit(&mut self) {
+        let now = self.tick();
+        if self.sites.transit.iter().all(|t| t.arrives > now) {
+            return;
+        }
+        let (arrived, waiting): (Vec<Transit>, Vec<Transit>) = std::mem::take(&mut self.sites.transit)
+            .into_iter()
+            .partition(|t| t.arrives <= now);
+        self.sites.transit = waiting;
+        for trip in arrived {
+            let (business, plant) = if trip.to == self.sites.current {
+                (&mut self.business, &mut self.plant)
+            } else if let Some(world) = self.sites.stored.get_mut(&trip.to) {
+                (&mut world.business, &mut world.plant)
+            } else {
+                continue;
+            };
+            match trip.cargo {
+                Cargo::Staff(employee) => business.admit(*employee),
+                Cargo::Spares { stock, count } => {
+                    for _ in 0..count {
+                        plant.put_spare(stock.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    /// A day of what the links from this site to later ones cost: each link
+    /// is paid for by the site with the lower number.
+    pub(crate) fn charge_links(&mut self) {
+        let here = self.sites.current;
+        let monthly = self
+            .sites
+            .links
+            .iter()
+            .filter(|l| l.a == here)
+            .fold(Money::ZERO, |sum, l| sum.plus(l.monthly));
+        let due = Money::from_cents(monthly.cents() * 12 / 365);
+        self.company.cash = self.company.cash.minus(due);
+        self.business.record_links(due);
+    }
+
+    /// Tax on the day's profit at this site, at the rate of the place.
+    pub(crate) fn charge_tax(&mut self, registry: &Registry) {
+        let rate = self
+            .plant
+            .place()
+            .and_then(|p| registry.place.get(p))
+            .map_or(0, |p| i64::from(p.spec.tax_percent));
+        let profit = self.business.today().profit();
+        if rate == 0 || profit <= Money::ZERO {
+            return;
+        }
+        let tax = Money::from_cents(profit.cents() * rate / 100);
+        self.company.cash = self.company.cash.minus(tax);
+        self.business.record_tax(tax);
     }
 }
 
