@@ -79,6 +79,30 @@ pub struct Sites {
     pub(crate) transit: Vec<Transit>,
 }
 
+/// How a site is doing, for the company's overview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteSummary {
+    pub id: u32,
+    pub place: Option<Id>,
+    /// What came in and went out this month so far, and today.
+    pub income: Money,
+    pub costs: Money,
+    pub it_watts: u32,
+    pub panel_watts: u32,
+    pub pue_hundredths: Option<u32>,
+    pub clients: u32,
+    pub staff: u32,
+    /// Of the minutes clients were owed service today, in thousandths, how
+    /// many they got. None while there are none.
+    pub uptime_permille: Option<u32>,
+    pub serving: bool,
+    /// Disasters forecast for it.
+    pub coming: u32,
+    pub insured: bool,
+    pub safeguards: u32,
+    pub spares: u32,
+}
+
 /// What is on its way between two sites.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cargo {
@@ -157,6 +181,50 @@ impl GameState {
         self.sites.info(site).and_then(|s| s.place.as_ref())
     }
 
+    /// The company's books and clients at a site, whether or not it is on view.
+    pub fn site_business(&self, site: u32) -> Option<&Business> {
+        if site == self.sites.active {
+            Some(&self.business)
+        } else {
+            self.sites.stored.get(&site).map(|w| &w.business)
+        }
+    }
+
+    /// How a site is doing, whether or not it is the one on view.
+    pub fn site_summary(&self, registry: &Registry, site: u32) -> Option<SiteSummary> {
+        let info = self.sites.info(site)?;
+        let (business, plant, campus, disasters) = if site == self.sites.active {
+            (&self.business, &self.plant, &self.campus, &self.disasters)
+        } else {
+            let w = self.sites.stored.get(&site)?;
+            (&w.business, &w.plant, &w.campus, &w.disasters)
+        };
+        let flow = plant.power_flow(registry, campus);
+        let (month, today) = (business.this_month(), business.today());
+        let usage = business.usage();
+        let uptime_permille = (usage.service_minutes > 0).then(|| {
+            let up = usage.service_minutes - usage.down_minutes.min(usage.service_minutes);
+            u32::try_from(up * 1000 / usage.service_minutes).unwrap_or(1000)
+        });
+        Some(SiteSummary {
+            id: site,
+            place: info.place.clone(),
+            income: month.income().plus(today.income()),
+            costs: month.costs().plus(today.costs()),
+            it_watts: flow.it_watts(),
+            panel_watts: flow.panel_watts(),
+            pue_hundredths: flow.pue_hundredths(),
+            clients: business.clients().count() as u32,
+            staff: business.staff().len() as u32,
+            uptime_permille,
+            serving: self.sites.serving(site),
+            coming: disasters.coming().len() as u32,
+            insured: disasters.policy().is_some(),
+            safeguards: disasters.safeguards().len() as u32,
+            spares: plant.spares().map(|(_, n)| n).sum(),
+        })
+    }
+
     /// What a site is called: the player's name for it, or else its city.
     pub fn site_name(&self, registry: &Registry, site: u32) -> String {
         let style = if site == self.sites.active {
@@ -222,7 +290,11 @@ impl GameState {
         let id = self.sites.next;
         // The countryside has a stream of its own, so planting it shifts
         // nothing else.
-        let mut campus = CampusMap::new(registry, &template.spec, &mut Rng::new(self.seed_for(id), 1));
+        let mut campus = CampusMap::new(
+            registry,
+            &template.spec,
+            &mut Rng::new(self.seed_for(id), 1),
+        );
         campus.set_prices((spot.land_percent, spot.power_percent, spot.network_percent));
         let seed = self.seed_for(id);
         let outages = self.difficulty().terms().outage_percent;
@@ -238,7 +310,11 @@ impl GameState {
             business: self.business.branch(seed),
             street: TruckStreet::default(),
             history: VecDeque::new(),
-            grid: Grid::new(seed, outages, self.tick() + NEW_QUIET_DAYS * u64::from(TICKS_PER_DAY)),
+            grid: Grid::new(
+                seed,
+                outages,
+                self.tick() + NEW_QUIET_DAYS * u64::from(TICKS_PER_DAY),
+            ),
             weather: Weather::new(seed),
             planning: Planning::default(),
             moves: Moves::default(),
@@ -325,12 +401,7 @@ impl GameState {
     }
 
     /// What linking two sites costs to put in, and a month.
-    pub fn link_price(
-        &self,
-        registry: &Registry,
-        a: u32,
-        b: u32,
-    ) -> Result<(Money, Money), E> {
+    pub fn link_price(&self, registry: &Registry, a: u32, b: u32) -> Result<(Money, Money), E> {
         if a == b {
             return Err(E::NothingToDo);
         }
@@ -476,9 +547,10 @@ impl GameState {
         if self.sites.transit.iter().all(|t| t.arrives > now) {
             return;
         }
-        let (arrived, waiting): (Vec<Transit>, Vec<Transit>) = std::mem::take(&mut self.sites.transit)
-            .into_iter()
-            .partition(|t| t.arrives <= now);
+        let (arrived, waiting): (Vec<Transit>, Vec<Transit>) =
+            std::mem::take(&mut self.sites.transit)
+                .into_iter()
+                .partition(|t| t.arrives <= now);
         self.sites.transit = waiting;
         for trip in arrived {
             let (business, plant) = if trip.to == self.sites.current {

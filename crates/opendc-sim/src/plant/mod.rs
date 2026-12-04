@@ -62,7 +62,7 @@ pub use cooling::derate;
 pub use cooling::{
     AUTOMATIC, BLANKING_PRICE, COLDEST_MINUTE, FANS_FROM, GearClimate, HeatStage, OFF_FROM,
     RoomClimate, RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, THROTTLE_FROM, UnitState,
-    WARM_FROM, WARMEST_MINUTE, outside_temperature, room_of, temperature_in, rooms,
+    WARM_FROM, WARMEST_MINUTE, outside_temperature, room_of, rooms, temperature_in,
 };
 pub(crate) use drives::delivered as delivered_drive;
 pub use drives::{DriveWear, WORN_OUT_PPM};

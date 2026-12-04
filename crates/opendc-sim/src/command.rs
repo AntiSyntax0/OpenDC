@@ -1402,11 +1402,15 @@ impl GameState {
                 },
             };
         }
-        match command {
-            &Command::TransferStaff { to, .. } => {
-                return self.quote_trip(self.move_price(registry, to).map(|(c, _)| c), command, registry);
+        match *command {
+            Command::TransferStaff { to, .. } => {
+                return self.quote_trip(
+                    self.move_price(registry, to).map(|(c, _)| c),
+                    command,
+                    registry,
+                );
             }
-            &Command::ShipSpares { to, count, .. } => {
+            Command::ShipSpares { to, count, .. } => {
                 return self.quote_trip(
                     self.ship_price(registry, to)
                         .map(|(c, _)| Money::from_cents(c.cents() * i64::from(count))),

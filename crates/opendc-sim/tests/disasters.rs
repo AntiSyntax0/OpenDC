@@ -70,7 +70,13 @@ fn insurance_pays_part_and_costs_a_premium() {
         "full cover pays 85%"
     );
     // What is paid out is not lost.
-    assert!(insured.company().cash > plain.company().cash.minus(world.game().disaster_fees(&world.registry)));
+    assert!(
+        insured.company().cash
+            > plain
+                .company()
+                .cash
+                .minus(world.game().disaster_fees(&world.registry))
+    );
 }
 
 #[test]
@@ -105,9 +111,11 @@ fn a_hurricane_takes_the_power_line_down() {
         .bring_now(Hazard::Hurricane, 1, now + 1, 120);
     game.step(&world.registry);
     game.step(&world.registry);
-    let down = game
-        .campus()
-        .hookups()
-        .any(|(n, h)| h.active.as_ref().is_some_and(|a| a.service == Service::Power) && game.campus().line_down(n));
+    let down = game.campus().hookups().any(|(n, h)| {
+        h.active
+            .as_ref()
+            .is_some_and(|a| a.service == Service::Power)
+            && game.campus().line_down(n)
+    });
     assert!(down, "the power line should be out");
 }

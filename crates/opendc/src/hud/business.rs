@@ -5,7 +5,7 @@ mod ads;
 mod bank;
 mod clients;
 pub(super) mod contracts;
-mod overview;
+pub(in crate::hud) mod overview;
 mod plans;
 mod pools;
 mod research;

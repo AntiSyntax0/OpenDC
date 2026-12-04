@@ -295,8 +295,8 @@ impl Business {
             .auto_suspend
             .map_or(0, |_| monthly(super::AUTO_SUSPEND_MONTHLY.cents()));
         let tools = settle(&mut self.books.owed[3], tools + suspending, DAYS_PER_YEAR);
-        let wages = monthly(self.monthly_wages(registry).cents()) * u128::from(ground.wage_percent)
-            / 100;
+        let wages =
+            monthly(self.monthly_wages(registry).cents()) * u128::from(ground.wage_percent) / 100;
         let wages = settle(&mut self.books.owed[4], wages, DAYS_PER_YEAR);
         let today = &mut self.books.today;
         today.power = today.power.plus(power);

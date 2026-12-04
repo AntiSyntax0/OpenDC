@@ -295,8 +295,14 @@ mod tests {
             let forecasts = count(|n| matches!(n, WeatherNews::Forecast { .. }));
             // One or two a year.
             assert!((5..=10).contains(&forecasts), "{forecasts}");
-            assert_eq!(forecasts, count(|n| *n == WeatherNews::Begins { cold: false }));
-            assert_eq!(forecasts, count(|n| *n == WeatherNews::Ends { cold: false }));
+            assert_eq!(
+                forecasts,
+                count(|n| *n == WeatherNews::Begins { cold: false })
+            );
+            assert_eq!(
+                forecasts,
+                count(|n| *n == WeatherNews::Ends { cold: false })
+            );
             for (_, news, extra) in &told {
                 match news {
                     WeatherNews::Forecast { in_days, days, .. } => {

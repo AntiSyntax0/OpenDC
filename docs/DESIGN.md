@@ -2615,4 +2615,27 @@ countries in Europe and major cities elsewhere.
   insurance and preparedness items, and a global news feed and alerts.
 
 ### As built (my choices, marked as such)
-(filled in as each part lands)
+- **Sites:** each is a whole world (campus, store, plant, business, grid,
+  weather); the one on view lives in the game's fields and the rest are
+  swapped in to run every minute, so one seed gives one history. The company's
+  cash, loan and clock are shared. Up to 16 sites. Save layout 36.
+- **Map:** about 120 places in `places.toml` and 63 land outlines from Natural
+  Earth (public domain) in `landmasses.toml`, drawn as squares by scanline.
+  The first site only has a place if the game was started in one, and then
+  has disasters; otherwise it keeps the region's climate and none strike it.
+- **Disasters:** rolled daily by place odds and season; forecast lead times
+  differ (hurricane 4 days, blizzard and flood 2, wildfire 1, extreme heat or
+  cold 3, others none). They cut power and lines, harm equipment and bill the
+  company. Insurance pays its cover share; safeguards cut damage.
+- **Clients:** each has a home rolled near the site (55% same country, 30% same
+  continent, 15% anywhere); beyond 90 ms they get unhappy, under 30 ms pleased.
+  About 15% of clients signing at a company with two sites want redundancy:
+  35% more money, and they are protected while a linked site 300 km or more
+  away is serving.
+- **Prices:** land, power, network, wages and profit tax scale by place. Tax is
+  charged each day on positive profit.
+- **Company window:** cards, news feed, insurance, safeguards, links, transfers
+  (a person costs about 500 plus distance, a part about 40 plus distance).
+- **Build window pages (asked for during this update):** land, floors, walls,
+  doors, trays, shelves; picking a tool elsewhere brings its page forward.
+- Not tried: audio, play on real hardware, and long runs of many sites.

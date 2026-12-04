@@ -4712,3 +4712,21 @@ y = 0
 width = 12
 height = 12
 anchor = [0, 0]
+
+[[sprite]]
+id = "icon_globe"
+image = "base:image/icons"
+x = 377
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_company"
+image = "base:image/icons"
+x = 390
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]

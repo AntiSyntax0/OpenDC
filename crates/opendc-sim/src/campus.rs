@@ -192,9 +192,7 @@ fn subscription(id: &Id, plan: &UtilityPlan, percent: u16) -> Subscription {
         plan: id.clone(),
         service: plan.service,
         capacity: plan.capacity,
-        monthly_fee: Money::from_cents(
-            units(plan.monthly_fee).cents() * i64::from(percent) / 100,
-        ),
+        monthly_fee: Money::from_cents(units(plan.monthly_fee).cents() * i64::from(percent) / 100),
     }
 }
 

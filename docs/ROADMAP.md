@@ -148,6 +148,11 @@ Small additions, as test builds.
 - **M7 (0.8.0):** Quality of life: graphics, audio and keybind
   menus, rooms with names and types, decorations, cable colors, notepad, client
   approval, undo, search and more. See [the design notes](DESIGN.md#m7-quality-of-life-080).
+- **M8 (0.9.0):** Globalization: a world map with about 120 places, several sites
+  under one company, regional prices, climate and power standards, clients with a
+  home and redundancy contracts, WAN links, natural disasters with insurance and
+  safeguards, a company window. The build window gained pages. See
+  [the design notes](DESIGN.md#m8-globalization-090).
 - **Mod repositories (idea):** players add repositories of mods and browse and
   install from them in the game, like a workshop anyone can host. See
   [the design notes](DESIGN.md#mod-repositories-idea-not-built).

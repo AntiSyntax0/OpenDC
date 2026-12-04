@@ -174,7 +174,10 @@ fn staff_can_be_sent_to_another_site_and_arrive_later() {
     });
     let who = world.game().business().staff()[0].number;
     let cash = world.game().company().cash;
-    world.apply(Command::TransferStaff { employee: who, to: 1 });
+    world.apply(Command::TransferStaff {
+        employee: who,
+        to: 1,
+    });
     assert!(world.game().business().staff().is_empty());
     assert!(world.game().company().cash < cash);
     assert_eq!(world.game().sites().transit().len(), 1);
@@ -192,7 +195,10 @@ fn nobody_can_be_sent_to_the_site_they_are_at() {
     });
     let who = world.game().business().staff()[0].number;
     assert_eq!(
-        world.refused(Command::TransferStaff { employee: who, to: 0 }),
+        world.refused(Command::TransferStaff {
+            employee: who,
+            to: 0
+        }),
         E::UnknownSite
     );
 }

@@ -264,6 +264,8 @@ impl Hud {
         self.shown_link = None;
         self.tutorial = Default::default();
         self.plans = Default::default();
+        self.map.reset();
+        self.company.reset();
     }
 
     /// Opens the builder on one of the ready-made designs.

@@ -117,8 +117,24 @@ pub fn chosen_start(registry: &Registry, options: &Options) -> Result<Id> {
     }
 }
 
-/// The region named on the command line, or else the usual one.
+/// The city named on the command line, if one was.
+pub fn chosen_place(registry: &Registry, options: &Options) -> Result<Option<Id>> {
+    let Some(name) = &options.place else {
+        return Ok(None);
+    };
+    let id: Id = name.parse().map_err(anyhow::Error::msg)?;
+    anyhow::ensure!(registry.place.contains_key(&id), "there is no place {id}");
+    Ok(Some(id))
+}
+
+/// The region named on the command line, or else the usual one. A place
+/// that was named has its own region.
 pub fn chosen_region(registry: &Registry, options: &Options) -> Result<Id> {
+    if options.region.is_none()
+        && let Some(place) = chosen_place(registry, options)?
+    {
+        return Ok(registry.place[&place].spec.standard.clone());
+    }
     match &options.region {
         Some(name) => {
             let id: Id = name.parse().map_err(anyhow::Error::msg)?;
@@ -133,7 +149,8 @@ pub fn chosen_region(registry: &Registry, options: &Options) -> Result<Id> {
 pub fn new_clock(registry: &Registry, options: &Options, minute: u32) -> Result<clock::Clock> {
     let start = chosen_start(registry, options)?;
     let region = chosen_region(registry, options)?;
-    let mut clock = clock::Clock::new(registry, &start, &region, Default::default(), minute)?;
+    let place = chosen_place(registry, options)?;
+    let mut clock = clock::Clock::at(registry, &start, &region, place, Default::default(), minute)?;
     for path in &options.commands {
         script::run(registry, &mut clock, path)?;
     }

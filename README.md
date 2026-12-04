@@ -155,6 +155,21 @@ blocks of addresses, and a machine beyond the addresses of its VLAN is off.
 At Technician all of this is handled for you, except that attacks that outgrow
 your filtering still take the client off.
 
+**Globalization** *(new in 0.9.0 test builds)*: the globe button opens a flat
+**world map**. Click a continent, then a state or country, then a city, to see
+what land there costs, its mains, climate, taxes, wages and the disasters it is
+prone to, and buy a plot: a new site with its own equipment, staff, store and
+clients, all run every minute under one company. The **Company** window shows a
+card for each site (income, power, PUE, uptime, clients, staff), a news feed of
+all of them, insurance and safeguards against hurricanes, tornadoes, blizzards,
+floods, wildfires, quakes, tsunamis, grid blackouts and extreme weather, **links**
+between distant sites so clients on redundancy contracts (who pay 35% more)
+carry on when one fails, and transfers of staff and spare parts. Clients have a
+home and mind a long way to you. New games can start in any city. Prices, tax,
+wages, mains and climate follow the place; money also shows in the local
+currency. The Build window now has pages for land, floors, walls, doors, trays
+and shelves.
+
 **Quality of life** *(new in 0.8.0 test builds)*: the **Customize** window (open it
 from Settings) names your company and data center and colors walls, floors, trays
 and each kind of cable. Click a room's floor to open the **Room** window and name

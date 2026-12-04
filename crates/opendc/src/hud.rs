@@ -7,6 +7,7 @@ mod build;
 mod bulk;
 mod business;
 mod column;
+mod company;
 pub mod cooling;
 mod customize;
 mod drives;
@@ -16,6 +17,7 @@ pub mod inventory;
 mod keybinds;
 mod levels;
 mod log;
+mod map;
 mod mods;
 mod monitor;
 mod music;
@@ -158,6 +160,10 @@ pub enum Screen {
     Room,
     /// Names and colors for the data center.
     Customize,
+    /// The world map, to buy land in other places.
+    Map,
+    /// Every site of the company on one page.
+    Company,
     /// How the game is drawn and saved.
     Options,
     /// The keys of every keyboard action.
@@ -169,7 +175,7 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 35] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -199,6 +205,8 @@ impl Screen {
         Self::Notes,
         Self::Room,
         Self::Customize,
+        Self::Map,
+        Self::Company,
         Self::Options,
         Self::Keybinds,
         Self::Log,
@@ -211,7 +219,7 @@ impl Screen {
 
     fn size(self) -> (i32, i32) {
         match self {
-            Self::Build => (176, 224),
+            Self::Build => (176, 240),
             Self::Utilities => (560, 264),
             Self::Servers => (632, 322),
             Self::Rack => (632, 322),
@@ -219,7 +227,7 @@ impl Screen {
             Self::Power => (632, 322),
             Self::Business => (632, 322),
             Self::Monitor => (632, 322),
-            Self::NewGame => (330, 278),
+            Self::NewGame => (330, 296),
             Self::Saves => (520, 270),
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
@@ -242,6 +250,8 @@ impl Screen {
             Self::Notes => (480, 270),
             Self::Room => (430, 250),
             Self::Customize => (520, 290),
+            Self::Map => (632, 322),
+            Self::Company => (632, 322),
             Self::Options => (470, 232),
             Self::Keybinds => (360, 300),
             Self::Log => (420, 250),
@@ -280,6 +290,8 @@ impl Screen {
             Self::Notes => "notes",
             Self::Room => "room",
             Self::Customize => "customize",
+            Self::Map => "map",
+            Self::Company => "company",
             Self::Options => "options",
             Self::Keybinds => "keybinds",
             Self::Log => "log",
@@ -365,12 +377,15 @@ pub enum Action {
     NewGame {
         start: Id,
         region: Id,
+        /// Where on the map, if the player picked a city.
+        place: Option<Id>,
         setup: new_game::Setup,
     },
     /// Begins a new game in the first of the ways to begin, with the tutorial.
     StartTutorial {
         start: Id,
         region: Id,
+        place: Option<Id>,
     },
     /// Writes the game to the slot of this name.
     Save(String),
@@ -516,6 +531,9 @@ pub struct Hud {
     pub(crate) mods: mods::ModsState,
     pub(crate) trouble: trouble::TroubleState,
     build_items: Vec<build::BuildItem>,
+    /// The page of the build window on show, and the tool it last followed.
+    build_page: usize,
+    build_seen: Option<Tool>,
     pub utilities: utilities::UtilitiesState,
     pub cooling: cooling::CoolingState,
     pub servers: servers::ServersState,
@@ -530,6 +548,10 @@ pub struct Hud {
     pub saves: saves::SavesState,
     music: music::MusicState,
     notes: notes::NotesState,
+    map: map::MapState,
+    company: company::CompanyState,
+    /// The city picked for the next new game, if any.
+    pub place: Option<Id>,
     rooms: rooms::RoomsState,
     customize: customize::CustomizeState,
     options: options::OptionsState,
@@ -614,6 +636,8 @@ impl Hud {
             mods: mods::ModsState::default(),
             trouble: trouble::TroubleState::default(),
             build_items: build::items(registry, &strings),
+            build_page: 1,
+            build_seen: None,
             utilities: utilities::UtilitiesState::default(),
             cooling: cooling::CoolingState::default(),
             servers: servers::ServersState::default(),
@@ -629,6 +653,9 @@ impl Hud {
             tutorial: tutorial::TutorialState::default(),
             music: music::MusicState::default(),
             notes: notes::NotesState::default(),
+            map: map::MapState::default(),
+            company: company::CompanyState::default(),
+            place: None,
             rooms: rooms::RoomsState::default(),
             customize: customize::CustomizeState::default(),
             options: options::OptionsState::default(),
@@ -746,6 +773,8 @@ impl Hud {
                 Screen::Options => self.options_window(pass, info, &mut actions),
                 Screen::Keybinds => self.keybinds_window(pass, info, &mut actions),
                 Screen::Log => self.log_window(pass, &mut actions),
+                Screen::Map => self.map_window(pass, world, &mut actions),
+                Screen::Company => self.company_window(pass, &world.built(), &mut actions),
                 Screen::Palette => self.palette_window(pass, &mut actions),
             }
         }
@@ -929,6 +958,16 @@ impl Hud {
                     icons.notes,
                     "ui.tool.notes",
                     (Action::Toggle(Screen::Notes), false),
+                ),
+                (
+                    icons.globe,
+                    "ui.tool.map",
+                    (Action::Toggle(Screen::Map), false),
+                ),
+                (
+                    icons.company,
+                    "ui.tool.company",
+                    (Action::Toggle(Screen::Company), false),
                 ),
                 (
                     icons.saves,

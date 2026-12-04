@@ -722,9 +722,9 @@ impl App {
         }
     }
 
-    fn new_game(&mut self, start: &Id, region: &Id, setup: Setup) -> bool {
+    fn new_game(&mut self, start: &Id, region: &Id, place: Option<Id>, setup: Setup) -> bool {
         let minute = self.options.time.unwrap_or(8 * 60);
-        match Clock::new(&self.registry, start, region, setup, minute) {
+        match Clock::at(&self.registry, start, region, place, setup, minute) {
             Ok(clock) => {
                 self.close_bench();
                 self.clock = clock;
@@ -1349,10 +1349,14 @@ impl App {
                 }
                 screen.open(&mut self.ui);
             }
-            Action::StartTutorial { start, region } => {
+            Action::StartTutorial {
+                start,
+                region,
+                place,
+            } => {
                 // Drives that fail as often as real ones: none is likely to
                 // while the player is learning.
-                if self.new_game(&start, &region, Setup::default()) {
+                if self.new_game(&start, &region, place, Setup::default()) {
                     self.hud.begin_tutorial();
                     Screen::Tutorial.open(&mut self.ui);
                 }
@@ -1448,9 +1452,10 @@ impl App {
             Action::NewGame {
                 start,
                 region,
+                place,
                 setup,
             } => {
-                self.new_game(&start, &region, setup);
+                self.new_game(&start, &region, place, setup);
             }
             Action::RotateLeft => {
                 self.camera.rotation = self.camera.rotation.counter_clockwise();

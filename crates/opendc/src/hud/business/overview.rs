@@ -44,7 +44,7 @@ const LINES: [Line; 21] = [
     ("ads", |l| l.ads, false),
 ];
 
-fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
+pub(in crate::hud) fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
     let (key, color) = match news.event {
         Event::Asked => ("asked", theme::HEADING),
         Event::Signed => ("signed", theme::TEXT),
@@ -148,12 +148,28 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::CoolerBroke => ("cooler_broke", theme::WARNING),
         Event::UpkeepArrives => ("upkeep_arrives", theme::HEADING),
     };
+    // A disaster's bill says whether insurance paid.
+    let key = if news.event == Event::DisasterBill && news.plan == "1" {
+        "disaster_bill_paid"
+    } else {
+        key
+    };
     let key = format!("ui.business.news.{key}");
+    // Disasters are named in the "client" place.
+    let named = matches!(
+        news.event,
+        Event::DisasterForecast | Event::DisasterStruck | Event::DisasterOver | Event::DisasterBill
+    );
+    let client = if named {
+        strings.get(&format!("ui.hazard.{}", news.client))
+    } else {
+        news.client.clone()
+    };
     // What is not about a client has only the one thing to name.
-    let text = if news.client.is_empty() {
+    let text = if client.is_empty() {
         strings.with(&key, &news.plan)
     } else {
-        fill(strings, &key, &[&news.client, &news.plan])
+        fill(strings, &key, &[&client, &news.plan])
     };
     (format!("{}  {text}", news.date), color)
 }

@@ -253,8 +253,9 @@ fn the_build_window_picks_tools_and_modes() {
         h.click((area.0 + 120, area.1 + 8)),
         [Action::SetRemove(true)]
     );
-    // The first row is land.
-    let first = (area.0 + 40, area.1 + 19 + 1 + 6);
+    // The land page, whose only row is land.
+    assert_eq!(h.click((area.0 + 10, area.1 + 19 + 6)), []);
+    let first = (area.0 + 40, area.1 + 50 + 1 + 6);
     assert_eq!(h.click(first), [Action::PickTool(Some(Tool::Land))]);
     h.tool = Some(Tool::Land);
     assert_eq!(h.click(first), [Action::PickTool(None)]);
@@ -346,6 +347,7 @@ fn choosing_a_start_asks_for_a_new_game() {
         [Action::NewGame {
             start: second,
             region: usual_region(),
+            place: None,
             setup: Default::default(),
         }]
     );
@@ -2451,5 +2453,38 @@ fn vlans_and_security_have_all_of_their_text() {
     ] {
         h.hud.strings.get(error.key());
     }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_map_and_company_windows_have_all_their_text() {
+    use opendc_sim::Command;
+    let mut h = Harness::new();
+    let mut game = h.clock.game().clone();
+    for (place, name) in [("us_fl", "Orlando"), ("eu_de", "Frankfurt")] {
+        let id = format!("base:place/{place}").parse().unwrap();
+        game.apply(
+            &h.registry,
+            &Command::BuySite {
+                place: id,
+                name: name.into(),
+            },
+        )
+        .unwrap();
+    }
+    h.clock = Clock::resume(game);
+    Screen::Map.open(&mut h.ui);
+    Screen::Company.open(&mut h.ui);
+    Screen::NewGame.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    let window = h.ui.window_rect(Screen::Company.id()).unwrap();
+    // Each tab of the company window, then a card.
+    for i in 0..5 {
+        h.click((window.right() - 300 + i * 60 + 20, window.y + 24));
+        h.pass(Event::Idle, 0);
+    }
+    h.click((window.x + 60, window.y + 80));
+    h.hud.place = Some("base:place/us_fl".parse().unwrap());
+    h.pass(Event::Idle, 0);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }

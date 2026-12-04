@@ -129,6 +129,7 @@ impl Hud {
             actions.push(Action::NewGame {
                 start: ids[index].clone(),
                 region: self.region.clone(),
+                place: self.place.clone(),
                 setup: self.setup,
             });
         }
@@ -145,6 +146,8 @@ impl Hud {
             let widget = WidgetId("new_game.region", i as u32);
             if pass.button(widget, rect, &entry.name, on, &entry.description) {
                 self.region = id.clone();
+                // A city is on one region's mains.
+                self.place = None;
             }
             x += 94;
         }
@@ -160,7 +163,22 @@ impl Hud {
                 y += 10;
             }
         }
-        y += 4;
+        y += 2;
+        let label = strings.get("ui.new_game.place");
+        pass.text(area.x + 3, y + 3, &label, theme::TEXT);
+        let named = match &self.place {
+            Some(place) => Self::place_name(world.registry, place),
+            None => strings.get("ui.new_game.place_usual"),
+        };
+        let named = pass.font().fit(&named, area.w - 150);
+        pass.text(area.x + 52, y + 3, &named, theme::HEADING);
+        let pick = Rect::new(area.right() - 94, y, 94, 13);
+        let name = strings.get("ui.new_game.place_pick");
+        let tip = strings.get("ui.new_game.place_pick.help");
+        if pass.button(WidgetId("new_game.place", 0), pick, &name, false, &tip) {
+            actions.push(Action::Open(Screen::Map));
+        }
+        y += 17;
         let label = strings.get("ui.new_game.difficulty");
         pass.text(area.x + 3, y + 3, &label, theme::TEXT);
         for (i, difficulty) in Difficulty::ALL.into_iter().enumerate() {
@@ -232,6 +250,7 @@ impl Hud {
             actions.push(Action::StartTutorial {
                 start: start.clone(),
                 region: self.region.clone(),
+                place: self.place.clone(),
             });
         }
         if !self.demo {

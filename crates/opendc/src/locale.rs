@@ -294,6 +294,17 @@ fn parse_hundredths(text: &str) -> Option<i64> {
     units.checked_mul(100)?.checked_add(cents)
 }
 
+/// An amount in the currency of a country, if that is not the one on show.
+pub fn money_in(registry: &Registry, country: &str, amount: Money) -> Option<String> {
+    let there = Countries {
+        money: Some(country.to_owned()),
+        measures: None,
+    };
+    let format = chosen(registry, None, None, &there);
+    let same = current(|c| c.symbol == format.symbol && c.per_thousand == format.per_thousand);
+    (!same).then(|| format.money(amount))
+}
+
 /// An amount with thousands separators, such as `$40,000` or `-$1,234.50`.
 pub fn money(amount: Money) -> String {
     current(|f| f.money(amount))

@@ -24,7 +24,12 @@ pub struct BuildItem {
     price: Option<Money>,
     /// Which mod it comes from. Land comes from none.
     from: Option<String>,
+    /// The page it is on: an index into `CATEGORIES`.
+    category: usize,
 }
+
+/// The pages of the window, by their names in the language files.
+const CATEGORIES: [&str; 6] = ["land", "floors", "walls", "doors", "trays", "shelving"];
 
 /// Land, then floorings, walls, doors, trays and shelving, each cheapest first.
 pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
@@ -34,6 +39,7 @@ pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
         description: strings.get("ui.build.land_about"),
         price: None,
         from: None,
+        category: 0,
     }];
     let from = |id: &opendc_data::Id| Some(strings.with("ui.from_mod", registry.mod_of(id)));
     macro_rules! add {
@@ -48,6 +54,7 @@ pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
                     description: entry.description.clone(),
                     price: Some(Money::from_units(entry.spec.price)),
                     from: from(id),
+                    category: 0,
                 });
             }
         }};
@@ -65,22 +72,44 @@ pub fn items(registry: &Registry, strings: &Strings) -> Vec<BuildItem> {
             description: entry.description.clone(),
             price: Some(Money::from_units(entry.spec.price)),
             from: from(id),
+            category: 0,
         });
+    }
+    for item in &mut items {
+        item.category = match &item.tool {
+            Tool::Land => 0,
+            Tool::Floor(_) => 1,
+            Tool::Wall(id) if registry.wall.get(id).is_some_and(|w| w.spec.door) => 3,
+            Tool::Wall(_) => 2,
+            Tool::Tray(_) => 4,
+            _ => 5,
+        };
     }
     items
 }
 
 impl Hud {
     pub(super) fn build_window(
-        &self,
+        &mut self,
         pass: &mut Pass<'_>,
         info: &Info,
         world: &World<'_>,
         actions: &mut Vec<Action>,
     ) {
-        let strings = &self.strings;
-        let title = strings.get("ui.window.build");
+        let title = self.strings.get("ui.window.build");
         let area = pass.window(Screen::Build.id(), &title, theme::TITLE_BROWN);
+        // A tool picked some other way brings its page to the front.
+        if let Some(tool) = &info.tool
+            && self.build_seen.as_ref() != Some(tool)
+        {
+            if let Some(item) = self.build_items.iter().find(|i| &i.tool == tool) {
+                self.build_page = item.category;
+            }
+            self.build_seen = Some(tool.clone());
+        } else if info.tool.is_none() {
+            self.build_seen = None;
+        }
+        let strings = &self.strings;
 
         let half = area.w / 2;
         let modes = [
@@ -96,22 +125,39 @@ impl Hud {
             }
         }
 
-        let list = Rect::new(area.x, area.y + 19, area.w, 9 * ROW + 2);
-        let selected = self
-            .build_items
+        // The pages, as buttons in two rows.
+        let third = area.w / 3;
+        for (i, key) in CATEGORIES.into_iter().enumerate() {
+            let rect = Rect::new(
+                area.x + (i as i32 % 3) * third,
+                area.y + 19 + (i as i32 / 3) * 15,
+                third - 1,
+                14,
+            );
+            let label = strings.get(&format!("ui.build.page.{key}"));
+            let id = WidgetId("build.page", i as u32);
+            if pass.button(id, rect, &label, self.build_page == i, "") {
+                self.build_page = i;
+            }
+        }
+        let shown: Vec<usize> = (0..self.build_items.len())
+            .filter(|&i| self.build_items[i].category == self.build_page)
+            .collect();
+        let list = Rect::new(area.x, area.y + 50, area.w, 7 * ROW + 2);
+        let selected = shown
             .iter()
-            .position(|item| Some(&item.tool) == info.tool.as_ref());
+            .position(|&i| Some(&self.build_items[i].tool) == info.tool.as_ref());
         let land_price = world.game.campus().land_price();
         let clicked = pass.list(
             ITEMS,
             list,
             ROW,
-            self.build_items.len(),
+            shown.len(),
             // The list highlights the row under the pointer only when it has
             // a selection, even one that is out of range.
             Some(selected.unwrap_or(usize::MAX)),
             |pass, i, row, hovered| {
-                let item = &self.build_items[i];
+                let item = &self.build_items[shown[i]];
                 if hovered && let Some(from) = &item.from {
                     pass.hint(from);
                 }
@@ -129,7 +175,8 @@ impl Hud {
         );
         if let Some(index) = clicked {
             // Clicking the chosen tool again puts it down.
-            let tool = (selected != Some(index)).then(|| self.build_items[index].tool.clone());
+            let tool =
+                (selected != Some(index)).then(|| self.build_items[shown[index]].tool.clone());
             actions.push(Action::PickTool(tool));
         }
 
@@ -167,7 +214,11 @@ impl Hud {
                 wrapped(pass, about, &waiting, theme::TEXT, &mut rows);
             }
         }
-        match selected.map(|i| &self.build_items[i]) {
+        let chosen = info
+            .tool
+            .as_ref()
+            .and_then(|t| self.build_items.iter().find(|i| &i.tool == t));
+        match chosen {
             Some(item) => {
                 if !item.description.is_empty() {
                     wrapped(pass, about, &item.description, theme::TEXT_SOFT, &mut rows);

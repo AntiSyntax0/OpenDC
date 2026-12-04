@@ -56,11 +56,23 @@ impl Clock {
         setup: Setup,
         minute_of_day: u32,
     ) -> Result<Self> {
+        Self::at(registry, start, region, None, setup, minute_of_day)
+    }
+
+    /// Starts a game at a place on the map, if one is given.
+    pub fn at(
+        registry: &Registry,
+        start: &Id,
+        region: &Id,
+        place: Option<Id>,
+        setup: Setup,
+        minute_of_day: u32,
+    ) -> Result<Self> {
         let (failure_percent, late_percent, terms) = setup.rates();
         let options = NewGame {
             start: start.clone(),
             region: region.clone(),
-            place: None,
+            place,
             company_name: "OpenDC".into(),
             failure_percent,
             late_percent,

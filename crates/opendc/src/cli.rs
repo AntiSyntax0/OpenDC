@@ -24,6 +24,7 @@ Usage: opendc [OPTIONS]
   --center <X,Y>          start with the view centered on this point, in tiles
   --start <ID>            begin this start at once, without the new game window
   --region <ID>           the mains of the new game [default: base:region/na]
+  --place <ID>            the city on the map the new game starts in
   --commands <FILE>       carry out the commands in a TOML file; may be repeated
   --advance <MINUTES>     then let this much game time pass
   --hover <X,Y>           highlight a tile in the screenshot
@@ -38,7 +39,7 @@ Usage: opendc [OPTIONS]
                           rack, inventory, power, business, monitor, catalog,
                           mods,
                           settings, saves, tutorial, new_game, plans or
-                          blueprints or cooling (may be repeated)
+                          blueprints, cooling, map or company (may be repeated)
   --plan <NUMBER>         show this plan of the site in planning mode
   --why <NUMBER>          open the Why? window on a piece of equipment
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
@@ -124,6 +125,7 @@ pub struct Options {
     pub center: Option<(f32, f32)>,
     pub start: Option<String>,
     pub region: Option<String>,
+    pub place: Option<String>,
     pub commands: Vec<PathBuf>,
     /// Game minutes to simulate after the commands.
     pub advance: u32,
@@ -200,6 +202,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         center: None,
         start: None,
         region: None,
+        place: None,
         commands: Vec::new(),
         advance: 0,
         tool: None,
@@ -323,6 +326,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             }
             "--start" => options.start = Some(value()?),
             "--region" => options.region = Some(value()?),
+            "--place" => options.place = Some(value()?),
             "--commands" => options.commands.push(PathBuf::from(value()?)),
             "--advance" => {
                 let minutes: u32 = value()?.parse().context("--advance expects a number")?;

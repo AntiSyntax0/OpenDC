@@ -254,7 +254,11 @@ impl GameState {
     /// What the site's insurance and safeguards cost a month.
     pub fn disaster_fees(&self, registry: &Registry) -> Money {
         let mut units = 0;
-        if let Some(policy) = self.disasters.policy.as_ref().and_then(|p| registry.policy.get(p))
+        if let Some(policy) = self
+            .disasters
+            .policy
+            .as_ref()
+            .and_then(|p| registry.policy.get(p))
             && let Some(hazards) = self.hazards_here(registry)
         {
             units += policy.spec.monthly_per_risk * i64::from(risk(hazards));
@@ -311,7 +315,8 @@ impl GameState {
                 3
             };
             let lead = lead_days(hazard);
-            let from = start + lead * u64::from(TICKS_PER_DAY)
+            let from = start
+                + lead * u64::from(TICKS_PER_DAY)
                 + u64::from(self.disasters.rng.below(TICKS_PER_DAY));
             if hazard == Hazard::Extreme {
                 self.plan_extreme(registry, severity, lead);
@@ -334,7 +339,10 @@ impl GameState {
         for d in &mut self.disasters.coming {
             if !d.told {
                 d.told = true;
-                told.push((d.hazard, d.from.saturating_sub(now) / u64::from(TICKS_PER_DAY)));
+                told.push((
+                    d.hazard,
+                    d.from.saturating_sub(now) / u64::from(TICKS_PER_DAY),
+                ));
             }
         }
         for (hazard, days) in told {
@@ -353,8 +361,12 @@ impl GameState {
             return;
         };
         let month = usize::from(self.date().month().clamp(1, 12)) - 1;
-        let mean: i32 =
-            climate.month_tenths.iter().map(|&t| i32::from(t)).sum::<i32>() / 12;
+        let mean: i32 = climate
+            .month_tenths
+            .iter()
+            .map(|&t| i32::from(t))
+            .sum::<i32>()
+            / 12;
         let warm = i32::from(climate.month_tenths[month]) >= mean;
         let kind = self.protection(registry, Hazard::Extreme);
         let size = 8_000 + 2_000 * i32::from(severity);
@@ -382,7 +394,9 @@ impl GameState {
                 over.push(d.hazard);
             }
         }
-        self.disasters.coming.retain(|d| !(d.begun && now >= d.until));
+        self.disasters
+            .coming
+            .retain(|d| !(d.begun && now >= d.until));
         for d in strikes {
             self.strike(registry, d);
         }
@@ -456,7 +470,7 @@ impl GameState {
             self.business.tell(
                 date,
                 key(d.hazard),
-                &if paid > Money::ZERO { "1" } else { "0" }.to_owned(),
+                if paid > Money::ZERO { "1" } else { "0" },
                 Event::DisasterBill,
             );
         }
@@ -559,7 +573,11 @@ impl GameState {
     }
 
     /// What a safeguard costs to build.
-    pub(crate) fn check_safeguard(&self, registry: &Registry, id: &Id) -> Result<Money, crate::CommandError> {
+    pub(crate) fn check_safeguard(
+        &self,
+        registry: &Registry,
+        id: &Id,
+    ) -> Result<Money, crate::CommandError> {
         use crate::CommandError as E;
         let safeguard = registry.safeguard.get(id).ok_or(E::UnknownItem)?;
         if self.disasters.safeguards.contains(id) {
