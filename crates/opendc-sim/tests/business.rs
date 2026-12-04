@@ -1222,3 +1222,36 @@ fn a_client_lost_to_a_rival_can_be_won_back() {
         }
     }
 }
+
+#[test]
+fn approval_modes_hold_or_accept_new_orders() {
+    use opendc_sim::business::{Approval, ApprovalMode};
+    let mut room = selling();
+    let world = &mut room.world;
+    let manual = Approval {
+        mode: ApprovalMode::Manual,
+        ..*world.game().business().approval()
+    };
+    assert_eq!(*world.game().business().approval(), Approval::default());
+    world.apply(Command::SetApproval { approval: manual });
+    let waiting = |world: &World| {
+        world
+            .game()
+            .business()
+            .clients()
+            .filter(|c| c.state == ClientState::Requested)
+            .count()
+    };
+    for _ in 0..20 * DAY {
+        if waiting(world) > 0 {
+            break;
+        }
+        world.run(1);
+    }
+    assert!(waiting(world) > 0, "orders wait in manual mode");
+    // Back to accepting everything takes the waiting orders on.
+    world.apply(Command::SetApproval {
+        approval: Approval::default(),
+    });
+    assert_eq!(waiting(world), 0);
+}

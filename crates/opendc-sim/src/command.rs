@@ -26,6 +26,8 @@ pub const MAX_SALE_ITEMS: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    /// A name, color, tag or note. It changes nothing in the simulation.
+    Style(crate::style::StyleChange),
     RenameCompany {
         name: String,
     },
@@ -637,6 +639,9 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CommandError {
     InvalidName,
+    BadColor,
+    TooManyNotes,
+    UnknownNote,
     AmountNotPositive,
     OverLoanLimit,
     OverRepayment,
@@ -842,6 +847,9 @@ impl CommandError {
     pub fn key(self) -> &'static str {
         match self {
             Self::InvalidName => "error.invalid_name",
+            Self::BadColor => "error.bad_color",
+            Self::TooManyNotes => "error.too_many_notes",
+            Self::UnknownNote => "error.unknown_note",
             Self::AmountNotPositive => "error.amount_not_positive",
             Self::OverLoanLimit => "error.over_loan_limit",
             Self::OverRepayment => "error.over_repayment",
@@ -1054,6 +1062,10 @@ impl GameState {
         use CommandError as E;
         let company = &mut self.company;
         match command {
+            Command::Style(change) => {
+                let (campus, plant) = (&self.campus, &self.plant);
+                self.style.apply(registry, campus, plant, change)?;
+            }
             Command::RenameCompany { name } => {
                 require(valid_name(name), E::InvalidName)?;
                 company.name.clone_from(name);
@@ -1309,7 +1321,10 @@ impl GameState {
     pub fn quote(&self, registry: &Registry, command: &Command) -> Quote {
         let money_only = matches!(
             command,
-            Command::RenameCompany { .. } | Command::TakeLoan { .. } | Command::RepayLoan { .. }
+            Command::Style(_)
+                | Command::RenameCompany { .. }
+                | Command::TakeLoan { .. }
+                | Command::RepayLoan { .. }
         );
         if money_only {
             return Quote {
@@ -1454,7 +1469,8 @@ impl GameState {
         let mut campus = self.campus.clone();
         let now = self.tick();
         let cost = match command {
-            Command::RenameCompany { .. }
+            Command::Style(_)
+            | Command::RenameCompany { .. }
             | Command::TakeLoan { .. }
             | Command::RepayLoan { .. } => unreachable!("handled by the caller"),
             Command::Script { .. } => unreachable!("handled above"),

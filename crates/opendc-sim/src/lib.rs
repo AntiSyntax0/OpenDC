@@ -22,6 +22,7 @@ mod save;
 mod script;
 pub mod server;
 mod state;
+pub mod style;
 mod terms;
 mod weather;
 

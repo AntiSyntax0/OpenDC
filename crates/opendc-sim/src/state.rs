@@ -159,6 +159,9 @@ pub struct GameState {
     /// Areas being moved.
     #[serde(default)]
     pub(crate) moves: Moves,
+    /// Names, colors, tags and notes.
+    #[serde(default)]
+    pub(crate) style: crate::style::Style,
 }
 
 impl GameState {
@@ -224,6 +227,7 @@ impl GameState {
             history: VecDeque::new(),
             planning: Planning::default(),
             moves: Moves::default(),
+            style: crate::style::Style::default(),
             difficulty: terms.difficulty,
             script_state: BTreeMap::new(),
             weather: Weather::new(options.seed),
@@ -276,6 +280,11 @@ impl GameState {
 
     pub fn company(&self) -> &Company {
         &self.company
+    }
+
+    /// Names, colors, tags and notes.
+    pub fn style(&self) -> &crate::style::Style {
+        &self.style
     }
 
     pub fn campus(&self) -> &Campus {

@@ -3,6 +3,7 @@
 use opendc_data::defs::ProductKind;
 use opendc_render::Rgba;
 use opendc_sim::business::{
+    Approval, ApprovalMode, WAIT_DAYS,
     AUTO_SUSPEND_FEE, AUTO_SUSPEND_MONTHLY, AUTO_SUSPEND_MOST_MONTHS, Client, ClientState,
     FILTER_FEE_CENTS_A_DAY, Waiting,
 };
@@ -222,6 +223,119 @@ fn auto_suspend_row(
     Rect::new(area.x, area.y, area.w, area.h - BUTTON - 4)
 }
 
+/// How new orders are answered, along the head of the tab. Returns the room
+/// left below it.
+fn approval_rows(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    area: Rect,
+    actions: &mut Vec<Action>,
+) -> Rect {
+    let now = *world.game.business().approval();
+    let mut y = area.y;
+    let put = |pass: &mut Pass<'_>, y: i32, key: &str| -> i32 {
+        let label = strings.get(key);
+        pass.text(area.x + 2, y + 4, &label, theme::TEXT);
+        area.x + pass.font().width(&label) + 8
+    };
+    let mut x = put(pass, y, "ui.business.approval");
+    let modes = [
+        (ApprovalMode::Auto, "ui.business.approval.auto"),
+        (ApprovalMode::Manual, "ui.business.approval.manual"),
+        (ApprovalMode::Rules, "ui.business.approval.rules"),
+    ];
+    for (i, (mode, key)) in modes.into_iter().enumerate() {
+        let text = strings.get(key);
+        let rect = Rect::new(x, y, 96, BUTTON);
+        x += 98;
+        let tip = strings.get(&format!("{key}.help"));
+        let id = WidgetId("business.approval.mode", i as u32);
+        if pass.button(id, rect, &text, now.mode == mode, &tip) && now.mode != mode {
+            let approval = Approval { mode, ..now };
+            actions.push(Action::Issue(Command::SetApproval { approval }));
+        }
+    }
+    let waiting = world
+        .game
+        .business()
+        .clients()
+        .filter(|c| c.state == ClientState::Requested)
+        .count();
+    if waiting > 0 {
+        let text = strings.with("ui.business.approval.waiting", &waiting.to_string());
+        pass.text(x + 6, y + 4, &text, theme::WARNING);
+    }
+    y += BUTTON + 2;
+    // How long an order waits is set in every mode but "everything at once".
+    let x = put(pass, y, "ui.business.approval.wait");
+    let wait = now.wait_days;
+    for (i, (sign, to)) in [
+        ("-", wait.saturating_sub(1).max(WAIT_DAYS.0)),
+        ("+", (wait + 1).min(WAIT_DAYS.1)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let rect = Rect::new(x + i as i32 * 64, y, 22, BUTTON);
+        let id = WidgetId("business.approval.wait", i as u32);
+        if pass.button(id, rect, sign, false, "") && to != wait {
+            let approval = Approval { wait_days: to, ..now };
+            actions.push(Action::Issue(Command::SetApproval { approval }));
+        }
+    }
+    let text = strings.with("ui.business.approval.days", &wait.to_string());
+    pass.text(x + 26, y + 4, &text, theme::TEXT);
+    y += BUTTON + 2;
+    if now.mode == ApprovalMode::Rules {
+        let mut x = put(pass, y, "ui.business.approval.takes");
+        for (i, kind) in [
+            ProductKind::Dedicated,
+            ProductKind::Vps,
+            ProductKind::Service,
+            ProductKind::Colo,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let text = words::product(strings, kind);
+            let rect = Rect::new(x, y, 92, BUTTON);
+            x += 94;
+            let id = WidgetId("business.approval.kind", i as u32);
+            let tip = strings.get("ui.business.approval.takes.help");
+            if pass.button(id, rect, &text, now.takes(kind), &tip) {
+                let approval = Approval {
+                    kinds: now.kinds ^ (1 << (kind as u8)),
+                    ..now
+                };
+                actions.push(Action::Issue(Command::SetApproval { approval }));
+            }
+        }
+        y += BUTTON + 2;
+        let x = put(pass, y, "ui.business.approval.hold");
+        let step = Money::from_units(25);
+        let from = now.hold_from;
+        let down = Money::from_cents((from.cents() - step.cents()).max(0));
+        let up = from.plus(step);
+        for (i, (sign, to)) in [("-", down), ("+", up)].into_iter().enumerate() {
+            let rect = Rect::new(x + i as i32 * 100, y, 22, BUTTON);
+            let id = WidgetId("business.approval.hold", i as u32);
+            if pass.button(id, rect, sign, false, "") && to != from {
+                let approval = Approval { hold_from: to, ..now };
+                actions.push(Action::Issue(Command::SetApproval { approval }));
+            }
+        }
+        let text = if from.cents() == 0 {
+            strings.get("ui.business.approval.no_limit")
+        } else {
+            money(from)
+        };
+        pass.text(x + 26, y + 4, &text, theme::TEXT);
+        y += BUTTON + 2;
+    }
+    Rect::new(area.x, y + 2, area.w, area.h - (y + 2 - area.y))
+}
+
 impl Hud {
     pub(super) fn clients_tab(
         &mut self,
@@ -233,6 +347,7 @@ impl Hud {
         let strings = &self.strings;
         let business = world.game.business();
         let area = auto_suspend_row(pass, strings, world, area, actions);
+        let area = approval_rows(pass, strings, world, area, actions);
         let state = &mut self.business;
         let mut clients: Vec<&Client> = business.clients().collect();
         // Those waiting on the player come first, then those behind with
