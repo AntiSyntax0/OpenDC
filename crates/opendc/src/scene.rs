@@ -187,6 +187,8 @@ pub struct View<'a> {
     pub life: &'a SiteLife,
     /// Whether cable trays show, with what lies in them.
     pub trays: bool,
+    /// The colors the player has chosen.
+    pub style: &'a opendc_sim::style::Style,
 }
 
 pub fn map_size(campus: &Campus) -> MapSize {
@@ -307,6 +309,15 @@ impl Painter<'_> {
         sprite.draw(&mut self.frame, at, self.view.light.ambient);
     }
 
+    /// As `lit`, in a color of the player's palette if there is one.
+    fn lit_in(&mut self, sprite: Placed, at: (i32, i32), color: Option<u8>) {
+        let tint = match color {
+            Some(c) => modulate(self.view.light.ambient, crate::palette::soft(c)),
+            None => self.view.light.ambient,
+        };
+        sprite.draw(&mut self.frame, at, tint);
+    }
+
     /// The daylight's tint, made see-through.
     fn faded(&self, alpha: u8) -> Rgba {
         let [r, g, b, _] = self.view.light.ambient;
@@ -386,11 +397,14 @@ impl Painter<'_> {
                     })
                     .is_some()
             });
-            let tint = if finished {
+            let mut tint = if finished {
                 self.view.light.ambient
             } else {
                 self.faded(GHOST_ALPHA)
             };
+            if let Some(c) = self.view.style.tray_color(slot) {
+                tint = modulate(tint, crate::palette::soft(c));
+            }
             self.tray_look(at, &tray.kind, joined, tint);
         }
     }
@@ -699,7 +713,11 @@ pub fn build_frame(
                 sprites.grass[grass_variant(tile)]
             };
             match campus.floor(tile) {
-                Some(floor) if floor.todo == 0 => painter.lit(sprites.floor(&floor.kind), at),
+                Some(floor) if floor.todo == 0 => {
+                    let style = view.style;
+                    let color = style.tile_color(tile).or(style.palettes.floors);
+                    painter.lit_in(sprites.floor(&floor.kind), at, color);
+                }
                 Some(floor) => {
                     let old = floor.replaces.as_ref().map(|old| sprites.floor(old));
                     painter.lit(old.unwrap_or(ground), at);
@@ -770,7 +788,8 @@ pub fn build_frame(
                     && let Some(wall) = campus.wall(edge)
                 {
                     if wall.todo == 0 {
-                        painter.lit(sprites.wall(&wall.kind, axis, low), at);
+                        let color = view.style.palettes.walls;
+                        painter.lit_in(sprites.wall(&wall.kind, axis, low), at, color);
                     } else {
                         if view.life.rising == Some(edge) {
                             painter.lit(sprites.wall(&wall.kind, axis, true), at);

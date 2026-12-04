@@ -130,6 +130,11 @@ impl Style {
         self.rooms.iter().map(|(t, l)| (*t, l))
     }
 
+    /// The color put on the room a tile is in, if any.
+    pub fn tile_color(&self, tile: Tile) -> Option<u8> {
+        self.rooms.get(&tile).and_then(|l| l.color)
+    }
+
     pub fn box_name(&self, hookup: u32) -> Option<&str> {
         self.boxes.get(&hookup).map(String::as_str)
     }

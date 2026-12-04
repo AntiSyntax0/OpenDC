@@ -455,6 +455,18 @@ impl App {
         self.refresh_plan();
     }
 
+    /// Where on the screen each named room is labeled, in interface pixels.
+    fn room_tags(&self) -> Vec<crate::hud::RoomTag> {
+        let Some(viewport) = self.graphics.as_ref().map(Graphics::viewport) else {
+            return Vec::new();
+        };
+        if self.prefs.kept.room_names == crate::settings::RoomNames::Off || self.bench.is_some() {
+            return Vec::new();
+        }
+        let game = self.clock.game();
+        crate::hud::room_tags_of(&self.registry, game, &self.camera, viewport, self.ui_scale())
+    }
+
     /// Where on the screen each plan is labeled, in interface pixels.
     fn plan_tags(&self) -> Vec<(u32, (i32, i32))> {
         let Some(viewport) = self.graphics.as_ref().map(Graphics::viewport) else {
@@ -920,6 +932,8 @@ impl App {
             heat: self.heat,
             scale_choice: self.prefs.scale,
             turn_with: self.prefs.kept.turn_with,
+            room_names: self.prefs.kept.room_names,
+            room_tags: self.room_tags(),
             rack_names: self.prefs.kept.rack_names,
             scale_percent: (scale * 100.0).round() as u16,
             scale_trial: self.prefs.seconds_left(),
@@ -1132,6 +1146,10 @@ impl App {
                 self.prefs.kept.turn_with = with;
                 self.keep_settings();
             }
+            Action::SetRoomNames(mode) => {
+                self.prefs.kept.room_names = mode;
+                self.keep_settings();
+            }
             Action::SetRackNames(width) => {
                 self.prefs.kept.rack_names = width;
                 self.keep_settings();
@@ -1264,6 +1282,7 @@ impl App {
             marks.extend(box_tiles(from, to).map(|tile| scene::Mark::Tile(tile, PICK_BOX_MARK)));
         }
         let view = View {
+            style: blueprints::games(&self.bench, &self.planner, &self.clock).0.style(),
             walls: self.walls,
             light: if self.day_night {
                 daylight::at(self.clock.minute_of_day())

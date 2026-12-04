@@ -247,7 +247,7 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
     // Count the cables of each color in each tray before piling them up.
     type Counted = (BTreeMap<Rgba, usize>, BTreeSet<Heading>);
     let mut trays: BTreeMap<(Tile, bool, TrayCarries), Counted> = BTreeMap::new();
-    for (_, link) in plant.links().filter(|(_, l)| l.installed) {
+    for (number, link) in plant.links().filter(|(_, l)| l.installed) {
         let Some(mount) = link.mount else {
             continue;
         };
@@ -260,7 +260,11 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
         for (i, &tile) in link.route.iter().enumerate() {
             let slot = (tile, mount == TrayMount::Overhead, carries);
             let (colors, joined) = trays.entry(slot).or_default();
-            *colors.entry(cable_color(medium)).or_default() += 1;
+            let color = match game.style().link_color(number, &link.cable) {
+                Some(c) => crate::palette::color(c),
+                None => cable_color(medium),
+            };
+            *colors.entry(color).or_default() += 1;
             let before = i.checked_sub(1).and_then(|j| link.route.get(j));
             for &(x, y) in before.into_iter().chain(link.route.get(i + 1)) {
                 joined.insert((x - tile.0, y - tile.1));

@@ -1,0 +1,13 @@
+# Names the starter room and gives it a color, then paints the walls and trays.
+# Look at it with:
+#
+#   opendc --start base:start/starter_room --commands docs/examples/rooms.toml --open room --hover 24,29
+
+[[command]]
+Style = { Room = { tile = [24, 29], label = { name = "The back room", kind = "server_hall", color = 6 } } }
+
+[[command]]
+Style = { SiteName = "North Hall" }
+
+[[command]]
+Style = { Palettes = { walls = 2, floors = 5, trays = 0 } }

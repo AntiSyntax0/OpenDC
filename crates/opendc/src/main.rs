@@ -21,6 +21,7 @@ mod hud;
 mod library;
 mod locale;
 mod mods;
+mod palette;
 mod planmode;
 mod saves;
 mod scene;
@@ -225,6 +226,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         hud.choose_plan(plan);
     }
     hud.shown_link = options.show_cable;
+    if let Some(tile) = options.hover {
+        hud.preset_room(tile);
+    }
     if let Some(gear) = options.why {
         hud.preset_why(gear);
     }
@@ -265,6 +269,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         }
     }
     let view = scene::View {
+        style: shown.style(),
         walls: options.walls,
         light,
         hover: options.hover,
@@ -335,6 +340,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         heat: options.heat,
         scale_choice: options.ui_scale,
         turn_with: settings::TurnWith::default(),
+        room_names: settings::RoomNames::default(),
+        room_tags: hud::room_tags_of(registry, real, &camera, options.size, scale),
         rack_names: None,
         scale_percent: (scale * 100.0).round() as u16,
         scale_trial: Some(10),

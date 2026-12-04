@@ -8,6 +8,7 @@ mod bulk;
 mod business;
 mod column;
 pub mod cooling;
+mod customize;
 mod drives;
 mod finder;
 mod health;
@@ -19,11 +20,13 @@ mod music;
 mod netbuild;
 mod notes;
 pub use notes::MOST_GLOBAL as MOST_GLOBAL_NOTES;
+pub use rooms::room_tags_of;
 mod new_game;
 mod plans;
 mod pointing;
 mod power;
 mod rack;
+mod rooms;
 mod saves;
 mod servers;
 mod shelf;
@@ -147,10 +150,14 @@ pub enum Screen {
     NetBuild,
     /// Notes kept with the game and for every game.
     Notes,
+    /// A walled room: its name, use and what is in it.
+    Room,
+    /// Names and colors for the data center.
+    Customize,
 }
 
 impl Screen {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 29] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -178,6 +185,8 @@ impl Screen {
         Self::Cooling,
         Self::NetBuild,
         Self::Notes,
+        Self::Room,
+        Self::Customize,
     ];
 
     pub fn id(self) -> WindowId {
@@ -199,7 +208,7 @@ impl Screen {
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (470, 270),
-            Self::Settings => (330, 230),
+            Self::Settings => (330, 256),
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
@@ -215,6 +224,8 @@ impl Screen {
             Self::Plans => (300, 322),
             Self::Music => (340, 312),
             Self::Notes => (480, 270),
+            Self::Room => (430, 250),
+            Self::Customize => (520, 330),
         }
     }
 
@@ -247,6 +258,8 @@ impl Screen {
             Self::NetBuild => "netbuild",
             Self::Music => "music",
             Self::Notes => "notes",
+            Self::Room => "room",
+            Self::Customize => "customize",
         }
     }
 
@@ -289,6 +302,7 @@ pub enum Action {
     PickTool(Option<Tool>),
     SetRemove(bool),
     SetTurnWith(TurnWith),
+    SetRoomNames(crate::settings::RoomNames),
     /// The width of the names in the rack window, or none to fit them.
     SetRackNames(Option<u16>),
     /// A currency by its ID, or none to follow the computer.
@@ -354,6 +368,14 @@ pub enum Action {
 }
 
 /// The state of the game that the interface shows.
+/// A room's name, where it is to be written on the screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoomTag {
+    pub at: (i32, i32),
+    pub name: String,
+    pub color: Option<u8>,
+}
+
 pub struct Info {
     pub jukebox: Jukebox,
     pub date: String,
@@ -370,6 +392,9 @@ pub struct Info {
     pub heat: bool,
     pub scale_choice: Option<u16>,
     pub turn_with: TurnWith,
+    pub room_names: crate::settings::RoomNames,
+    /// Where on the screen each room's name goes.
+    pub room_tags: Vec<RoomTag>,
     pub rack_names: Option<u16>,
     /// The size in use, in percent.
     pub scale_percent: u16,
@@ -463,6 +488,8 @@ pub struct Hud {
     pub saves: saves::SavesState,
     music: music::MusicState,
     notes: notes::NotesState,
+    rooms: rooms::RoomsState,
+    customize: customize::CustomizeState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -556,6 +583,8 @@ impl Hud {
             tutorial: tutorial::TutorialState::default(),
             music: music::MusicState::default(),
             notes: notes::NotesState::default(),
+            rooms: rooms::RoomsState::default(),
+            customize: customize::CustomizeState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -618,6 +647,7 @@ impl Hud {
         } else if info.show_plans {
             self.plan_tags(pass, info, world, &mut actions);
         }
+        self.room_tags(pass, info);
         if !pass.windows().contains(&Screen::Blueprints.id()) {
             self.blueprint_return(pass, &mut actions);
         }
@@ -654,6 +684,8 @@ impl Hud {
                 Screen::Cooling => self.cooling_window(pass, world, info.heat, &mut actions),
                 Screen::NetBuild => self.netbuild_window(pass, world, &mut actions),
                 Screen::Notes => self.notes_window(pass, info, world, &mut actions),
+                Screen::Room => self.rooms_window(pass, world, &mut actions),
+                Screen::Customize => self.customize_window(pass, info, world, &mut actions),
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());
@@ -1206,6 +1238,11 @@ impl Hud {
         let label = strings.get("ui.settings.sound");
         if pass.button(WidgetId("settings.sound", 0), sound, &label, false, "") {
             actions.push(Action::Open(Screen::Music));
+        }
+        let custom = Rect::new(area.x, area.bottom() - 38, 110, 16);
+        let label = strings.get("ui.settings.customize");
+        if pass.button(WidgetId("settings.customize", 0), custom, &label, false, "") {
+            actions.push(Action::Open(Screen::Customize));
         }
         let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
         let label = strings.get("ui.settings.quit");

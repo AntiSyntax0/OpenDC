@@ -43,6 +43,29 @@ impl TurnWith {
     }
 }
 
+/// How the names of rooms show on the site.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoomNames {
+    /// Written on the floor.
+    #[default]
+    Floor,
+    /// On a sign, in the room's color.
+    Sign,
+    Off,
+}
+
+impl RoomNames {
+    pub const ALL: [Self; 3] = [Self::Floor, Self::Sign, Self::Off];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Floor => "floor",
+            Self::Sign => "sign",
+            Self::Off => "off",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// The size of the interface in percent, or none to follow the display.
@@ -50,6 +73,7 @@ pub struct Settings {
     pub walls: WallMode,
     pub day_night: bool,
     pub turn_with: TurnWith,
+    pub room_names: RoomNames,
     /// Whether planned things show over the site when not planning.
     pub show_plans: bool,
     /// Whether the weather shows in the bottom bar.
@@ -78,6 +102,7 @@ impl Default for Settings {
             walls: WallMode::default(),
             day_night: true,
             turn_with: TurnWith::default(),
+            room_names: RoomNames::default(),
             show_plans: true,
             weather: true,
             rack_names: None,
@@ -222,6 +247,11 @@ impl Settings {
         {
             settings.turn_with = with;
         }
+        if let Some(name) = table.get("room_names").and_then(toml::Value::as_str)
+            && let Some(mode) = RoomNames::ALL.into_iter().find(|m| m.name() == name)
+        {
+            settings.room_names = mode;
+        }
         if let Some(on) = table.get("show_plans").and_then(toml::Value::as_bool) {
             settings.show_plans = on;
         }
@@ -294,6 +324,7 @@ impl Settings {
         table.insert("show_plans".into(), self.show_plans.into());
         table.insert("weather".into(), self.weather.into());
         table.insert("turn_with".into(), self.turn_with.name().into());
+        table.insert("room_names".into(), self.room_names.name().into());
         if let Some(width) = self.rack_names {
             table.insert("rack_names".into(), i64::from(width).into());
         }
@@ -368,6 +399,7 @@ mod tests {
             walls: WallMode::Hidden,
             day_night: false,
             turn_with: TurnWith::QAndE,
+            room_names: RoomNames::Sign,
             rack_names: Some(130),
             show_plans: false,
             weather: false,

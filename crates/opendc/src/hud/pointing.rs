@@ -71,8 +71,15 @@ impl Hud {
             self.shown_link = None;
             return vec![Action::Open(Screen::Power)];
         }
-        if !self.show_next_cable(world, tile_at(at)) {
-            self.shown_link = None;
+        if self.show_next_cable(world, tile_at(at)) {
+            return Vec::new();
+        }
+        self.shown_link = None;
+        // A bare floor is a room.
+        let tile = tile_at(at);
+        if world.game.campus().floor(tile).is_some() {
+            self.rooms.show(tile);
+            return vec![Action::Open(Screen::Room)];
         }
         Vec::new()
     }

@@ -84,6 +84,8 @@ fn plain_info(h: &Harness) -> Info {
         heat: h.heat_over.is_some(),
         scale_choice: None,
         turn_with: TurnWith::default(),
+        room_names: crate::settings::RoomNames::default(),
+        room_tags: Vec::new(),
         rack_names: None,
         scale_percent: 100,
         scale_trial: Some(9),
