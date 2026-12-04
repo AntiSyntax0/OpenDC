@@ -17,7 +17,9 @@ Versions: 0.1.1 adds typed plan prices, the inventory window, placement
 previews and moving equipment, as test builds. 0.2.0 is the finished M1,
 released as stable on 2026-11-28. 0.2.1 came out as test builds only. 0.3.0 is
 the finished M2 and 0.4.0 the finished M3, both released as stable on
-2026-11-30.
+2026-11-30. 0.10.1, the first part of M9 and everything since 0.4.0 (M4 to M8),
+went out as stable on 2026-12-04 by the owner's choice, although patch versions
+are normally test builds only.
 
 ## M1: Playable vertical slice
 
