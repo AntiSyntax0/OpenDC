@@ -2,8 +2,8 @@
 //! `mods/base`, so players and modders see ordinary PNG files.
 
 mod cooling;
-mod decor;
 mod crew;
+mod decor;
 mod equipment;
 mod font;
 mod icons;

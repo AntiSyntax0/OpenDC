@@ -2564,11 +2564,17 @@ not in use and 30 while paused. Exclusive fullscreen uses the biggest video mode
 or the size chosen. A window size takes effect on the next start for borderless.
 Auto-by-rules approval is held by the plan's own "requested" flag first.
 
-*Not built in this pass (left for a later 0.8.x):* horizontal servers in racks,
-per-run cable paint tool and legend, decoration items and room comfort,
-undo/redo, command palette, notification log, tooltips with numbers, rack tag
-editing, build cost preview, layer toggles, room templates, photo mode,
-colorblind palettes, text size, pause-on-event settings, audio mixer.
+*Everything asked for in M7 is now built.* Later in the milestone: Options
+window (graphics, saving with rotating autosaves, alerts with pause and
+auto-slow, access with color-blind filters and high contrast), Messages log,
+Go to palette (Ctrl+K), per-category audio mixer, rack color tags, cost preview
+with warnings, cash tooltip, photo mode and tray layer toggle, undo/redo
+(replay-based, 100 steps, cleared on load), per-run cable paint strip (the
+Customize cable list is the legend), and 11 furnishings with a comfort score:
+comfort in lounges, break rooms, restrooms and offices makes staff rest up to
+50% faster (*my choice*). Rack servers already draw as flat horizontal slabs,
+so no new art was needed. Text size is the existing Interface size; room
+templates are the existing areas and blueprints.
 
 Also built: the **Keybinds** window (Settings): 38 keyboard actions, two keys
 each, a clash is refused naming the other action, Escape and Delete cannot be

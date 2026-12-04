@@ -219,7 +219,10 @@ impl SoundSettings {
         table.insert("shuffle".into(), self.shuffle.into());
         table.insert("mute_unfocused".into(), self.mute_unfocused.into());
         if !self.mix.is_empty() {
-            let mix = self.mix.iter().map(|(k, v)| (k.clone(), i64::from(*v).into()));
+            let mix = self
+                .mix
+                .iter()
+                .map(|(k, v)| (k.clone(), i64::from(*v).into()));
             table.insert("mix".into(), toml::Value::Table(mix.collect()));
         }
         for (key, set) in [
@@ -480,7 +483,7 @@ mod tests {
             vision: crate::options::Vision::RedGreen,
             keys: {
                 let mut keys = Keys::default();
-                keys.bind(KeyAction::SpeedFast, 0, KeyCode::F6).unwrap();
+                keys.bind(KeyAction::SpeedFast, 0, KeyCode::F11).unwrap();
                 keys
             },
             sound: SoundSettings {

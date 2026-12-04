@@ -228,18 +228,36 @@ impl Hud {
         // A color to tell the rack by, on its frame in the room.
         let tag = world.game.style().tag(rack).cloned().unwrap_or_default();
         let at = column.y;
-        pass.text(column.area.x, at + 2, &strings.get("ui.rack.tag"), theme::TEXT_SOFT);
+        pass.text(
+            column.area.x,
+            at + 2,
+            &strings.get("ui.rack.tag"),
+            theme::TEXT_SOFT,
+        );
         let left = column.area.x + 34;
         let usual = Rect::new(left, at, 10, 10);
-        let (over, clicked) = pass.region(WidgetId("rack.tag", 99), usual, &strings.get("ui.rack.tag_none"));
-        pass.fill(usual.inset(-1), if tag.color.is_none() || over { theme::TEXT } else { theme::DARK });
+        let (over, clicked) = pass.region(
+            WidgetId("rack.tag", 99),
+            usual,
+            &strings.get("ui.rack.tag_none"),
+        );
+        pass.fill(
+            usual.inset(-1),
+            if tag.color.is_none() || over {
+                theme::TEXT
+            } else {
+                theme::DARK
+            },
+        );
         pass.fill(usual, theme::WELL);
         if clicked && tag.color.is_some() {
-            let tag = opendc_sim::style::Tag { color: None, ..tag.clone() };
-            actions.push(Action::Issue(Command::Style(opendc_sim::style::StyleChange::Gear {
-                gear: rack,
-                tag,
-            })));
+            let tag = opendc_sim::style::Tag {
+                color: None,
+                ..tag.clone()
+            };
+            actions.push(Action::Issue(Command::Style(
+                opendc_sim::style::StyleChange::Gear { gear: rack, tag },
+            )));
         }
         for c in 0..opendc_sim::style::PALETTE_SIZE {
             let rect = Rect::new(left + 13 + i32::from(c) * 11, at, 10, 10);
@@ -249,11 +267,13 @@ impl Hud {
             }
             pass.fill(rect, crate::palette::color(c));
             if clicked && tag.color != Some(c) {
-                let tag = opendc_sim::style::Tag { color: Some(c), ..tag.clone() };
-                actions.push(Action::Issue(Command::Style(opendc_sim::style::StyleChange::Gear {
-                    gear: rack,
-                    tag,
-                })));
+                let tag = opendc_sim::style::Tag {
+                    color: Some(c),
+                    ..tag.clone()
+                };
+                actions.push(Action::Issue(Command::Style(
+                    opendc_sim::style::StyleChange::Gear { gear: rack, tag },
+                )));
             }
         }
         column.y += 14;

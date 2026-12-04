@@ -350,12 +350,12 @@ mod tests {
         assert_eq!(keys, Keys::default());
         let refused = keys.bind(KeyAction::Build, 1, KeyCode::KeyF);
         assert_eq!(refused, Err(Refused::Taken(KeyAction::Music)));
-        keys.bind(KeyAction::Build, 1, KeyCode::F6).unwrap();
-        let both = [Some(KeyCode::KeyG), Some(KeyCode::F6)];
+        keys.bind(KeyAction::Build, 1, KeyCode::F11).unwrap();
+        let both = [Some(KeyCode::KeyG), Some(KeyCode::F11)];
         assert_eq!(keys.get(KeyAction::Build), both);
         // The same key moved to the other slot of the same action.
-        keys.bind(KeyAction::Build, 0, KeyCode::F6).unwrap();
-        assert_eq!(keys.get(KeyAction::Build), [Some(KeyCode::F6), None]);
+        keys.bind(KeyAction::Build, 0, KeyCode::F11).unwrap();
+        assert_eq!(keys.get(KeyAction::Build), [Some(KeyCode::F11), None]);
         let shift = keys.bind(KeyAction::Build, 0, KeyCode::ShiftLeft);
         assert_eq!(shift, Err(Refused::Unbindable));
     }
@@ -363,8 +363,8 @@ mod tests {
     #[test]
     fn speed_keys_can_be_changed_and_reset() {
         let mut keys = Keys::default();
-        keys.bind(KeyAction::SpeedFast, 0, KeyCode::F6).unwrap();
-        assert_eq!(keys.action_for(KeyCode::F6), Some(KeyAction::SpeedFast));
+        keys.bind(KeyAction::SpeedFast, 0, KeyCode::F11).unwrap();
+        assert_eq!(keys.action_for(KeyCode::F11), Some(KeyAction::SpeedFast));
         assert_eq!(keys.action_for(KeyCode::Digit2), None);
         // Digit2 is free, so taking it for another action blocks the reset.
         keys.bind(KeyAction::Build, 1, KeyCode::Digit2).unwrap();
@@ -378,7 +378,7 @@ mod tests {
     fn keys_come_back_from_the_file() {
         let mut keys = Keys::default();
         keys.bind(KeyAction::PanLeft, 0, KeyCode::KeyJ).unwrap_err();
-        keys.bind(KeyAction::Inventory, 0, KeyCode::F7).unwrap();
+        keys.bind(KeyAction::Inventory, 0, KeyCode::F12).unwrap();
         keys.bind(KeyAction::PanLeft, 0, KeyCode::KeyJ).unwrap();
         keys.clear(KeyAction::PanLeft, 1);
         assert_eq!(Keys::read(&keys.write()), keys);
@@ -387,10 +387,10 @@ mod tests {
 
     #[test]
     fn a_file_with_clashes_or_nonsense_is_repaired() {
-        let text = "build = [\"KeyU\", \"Nonsense\", \"F6\"]\nutilities = [\"KeyU\"]\n\
+        let text = "build = [\"KeyU\", \"Nonsense\", \"F11\"]\nutilities = [\"KeyU\"]\n\
                     from_the_future = 1\n";
         let keys = Keys::read(&text.parse().unwrap());
-        let build = [Some(KeyCode::KeyU), Some(KeyCode::F6)];
+        let build = [Some(KeyCode::KeyU), Some(KeyCode::F11)];
         assert_eq!(keys.get(KeyAction::Build), build);
         assert_eq!(keys.get(KeyAction::Utilities), [None, None]);
         // No key is used twice, whatever the file said.
@@ -407,11 +407,11 @@ mod tests {
         let mut keys = Keys::default();
         let text = "Build (G) and (F3), (1)";
         assert_eq!(keys.relabel(text), text);
-        keys.bind(KeyAction::Build, 0, KeyCode::F6).unwrap();
-        keys.bind(KeyAction::Cooling, 0, KeyCode::F7).unwrap();
+        keys.bind(KeyAction::Build, 0, KeyCode::F11).unwrap();
+        keys.bind(KeyAction::Cooling, 0, KeyCode::F12).unwrap();
         assert_eq!(
             keys.relabel("Build (G) and (F3) (x"),
-            "Build (F6) and (F7) (x"
+            "Build (F11) and (F12) (x"
         );
     }
 }

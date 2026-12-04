@@ -165,6 +165,13 @@ counter, window mode and size, day-night strength, and how often the game
 autosaves and how many autosaves it keeps. A **Keybinds** window rebinds every keyboard action. The music mutes when the window loses
 focus. In the Business window you can choose to approve clients by hand, all
 automatically (the default), or by type of service and price.
+Also: **undo and redo** (Ctrl+Z, Ctrl+Y; up to 100 steps), a **Go to** palette
+(Ctrl+K), a **Messages** log, per-category music mixer, alert settings that pause
+or slow the game, color-blind and high-contrast filters, rack color tags, a cost
+preview with warnings, **photo mode** and a tray layer toggle, a paint strip to
+color one lit cable, and 11 furnishings (desks, vending machines, toilets and
+more) whose comfort helps staff rest in lounges, break rooms, restrooms and
+offices. A full rack now shows seams every nine units.
 
 **Staff and operations** *(new in 0.7.0 test builds)*: every technician you hire is
 a worker of their own, and several work at once on different jobs from the one

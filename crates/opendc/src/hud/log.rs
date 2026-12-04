@@ -86,7 +86,12 @@ impl Hud {
             .collect();
         let list = Rect::new(area.x, area.y + 20, area.w, area.h - 20);
         if shown.is_empty() {
-            pass.text(list.x + 4, list.y + 4, &strings.get("ui.log.empty"), theme::TEXT_SOFT);
+            pass.text(
+                list.x + 4,
+                list.y + 4,
+                &strings.get("ui.log.empty"),
+                theme::TEXT_SOFT,
+            );
             return;
         }
         pass.list(LIST, list, 14, shown.len(), None, |pass, i, row, _| {

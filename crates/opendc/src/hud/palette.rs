@@ -96,13 +96,28 @@ impl Hud {
             .collect();
         let found = matches(&names, &state.text);
         let list = Rect::new(area.x, area.y + 20, area.w, area.h - 20);
-        let mut chosen = if entered { found.first().copied() } else { None };
+        let mut chosen = if entered {
+            found.first().copied()
+        } else {
+            None
+        };
         if found.is_empty() {
-            pass.text(list.x + 4, list.y + 4, &strings.get("ui.palette.none"), theme::TEXT_SOFT);
+            pass.text(
+                list.x + 4,
+                list.y + 4,
+                &strings.get("ui.palette.none"),
+                theme::TEXT_SOFT,
+            );
         } else {
             let clicked = pass.list(LIST, list, 14, found.len(), None, |pass, i, row, _| {
                 let name = strings.get(&format!("ui.window.{}", found[i].name()));
-                tall_row(pass, row, row_colors(i == 0 && !state.text.is_empty()), [&name, ""], "");
+                tall_row(
+                    pass,
+                    row,
+                    row_colors(i == 0 && !state.text.is_empty()),
+                    [&name, ""],
+                    "",
+                );
             });
             if let Some(i) = clicked {
                 chosen = Some(found[i]);

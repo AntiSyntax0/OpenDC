@@ -145,7 +145,7 @@ Small additions, as test builds.
   open faster networking and, with the GPU work, accelerators.
 - **M6 (0.7.0):** Staff and operations: technicians, shifts, skills, tickets, spares,
   shipping lead times, maintenance.
-- **M7 (0.8.0, partly built):** Quality of life: graphics, audio and keybind
+- **M7 (0.8.0):** Quality of life: graphics, audio and keybind
   menus, rooms with names and types, decorations, cable colors, notepad, client
   approval, undo, search and more. See [the design notes](DESIGN.md#m7-quality-of-life-080).
 - **Mod repositories (idea):** players add repositories of mods and browse and

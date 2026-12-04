@@ -14,15 +14,15 @@ mod finder;
 mod health;
 pub mod inventory;
 mod keybinds;
-mod log;
-mod palette;
 mod levels;
+mod log;
 mod mods;
 mod monitor;
 mod music;
 mod netbuild;
 mod notes;
 mod options;
+mod palette;
 pub use notes::MOST_GLOBAL as MOST_GLOBAL_NOTES;
 pub use rooms::room_tags_of;
 mod new_game;
@@ -792,7 +792,8 @@ impl Hud {
             let left = money.minus(quote.cost);
             text = format!(
                 "{text}. {}",
-                self.strings.with("ui.cost.left", &crate::catalog::money(left))
+                self.strings
+                    .with("ui.cost.left", &crate::catalog::money(left))
             );
             if left.cents() * 10 < money.cents() {
                 text = format!("{text}. {}", self.strings.get("ui.cost.low"));

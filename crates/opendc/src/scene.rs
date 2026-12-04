@@ -2,6 +2,18 @@
 
 use std::collections::BTreeMap;
 
+/// Units to a bay: a full 42 unit rack shows five.
+const BAY_UNITS: i32 = 9;
+
+/// The height in units that a sprite name ends with, as in `front_sff_2u`.
+fn device_height(name: &str) -> i32 {
+    name.rsplit('_')
+        .next()
+        .and_then(|s| s.strip_suffix('u'))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1)
+}
+
 use opendc_data::Id;
 use opendc_data::defs::{CoolingRole, Service, TrayCarries, UnitRole};
 use opendc_data::geom::{Axis, Edge, Tile};
@@ -449,6 +461,24 @@ impl Painter<'_> {
             sprites
                 .unit(name, right)
                 .draw(&mut self.frame, (at.0, at.1 - up), shade);
+            // A dark seam where a new bay of units starts, so a full rack
+            // reads as a few separate servers and not as tall stripes.
+            let height = device_height(if front { &device.front } else { &device.rear });
+            for k in 0..height {
+                let at_unit = up + k;
+                if at_unit > 0 && at_unit % BAY_UNITS == 0 && device.installed {
+                    for column in
+                        0..pixels::inner_width(if right { Side::Right } else { Side::Left })
+                    {
+                        let (x, y) = pixels::unit_pixel(&columns, column, at_unit);
+                        sprites.led.draw(
+                            &mut self.frame,
+                            (at.0 + x, at.1 + y),
+                            [150, 160, 178, 200],
+                        );
+                    }
+                }
+            }
             if let Some(light) = device.light.filter(|_| front) {
                 let (x, y) = pixels::unit_pixel(&columns, 1, up);
                 let color = match light {
