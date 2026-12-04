@@ -303,6 +303,7 @@ impl Hud {
         } else {
             strings.get(&format!("ui.tutorial.{}.body", step.key()))
         };
+        let body = self.keybinds.keys.relabel(&body);
         for paragraph in body.split('\n') {
             for line in pass.font().wrap(paragraph, area.w - 4) {
                 if y + Font::LINE <= foot {

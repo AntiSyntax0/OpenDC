@@ -104,6 +104,7 @@ fn plain_info(h: &Harness) -> Info {
         show_plans: true,
         show_weather: true,
         global_notes: Vec::new(),
+        keys: Default::default(),
         plan_tags: Vec::new(),
         notice: None,
         picking: h.picking,

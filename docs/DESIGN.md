@@ -2568,5 +2568,9 @@ Auto-by-rules approval is held by the plan's own "requested" flag first.
 per-run cable paint tool and legend, decoration items and room comfort,
 undo/redo, command palette, notification log, tooltips with numbers, rack tag
 editing, build cost preview, layer toggles, room templates, photo mode,
-colorblind palettes, text size, pause-on-event settings, audio mixer. Keybinds
-menu: see below if it landed.
+colorblind palettes, text size, pause-on-event settings, audio mixer.
+
+Also built: the **Keybinds** window (Settings): 38 keyboard actions, two keys
+each, a clash is refused naming the other action, Escape and Delete cannot be
+bound, per-action and all reset, kept in a `[keys]` table of the settings file.
+Tutorial text that names default keys in running prose is not yet updated.

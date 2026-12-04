@@ -18,6 +18,7 @@ mod daylight;
 mod fixtures;
 mod gear;
 mod hud;
+mod keys;
 mod library;
 mod locale;
 mod mods;
@@ -323,6 +324,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         show_plans: true,
         show_weather: true,
         global_notes: Vec::new(),
+        keys: Default::default(),
         plan_tags: plan_tags
             .into_iter()
             .map(|(id, (x, y))| (id, interface_point((x as i32, y as i32))))

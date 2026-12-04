@@ -34,6 +34,7 @@ use crate::clock::{Clock, Speed};
 use crate::daylight;
 use crate::hud::Setup;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
+use crate::keys::KeyAction;
 use crate::library::Library;
 use crate::locale;
 use crate::planmode::{self, Planner};
@@ -358,10 +359,13 @@ impl App {
         ) {
             return false;
         }
-        let clockwise = match (self.prefs.kept.turn_with, code) {
-            (TurnWith::KeyR, KeyCode::KeyR) => !self.modifiers.shift_key(),
-            (TurnWith::QAndE, KeyCode::KeyQ) => false,
-            (TurnWith::QAndE, KeyCode::KeyE) => true,
+        let clockwise = match (
+            self.prefs.kept.turn_with,
+            self.prefs.kept.keys.action_for(code),
+        ) {
+            (TurnWith::KeyR, Some(KeyAction::TurnRack)) => !self.modifiers.shift_key(),
+            (TurnWith::QAndE, Some(KeyAction::RotateLeft)) => false,
+            (TurnWith::QAndE, Some(KeyAction::RotateRight)) => true,
             _ => return false,
         };
         // Three quarter turns one way make one the other way.
@@ -1101,6 +1105,7 @@ impl App {
             fps: self.prefs.kept.graphics.show_fps.then_some(self.fps_shown),
             screen_sizes: self.screen_sizes(),
             room_tags: self.room_tags(),
+            keys: self.prefs.kept.keys.clone(),
             rack_names: self.prefs.kept.rack_names,
             scale_percent: (scale * 100.0).round() as u16,
             scale_trial: self.prefs.seconds_left(),
@@ -1385,6 +1390,10 @@ impl App {
                 self.prefs.kept.sound = sound;
                 self.keep_settings();
             }
+            Action::SetKeys(keys) => {
+                self.prefs.kept.keys = keys;
+                self.keep_settings();
+            }
             Action::Jukebox(asked) => self.sound.deck(asked),
             Action::Quit => self.quitting = true,
         }
@@ -1495,17 +1504,36 @@ impl App {
         self.redraw_soon();
     }
 
+    /// Hands a key to the Keybinds window while it waits for one. Returns
+    /// whether it was taken.
+    fn rebinding(&mut self, event: &KeyEvent) -> bool {
+        if !self.hud.keys_waiting() {
+            return false;
+        }
+        if !self.ui.windows().contains(&Screen::Keybinds.id()) {
+            self.hud.keys_cancel();
+            return false;
+        }
+        if let PhysicalKey::Code(code) = event.physical_key {
+            if event.state == ElementState::Pressed {
+                if !event.repeat
+                    && let Some(keys) = self.hud.keys_pressed(&self.prefs.kept.keys, code)
+                {
+                    self.apply(Action::SetKeys(keys));
+                }
+            } else {
+                self.held.remove(&code);
+            }
+        }
+        self.redraw_soon();
+        true
+    }
+
     fn pan_from_keys(&mut self) {
-        let held = |keys: [KeyCode; 2]| keys.iter().any(|k| self.held.contains(k));
-        let axis = |negative, positive| f32::from(held(positive)) - f32::from(held(negative));
-        let x = axis(
-            [KeyCode::KeyA, KeyCode::ArrowLeft],
-            [KeyCode::KeyD, KeyCode::ArrowRight],
-        );
-        let y = axis(
-            [KeyCode::KeyW, KeyCode::ArrowUp],
-            [KeyCode::KeyS, KeyCode::ArrowDown],
-        );
+        let keys = &self.prefs.kept.keys;
+        let held = |action| f32::from(keys.held(action, &self.held));
+        let x = held(KeyAction::PanRight) - held(KeyAction::PanLeft);
+        let y = held(KeyAction::PanDown) - held(KeyAction::PanUp);
         if x == 0.0 && y == 0.0 {
             self.last_pan = None;
             return;
@@ -1536,69 +1564,74 @@ impl App {
             return;
         }
         let speed = |speed| Some(Action::SetSpeed(speed));
-        let action = match code {
-            KeyCode::Space if self.bench.is_some() => None,
-            KeyCode::Space => {
+        let Some(bound) = self.prefs.kept.keys.action_for(code) else {
+            return;
+        };
+        let action = match bound {
+            KeyAction::Pause if self.bench.is_some() => None,
+            KeyAction::Pause => {
                 self.clock.toggle_pause(&self.registry, Instant::now());
                 None
             }
-            KeyCode::Digit1 | KeyCode::Numpad1 => speed(Speed::Normal),
-            KeyCode::Digit2 | KeyCode::Numpad2 => speed(Speed::Fast),
-            KeyCode::Digit3 | KeyCode::Numpad3 => speed(Speed::Fastest),
-            KeyCode::KeyZ => Some(Action::TogglePlanning),
-            KeyCode::KeyG => Some(Action::Toggle(Screen::Build)),
-            KeyCode::KeyU => Some(Action::Toggle(Screen::Utilities)),
-            KeyCode::KeyV => Some(Action::Toggle(Screen::Servers)),
-            KeyCode::KeyK if self.tool == Some(Tool::Via) => {
+            KeyAction::SpeedNormal => speed(Speed::Normal),
+            KeyAction::SpeedFast => speed(Speed::Fast),
+            KeyAction::SpeedFastest => speed(Speed::Fastest),
+            KeyAction::Planning => Some(Action::TogglePlanning),
+            KeyAction::Build => Some(Action::Toggle(Screen::Build)),
+            KeyAction::Utilities => Some(Action::Toggle(Screen::Utilities)),
+            KeyAction::Servers => Some(Action::Toggle(Screen::Servers)),
+            KeyAction::Racks if self.tool == Some(Tool::Via) => {
                 self.finish_via();
                 None
             }
-            KeyCode::KeyK => Some(Action::Toggle(Screen::Rack)),
-            KeyCode::KeyJ => Some(Action::Toggle(Screen::Inventory)),
-            KeyCode::KeyP => Some(Action::Toggle(Screen::Power)),
-            KeyCode::KeyT => Some(Action::Toggle(Screen::Business)),
-            KeyCode::KeyI => Some(Action::Toggle(Screen::Monitor)),
-            KeyCode::KeyY => Some(Action::Toggle(Screen::Problems)),
-            KeyCode::KeyL | KeyCode::F5 | KeyCode::F9 if self.options.demo => None,
-            KeyCode::KeyL => Some(Action::Toggle(Screen::Saves)),
-            KeyCode::KeyH => Some(Action::Toggle(Screen::Tutorial)),
-            KeyCode::KeyF if !self.options.demo => Some(Action::Toggle(Screen::Music)),
-            KeyCode::F5 => {
+            KeyAction::Racks => Some(Action::Toggle(Screen::Rack)),
+            KeyAction::Inventory => Some(Action::Toggle(Screen::Inventory)),
+            KeyAction::Power => Some(Action::Toggle(Screen::Power)),
+            KeyAction::Business => Some(Action::Toggle(Screen::Business)),
+            KeyAction::Monitor => Some(Action::Toggle(Screen::Monitor)),
+            KeyAction::Problems => Some(Action::Toggle(Screen::Problems)),
+            KeyAction::Saves | KeyAction::QuickSave | KeyAction::QuickLoad if self.options.demo => {
+                None
+            }
+            KeyAction::Saves => Some(Action::Toggle(Screen::Saves)),
+            KeyAction::Tutorial => Some(Action::Toggle(Screen::Tutorial)),
+            KeyAction::Music if !self.options.demo => Some(Action::Toggle(Screen::Music)),
+            KeyAction::QuickSave => {
                 self.playing = true;
                 self.save(saves::QUICKSAVE);
                 None
             }
             // Saving the game is fine from the workbench. Loading closes it.
-            KeyCode::F9 => {
+            KeyAction::QuickLoad => {
                 self.load(saves::QUICKSAVE);
                 None
             }
-            KeyCode::KeyX => Some(Action::SetRemove(!self.remove)),
-            KeyCode::KeyB => Some(Action::Toggle(Screen::Catalog)),
-            KeyCode::KeyM => Some(Action::Toggle(Screen::Mods)),
-            KeyCode::KeyO => Some(Action::Toggle(Screen::Settings)),
-            KeyCode::KeyQ => Some(Action::RotateLeft),
-            KeyCode::KeyE => Some(Action::RotateRight),
-            KeyCode::Equal | KeyCode::NumpadAdd => {
+            KeyAction::Remove => Some(Action::SetRemove(!self.remove)),
+            KeyAction::Catalog => Some(Action::Toggle(Screen::Catalog)),
+            KeyAction::Mods => Some(Action::Toggle(Screen::Mods)),
+            KeyAction::Settings => Some(Action::Toggle(Screen::Settings)),
+            KeyAction::RotateLeft => Some(Action::RotateLeft),
+            KeyAction::RotateRight => Some(Action::RotateRight),
+            KeyAction::ZoomIn => {
                 self.zoom_by(1, self.cursor);
                 None
             }
-            KeyCode::Minus | KeyCode::NumpadSubtract => {
+            KeyAction::ZoomOut => {
                 self.zoom_by(-1, self.cursor);
                 None
             }
-            KeyCode::KeyC => Some(Action::SetWalls(self.walls.next())),
-            KeyCode::KeyN => Some(Action::SetDayNight(!self.day_night)),
-            KeyCode::F2 => Some(Action::SetHeatMap(!self.heat)),
-            KeyCode::F3 => Some(Action::Toggle(Screen::Cooling)),
-            KeyCode::Home => {
+            KeyAction::Walls => Some(Action::SetWalls(self.walls.next())),
+            KeyAction::DayNight => Some(Action::SetDayNight(!self.day_night)),
+            KeyAction::HeatMap => Some(Action::SetHeatMap(!self.heat)),
+            KeyAction::Cooling => Some(Action::Toggle(Screen::Cooling)),
+            KeyAction::Home => {
                 let campus = blueprints::games(&self.bench, &self.planner, &self.clock)
                     .0
                     .campus();
                 self.camera = scene::default_camera(campus, self.camera.zoom);
                 None
             }
-            KeyCode::Escape => {
+            KeyAction::Back => {
                 // The drag first, then the tool, the front window, and a lit
                 // cable.
                 if self.drag.take().is_none() {
@@ -1846,6 +1879,7 @@ impl ApplicationHandler<Opened> for App {
                 self.set_scale(None);
                 self.redraw_soon();
             }
+            WindowEvent::KeyboardInput { event, .. } if self.rebinding(&event) => {}
             WindowEvent::KeyboardInput { event, .. } if self.ui.typing() => {
                 if event.state == ElementState::Pressed {
                     self.type_key(event_loop, &event);

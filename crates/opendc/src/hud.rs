@@ -13,6 +13,7 @@ mod drives;
 mod finder;
 mod health;
 pub mod inventory;
+mod keybinds;
 mod levels;
 mod mods;
 mod monitor;
@@ -157,10 +158,12 @@ pub enum Screen {
     Customize,
     /// How the game is drawn and saved.
     Options,
+    /// The keys of every keyboard action.
+    Keybinds,
 }
 
 impl Screen {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -191,6 +194,7 @@ impl Screen {
         Self::Room,
         Self::Customize,
         Self::Options,
+        Self::Keybinds,
     ];
 
     pub fn id(self) -> WindowId {
@@ -212,7 +216,7 @@ impl Screen {
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
             Self::Mods => (470, 270),
-            Self::Settings => (330, 256),
+            Self::Settings => (380, 256),
             Self::Updates => (440, 300),
             // Small enough to be seen at the largest sizes.
             Self::KeepScale => (200, 74),
@@ -231,6 +235,7 @@ impl Screen {
             Self::Room => (430, 250),
             Self::Customize => (520, 290),
             Self::Options => (470, 232),
+            Self::Keybinds => (360, 300),
         }
     }
 
@@ -266,6 +271,7 @@ impl Screen {
             Self::Room => "room",
             Self::Customize => "customize",
             Self::Options => "options",
+            Self::Keybinds => "keybinds",
         }
     }
 
@@ -301,6 +307,8 @@ pub enum Action {
     SetShowWeather(bool),
     /// Replaces the notes kept for every game.
     SetNotes(Vec<(String, String)>),
+    /// Replaces the keys of the keyboard actions.
+    SetKeys(crate::keys::Keys),
     Toggle(Screen),
     Close(Screen),
     /// Opens a window, or brings it to the front.
@@ -421,6 +429,8 @@ pub struct Info {
     pub show_weather: bool,
     /// The notes kept for every game, as title and text.
     pub global_notes: Vec<(String, String)>,
+    /// The keys of every keyboard action.
+    pub keys: crate::keys::Keys,
     /// Where on the screen to label each plan, in interface pixels.
     pub plan_tags: Vec<(u32, (i32, i32))>,
     /// The tile under the pointer.
@@ -505,6 +515,7 @@ pub struct Hud {
     rooms: rooms::RoomsState,
     customize: customize::CustomizeState,
     options: options::OptionsState,
+    keybinds: keybinds::KeybindsState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -601,6 +612,7 @@ impl Hud {
             rooms: rooms::RoomsState::default(),
             customize: customize::CustomizeState::default(),
             options: options::OptionsState::default(),
+            keybinds: keybinds::KeybindsState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -646,6 +658,7 @@ impl Hud {
     ) -> Vec<Action> {
         let mut actions = Vec::new();
         self.tutorial.follow(world);
+        self.keybinds.keys.clone_from(&info.keys);
         let racks_open = pass.windows().contains(&Screen::Rack.id());
         if !racks_open {
             // A move that was not finished is forgotten with the window.
@@ -704,6 +717,7 @@ impl Hud {
                 Screen::Room => self.rooms_window(pass, world, &mut actions),
                 Screen::Customize => self.customize_window(pass, info, world, &mut actions),
                 Screen::Options => self.options_window(pass, info, &mut actions),
+                Screen::Keybinds => self.keybinds_window(pass, info, &mut actions),
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());
@@ -920,7 +934,7 @@ impl Hud {
                     continue;
                 }
                 let rect = Rect::new(x, 2, 18, 18);
-                let tip = self.strings.get(tip);
+                let tip = info.keys.relabel(&self.strings.get(tip));
                 if pass.icon_button(WidgetId("tool", number), rect, *icon, *on, &tip) {
                     actions.push(action.clone());
                 }
@@ -1247,12 +1261,12 @@ impl Hud {
             pass.text(area.x + 3, area.y + 166, &note, theme::TEXT_SOFT);
             return;
         }
-        let updates = Rect::new(area.x, area.bottom() - 18, 110, 16);
+        let updates = Rect::new(area.x, area.bottom() - 18, 80, 16);
         let label = strings.get("ui.settings.updates");
         if pass.button(WidgetId("settings.updates", 0), updates, &label, false, "") {
             actions.push(Action::Open(Screen::Updates));
         }
-        let sound = Rect::new(area.x + 112, area.bottom() - 18, 118, 16);
+        let sound = Rect::new(area.x + 82, area.bottom() - 18, 118, 16);
         let label = strings.get("ui.settings.sound");
         if pass.button(WidgetId("settings.sound", 0), sound, &label, false, "") {
             actions.push(Action::Open(Screen::Music));
@@ -1266,6 +1280,11 @@ impl Hud {
         let label = strings.get("ui.settings.options");
         if pass.button(WidgetId("settings.options", 0), more, &label, false, "") {
             actions.push(Action::Open(Screen::Options));
+        }
+        let keys = Rect::new(area.x + 232, area.bottom() - 38, 100, 16);
+        let label = strings.get("ui.settings.keys");
+        if pass.button(WidgetId("settings.keys", 0), keys, &label, false, "") {
+            actions.push(Action::Open(Screen::Keybinds));
         }
         let quit = Rect::new(area.right() - 90, area.bottom() - 18, 90, 16);
         let label = strings.get("ui.settings.quit");

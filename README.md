@@ -162,7 +162,7 @@ it; the name shows on the floor. Utility boxes can be named too. A **Notepad**
 keeps several notes for each save, and a Global set for all games. Under
 Settings, **Graphics, saving...** sets a frame rate limit, vsync, a frame
 counter, window mode and size, day-night strength, and how often the game
-autosaves and how many autosaves it keeps. The music mutes when the window loses
+autosaves and how many autosaves it keeps. A **Keybinds** window rebinds every keyboard action. The music mutes when the window loses
 focus. In the Business window you can choose to approve clients by hand, all
 automatically (the default), or by type of service and price.
 

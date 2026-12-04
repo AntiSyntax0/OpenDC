@@ -7,6 +7,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use crate::keys::Keys;
 use crate::locale::Units;
 use crate::mods::Choice;
 use crate::scene::WallMode;
@@ -92,6 +93,8 @@ pub struct Settings {
     pub sound: SoundSettings,
     /// Notes kept for every game, as title and text.
     pub notes: Vec<(String, String)>,
+    /// The keys of every keyboard action.
+    pub keys: Keys,
     /// Which mods are wanted.
     pub mods: Choice,
     pub updates: UpdateSettings,
@@ -115,6 +118,7 @@ impl Default for Settings {
             saves_folder: None,
             sound: SoundSettings::default(),
             notes: Vec::new(),
+            keys: Keys::default(),
             mods: Choice::default(),
             updates: UpdateSettings::default(),
         }
@@ -303,6 +307,9 @@ impl Settings {
                 .take(crate::hud::MOST_GLOBAL_NOTES)
                 .collect();
         }
+        if let Some(keys) = table.get("keys").and_then(toml::Value::as_table) {
+            settings.keys = Keys::read(keys);
+        }
         if let Some(mods) = table.get("mods").and_then(toml::Value::as_table) {
             let list = |key: &str| {
                 let found = mods.get(key).and_then(toml::Value::as_array);
@@ -370,6 +377,9 @@ impl Settings {
             });
             table.insert("notes".into(), toml::Value::Array(notes.collect()));
         }
+        if self.keys != Keys::default() {
+            table.insert("keys".into(), self.keys.write().into());
+        }
         if self.mods != Choice::default() {
             let list = |ids: &mut dyn Iterator<Item = &String>| {
                 toml::Value::Array(ids.map(|id| id.as_str().into()).collect())
@@ -412,6 +422,8 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keys::KeyAction;
+    use winit::keyboard::KeyCode;
 
     #[test]
     fn what_is_written_comes_back() {
@@ -429,13 +441,18 @@ mod tests {
                 minutes: 20,
                 ..Default::default()
             },
-            notes: vec![],
             rack_names: Some(130),
             show_plans: false,
             weather: false,
             currency: Some("base:currency/eur".into()),
             units: Some(Units::Imperial),
             saves_folder: Some(r"G:\My Drive\OpenDC saves".into()),
+            notes: vec![("Title".to_owned(), "Text".to_owned())],
+            keys: {
+                let mut keys = Keys::default();
+                keys.bind(KeyAction::SpeedFast, 0, KeyCode::F6).unwrap();
+                keys
+            },
             sound: SoundSettings {
                 music: 70,
                 effects: 10,
@@ -464,6 +481,12 @@ mod tests {
             Settings::parse(&Settings::default().write()),
             Settings::default()
         );
+    }
+
+    #[test]
+    fn an_old_file_without_keys_has_the_usual_ones() {
+        let settings = Settings::parse("walls = \"full\"\n[updates]\ncheck = \"auto\"\n");
+        assert_eq!(settings.keys, Keys::default());
     }
 
     #[test]
