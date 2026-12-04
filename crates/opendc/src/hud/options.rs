@@ -15,6 +15,8 @@ pub enum Tab {
     #[default]
     Graphics,
     Saving,
+    Alerts,
+    Access,
 }
 
 #[derive(Debug, Default)]
@@ -36,6 +38,8 @@ impl Hud {
         for (i, (tab, key)) in [
             (Tab::Graphics, "ui.options.graphics"),
             (Tab::Saving, "ui.options.saving"),
+            (Tab::Alerts, "ui.options.alerts"),
+            (Tab::Access, "ui.options.access"),
         ]
         .into_iter()
         .enumerate()
@@ -217,6 +221,44 @@ impl Hud {
                 }
                 if let Some(next) = next {
                     actions.push(Action::SetGraphics(next));
+                }
+            }
+            Tab::Access => {
+                let modes: Vec<(String, bool)> = crate::options::Vision::ALL
+                    .iter()
+                    .map(|&m| {
+                        let text = strings.get(&format!("ui.options.vision.{}", m.name()));
+                        (text, info.vision == m)
+                    })
+                    .collect();
+                let label = strings.get("ui.options.vision");
+                if let Some(i) = row(pass, 0, "options.vision", &label, &modes) {
+                    actions.push(Action::SetVision(crate::options::Vision::ALL[i]));
+                }
+                let note = strings.get("ui.options.vision_note");
+                let mut ny = below.y + 28;
+                for line in pass.font().wrap(&note, below.w - 6) {
+                    pass.text(below.x + 3, ny, &line, theme::TEXT_SOFT);
+                    ny += 10;
+                }
+            }
+            Tab::Alerts => {
+                let modes: Vec<(String, bool)> = crate::options::Alerts::ALL
+                    .iter()
+                    .map(|&m| {
+                        let text = strings.get(&format!("ui.options.alerts.{}", m.name()));
+                        (text, info.alerts == m)
+                    })
+                    .collect();
+                let label = strings.get("ui.options.alerts_when");
+                if let Some(i) = row(pass, 0, "options.alerts", &label, &modes) {
+                    actions.push(Action::SetAlerts(crate::options::Alerts::ALL[i]));
+                }
+                let note = strings.get("ui.options.alerts_note");
+                let mut ny = below.y + 28;
+                for line in pass.font().wrap(&note, below.w - 6) {
+                    pass.text(below.x + 3, ny, &line, theme::TEXT_SOFT);
+                    ny += 10;
                 }
             }
             Tab::Saving => {

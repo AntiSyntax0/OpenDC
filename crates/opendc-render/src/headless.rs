@@ -42,6 +42,10 @@ pub fn render_offscreen(atlas: Atlas, size: (u32, u32), frame: &Frame) -> Result
         view_formats: &[],
     });
     let mut renderer = SpriteRenderer::new(&device, &queue, FORMAT, atlas);
+    // For looking at the color modes without a window.
+    if let Some(mode) = std::env::var("OPENDC_VISION").ok().and_then(|v| v.parse().ok()) {
+        renderer.set_vision(mode);
+    }
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     renderer.render(&device, &queue, &view, size, frame);
 

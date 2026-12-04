@@ -345,6 +345,8 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         turn_with: settings::TurnWith::default(),
         graphics: Default::default(),
         autosave: Default::default(),
+        alerts: Default::default(),
+        vision: Default::default(),
         fps: None,
         screen_sizes: Vec::new(),
         room_names: settings::RoomNames::default(),

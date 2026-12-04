@@ -3370,3 +3370,20 @@
 "ui.window.palette" = "Go to"
 "ui.palette.help" = "Type part of a window name, then press Enter."
 "ui.palette.none" = "No window has that name."
+
+# --- M7 alerts ---
+"ui.options.alerts" = "Alerts"
+"ui.options.alerts_when" = "On bad news"
+"ui.options.alerts.off" = "Carry on"
+"ui.options.alerts.slow" = "Slow down"
+"ui.options.alerts.pause" = "Pause"
+"ui.options.alerts_note" = "Bad news is a lost client, a machine too hot, a failed drive, a power or line failure, a late job and the like. Slow down goes back to normal speed; Pause stops the clock until you start it."
+
+# --- M7 access ---
+"ui.options.access" = "Access"
+"ui.options.vision" = "Colors"
+"ui.options.vision.normal" = "As drawn"
+"ui.options.vision.red_green" = "Red-green"
+"ui.options.vision.blue_yellow" = "Blue-yellow"
+"ui.options.vision.high_contrast" = "Contrast"
+"ui.options.vision_note" = "Red-green and Blue-yellow move colors that look alike for color-blind players apart, in the whole picture, lights included. Contrast makes light and dark stand further apart. The size of text is the Interface size in Settings."

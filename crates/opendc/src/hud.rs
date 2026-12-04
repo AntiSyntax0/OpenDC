@@ -331,6 +331,8 @@ pub enum Action {
     SetRoomNames(crate::settings::RoomNames),
     SetGraphics(crate::options::Graphics),
     SetAutosave(crate::options::Autosave),
+    SetAlerts(crate::options::Alerts),
+    SetVision(crate::options::Vision),
     /// The width of the names in the rack window, or none to fit them.
     SetRackNames(Option<u16>),
     /// A currency by its ID, or none to follow the computer.
@@ -423,6 +425,8 @@ pub struct Info {
     pub room_names: crate::settings::RoomNames,
     pub graphics: crate::options::Graphics,
     pub autosave: crate::options::Autosave,
+    pub alerts: crate::options::Alerts,
+    pub vision: crate::options::Vision,
     /// The frames a second drawn lately, if it is to be shown.
     pub fps: Option<u16>,
     /// The sizes the screen can be set to.

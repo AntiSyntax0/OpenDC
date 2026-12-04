@@ -77,6 +77,8 @@ pub struct Settings {
     pub room_names: RoomNames,
     pub graphics: crate::options::Graphics,
     pub autosave: crate::options::Autosave,
+    pub alerts: crate::options::Alerts,
+    pub vision: crate::options::Vision,
     /// Whether planned things show over the site when not planning.
     pub show_plans: bool,
     /// Whether the weather shows in the bottom bar.
@@ -110,6 +112,8 @@ impl Default for Settings {
             room_names: RoomNames::default(),
             graphics: crate::options::Graphics::default(),
             autosave: crate::options::Autosave::default(),
+            alerts: crate::options::Alerts::default(),
+            vision: crate::options::Vision::default(),
             show_plans: true,
             weather: true,
             rack_names: None,
@@ -285,6 +289,8 @@ impl Settings {
         if let Some(graphics) = table.get("graphics").and_then(toml::Value::as_table) {
             settings.graphics = crate::options::Graphics::read(graphics);
         }
+        settings.alerts = crate::options::Alerts::read(&table);
+        settings.vision = crate::options::Vision::read(&table);
         if let Some(autosave) = table.get("autosave").and_then(toml::Value::as_table) {
             settings.autosave = crate::options::Autosave::read(autosave);
         }
@@ -361,6 +367,12 @@ impl Settings {
         }
         if self.graphics != crate::options::Graphics::default() {
             table.insert("graphics".into(), self.graphics.write().into());
+        }
+        if self.vision != crate::options::Vision::default() {
+            table.insert("vision".into(), self.vision.name().into());
+        }
+        if self.alerts != crate::options::Alerts::default() {
+            table.insert("alerts".into(), self.alerts.name().into());
         }
         if self.autosave != crate::options::Autosave::default() {
             table.insert("autosave".into(), self.autosave.write().into());
@@ -448,6 +460,8 @@ mod tests {
             units: Some(Units::Imperial),
             saves_folder: Some(r"G:\My Drive\OpenDC saves".into()),
             notes: vec![("Title".to_owned(), "Text".to_owned())],
+            alerts: crate::options::Alerts::Slow,
+            vision: crate::options::Vision::RedGreen,
             keys: {
                 let mut keys = Keys::default();
                 keys.bind(KeyAction::SpeedFast, 0, KeyCode::F6).unwrap();

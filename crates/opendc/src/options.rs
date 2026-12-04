@@ -205,6 +205,94 @@ impl Autosave {
     }
 }
 
+/// What the game does when something goes wrong.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Alerts {
+    #[default]
+    Off,
+    /// Back to normal speed.
+    Slow,
+    Pause,
+}
+
+impl Alerts {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Slow, Self::Pause];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Slow => "slow",
+            Self::Pause => "pause",
+        }
+    }
+
+    pub fn read(table: &toml::Table) -> Self {
+        let name = table.get("alerts").and_then(toml::Value::as_str);
+        pick(&Self::ALL, name, Self::name).unwrap_or_default()
+    }
+}
+
+/// How the colors are changed for the player's eyes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Vision {
+    #[default]
+    Normal = 0,
+    /// Reds and greens that look alike are moved apart.
+    RedGreen = 1,
+    /// Blues and yellows are moved apart.
+    BlueYellow = 2,
+    HighContrast = 3,
+}
+
+impl Vision {
+    pub const ALL: [Self; 4] = [
+        Self::Normal,
+        Self::RedGreen,
+        Self::BlueYellow,
+        Self::HighContrast,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::RedGreen => "red_green",
+            Self::BlueYellow => "blue_yellow",
+            Self::HighContrast => "high_contrast",
+        }
+    }
+
+    pub fn read(table: &toml::Table) -> Self {
+        let name = table.get("vision").and_then(toml::Value::as_str);
+        pick(&Self::ALL, name, Self::name).unwrap_or_default()
+    }
+}
+
+/// Whether news is bad enough to stop for.
+pub fn is_alert(event: &opendc_sim::business::Event) -> bool {
+    use opendc_sim::business::Event::*;
+    matches!(
+        event,
+        Left(_)
+            | CutOff
+            | Overheated
+            | DriveFailed
+            | DataLost
+            | JobLate
+            | JobFailed
+            | JobLost
+            | SlaMissed
+            | PowerFailed
+            | LineFailed
+            | GearFault
+            | ServerHung
+            | SupplyFailed
+            | FanFailed
+            | HeatWaveBegins
+            | WaterFailed
+            | Suspended
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +324,22 @@ mod tests {
             (read.minutes, read.keep),
             (AUTOSAVE_MINUTES.0, AUTOSAVE_KEEP.1)
         );
+    }
+
+    #[test]
+    fn vision_is_read_by_name() {
+        let table: toml::Table = "vision = \"high_contrast\"".parse().unwrap();
+        assert_eq!(Vision::read(&table), Vision::HighContrast);
+        assert_eq!(Vision::read(&toml::Table::new()), Vision::Normal);
+    }
+
+    #[test]
+    fn only_bad_news_is_an_alert() {
+        use opendc_sim::business::Event;
+        assert!(is_alert(&Event::Overheated));
+        assert!(!is_alert(&Event::Signed));
+        let table: toml::Table = "alerts = \"pause\"".parse().unwrap();
+        assert_eq!(Alerts::read(&table), Alerts::Pause);
     }
 
     #[test]

@@ -287,6 +287,8 @@ struct App {
     /// Whether there is a game worth saving: one the player began or loaded.
     playing: bool,
     last_autosave: Instant,
+    /// The newest news seen, to tell what is new.
+    last_news: Option<Option<opendc_sim::business::News>>,
     notice: Option<(String, bool, Instant)>,
     tool: Option<Tool>,
     /// Whether the tool takes away instead of building.
@@ -722,6 +724,7 @@ impl App {
             Ok(clock) => {
                 self.close_bench();
                 self.clock = clock;
+                self.last_news = None;
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
                 self.drop_tool();
@@ -830,6 +833,7 @@ impl App {
             Ok(loaded) => {
                 self.close_bench();
                 self.clock = Clock::resume(loaded.game);
+                self.last_news = None;
                 let camera = scene::default_camera(self.clock.game().campus(), self.camera.zoom);
                 self.camera = camera;
                 self.drop_tool();
@@ -875,6 +879,37 @@ impl App {
         self.hud.cooling.new_upkeep = version < FIRST_WITH_UPKEEP;
         self.hud.cooling.new_airflow = true;
         Screen::Cooling.open(&mut self.ui);
+    }
+
+    /// Pauses or slows the clock when bad news arrives, if asked to.
+    fn check_alerts(&mut self) {
+        let business = self.clock.game().business();
+        let last = business.news().next_back().cloned();
+        // The first look, after a start or a load, only takes note.
+        let Some(seen) = self.last_news.replace(last.clone()) else {
+            return;
+        };
+        if last == seen {
+            return;
+        }
+        let mut bad = false;
+        for item in business.news().rev() {
+            if Some(item) == seen.as_ref() {
+                break;
+            }
+            bad |= crate::options::is_alert(&item.event);
+        }
+        use crate::options::Alerts;
+        let to = match self.prefs.kept.alerts {
+            Alerts::Pause if bad => Speed::Paused,
+            Alerts::Slow if bad && matches!(self.clock.speed(), Speed::Fast | Speed::Fastest) => {
+                Speed::Normal
+            }
+            _ => return,
+        };
+        if self.clock.speed() != to {
+            self.clock.set_speed(&self.registry, to, Instant::now());
+        }
     }
 
     /// Saves by itself, keeping the last few such saves.
@@ -1102,6 +1137,8 @@ impl App {
             room_names: self.prefs.kept.room_names,
             graphics: self.prefs.kept.graphics.clone(),
             autosave: self.prefs.kept.autosave,
+            alerts: self.prefs.kept.alerts,
+            vision: self.prefs.kept.vision,
             fps: self.prefs.kept.graphics.show_fps.then_some(self.fps_shown),
             screen_sizes: self.screen_sizes(),
             room_tags: self.room_tags(),
@@ -1216,6 +1253,15 @@ impl App {
             Action::SetGraphics(graphics) => {
                 self.prefs.kept.graphics = graphics;
                 self.apply_window();
+                self.keep_settings();
+            }
+            Action::SetVision(vision) => {
+                self.prefs.kept.vision = vision;
+                self.keep_settings();
+                self.redraw_soon();
+            }
+            Action::SetAlerts(alerts) => {
+                self.prefs.kept.alerts = alerts;
                 self.keep_settings();
             }
             Action::SetAutosave(autosave) => {
@@ -1943,9 +1989,11 @@ impl ApplicationHandler<Opened> for App {
                 self.last_draw = Instant::now();
                 self.count_frame();
                 let frame = self.compose(viewport);
+                let vision = self.prefs.kept.vision as u32;
                 let Some(graphics) = &mut self.graphics else {
                     return;
                 };
+                graphics.renderer.set_vision(vision);
                 match graphics.draw(&frame) {
                     Ok(true) => {
                         self.frames += 1;
@@ -1996,6 +2044,7 @@ impl ApplicationHandler<Opened> for App {
         }
         if now >= self.next_animation {
             self.clock.advance(&self.registry, now);
+            self.check_alerts();
             self.hear_scripts();
             self.listen(true);
             let step = if self.crews_moving {
@@ -2107,6 +2156,7 @@ pub fn run(mut options: Options) -> Result<()> {
         changes: 0,
         playing: false,
         last_autosave: Instant::now(),
+        last_news: None,
         notice: None,
         tool,
         remove: options.remove,

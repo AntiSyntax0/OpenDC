@@ -86,6 +86,8 @@ fn plain_info(h: &Harness) -> Info {
         turn_with: TurnWith::default(),
         graphics: Default::default(),
         autosave: Default::default(),
+        alerts: Default::default(),
+        vision: Default::default(),
         fps: None,
         screen_sizes: Vec::new(),
         room_names: crate::settings::RoomNames::default(),

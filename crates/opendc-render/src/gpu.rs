@@ -22,6 +22,7 @@ pub struct SpriteRenderer {
     view_buffer: wgpu::Buffer,
     instances: wgpu::Buffer,
     capacity: usize,
+    vision: f32,
 }
 
 const INITIAL_CAPACITY: usize = 4096;
@@ -82,7 +83,7 @@ impl SpriteRenderer {
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -165,7 +166,15 @@ impl SpriteRenderer {
             view_buffer,
             instances: instance_buffer(device, INITIAL_CAPACITY),
             capacity: INITIAL_CAPACITY,
+            vision: 0.0,
         }
+    }
+
+    /// How the colors are changed for the player's eyes: 0 as drawn, 1 and 2
+    /// shift reds and greens, or blues, to colors that can be told apart, and
+    /// 3 raises the contrast.
+    pub fn set_vision(&mut self, mode: u32) {
+        self.vision = mode as f32;
     }
 
     /// Records and submits one frame into `target`, which is `viewport`
@@ -178,7 +187,7 @@ impl SpriteRenderer {
         viewport: (u32, u32),
         frame: &Frame,
     ) {
-        let view = [viewport.0 as f32, viewport.1 as f32, 0.0, 0.0];
+        let view = [viewport.0 as f32, viewport.1 as f32, self.vision, 0.0];
         queue.write_buffer(&self.view_buffer, 0, bytemuck::cast_slice(&view));
 
         let instances: Vec<Instance> = frame
