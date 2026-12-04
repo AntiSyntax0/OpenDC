@@ -227,6 +227,8 @@ struct App {
     cursor: Option<PhysicalPosition<f64>>,
     dragging: bool,
     held: HashSet<KeyCode>,
+    /// Whether the window is the one in use.
+    focused: bool,
     last_pan: Option<Instant>,
     /// Wheel movement not yet amounting to a whole step.
     scroll: f64,
@@ -1642,7 +1644,17 @@ impl ApplicationHandler<Opened> for App {
                 }
             }
             // Key releases are not delivered to unfocused windows.
+            WindowEvent::Focused(true) => {
+                self.focused = true;
+                self.sound.apply(&self.prefs.kept.sound);
+            }
             WindowEvent::Focused(false) => {
+                self.focused = false;
+                if self.prefs.kept.sound.mute_unfocused {
+                    let mut quiet = self.prefs.kept.sound.clone();
+                    quiet.muted = true;
+                    self.sound.apply(&quiet);
+                }
                 self.held.clear();
                 self.dragging = false;
                 self.drag = None;
@@ -1837,6 +1849,7 @@ pub fn run(mut options: Options) -> Result<()> {
         cursor: None,
         dragging: false,
         held: HashSet::new(),
+        focused: true,
         last_pan: None,
         scroll: 0.0,
         quitting: false,

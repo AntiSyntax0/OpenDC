@@ -329,6 +329,18 @@ impl Hud {
             pass.text(left + 119, y + 4, &text, theme::TEXT);
         }
         let y = area.y + 108;
+        label(pass, y, "ui.music.mute_unfocused");
+        for (i, on) in [true, false].into_iter().enumerate() {
+            let rect = Rect::new(left + i as i32 * 46, y, 44, BUTTON);
+            let text = strings.get(if on { "ui.on" } else { "ui.off" });
+            let id = WidgetId("music.mute_unfocused", i as u32);
+            let tip = strings.get("ui.music.mute_unfocused.help");
+            let now = settings.mute_unfocused;
+            if pass.button(id, rect, &text, now == on, &tip) && now != on {
+                change(info, actions, |s| s.mute_unfocused = on);
+            }
+        }
+        let y = area.y + 136;
         label(pass, y, "ui.music.heard");
         let width = (area.right() - left) / 2;
         for (i, (_, name)) in audio::categories().into_iter().enumerate() {

@@ -100,6 +100,8 @@ pub struct SoundSettings {
     pub music_on: bool,
     pub effects_on: bool,
     pub shuffle: bool,
+    /// Everything is silent while the window is not the one in use.
+    pub mute_unfocused: bool,
     /// Kinds of music that are left out, by name.
     pub moods_off: BTreeSet<String>,
     /// Tracks that are left out, by key.
@@ -118,6 +120,7 @@ impl Default for SoundSettings {
             music_on: true,
             effects_on: true,
             shuffle: true,
+            mute_unfocused: false,
             moods_off: BTreeSet::new(),
             tracks_off: BTreeSet::new(),
             effects_off: BTreeSet::new(),
@@ -142,6 +145,7 @@ impl SoundSettings {
         sound.music_on = switch("music_on", sound.music_on);
         sound.effects_on = switch("effects_on", sound.effects_on);
         sound.shuffle = switch("shuffle", sound.shuffle);
+        sound.mute_unfocused = switch("mute_unfocused", sound.mute_unfocused);
         let list = |key: &str| {
             let found = table.get(key).and_then(toml::Value::as_array);
             let texts = found.into_iter().flatten().filter_map(toml::Value::as_str);
@@ -161,6 +165,7 @@ impl SoundSettings {
         table.insert("music_on".into(), self.music_on.into());
         table.insert("effects_on".into(), self.effects_on.into());
         table.insert("shuffle".into(), self.shuffle.into());
+        table.insert("mute_unfocused".into(), self.mute_unfocused.into());
         for (key, set) in [
             ("moods_off", &self.moods_off),
             ("tracks_off", &self.tracks_off),
@@ -353,6 +358,7 @@ mod tests {
                 music_on: false,
                 effects_on: false,
                 shuffle: false,
+                mute_unfocused: true,
                 moods_off: ["funk".to_owned()].into(),
                 tracks_off: ["Load Test".to_owned()].into(),
                 effects_off: ["alerts".to_owned()].into(),

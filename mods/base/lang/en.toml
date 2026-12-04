@@ -1818,6 +1818,8 @@
 "ui.music.effects" = "Effects"
 "ui.music.volume" = "Volume"
 "ui.music.heard" = "Effects heard"
+"ui.music.mute_unfocused" = "Mute when away"
+"ui.music.mute_unfocused.help" = "All sound is silent while the game window is not the one you are using"
 "ui.music.category.interface" = "Interface"
 "ui.music.category.interface.help" = "Clicks, windows, and orders that are refused"
 "ui.music.category.building" = "Building, money"
@@ -3177,3 +3179,7 @@
 "ui.inventory.rush_level" = "Rush delivery is for the Engineer level of chores and above."
 "ui.inventory.keep" = "Keep at least {}"
 "ui.inventory.keep_tip" = "The store orders more when it has fewer. Engineer level of chores and above."
+
+# --- M7 graphics and autosave (text for that work goes only here) ---
+
+# --- M7 keybinds (text for that work goes only here) ---
