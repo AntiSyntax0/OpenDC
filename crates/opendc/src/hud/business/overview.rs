@@ -98,6 +98,8 @@ fn news_line(strings: &Strings, news: &News) -> (String, Rgba) {
         Event::AbuseBegan => ("abuse_began", theme::WARNING),
         Event::AbuseBlocked => ("abuse_blocked", theme::TEXT),
         Event::Sold => ("sold", theme::MONEY),
+        Event::Quit => ("quit", theme::WARNING),
+        Event::Learned => ("learned", theme::MONEY),
         Event::SoldForLess => ("sold_for_less", theme::WARNING),
         Event::HeatWaveForecast => ("heat_wave_forecast", theme::WARNING),
         Event::HeatWaveBegins => ("heat_wave_begins", theme::WARNING),

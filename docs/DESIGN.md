@@ -2449,6 +2449,56 @@ spares and maintenance, then interface and docs.
 - **Morale:** long overtime builds fatigue (slower work, more mistakes), and
   unhappy or unpaid staff can quit, taking their skills with them.
 
-Still to settle with the owner as stages begin (Claude's proposals, not yet
-confirmed): skill names and levels, wage scale by skill, overtime rate, the
-size of the candidate pool, course prices, and rush fees.
+Answers to the numbers, asked at the start of the build (2026-12-04):
+
+- **Skills:** four trades, levels 1 to 5, a wage that rises 25 percent for each
+  level above the usual.
+- **Overtime and fatigue:** overtime pays one and a half times; fatigue slows
+  work by up to 30 percent; people quit after about 14 days of being worn out,
+  or 3 days of unpaid wages.
+- **Hiring and courses:** a pool of 3 candidates, 8 with a recruiter; courses
+  cost about a month's wage for each level; rush delivery adds 50 percent and
+  halves the wait.
+- **Pushing:** push the finished work as a test build (no stable release).
+
+## M6: staff and operations, as built (Claude's choices)
+
+- **The owner's own technician** still comes by truck and does everything. A
+  hired technician (job `technician`) is a separate worker who is already on
+  site while on shift, takes the first ready task that their level allows
+  that nobody else has, and keeps it until it is done or cannot go on. The
+  speed percentage that hires gave before is gone: speed comes from level
+  (100 percent at level 1, 25 more for each level above) and tiredness.
+- **Tasks ask for a trade and a level:** mounting, drives, restarts and
+  hands-on tickets are hardware 1; repairs hardware 2; cabling and testing
+  network 1; replacing or changing over a cable network 2; changing modules
+  network 3; upkeep power 2. The owner's technician is not held to this.
+- **Starting levels** come from the role: a senior technician starts at 3 in
+  hardware, network and power, others at 1. Experience is minutes of work in
+  the trade; the next level needs 300 x level x (level + 1) minutes in all
+  (600, 1800, 3600, 6000). Support is a trade on the sheet, but desk speed is
+  still set by the role: support staff do not learn from tickets yet.
+- **Shifts:** day 08:00 to 16:00, evening 16:00 to midnight, night midnight to
+  08:00. Someone on a course does not work. Overtime minutes are paid at the
+  end of the day at 150 percent of the minute's wage (a month's wage over
+  365/12 days of 8 hours).
+- **Fatigue** goes up 2 thousandths for each overtime minute worked and down
+  1 for each minute not working; at 800 or more a day counts as worn out, below
+  400 the count resets.
+- **Candidates** come from `security::dice` by week, so nobody can reroll them
+  and they are not saved. 5 in 10 are plain, 4 in 10 a level better at 25
+  percent more wage and fee, 1 in 10 two levels better at 50 percent more.
+  A recruiter (`staff/recruiter`) cannot be a candidate.
+- **Spares and rush** are for the Engineer level of chores and above; the
+  Technician level keeps its chores automatic. A part kept "at least" N is
+  ordered up to N counting what is on its way, hourly, whoever looks after the
+  store; the old restock of dead-drive spares still needs logistics or the
+  Technician level.
+- **Saves:** layout 34. New fields are all defaulted: older games load with
+  one shift (day) for everyone and no on-call people. The save fixture is
+  `34.sav`.
+- **Not built:** pinning a kind of ticket to a person or team; delivery times
+  that vary by chance; a maintenance plan beyond the per-equipment schedules
+  of 0.4.0; the support trade learning from tickets. No balance pass was done,
+  and nobody has seen the new Staff tab or the inventory controls in a real
+  window.

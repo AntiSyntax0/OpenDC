@@ -8,12 +8,13 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use crate::blueprint::BlueprintPlacement;
-use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority};
+use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority, Shift};
 use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
     CableChange, Every, Job, LinkSpec, Look, MAX_GEAR, MoveReport, NetBuild, NetDesign, Place,
-    Placement, Plant, RoomClimate, RunMode, SaleItem, Stock, Subnet, Trunk, VlanPurpose, beyond,
+    Placement, Plant, RoomClimate, RunMode, SaleItem, Stock, Subnet, Trade, Trunk, VlanPurpose,
+    beyond,
 };
 use crate::server::Slot;
 use crate::server::{self, ArraySetup, Design, SaleLine, Shop};
@@ -323,6 +324,37 @@ pub enum Command {
     /// Lets someone go, by their number.
     Dismiss {
         number: u32,
+    },
+    /// Keeps at least this many of a part in the store (zero stops it), from the
+    /// Engineer level of chores.
+    SetSpareFloor {
+        part: Id,
+        least: u16,
+    },
+    /// Sends new orders by rush delivery, or by the usual, from the Engineer
+    /// level of chores.
+    SetRush {
+        rush: bool,
+    },
+    /// Moves someone to another shift.
+    SetShift {
+        number: u32,
+        shift: Shift,
+    },
+    /// Lets someone work outside their shift, at overtime pay.
+    SetOnCall {
+        number: u32,
+        on_call: bool,
+    },
+    /// Sends someone on a course in a trade, for a fee.
+    SendOnCourse {
+        number: u32,
+        trade: Trade,
+    },
+    /// Takes on one of the week's candidates, by slot.
+    HireCandidate {
+        week: u32,
+        slot: u8,
     },
     /// Cuts out an area and moves it, a rack at a time, once its new place is
     /// built.
@@ -1540,6 +1572,12 @@ impl GameState {
             | Command::SetAdBudget { .. }
             | Command::RepayBankLoan { .. }
             | Command::Dismiss { .. }
+            | Command::SetShift { .. }
+            | Command::SetSpareFloor { .. }
+            | Command::SetRush { .. }
+            | Command::SetOnCall { .. }
+            | Command::SendOnCourse { .. }
+            | Command::HireCandidate { .. }
             | Command::SuspendClient { .. }
             | Command::SetAutoSuspend { .. }
             | Command::SetBackupHour { .. }
@@ -1657,6 +1695,12 @@ impl GameState {
                 | Command::SetAdBudget { .. }
                 | Command::RepayBankLoan { .. }
                 | Command::Dismiss { .. }
+                | Command::SetShift { .. }
+                | Command::SetSpareFloor { .. }
+                | Command::SetRush { .. }
+                | Command::SetOnCall { .. }
+                | Command::SendOnCourse { .. }
+                | Command::HireCandidate { .. }
                 | Command::SuspendClient { .. }
                 | Command::SetAutoSuspend { .. }
         );
@@ -1750,6 +1794,18 @@ impl GameState {
                 business.win_back(&mut ground, number, discount)?;
             }
             &Command::Dismiss { number } => business.dismiss(&mut ground, number)?,
+            Command::SetSpareFloor { part, least } => {
+                business.set_spare_floor(registry, part, *least)?;
+            }
+            &Command::SetRush { rush } => business.set_rush(&mut ground, rush)?,
+            &Command::SetShift { number, shift } => business.set_shift(number, shift)?,
+            &Command::SetOnCall { number, on_call } => business.set_on_call(number, on_call)?,
+            &Command::SendOnCourse { number, trade } => {
+                cost = business.send_on_course(&mut ground, number, trade)?;
+            }
+            &Command::HireCandidate { week, slot } => {
+                cost = business.hire_candidate(&mut ground, week, slot)?;
+            }
             &Command::SuspendClient { client, suspend } => {
                 business.suspend_client(&mut ground, client, suspend)?;
             }

@@ -143,7 +143,7 @@ Small additions, as test builds.
   rivals, placement rules, difficulty settings, balance pass. Research is
   built first: a lab of desks and benches with researchers, and projects that
   open faster networking and, with the GPU work, accelerators.
-- **M6:** Staff and operations: technicians, shifts, skills, tickets, spares,
+- **M6 (0.7.0, in test builds):** Staff and operations: technicians, shifts, skills, tickets, spares,
   shipping lead times, maintenance.
 - **Mod repositories (idea):** players add repositories of mods and browse and
   install from them in the game, like a workshop anyone can host. See

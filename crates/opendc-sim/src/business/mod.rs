@@ -69,7 +69,9 @@ pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
 pub use research::{Lab, MOST_SERVER_PERCENT, POINTS_A_DAY, SERVER_PERCENT, Standing};
 pub use rivals::{Departed, MOST_DISCOUNT, RivalNow, WIN_BACK_DAYS};
 pub use security::{ABUSE_DAYS, Attack, FILTER_FEE_CENTS_A_DAY, HOLE_DAYS, Reach};
-pub use staff::{Employee, MAX_STAFF};
+pub use staff::{
+    COURSE_DAYS, Candidate, Course, Employee, MAX_STAFF, POOL_LARGE, POOL_SMALL, Shift, xp_for_next,
+};
 pub use standing::LEVEL_POINTS;
 pub use storage::{DriveFault, Group, check_arrays, drive_kind, fewest, holds, layout};
 pub use support::Case;
@@ -248,6 +250,10 @@ pub enum Event {
     /// One kind of part is on sale. The client's name is the kind, and the
     /// plan's the percent off.
     SaleBegins,
+    /// Someone left: worn out, or unpaid. The client's name is their number.
+    Quit,
+    /// Someone reached a new level. The client's name is their number.
+    Learned,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -387,6 +393,9 @@ pub struct Business {
     /// How often drives fail, in percent of what is true to life.
     failure_percent: u16,
     staff: Vec<Employee>,
+    /// The least of each part to keep in the store, by ordering more.
+    #[serde(default)]
+    spare_floor: BTreeMap<Id, u16>,
     /// Whether the company desk leaves tickets to be answered by hand.
     desk_by_hand: bool,
     /// The job board and the contracts.
@@ -490,6 +499,7 @@ impl Business {
             born: BTreeMap::new(),
             failure_percent: 100,
             staff: Vec::new(),
+            spare_floor: BTreeMap::new(),
             desk_by_hand: false,
             jobs: contracts::Jobs::new(seed),
             late_percent: 100,
@@ -662,6 +672,7 @@ impl Business {
         self.end_contract_day(ground);
         self.settle_reputation(ground.date);
         self.pay_costs(ground);
+        self.staff_day(ground);
         self.count_debt(ground);
         if ground.date.next().month() != ground.date.month() {
             self.close_month(ground);

@@ -371,6 +371,24 @@ fn technician(site: Site<'_>, fraction: f64, out: &mut Vec<Actor>) {
     }
 }
 
+/// The technicians on the payroll, who are already on site while they work.
+fn helpers(site: Site<'_>, out: &mut Vec<Actor>) {
+    let trade = Trade::Technician;
+    for (_, helper) in site.game.plant().helpers() {
+        let spot = bench(site, helper.at);
+        if helper.from != helper.at {
+            let route = site.walls().route(bench(site, helper.from), spot);
+            let takes = (route.length() / (WALK_SPEED * 3.0)).min(2.0);
+            let since = (site.now - helper.moved_tick as f64) as f32;
+            if since < takes {
+                site.walkers(trade, &[route], since / takes, out);
+                continue;
+            }
+        }
+        busy(trade, site.now, &[spot], out);
+    }
+}
+
 fn rising_wall(registry: &Registry, campus: &Campus) -> Option<Edge> {
     let Some(Piece::Wall(edge)) = campus.queue().next() else {
         return None;
@@ -717,6 +735,7 @@ pub fn observe(registry: &Registry, game: &GameState, fraction: f32) -> SiteLife
     trucks(site, &mut life.actors);
     builders(site, fraction, &mut life.actors);
     technician(site, fraction, &mut life.actors);
+    helpers(site, &mut life.actors);
     life.fixtures = fixtures::observe(registry, game);
     life.rising = rising_wall(registry, campus);
     for (number, hookup) in campus.hookups() {

@@ -1662,7 +1662,7 @@ spec! {
 }
 
 choice! {
-    pub enum StaffJob { Support, NightSupport, Technician, Logistics, Sales, Researcher, }
+    pub enum StaffJob { Support, NightSupport, Technician, Logistics, Sales, Researcher, Recruiter, }
 }
 
 spec! {

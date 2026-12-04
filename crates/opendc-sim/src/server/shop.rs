@@ -160,6 +160,9 @@ pub struct Shop {
     /// The kind of part that is on sale, and the percent off.
     #[serde(default)]
     sale: Option<(String, u8)>,
+    /// Orders go by rush delivery: half the wait, for half as much again.
+    #[serde(default)]
+    rush: bool,
 }
 
 const fn list_price() -> u16 {
@@ -177,6 +180,7 @@ impl Default for Shop {
             parts_percent: list_price(),
             net_designs: Vec::new(),
             sale: None,
+            rush: false,
         }
     }
 }
@@ -549,7 +553,28 @@ impl Shop {
 
     /// A wait for a delivery, as short as logistics can make it.
     pub fn hurried(&self, minutes: u64) -> u64 {
-        minutes * u64::from(100 - self.haste.min(90)) / 100
+        let minutes = minutes * u64::from(100 - self.haste.min(90)) / 100;
+        if self.rush { minutes / 2 } else { minutes }
+    }
+
+    /// Whether new orders go by rush delivery.
+    pub fn rush(&self) -> bool {
+        self.rush
+    }
+
+    pub(crate) fn set_rush(&mut self, rush: bool) {
+        self.rush = rush;
+    }
+
+    /// What rush delivery adds to a price, in percent.
+    pub const RUSH_PERCENT: i64 = 50;
+
+    fn with_rush(&self, price: Money) -> Money {
+        if self.rush {
+            Money::from_cents(price.cents() * (100 + Self::RUSH_PERCENT) / 100)
+        } else {
+            price
+        }
     }
 
     pub(crate) fn set_haste(&mut self, percent: u8) {
@@ -750,6 +775,7 @@ impl Shop {
     ) -> Result<Money, CommandError> {
         let paid_each = self
             .goods_price(registry, &goods)
+            .map(|p| self.with_rush(p))
             .ok_or(CommandError::UnknownItem)?;
         let arrives_tick = now.saturating_add(self.hurried(goods_minutes(registry, &goods)));
         let number = self.next_number();

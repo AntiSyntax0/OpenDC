@@ -1,7 +1,8 @@
 //! The people who can be hired, and those who have been.
 
-use opendc_data::Id;
-use opendc_sim::business::MAX_STAFF;
+use opendc_data::{Id, Registry};
+use opendc_sim::business::{Employee, MAX_STAFF, Shift};
+use opendc_sim::plant::Trade;
 use opendc_sim::{Command, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
@@ -11,6 +12,7 @@ use crate::hud::column::Column;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{fill, name_of};
 use crate::hud::{Action, Hud, World};
+use crate::strings::Strings;
 
 const ROLES: i32 = 210;
 const ABOUT: i32 = 190;
@@ -108,6 +110,43 @@ impl Hud {
                 theme::TEXT_SOFT,
             );
         }
+        column.gap();
+        column.text(
+            pass,
+            &strings.get("ui.business.staff.candidates"),
+            theme::HEADING,
+        );
+        column.text(
+            pass,
+            &strings.get("ui.business.staff.candidates_help"),
+            theme::TEXT_SOFT,
+        );
+        let week = business.candidate_week();
+        for candidate in business.candidates(registry) {
+            let name = name_of(registry, &candidate.role);
+            let pay = money(candidate.monthly);
+            let label = if candidate.lift == 0 {
+                fill(strings, "ui.business.staff.candidate_plain", &[name, &pay])
+            } else {
+                let lift = candidate.lift.to_string();
+                fill(strings, "ui.business.staff.candidate", &[name, &lift, &pay])
+            };
+            let rect = Rect::new(side.x, column.y, side.w, BUTTON);
+            column.y += BUTTON + 2;
+            let id = WidgetId("business.candidate", u32::from(candidate.slot));
+            command_button(
+                pass,
+                strings,
+                world,
+                (id, rect),
+                &label,
+                Command::HireCandidate {
+                    week,
+                    slot: candidate.slot,
+                },
+                actions,
+            );
+        }
 
         // Who has been.
         let x = area.x + ROLES + ABOUT + 8;
@@ -132,7 +171,7 @@ impl Hud {
             state.employee = None;
         }
         let selected = staff.iter().position(|e| Some(e.number) == state.employee);
-        let list = column.rest(BUTTON + 2);
+        let list = column.rest(BUTTON * 4 + 6 + DETAILS);
         if staff.is_empty() {
             let text = strings.get("ui.business.staff.nobody");
             column.text(pass, &text, theme::TEXT_SOFT);
@@ -156,25 +195,135 @@ impl Hud {
         if let Some(i) = clicked {
             state.employee = Some(staff[i].number);
         }
-        let rect = Rect::new(side.x, list.bottom() + 2, side.w, BUTTON);
-        let label = strings.get("ui.business.staff.let_go");
-        match state.employee {
-            Some(number) => {
-                command_button(
-                    pass,
-                    strings,
-                    world,
-                    (WidgetId("business.dismiss", 0), rect),
-                    &label,
-                    Command::Dismiss { number },
-                    actions,
-                );
-            }
-            None => {
-                let tip = strings.get("ui.business.staff.choose");
-                let id = WidgetId("business.dismiss", 0);
-                crate::hud::servers::action_button(pass, id, rect, &label, false, &tip);
-            }
+        let Some(employee) = staff.iter().find(|e| Some(e.number) == state.employee) else {
+            let rect = Rect::new(side.x, list.bottom() + 2, side.w, BUTTON);
+            let label = strings.get("ui.business.staff.let_go");
+            let tip = strings.get("ui.business.staff.choose");
+            let id = WidgetId("business.dismiss", 0);
+            crate::hud::servers::action_button(pass, id, rect, &label, false, &tip);
+            return;
+        };
+        let mut details = Column::new(Rect::new(side.x, list.bottom() + 2, side.w, DETAILS));
+        for line in details_of(strings, registry, employee) {
+            details.text(pass, &line, theme::TEXT_SOFT);
         }
+        let number = employee.number;
+        let half = (side.w - 2) / 2;
+        let y = list.bottom() + 2 + DETAILS;
+        let cell = |row: i32, col: i32| {
+            Rect::new(
+                side.x + col * (half + 2),
+                y + row * (BUTTON + 2),
+                half,
+                BUTTON,
+            )
+        };
+        let next = match employee.shift {
+            Shift::Day => Shift::Evening,
+            Shift::Evening => Shift::Night,
+            Shift::Night => Shift::Day,
+        };
+        command_button(
+            pass,
+            strings,
+            world,
+            (WidgetId("business.shift", 0), cell(0, 0)),
+            &strings.get("ui.business.staff.shift_button"),
+            Command::SetShift {
+                number,
+                shift: next,
+            },
+            actions,
+        );
+        let label = strings.get(if employee.on_call {
+            "ui.business.staff.off_call"
+        } else {
+            "ui.business.staff.on_call"
+        });
+        command_button(
+            pass,
+            strings,
+            world,
+            (WidgetId("business.on_call", 0), cell(0, 1)),
+            &label,
+            Command::SetOnCall {
+                number,
+                on_call: !employee.on_call,
+            },
+            actions,
+        );
+        for (i, trade) in Trade::ALL.into_iter().enumerate() {
+            let row = 1 + (i as i32) / 2;
+            let col = (i as i32) % 2;
+            let name = strings.get(trade_key(trade));
+            let label = fill(strings, "ui.business.staff.course", &[&name]);
+            command_button(
+                pass,
+                strings,
+                world,
+                (WidgetId("business.course", i as u32), cell(row, col)),
+                &label,
+                Command::SendOnCourse { number, trade },
+                actions,
+            );
+        }
+        command_button(
+            pass,
+            strings,
+            world,
+            (WidgetId("business.dismiss", 0), cell(3, 0)),
+            &strings.get("ui.business.staff.let_go"),
+            Command::Dismiss { number },
+            actions,
+        );
     }
+}
+
+/// Room for the lines about the person chosen.
+const DETAILS: i32 = 52;
+
+fn trade_key(trade: Trade) -> &'static str {
+    match trade {
+        Trade::Hardware => "ui.business.staff.trade_hardware",
+        Trade::Network => "ui.business.staff.trade_network",
+        Trade::Power => "ui.business.staff.trade_power",
+        Trade::Support => "ui.business.staff.trade_support",
+    }
+}
+
+fn details_of(strings: &Strings, registry: &Registry, e: &Employee) -> Vec<String> {
+    let shift = strings.get(match e.shift {
+        Shift::Day => "ui.business.staff.shift_day",
+        Shift::Evening => "ui.business.staff.shift_evening",
+        Shift::Night => "ui.business.staff.shift_night",
+    });
+    let level = |t| e.level(registry, t).to_string();
+    let mut lines = vec![
+        shift,
+        fill(
+            strings,
+            "ui.business.staff.levels",
+            &[
+                &level(Trade::Hardware),
+                &level(Trade::Network),
+                &level(Trade::Power),
+                &level(Trade::Support),
+            ],
+        ),
+        fill(
+            strings,
+            "ui.business.staff.tired",
+            &[&(e.fatigue / 10).to_string()],
+        ),
+    ];
+    if let Some(course) = e.course {
+        let name = strings.get(trade_key(course.trade));
+        let days = course.minutes_left.div_ceil(24 * 60).to_string();
+        lines.push(fill(
+            strings,
+            "ui.business.staff.on_course",
+            &[&name, &days],
+        ));
+    }
+    lines
 }

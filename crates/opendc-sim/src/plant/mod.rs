@@ -97,7 +97,10 @@ pub use specs::{
     device_ports,
 };
 pub use staged::{CableChange, Staged};
-pub use tech::{Done, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, Task, Tech, Wait, Work};
+pub use tech::{
+    Done, Hand, Helper, INSTALL_MINUTES_PANEL, INSTALL_MINUTES_RACK, MAX_LEVEL, Task, Tech, Trade,
+    Wait, Work, Worked, demand,
+};
 pub use trees::{MAX_GROUP, SETTLE_MINUTES, Single};
 pub use vlans::{
     MANAGEMENT_VLAN, MOST_VLAN, MOST_VLANS, SHARED_VLAN, Tenant, Trunk, VLAN_NAME_LEN, Vlan,
@@ -478,6 +481,9 @@ pub struct Plant {
     /// The technician's jobs, oldest first.
     jobs: VecDeque<Work>,
     tech: Option<Tech>,
+    /// Hired technicians at their tasks, by employee number.
+    #[serde(default)]
+    helpers: BTreeMap<u32, Helper>,
     /// The last number given to gear, a link or a job.
     numbered: u32,
     /// At the technician level, equipment still waiting for its cables.
@@ -633,6 +639,7 @@ impl Plant {
             shelf: BTreeMap::new(),
             jobs: VecDeque::new(),
             tech: None,
+            helpers: BTreeMap::new(),
             net_level: Complexity::default(),
             ways: BTreeMap::new(),
             gateways: BTreeMap::new(),
@@ -830,6 +837,7 @@ impl Plant {
         }
         self.jobs.clear();
         self.tech = None;
+        self.helpers.clear();
     }
 
     /// Puts a piece of gear that is only planned into the store, under a number

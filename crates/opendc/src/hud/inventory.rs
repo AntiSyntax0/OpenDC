@@ -7,6 +7,7 @@ use opendc_sim::server::{Goods, Order, Sale, report};
 use opendc_sim::{Command, CommandError, GameState, MAX_SALE_ITEMS, Money};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
+use super::business::refusal;
 use super::finder;
 use super::servers::{self, TALL_ROW, action_button, row_colors, tall_row, words};
 use super::{Action, Hud, Screen, World, text_area, wrapped};
@@ -197,6 +198,72 @@ pub fn entries(world: &World<'_>, filter: Filter) -> Vec<Entry> {
 }
 
 impl Hud {
+    /// Rush delivery, from the Engineer level of chores.
+    fn rush_button(
+        &self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        row: Rect,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let rush = world.game.shop().rush();
+        let key = if rush {
+            "ui.inventory.rush_on"
+        } else {
+            "ui.inventory.rush_off"
+        };
+        let command = Command::SetRush { rush: !rush };
+        let error = refusal(world, &command);
+        let tip = match error {
+            Some(_) => strings.get("ui.inventory.rush_level"),
+            None => strings.get("ui.inventory.rush_tip"),
+        };
+        let id = WidgetId("inventory.rush", 0);
+        if action_button(pass, id, row, &strings.get(key), error.is_none(), &tip) {
+            actions.push(Action::Issue(command));
+        }
+    }
+
+    /// How many of a spare the store keeps, from the Engineer level of chores.
+    fn keep_buttons(
+        &self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        part: &opendc_data::Id,
+        row: Rect,
+        actions: &mut Vec<Action>,
+    ) {
+        let strings = &self.strings;
+        let least = world
+            .game
+            .business()
+            .spare_floors()
+            .find(|(p, _)| *p == part)
+            .map_or(0, |(_, n)| n);
+        let third = (row.w - 4) / 3;
+        let text = strings.with("ui.inventory.keep", &least.to_string());
+        pass.text(row.x + third + 8, row.y + 4, &text, theme::TEXT);
+        let tip = strings.get("ui.inventory.keep_tip");
+        for (i, (label, next)) in [("-", least.saturating_sub(1)), ("+", least + 1)]
+            .into_iter()
+            .enumerate()
+        {
+            let command = Command::SetSpareFloor {
+                part: part.clone(),
+                least: next,
+            };
+            let error = refusal(world, &command);
+            let at = if i == 0 { row.x } else { row.right() - third };
+            let rect = Rect::new(at, row.y, third, row.h);
+            let id = WidgetId("inventory.keep", i as u32);
+            let hint = error.map_or_else(|| tip.clone(), |e| strings.get(e.key()));
+            if action_button(pass, id, rect, label, error.is_none(), &hint) {
+                actions.push(Action::Issue(command));
+            }
+        }
+    }
+
     pub(super) fn inventory_window(
         &mut self,
         pass: &mut Pass<'_>,
@@ -404,9 +471,22 @@ impl Hud {
         let x = list.right() + 4;
         let side = Rect::new(x, top, area.right() - x, area.bottom() - top);
         // Under the details, a row to sell with and one for the rest.
-        let details = Rect::new(side.x, side.y, side.w, side.h - 2 * (BUTTON + 3));
-        let selling = Rect::new(side.x, details.bottom() + 3, side.w, BUTTON);
+        // The row for what to keep in the store is only there for a spare.
+        let keeping = matches!(found.get(at), Some(Entry::Spare(..)));
+        let extra = if keeping {
+            2 * (BUTTON + 3)
+        } else {
+            BUTTON + 3
+        };
+        let details = Rect::new(side.x, side.y, side.w, side.h - 2 * (BUTTON + 3) - extra);
+        let rush_row = Rect::new(side.x, details.bottom() + 3, side.w, BUTTON);
+        let keep_row = Rect::new(side.x, rush_row.bottom() + 3, side.w, BUTTON);
+        let selling = Rect::new(side.x, details.bottom() + extra + 3, side.w, BUTTON);
         let button = Rect::new(side.x, selling.bottom() + 3, side.w, BUTTON);
+        self.rush_button(pass, world, rush_row, actions);
+        if let Some(Entry::Spare(stock, _)) = found.get(at) {
+            self.keep_buttons(pass, world, &stock.part, keep_row, actions);
+        }
         let Some(entry) = found.get(at) else {
             let key = match self.inventory.filter {
                 Filter::Coming => "ui.servers.no_orders",

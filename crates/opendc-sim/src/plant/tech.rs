@@ -74,6 +74,70 @@ pub struct Work {
     pub tasks: Vec<(Task, u16)>,
 }
 
+/// What a hired technician can be good at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Trade {
+    /// Mounting, drives, repairs and hands-on tickets.
+    Hardware,
+    /// Cables, switches and routers.
+    Network,
+    /// Power and cooling upkeep.
+    Power,
+    /// Answering clients.
+    Support,
+}
+
+impl Trade {
+    pub const ALL: [Self; 4] = [Self::Hardware, Self::Network, Self::Power, Self::Support];
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// The most a skill can reach.
+pub const MAX_LEVEL: u8 = 5;
+
+/// What a task asks of someone hired: the trade and the least level.
+pub fn demand(task: Task) -> (Trade, u8) {
+    match task {
+        Task::Install(_) | Task::Ticket { .. } | Task::Swap { .. } | Task::Restart(_) => {
+            (Trade::Hardware, 1)
+        }
+        Task::Repair { .. } => (Trade::Hardware, 2),
+        Task::Cable(_) | Task::TestCable(_) => (Trade::Network, 1),
+        Task::Replace(_) | Task::Recable(_) => (Trade::Network, 2),
+        Task::Refit(_) => (Trade::Network, 3),
+        Task::Upkeep { .. } => (Trade::Power, 2),
+    }
+}
+
+/// A hired technician who can work this minute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hand {
+    pub number: u32,
+    /// The level in each trade.
+    pub levels: [u8; 4],
+    /// What is left of their pace after tiredness, in thousandths.
+    pub pace: u16,
+}
+
+/// A minute of work by a hired technician.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Worked {
+    pub number: u32,
+    pub trade: Trade,
+}
+
+/// A hired technician at a task, for as long as it is theirs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Helper {
+    pub task: Task,
+    pub at: Tile,
+    pub from: Tile,
+    pub moved_tick: u64,
+}
+
 /// The technician, while on or near the site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tech {
@@ -95,6 +159,18 @@ impl Plant {
 
     pub fn tech(&self) -> Option<&Tech> {
         self.tech.as_ref()
+    }
+
+    /// The hired technicians who are at work, by employee number.
+    pub fn helpers(&self) -> impl Iterator<Item = (u32, &Helper)> {
+        self.helpers.iter().map(|(&n, h)| (n, h))
+    }
+
+    fn has_task(&self, task: Task) -> bool {
+        self.jobs
+            .iter()
+            .flat_map(|w| &w.tasks)
+            .any(|&(t, _)| t == task)
     }
 
     pub(super) fn add_work(&mut self, registry: &Registry, tasks: Vec<super::Task>) {
@@ -347,14 +423,22 @@ impl Plant {
         (!Self::trays_built(campus, link)).then_some(Wait::Builders)
     }
 
-    /// The first task that can be done now.
+    /// The first task that can be done now, that no hired technician has.
     fn next_task(&self, campus: &Campus) -> Option<Task> {
+        self.next_where(campus, |_| true)
+    }
+
+    fn next_where(&self, campus: &Campus, fits: impl Fn(Task) -> bool) -> Option<Task> {
         let ready = || {
             self.jobs
                 .iter()
                 .flat_map(|w| &w.tasks)
                 .map(|&(task, _)| task)
-                .filter(|&task| self.waits_for(campus, task).is_none())
+                .filter(|&task| {
+                    fits(task)
+                        && !self.helpers.values().any(|h| h.task == task)
+                        && self.waits_for(campus, task).is_none()
+                })
         };
         // A cable that was pulled early for a change is out until the one to
         // take over from it is in, so that comes before anything.
@@ -443,7 +527,80 @@ impl Plant {
         &mut self,
         registry: &Registry,
         campus: &Campus,
-        (now, helpers): (u64, u32),
+        (now, hands): (u64, &[Hand]),
+        street: &mut Street,
+    ) -> (Vec<Done>, Vec<Worked>) {
+        let mut done = Vec::new();
+        let mut worked = Vec::new();
+        let kept: Vec<u32> = self
+            .helpers
+            .iter()
+            .filter(|(n, h)| {
+                hands.iter().any(|x| x.number == **n) && self.has_task_now(campus, h.task)
+            })
+            .map(|(&n, _)| n)
+            .collect();
+        self.helpers.retain(|n, _| kept.contains(n));
+        for hand in hands {
+            let held = self.helpers.get(&hand.number).map(|h| h.task);
+            let task = match held {
+                Some(task) => task,
+                None => {
+                    let fits = |t: Task| {
+                        let (trade, least) = demand(t);
+                        hand.levels[trade.index()] >= least
+                    };
+                    let Some(task) = self.next_where(campus, fits) else {
+                        continue;
+                    };
+                    let Some(tile) = self.task_tile(campus, task) else {
+                        continue;
+                    };
+                    self.helpers.insert(
+                        hand.number,
+                        Helper {
+                            task,
+                            at: tile,
+                            from: tile,
+                            moved_tick: now,
+                        },
+                    );
+                    task
+                }
+            };
+            if let Some(tile) = self.task_tile(campus, task)
+                && let Some(helper) = self.helpers.get_mut(&hand.number)
+                && helper.at != tile
+            {
+                (helper.from, helper.at) = (helper.at, tile);
+                helper.moved_tick = now;
+            }
+            let (trade, _) = demand(task);
+            let level = u64::from(hand.levels[trade.index()].clamp(1, MAX_LEVEL));
+            let pace = (100 + 25 * (level - 1)) * u64::from(hand.pace) / 1000;
+            let minutes = now * pace / 100 - now.saturating_sub(1) * pace / 100;
+            worked.push(Worked {
+                number: hand.number,
+                trade,
+            });
+            if let Some(finished) = self.work_on(registry, task, minutes as u16) {
+                done.push(finished);
+            }
+        }
+        done.extend(self.step_owner(registry, campus, now, street));
+        (done, worked)
+    }
+
+    fn has_task_now(&self, campus: &Campus, task: Task) -> bool {
+        self.has_task(task) && self.waits_for(campus, task).is_none()
+    }
+
+    /// One minute of the one technician who comes by truck.
+    fn step_owner(
+        &mut self,
+        registry: &Registry,
+        campus: &Campus,
+        now: u64,
         street: &mut Street,
     ) -> Option<Done> {
         let task = self.next_task(campus);
@@ -496,11 +653,7 @@ impl Plant {
             (tech.from, tech.at) = (tech.at, tile);
             tech.moved_tick = now;
         }
-        // Technicians on the payroll make the work go faster: `helpers` is
-        // percent more of it each minute.
-        let more = u64::from(helpers);
-        let minutes = 1 + now * more / 100 - now.saturating_sub(1) * more / 100;
-        self.work_on(registry, task, minutes as u16)
+        self.work_on(registry, task, 1)
     }
 
     fn work_on(&mut self, registry: &Registry, task: Task, minutes: u16) -> Option<Done> {

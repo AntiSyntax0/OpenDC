@@ -13,8 +13,9 @@ is meant to be moddable.
 > tickets, take and bid for contracts, hire staff, save your game and add mods.
 > The second milestone (M2: backup power, sound, blueprints and more) is
 > released as 0.3.0, and the third (M3: cooling) as 0.4.0. The fourth (M4:
-> networking and software) is in 0.5.0 test builds, and the fifth (M5: career)
-> has begun in 0.6.0 test builds. All prices are
+> networking and software) is in 0.5.0 test builds, the fifth (M5: career) is
+> in 0.6.0 test builds, and the sixth (M6: staff and operations) has begun in
+> 0.7.0 test builds. All prices are
 > placeholders and the economy is not balanced. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
@@ -153,6 +154,23 @@ blocks; otherwise it costs standing until they are cut off. VLANs can be given
 blocks of addresses, and a machine beyond the addresses of its VLAN is off.
 At Technician all of this is handled for you, except that attacks that outgrow
 your filtering still take the client off.
+
+**Staff and operations** *(new in 0.7.0 test builds)*: every technician you hire is
+a worker of their own, and several work at once on different jobs from the one
+queue. Each person has a shift (day, evening or night) and only works then,
+unless you put them **on call**: they work any hour at one and a half times the
+pay, and they tire. A tired person works up to 30 percent slower, and someone
+worn out for two weeks, or unpaid for three days, quits. People have four
+trades (hardware, network, power, support), each from level 1 to 5, and learn
+from the work they do; a course costs a month's wage for each level and takes
+five days. Harder jobs (upkeep, changing a cable, changing modules) need a
+level 2 or 3. The **Staff** tab lists a fresh set of candidates each week (a
+recruiter makes it eight instead of three), some of them better and dearer. At
+the Engineer level of chores and above, the inventory has **Rush delivery**
+(half the wait for half as much again) and a **Keep at least** control on each
+spare part that orders more by itself. Your own technician still comes by truck.
+Not yet built: pinning a kind of ticket to a person, and delivery times that
+vary by chance.
 
 **Research** *(new in 0.6.0 test builds)*: build a lab. Lab desks and lab benches
 in one room make it a lab (they are in the build menu, with shelving), and hired

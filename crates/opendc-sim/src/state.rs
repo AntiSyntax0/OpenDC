@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 
-use opendc_data::defs::{Service, StaffJob};
+use opendc_data::defs::Service;
 use opendc_data::{Date, Id, Registry, fnv1a64};
 use serde::{Deserialize, Serialize};
 
@@ -672,10 +672,13 @@ impl GameState {
         }
         self.step_plans(registry, !delivered.is_empty());
         self.step_moves(registry);
-        let helpers = self.business.staff_power(registry, StaffJob::Technician);
-        let done = self
-            .plant
-            .step_tech(registry, &self.campus, (now, helpers), &mut self.street);
+        let minute = self.minute_of_day();
+        let hands = self.business.hands(registry, minute);
+        let (mut finished, worked) =
+            self.plant
+                .step_tech(registry, &self.campus, (now, &hands), &mut self.street);
+        self.business
+            .after_minute(registry, self.date, &worked, minute);
         let power = self.level_of(Skill::Power);
         let mut failed = self.plant.step_switches(registry, &self.campus);
         failed.extend(self.plant.step_power(registry, &self.campus, power));
@@ -704,24 +707,25 @@ impl GameState {
             }
             self.order_upkeep_due(registry);
         }
-        let done = match done {
-            Some(Done::Upkeep { gear, job }) => {
-                let news = self.plant.upkeep_done(registry, gear, job, (now, power));
-                self.tell_care(registry, news.into_iter().collect());
-                None
+        let mut finished_here = Vec::new();
+        for one in finished.drain(..) {
+            match one {
+                Done::Upkeep { gear, job } => {
+                    let news = self.plant.upkeep_done(registry, gear, job, (now, power));
+                    self.tell_care(registry, news.into_iter().collect());
+                }
+                Done::Tested(link) => self.plant.cable_tested(link, now),
+                other => finished_here.push(other),
             }
-            Some(Done::Tested(link)) => {
-                self.plant.cable_tested(link, now);
-                None
-            }
-            other => other,
-        };
+        }
         let (business, mut ground) = self.ground(registry);
-        match done {
-            Some(Done::Ticket(number)) => business.resolve(&mut ground, number),
-            Some(Done::Swap { gear, slot }) => business.swap_done(&mut ground, gear, slot),
-            Some(Done::Repair { gear, part }) => business.repair_done(&mut ground, gear, part),
-            Some(Done::Upkeep { .. } | Done::Tested(_)) | None => {}
+        for one in finished_here {
+            match one {
+                Done::Ticket(number) => business.resolve(&mut ground, number),
+                Done::Swap { gear, slot } => business.swap_done(&mut ground, gear, slot),
+                Done::Repair { gear, part } => business.repair_done(&mut ground, gear, part),
+                Done::Upkeep { .. } | Done::Tested(_) => {}
+            }
         }
         business.step(&mut ground);
     }

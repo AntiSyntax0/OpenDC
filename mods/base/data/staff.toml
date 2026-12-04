@@ -84,3 +84,12 @@ job = "researcher"
 power = 180
 hire_fee = 1500
 monthly = 1900
+
+[[staff]]
+id = "recruiter"
+name = "Recruiter"
+about = "Finds more candidates to hire: eight a week instead of three."
+job = "recruiter"
+power = 100
+hire_fee = 400
+monthly = 650
