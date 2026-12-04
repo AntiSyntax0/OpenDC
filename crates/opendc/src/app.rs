@@ -1138,6 +1138,7 @@ impl App {
             graphics: self.prefs.kept.graphics.clone(),
             autosave: self.prefs.kept.autosave,
             alerts: self.prefs.kept.alerts,
+            money: self.clock.game().company().cash,
             vision: self.prefs.kept.vision,
             fps: self.prefs.kept.graphics.show_fps.then_some(self.fps_shown),
             screen_sizes: self.screen_sizes(),

@@ -426,6 +426,8 @@ pub struct Info {
     pub graphics: crate::options::Graphics,
     pub autosave: crate::options::Autosave,
     pub alerts: crate::options::Alerts,
+    /// The cash in hand, for what a purchase would leave.
+    pub money: opendc_sim::Money,
     pub vision: crate::options::Vision,
     /// The frames a second drawn lately, if it is to be shown.
     pub fps: Option<u16>,
@@ -763,6 +765,7 @@ impl Hud {
         quote: Quote,
         trench: Option<usize>,
         moving: Option<MoveReport>,
+        money: Money,
     ) -> (String, bool) {
         let mut text = match quote.error {
             None => utilities::charge(&self.strings, quote.cost),
@@ -783,6 +786,18 @@ impl Hud {
             );
         }
         let mut fine = quote.error.is_none();
+        // What is left after paying, with a warning when it is not much.
+        if quote.error.is_none() && quote.cost > Money::ZERO {
+            let left = money.minus(quote.cost);
+            text = format!(
+                "{text}. {}",
+                self.strings.with("ui.cost.left", &crate::catalog::money(left))
+            );
+            if left.cents() * 10 < money.cents() {
+                text = format!("{text}. {}", self.strings.get("ui.cost.low"));
+                fine = false;
+            }
+        }
         if let Some(report) = moving {
             for line in cable_lines(&self.strings, report) {
                 text = format!("{text}. {line}");
@@ -797,7 +812,7 @@ impl Hud {
         let (Some((quote, trench)), Some((x, y))) = (info.quote, info.pointer) else {
             return;
         };
-        let (text, allowed) = self.cost_text(quote, trench, info.moving);
+        let (text, allowed) = self.cost_text(quote, trench, info.moving, info.money);
         let (width, height) = pass.screen();
         let w = pass.font().width(&text) + 6;
         let x = (x + 12).min(width - w - 1).max(0);
@@ -979,9 +994,22 @@ impl Hud {
         pass.text(6, y, &info.date, theme::TEXT);
         let cash_x = width - 6 - pass.font().width(&info.cash);
         pass.text(cash_x, y, &info.cash, theme::MONEY);
+        // Where the money comes and goes, in a month as things stand.
+        let game = world.real;
+        let figure = |m: Money| crate::catalog::money(m);
+        let mut tip = self.strings.get("ui.status.cash_tip");
+        for value in [
+            figure(game.business().monthly_sales()),
+            figure(game.business().monthly_wages(world.registry)),
+            figure(game.campus().monthly_fees()),
+        ] {
+            tip = tip.replacen("{}", &value, 1);
+        }
+        let rect = Rect::new(cash_x - 2, top, width - cash_x + 2, STATUS_HEIGHT);
+        pass.region(WidgetId("status.cash", 0), rect, &tip);
         // The middle shows the most important thing to say.
         let message = if let Some((quote, trench)) = info.quote {
-            let (text, allowed) = self.cost_text(quote, trench, info.moving);
+            let (text, allowed) = self.cost_text(quote, trench, info.moving, info.money);
             let color = if allowed { theme::TEXT } else { theme::WARNING };
             Some((text, color))
         } else if let Some(error) = info.refused {

@@ -346,6 +346,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         graphics: Default::default(),
         autosave: Default::default(),
         alerts: Default::default(),
+        money: real.company().cash,
         vision: Default::default(),
         fps: None,
         screen_sizes: Vec::new(),

@@ -87,6 +87,7 @@ fn plain_info(h: &Harness) -> Info {
         graphics: Default::default(),
         autosave: Default::default(),
         alerts: Default::default(),
+        money: opendc_sim::Money::from_units(40_000),
         vision: Default::default(),
         fps: None,
         screen_sizes: Vec::new(),

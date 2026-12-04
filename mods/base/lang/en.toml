@@ -3390,3 +3390,6 @@
 
 # --- M7 mixer ---
 "ui.music.mix.help" = "How loud this kind of sound is. Click to step through full, three quarters, half and a quarter."
+"ui.cost.left" = "{} left"
+"ui.cost.low" = "Not much cash left"
+"ui.status.cash_tip" = "In a month, as things stand: clients pay {}, wages cost {}, utilities cost {}."
