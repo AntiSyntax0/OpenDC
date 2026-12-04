@@ -313,9 +313,14 @@ pub const WARMEST_MINUTE: u32 = 15 * 60;
 /// The temperature outside at a time of day, going by the monthly means and
 /// the swing between night and afternoon.
 pub fn outside_temperature(registry: &Registry, region: &Id, date: Date, minute: u32) -> i32 {
-    let Some(climate) = registry.region.get(region).map(|r| &r.spec.climate) else {
-        return NEW_AIR;
-    };
+    match registry.region.get(region).map(|r| &r.spec.climate) {
+        Some(climate) => temperature_in(climate, date, minute),
+        None => NEW_AIR,
+    }
+}
+
+/// The same for a given climate.
+pub fn temperature_in(climate: &opendc_data::defs::Weather, date: Date, minute: u32) -> i32 {
     // The mean is the month's in its middle, and between two months' else.
     let month = usize::from(date.month().clamp(1, 12)) - 1;
     let day = i32::from(date.day());

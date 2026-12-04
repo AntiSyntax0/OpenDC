@@ -741,6 +741,99 @@ pub struct Weather {
     pub month_humidity: [u8; 12],
 }
 
+choice! {
+    /// A part of the world, for the map.
+    pub enum Continent {
+        NorthAmerica,
+        SouthAmerica,
+        Europe,
+        Africa,
+        Asia,
+        Oceania,
+    }
+}
+
+/// How often each kind of disaster strikes a place, in times in ten years.
+/// Zero for never.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hazards {
+    #[serde(default)]
+    pub hurricane: u8,
+    #[serde(default)]
+    pub tornado: u8,
+    /// Blizzards and ice storms.
+    #[serde(default)]
+    pub blizzard: u8,
+    #[serde(default)]
+    pub flood: u8,
+    #[serde(default)]
+    pub wildfire: u8,
+    #[serde(default)]
+    pub quake: u8,
+    /// Waves from the sea after a quake. Only coasts are in danger.
+    #[serde(default)]
+    pub tsunami: u8,
+    /// Failures of the whole region's grid.
+    #[serde(default)]
+    pub blackout: u8,
+    /// Spells of extreme heat or cold beyond the usual.
+    #[serde(default)]
+    pub extreme: u8,
+}
+
+spec! {
+    /// A place where land can be bought: a city, with its state or country.
+    /// Percentages are of the base game's figures.
+    pub struct Place {
+        pub continent: Continent,
+        /// The state, province or country the city is in.
+        pub area: String,
+        /// The name of a data center region there, such as "US East".
+        #[serde(default)]
+        pub cloud: String,
+        /// The two-letter code of the country, which picks the currency.
+        pub country: String,
+        /// Whose mains it is on: a `region`.
+        pub standard: Id,
+        /// Where it is on the map, in tenths of a degree north and east.
+        pub lat_tenths: i16,
+        pub lon_tenths: i16,
+        /// What land costs.
+        #[serde(default = "a_hundred")]
+        pub land_percent: u16,
+        /// What power costs.
+        #[serde(default = "a_hundred")]
+        pub power_percent: u16,
+        /// What staff are paid.
+        #[serde(default = "a_hundred")]
+        pub wage_percent: u16,
+        /// Tax on the profit of the site, in percent.
+        #[serde(default)]
+        pub tax_percent: u8,
+        /// How well the place is connected to the rest of the world, in
+        /// percent. More means cheaper and quicker lines.
+        #[serde(default = "a_hundred")]
+        pub network_percent: u16,
+        #[serde(default)]
+        pub climate: Weather,
+        #[serde(default)]
+        pub hazards: Hazards,
+    }
+}
+
+const fn a_hundred() -> u16 {
+    100
+}
+
+spec! {
+    /// A rough outline of land for the world map: corners in tenths of a
+    /// degree east and north.
+    pub struct Landmass {
+        pub points: Vec<[i16; 2]>,
+    }
+}
+
 const fn usual_humidity() -> [u8; 12] {
     [45; 12]
 }
@@ -1149,6 +1242,10 @@ spec! {
         pub pull_overs: Vec<Rect>,
         /// The land owned at the start.
         pub plot: Rect,
+        /// What buying a new site from this template costs where land is at
+        /// its usual price, in whole currency units.
+        #[serde(default)]
+        pub plot_fee: i64,
         #[serde(default)]
         pub building: Option<SiteBuilding>,
     }

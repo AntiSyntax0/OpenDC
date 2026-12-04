@@ -282,6 +282,8 @@ registry! {
         research: Research,
         rival: Rival,
         loan: Loan,
+        place: Place,
+        landmass: Landmass,
     }
     parts {
         chassis: Chassis,

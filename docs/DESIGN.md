@@ -2580,3 +2580,39 @@ Also built: the **Keybinds** window (Settings): 38 keyboard actions, two keys
 each, a clash is refused naming the other action, Escape and Delete cannot be
 bound, per-action and all reset, kept in a `[keys]` table of the settings file.
 Tutorial text that names default keys in running prose is not yet updated.
+
+## M8: globalization (0.9.0)
+
+The owner asked for: buying plots of land in other countries and regions; clients
+who prefer a nearer site or redundant service; natural disasters; European and
+North American power grids where they belong; weather and other figures that fit
+each region; a company overview window over several data centers; a global map
+view (a flat map opened from a globe button in the interface); and a starting
+region. Picking a place drills down on the map (continent, then state or
+country, then a city such as Orlando, FL (US East)). Regions are US states,
+countries in Europe and major cities elsewhere.
+
+### Answers (2026-12-04)
+- **Several sites:** every site is fully simulated every minute. One company
+  (cash, loan, name) is shared; the view switches between sites.
+- **Map:** a pixel-art flat world map, drawn from a coarse land mask in data,
+  with a drill-down: continent, then country or state, then a city pin.
+- **Plots:** a new site in any region. Land price, mains, climate and utilities
+  follow the region. You build from scratch there with crews.
+- **Disasters (all):** storms (hurricane, tornado, blizzard and ice), flood and
+  wildfire, earthquake and tsunami, regional grid blackout and extreme heat and
+  cold. Each is weighted by region, forecast where that is realistic, and can be
+  insured.
+- **Clients:** a preferred region with latency from map distance; redundancy
+  contracts that need service in two sites; failover and replication between
+  sites over WAN links you buy.
+- **Economics:** land, power price, taxes and wages by region; local currency
+  shown per site; local power standards (voltage, frequency); real climate by
+  region, so cold places can use free cooling.
+- **Regions:** a broad set, about 100, all as mod data in `mods/base`.
+- **Company window:** a card for each site (income, power, PUE, uptime, load,
+  alerts, staff, problems), staff and spares kept per site with transfers,
+  insurance and preparedness items, and a global news feed and alerts.
+
+### As built (my choices, marked as such)
+(filled in as each part lands)

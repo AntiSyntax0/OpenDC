@@ -188,7 +188,8 @@ pub(super) fn kwh_price(registry: &Registry, campus: &Campus) -> u64 {
         sum += u64::from(plan.spec.kwh_price_mills) * u64::from(line.capacity);
         capacity += u64::from(line.capacity);
     }
-    sum.checked_div(capacity).unwrap_or(0)
+    let usual = sum.checked_div(capacity).unwrap_or(0);
+    usual * u64::from(campus.power_percent()) / 100
 }
 
 impl Business {

@@ -16,6 +16,7 @@ fn game(content: &LoadOutcome) -> GameState {
     let options = NewGame {
         start: "base:start/starter_room".parse().unwrap(),
         region: "base:region/na".parse().unwrap(),
+        place: None,
         company_name: "Test".into(),
         seed: 7,
         failure_percent: 100,

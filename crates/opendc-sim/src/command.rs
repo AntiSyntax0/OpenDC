@@ -31,6 +31,16 @@ pub enum Command {
     RenameCompany {
         name: String,
     },
+    /// Buys land in a city and lays out a new site there. The site is not
+    /// switched to.
+    BuySite {
+        place: Id,
+        name: String,
+    },
+    /// Puts another of the company's sites on view.
+    SwitchSite {
+        site: u32,
+    },
     TakeLoan {
         amount: Money,
     },
@@ -639,6 +649,9 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CommandError {
     InvalidName,
+    UnknownPlace,
+    UnknownSite,
+    TooManySites,
     BadColor,
     TooManyNotes,
     UnknownNote,
@@ -930,6 +943,9 @@ impl CommandError {
             Self::TooLittleFuel => "error.too_little_fuel",
             Self::NoTankRoom => "error.no_tank_room",
             Self::WrongRegion => "error.wrong_region",
+            Self::UnknownPlace => "error.unknown_place",
+            Self::UnknownSite => "error.unknown_site",
+            Self::TooManySites => "error.too_many_sites",
             Self::PortTaken => "error.port_taken",
             Self::NoSuchPort => "error.no_such_port",
             Self::PortsDoNotMatch => "error.ports_do_not_match",
@@ -1070,6 +1086,8 @@ impl GameState {
                 require(valid_name(name), E::InvalidName)?;
                 company.name.clone_from(name);
             }
+            Command::BuySite { place, name } => self.buy_site(registry, place, name)?,
+            &Command::SwitchSite { site } => self.switch_site(site)?,
             &Command::TakeLoan { amount } => {
                 require(amount > Money::ZERO, E::AmountNotPositive)?;
                 require(
@@ -1319,9 +1337,22 @@ impl GameState {
     /// What [`GameState::apply`] would charge, without doing anything. The cost
     /// is zero if the command cannot be carried out at any price.
     pub fn quote(&self, registry: &Registry, command: &Command) -> Quote {
+        if let Command::BuySite { place, name } = command {
+            return match self.check_buy_site(registry, place, name) {
+                Ok(cost) => Quote {
+                    cost,
+                    error: (!self.can_afford(cost)).then_some(CommandError::NotEnoughCash),
+                },
+                Err(error) => Quote {
+                    cost: Money::ZERO,
+                    error: Some(error),
+                },
+            };
+        }
         let money_only = matches!(
             command,
             Command::Style(_)
+                | Command::SwitchSite { .. }
                 | Command::RenameCompany { .. }
                 | Command::TakeLoan { .. }
                 | Command::RepayLoan { .. }
@@ -1471,6 +1502,8 @@ impl GameState {
         let cost = match command {
             Command::Style(_)
             | Command::RenameCompany { .. }
+            | Command::BuySite { .. }
+            | Command::SwitchSite { .. }
             | Command::TakeLoan { .. }
             | Command::RepayLoan { .. } => unreachable!("handled by the caller"),
             Command::Script { .. } => unreachable!("handled above"),

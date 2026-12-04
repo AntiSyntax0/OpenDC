@@ -19,6 +19,7 @@ pub mod plant;
 mod replay;
 mod rng;
 mod save;
+pub mod sites;
 mod script;
 pub mod server;
 mod state;

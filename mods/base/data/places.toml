@@ -1,0 +1,2265 @@
+# Places where land can be bought: one city for each US state and District of
+# Columbia, Canadian provinces, European countries and cities elsewhere. Money
+# figures are percentages of the base game's: land, power, wages. Temperatures
+# are rounded long-run monthly means in tenths of a degree Celsius, worked
+# from each city's annual mean and its summer-to-winter swing. Disaster
+# figures are times in ten years and are rough guides, not forecasts.
+
+[[place]]
+id = "us_al"
+name = "Birmingham, AL"
+description = "Birmingham, Alabama."
+continent = "north_america"
+area = "Alabama"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 335
+lon_tenths = -868
+land_percent = 70
+power_percent = 85
+wage_percent = 80
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [70, 84, 123, 175, 228, 266, 280, 266, 228, 175, 123, 84], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 9, tornado = 6, flood = 6, blackout = 3 }
+
+[[place]]
+id = "us_ak"
+name = "Anchorage, AK"
+description = "Anchorage, Alaska."
+continent = "north_america"
+area = "Alaska"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 612
+lon_tenths = -1499
+land_percent = 70
+power_percent = 150
+wage_percent = 115
+tax_percent = 22
+network_percent = 100
+climate = { month_tenths = [-110, -92, -42, 25, 93, 142, 160, 142, 93, 25, -42, -92], swing_tenths = 63, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { quake = 8, blizzard = 10, wildfire = 4, tsunami = 2, extreme = 3 }
+
+[[place]]
+id = "us_az"
+name = "Phoenix, AZ"
+description = "Phoenix, Arizona."
+continent = "north_america"
+area = "Arizona"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 334
+lon_tenths = -1121
+land_percent = 85
+power_percent = 95
+wage_percent = 95
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [125, 140, 183, 240, 298, 340, 355, 340, 298, 240, 183, 140], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { extreme = 8, flood = 2, wildfire = 3, blackout = 2 }
+
+[[place]]
+id = "us_ar"
+name = "Little Rock, AR"
+description = "Little Rock, Arkansas."
+continent = "north_america"
+area = "Arkansas"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 347
+lon_tenths = -923
+land_percent = 55
+power_percent = 80
+wage_percent = 80
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [65, 79, 118, 170, 222, 261, 275, 261, 222, 170, 118, 79], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_ca"
+name = "San Jose, CA"
+description = "San Jose, California."
+continent = "north_america"
+area = "California"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 373
+lon_tenths = -1219
+land_percent = 190
+power_percent = 170
+wage_percent = 125
+tax_percent = 30
+network_percent = 100
+climate = { month_tenths = [90, 99, 123, 155, 188, 211, 220, 211, 188, 155, 123, 99], swing_tenths = 46, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { quake = 10, wildfire = 10, tsunami = 1, blackout = 3, extreme = 3 }
+
+[[place]]
+id = "us_co"
+name = "Denver, CO"
+description = "Denver, Colorado."
+continent = "north_america"
+area = "Colorado"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 397
+lon_tenths = -1050
+land_percent = 100
+power_percent = 95
+wage_percent = 105
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [-5, 10, 50, 105, 160, 200, 215, 200, 160, 105, 50, 10], swing_tenths = 57, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { wildfire = 6, blizzard = 6, flood = 2, extreme = 2 }
+
+[[place]]
+id = "us_ct"
+name = "Hartford, CT"
+description = "Hartford, Connecticut."
+continent = "north_america"
+area = "Connecticut"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 418
+lon_tenths = -727
+land_percent = 110
+power_percent = 150
+wage_percent = 115
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [-25, -8, 40, 105, 170, 218, 235, 218, 170, 105, 40, -8], swing_tenths = 62, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 2, flood = 4, blizzard = 9, blackout = 3, extreme = 3 }
+
+[[place]]
+id = "us_de"
+name = "Wilmington, DE"
+description = "Wilmington, Delaware."
+continent = "north_america"
+area = "Delaware"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 397
+lon_tenths = -756
+land_percent = 90
+power_percent = 100
+wage_percent = 105
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [0, 17, 63, 125, 188, 233, 250, 233, 188, 125, 63, 17], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 4, flood = 4, blizzard = 5, blackout = 3 }
+
+[[place]]
+id = "us_dc"
+name = "Washington, DC"
+description = "Washington, District of Columbia."
+continent = "north_america"
+area = "District of Columbia"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 389
+lon_tenths = -770
+land_percent = 200
+power_percent = 110
+wage_percent = 125
+tax_percent = 28
+network_percent = 100
+climate = { month_tenths = [15, 32, 78, 140, 202, 248, 265, 248, 202, 140, 78, 32], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 4, flood = 4, blizzard = 5, blackout = 3 }
+
+[[place]]
+id = "us_fl"
+name = "Orlando, FL"
+description = "Orlando, Florida."
+continent = "north_america"
+area = "Florida"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 285
+lon_tenths = -814
+land_percent = 100
+power_percent = 100
+wage_percent = 95
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [160, 169, 192, 225, 258, 281, 290, 281, 258, 225, 192, 169], swing_tenths = 46, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 14, flood = 6, tornado = 4, blackout = 3, extreme = 2 }
+
+[[place]]
+id = "us_ga"
+name = "Atlanta, GA"
+description = "Atlanta, Georgia."
+continent = "north_america"
+area = "Georgia"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 337
+lon_tenths = -844
+land_percent = 85
+power_percent = 90
+wage_percent = 95
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [65, 79, 118, 170, 222, 261, 275, 261, 222, 170, 118, 79], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 9, tornado = 6, flood = 6, blackout = 3 }
+
+[[place]]
+id = "us_hi"
+name = "Honolulu, HI"
+description = "Honolulu, Hawaii."
+continent = "north_america"
+area = "Hawaii"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 213
+lon_tenths = -1579
+land_percent = 260
+power_percent = 260
+wage_percent = 110
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [225, 228, 238, 250, 262, 272, 275, 272, 262, 250, 238, 228], swing_tenths = 36, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 4, tsunami = 4, quake = 3, flood = 2, wildfire = 2 }
+
+[[place]]
+id = "us_id"
+name = "Boise, ID"
+description = "Boise, Idaho."
+continent = "north_america"
+area = "Idaho"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 436
+lon_tenths = -1162
+land_percent = 60
+power_percent = 65
+wage_percent = 85
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [-15, 2, 48, 110, 172, 218, 235, 218, 172, 110, 48, 2], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { wildfire = 6, blizzard = 6, flood = 2, extreme = 2 }
+
+[[place]]
+id = "us_il"
+name = "Chicago, IL"
+description = "Chicago, Illinois."
+continent = "north_america"
+area = "Illinois"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 419
+lon_tenths = -876
+land_percent = 110
+power_percent = 100
+wage_percent = 110
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-35, -16, 35, 105, 175, 226, 245, 226, 175, 105, 35, -16], swing_tenths = 65, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 7, blizzard = 8, flood = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "us_in"
+name = "Indianapolis, IN"
+description = "Indianapolis, Indiana."
+continent = "north_america"
+area = "Indiana"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 398
+lon_tenths = -862
+land_percent = 60
+power_percent = 90
+wage_percent = 90
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [-15, 2, 50, 115, 180, 228, 245, 228, 180, 115, 50, 2], swing_tenths = 62, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_ia"
+name = "Des Moines, IA"
+description = "Des Moines, Iowa."
+continent = "north_america"
+area = "Iowa"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 416
+lon_tenths = -936
+land_percent = 45
+power_percent = 75
+wage_percent = 85
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-50, -30, 25, 100, 175, 230, 250, 230, 175, 100, 25, -30], swing_tenths = 67, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_ks"
+name = "Wichita, KS"
+description = "Wichita, Kansas."
+continent = "north_america"
+area = "Kansas"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 377
+lon_tenths = -973
+land_percent = 40
+power_percent = 85
+wage_percent = 85
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [-5, 14, 65, 135, 205, 256, 275, 256, 205, 135, 65, 14], swing_tenths = 65, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_ky"
+name = "Louisville, KY"
+description = "Louisville, Kentucky."
+continent = "north_america"
+area = "Kentucky"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 383
+lon_tenths = -858
+land_percent = 50
+power_percent = 80
+wage_percent = 85
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [15, 32, 78, 140, 202, 248, 265, 248, 202, 140, 78, 32], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_la"
+name = "New Orleans, LA"
+description = "New Orleans, Louisiana."
+continent = "north_america"
+area = "Louisiana"
+cloud = "US South"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 300
+lon_tenths = -901
+land_percent = 60
+power_percent = 90
+wage_percent = 85
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [125, 136, 168, 210, 252, 284, 295, 284, 252, 210, 168, 136], swing_tenths = 51, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 14, flood = 6, tornado = 4, blackout = 3, extreme = 2 }
+
+[[place]]
+id = "us_me"
+name = "Portland, ME"
+description = "Portland, Maine."
+continent = "north_america"
+area = "Maine"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 437
+lon_tenths = -703
+land_percent = 60
+power_percent = 140
+wage_percent = 95
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [-55, -38, 10, 75, 140, 188, 205, 188, 140, 75, 10, -38], swing_tenths = 62, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "us_md"
+name = "Baltimore, MD"
+description = "Baltimore, Maryland."
+continent = "north_america"
+area = "Maryland"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 393
+lon_tenths = -766
+land_percent = 100
+power_percent = 105
+wage_percent = 115
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [10, 27, 73, 135, 198, 243, 260, 243, 198, 135, 73, 27], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 4, flood = 4, blizzard = 5, blackout = 3 }
+
+[[place]]
+id = "us_ma"
+name = "Boston, MA"
+description = "Boston, Massachusetts."
+continent = "north_america"
+area = "Massachusetts"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 424
+lon_tenths = -711
+land_percent = 160
+power_percent = 160
+wage_percent = 125
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [-20, -3, 43, 105, 168, 213, 230, 213, 168, 105, 43, -3], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 2, flood = 4, blizzard = 9, blackout = 3, extreme = 3 }
+
+[[place]]
+id = "us_mi"
+name = "Detroit, MI"
+description = "Detroit, Michigan."
+continent = "north_america"
+area = "Michigan"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 423
+lon_tenths = -830
+land_percent = 60
+power_percent = 100
+wage_percent = 100
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-35, -17, 33, 100, 168, 217, 235, 217, 168, 100, 33, -17], swing_tenths = 63, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 7, blizzard = 8, flood = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "us_mn"
+name = "Minneapolis, MN"
+description = "Minneapolis, Minnesota."
+continent = "north_america"
+area = "Minnesota"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 450
+lon_tenths = -933
+land_percent = 70
+power_percent = 85
+wage_percent = 105
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-90, -67, -5, 80, 165, 227, 250, 227, 165, 80, -5, -67], swing_tenths = 70, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "us_ms"
+name = "Jackson, MS"
+description = "Jackson, Mississippi."
+continent = "north_america"
+area = "Mississippi"
+cloud = "US South"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 323
+lon_tenths = -902
+land_percent = 40
+power_percent = 80
+wage_percent = 75
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [80, 94, 133, 185, 238, 276, 290, 276, 238, 185, 133, 94], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 9, tornado = 6, flood = 6, blackout = 3 }
+
+[[place]]
+id = "us_mo"
+name = "Kansas City, MO"
+description = "Kansas City, Missouri."
+continent = "north_america"
+area = "Missouri"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 391
+lon_tenths = -946
+land_percent = 55
+power_percent = 85
+wage_percent = 90
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [-10, 9, 60, 130, 200, 251, 270, 251, 200, 130, 60, 9], swing_tenths = 65, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_mt"
+name = "Billings, MT"
+description = "Billings, Montana."
+continent = "north_america"
+area = "Montana"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 458
+lon_tenths = -1085
+land_percent = 40
+power_percent = 70
+wage_percent = 80
+tax_percent = 23
+network_percent = 100
+climate = { month_tenths = [-50, -32, 18, 85, 153, 202, 220, 202, 153, 85, 18, -32], swing_tenths = 63, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { wildfire = 6, blizzard = 6, flood = 2, extreme = 2 }
+
+[[place]]
+id = "us_ne"
+name = "Omaha, NE"
+description = "Omaha, Nebraska."
+continent = "north_america"
+area = "Nebraska"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 413
+lon_tenths = -960
+land_percent = 45
+power_percent = 75
+wage_percent = 85
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [-45, -25, 30, 105, 180, 235, 255, 235, 180, 105, 30, -25], swing_tenths = 67, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_nv"
+name = "Las Vegas, NV"
+description = "Las Vegas, Nevada."
+continent = "north_america"
+area = "Nevada"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 362
+lon_tenths = -1151
+land_percent = 95
+power_percent = 95
+wage_percent = 95
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [75, 92, 140, 205, 270, 318, 335, 318, 270, 205, 140, 92], swing_tenths = 62, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { extreme = 8, flood = 2, wildfire = 3, blackout = 2 }
+
+[[place]]
+id = "us_nh"
+name = "Manchester, NH"
+description = "Manchester, New Hampshire."
+continent = "north_america"
+area = "New Hampshire"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 430
+lon_tenths = -715
+land_percent = 80
+power_percent = 135
+wage_percent = 105
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-50, -32, 18, 85, 153, 202, 220, 202, 153, 85, 18, -32], swing_tenths = 63, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "us_nj"
+name = "Newark, NJ"
+description = "Newark, New Jersey."
+continent = "north_america"
+area = "New Jersey"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 407
+lon_tenths = -742
+land_percent = 130
+power_percent = 115
+wage_percent = 120
+tax_percent = 28
+network_percent = 100
+climate = { month_tenths = [0, 17, 63, 125, 188, 233, 250, 233, 188, 125, 63, 17], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 2, flood = 4, blizzard = 9, blackout = 3, extreme = 3 }
+
+[[place]]
+id = "us_nm"
+name = "Albuquerque, NM"
+description = "Albuquerque, New Mexico."
+continent = "north_america"
+area = "New Mexico"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 351
+lon_tenths = -1066
+land_percent = 50
+power_percent = 90
+wage_percent = 80
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [25, 40, 83, 140, 198, 240, 255, 240, 198, 140, 83, 40], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { extreme = 8, flood = 2, wildfire = 3, blackout = 2 }
+
+[[place]]
+id = "us_ny"
+name = "New York, NY"
+description = "New York, New York."
+continent = "north_america"
+area = "New York"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 407
+lon_tenths = -740
+land_percent = 230
+power_percent = 150
+wage_percent = 130
+tax_percent = 29
+network_percent = 100
+climate = { month_tenths = [5, 22, 68, 130, 192, 238, 255, 238, 192, 130, 68, 22], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 2, flood = 4, blizzard = 9, blackout = 3, extreme = 3 }
+
+[[place]]
+id = "us_nc"
+name = "Charlotte, NC"
+description = "Charlotte, North Carolina."
+continent = "north_america"
+area = "North Carolina"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 352
+lon_tenths = -808
+land_percent = 75
+power_percent = 85
+wage_percent = 90
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [50, 65, 105, 160, 215, 255, 270, 255, 215, 160, 105, 65], swing_tenths = 57, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 14, flood = 6, tornado = 4, blackout = 3, extreme = 2 }
+
+[[place]]
+id = "us_nd"
+name = "Fargo, ND"
+description = "Fargo, North Dakota."
+continent = "north_america"
+area = "North Dakota"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 469
+lon_tenths = -968
+land_percent = 35
+power_percent = 75
+wage_percent = 90
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [-130, -106, -40, 50, 140, 206, 230, 206, 140, 50, -40, -106], swing_tenths = 70, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "us_oh"
+name = "Columbus, OH"
+description = "Columbus, Ohio."
+continent = "north_america"
+area = "Ohio"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 400
+lon_tenths = -830
+land_percent = 65
+power_percent = 90
+wage_percent = 95
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [-15, 2, 50, 115, 180, 228, 245, 228, 180, 115, 50, 2], swing_tenths = 62, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 7, blizzard = 8, flood = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "us_ok"
+name = "Oklahoma City, OK"
+description = "Oklahoma City, Oklahoma."
+continent = "north_america"
+area = "Oklahoma"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 355
+lon_tenths = -975
+land_percent = 40
+power_percent = 75
+wage_percent = 85
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [35, 52, 98, 160, 222, 268, 285, 268, 222, 160, 98, 52], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_or"
+name = "Portland, OR"
+description = "Portland, Oregon."
+continent = "north_america"
+area = "Oregon"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 455
+lon_tenths = -1227
+land_percent = 95
+power_percent = 70
+wage_percent = 110
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [50, 60, 88, 125, 162, 190, 200, 190, 162, 125, 88, 60], swing_tenths = 48, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { quake = 4, wildfire = 5, flood = 3, tsunami = 1, blizzard = 2 }
+
+[[place]]
+id = "us_pa"
+name = "Philadelphia, PA"
+description = "Philadelphia, Pennsylvania."
+continent = "north_america"
+area = "Pennsylvania"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 400
+lon_tenths = -752
+land_percent = 95
+power_percent = 105
+wage_percent = 105
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [0, 17, 63, 125, 188, 233, 250, 233, 188, 125, 63, 17], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 2, flood = 4, blizzard = 9, blackout = 3, extreme = 3 }
+
+[[place]]
+id = "us_ri"
+name = "Providence, RI"
+description = "Providence, Rhode Island."
+continent = "north_america"
+area = "Rhode Island"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 418
+lon_tenths = -714
+land_percent = 100
+power_percent = 150
+wage_percent = 110
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [-15, 1, 45, 105, 165, 209, 225, 209, 165, 105, 45, 1], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 2, flood = 4, blizzard = 9, blackout = 3, extreme = 3 }
+
+[[place]]
+id = "us_sc"
+name = "Charleston, SC"
+description = "Charleston, South Carolina."
+continent = "north_america"
+area = "South Carolina"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 328
+lon_tenths = -799
+land_percent = 65
+power_percent = 85
+wage_percent = 85
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [90, 103, 138, 185, 232, 267, 280, 267, 232, 185, 138, 103], swing_tenths = 53, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 14, flood = 6, tornado = 4, blackout = 3, extreme = 2 }
+
+[[place]]
+id = "us_sd"
+name = "Sioux Falls, SD"
+description = "Sioux Falls, South Dakota."
+continent = "north_america"
+area = "South Dakota"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 435
+lon_tenths = -967
+land_percent = 35
+power_percent = 80
+wage_percent = 80
+tax_percent = 23
+network_percent = 100
+climate = { month_tenths = [-90, -68, -7, 75, 158, 218, 240, 218, 158, 75, -7, -68], swing_tenths = 70, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "us_tn"
+name = "Nashville, TN"
+description = "Nashville, Tennessee."
+continent = "north_america"
+area = "Tennessee"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 362
+lon_tenths = -868
+land_percent = 70
+power_percent = 80
+wage_percent = 90
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [35, 51, 95, 155, 215, 259, 275, 259, 215, 155, 95, 51], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 12, flood = 3, blizzard = 4, blackout = 2, extreme = 2 }
+
+[[place]]
+id = "us_tx"
+name = "Dallas, TX"
+description = "Dallas, Texas."
+continent = "north_america"
+area = "Texas"
+cloud = "US South"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 328
+lon_tenths = -968
+land_percent = 80
+power_percent = 90
+wage_percent = 95
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [70, 86, 130, 190, 250, 294, 310, 294, 250, 190, 130, 86], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 8, hurricane = 3, flood = 5, extreme = 6, blackout = 5, wildfire = 3 }
+
+[[place]]
+id = "us_ut"
+name = "Salt Lake City, UT"
+description = "Salt Lake City, Utah."
+continent = "north_america"
+area = "Utah"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 408
+lon_tenths = -1119
+land_percent = 75
+power_percent = 75
+wage_percent = 95
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [-25, -7, 43, 110, 178, 227, 245, 227, 178, 110, 43, -7], swing_tenths = 63, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { wildfire = 6, blizzard = 6, flood = 2, extreme = 2 }
+
+[[place]]
+id = "us_vt"
+name = "Burlington, VT"
+description = "Burlington, Vermont."
+continent = "north_america"
+area = "Vermont"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 445
+lon_tenths = -732
+land_percent = 70
+power_percent = 140
+wage_percent = 95
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-65, -46, 5, 75, 145, 196, 215, 196, 145, 75, 5, -46], swing_tenths = 65, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "us_va"
+name = "Ashburn, VA"
+description = "Ashburn, Virginia."
+continent = "north_america"
+area = "Virginia"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 390
+lon_tenths = -775
+land_percent = 130
+power_percent = 90
+wage_percent = 115
+tax_percent = 27
+network_percent = 100
+climate = { month_tenths = [10, 26, 70, 130, 190, 234, 250, 234, 190, 130, 70, 26], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 4, flood = 4, blizzard = 5, blackout = 3 }
+
+[[place]]
+id = "us_wa"
+name = "Quincy, WA"
+description = "Quincy, Washington."
+continent = "north_america"
+area = "Washington"
+cloud = "US West"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 472
+lon_tenths = -1199
+land_percent = 60
+power_percent = 50
+wage_percent = 110
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-20, -4, 40, 100, 160, 204, 220, 204, 160, 100, 40, -4], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { quake = 4, wildfire = 5, flood = 3, tsunami = 1, blizzard = 2 }
+
+[[place]]
+id = "us_wv"
+name = "Charleston, WV"
+description = "Charleston, West Virginia."
+continent = "north_america"
+area = "West Virginia"
+cloud = "US East"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 384
+lon_tenths = -816
+land_percent = 40
+power_percent = 85
+wage_percent = 80
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [5, 21, 65, 125, 185, 229, 245, 229, 185, 125, 65, 21], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 4, flood = 4, blizzard = 5, blackout = 3 }
+
+[[place]]
+id = "us_wi"
+name = "Milwaukee, WI"
+description = "Milwaukee, Wisconsin."
+continent = "north_america"
+area = "Wisconsin"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 430
+lon_tenths = -879
+land_percent = 60
+power_percent = 95
+wage_percent = 95
+tax_percent = 26
+network_percent = 100
+climate = { month_tenths = [-55, -36, 18, 90, 162, 216, 235, 216, 162, 90, 18, -36], swing_tenths = 66, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 7, blizzard = 8, flood = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "us_wy"
+name = "Cheyenne, WY"
+description = "Cheyenne, Wyoming."
+continent = "north_america"
+area = "Wyoming"
+cloud = "US Central"
+country = "US"
+standard = "base:region/na"
+lat_tenths = 411
+lon_tenths = -1048
+land_percent = 30
+power_percent = 70
+wage_percent = 80
+tax_percent = 22
+network_percent = 100
+climate = { month_tenths = [-35, -20, 23, 80, 138, 180, 195, 180, 138, 80, 23, -20], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { wildfire = 6, blizzard = 6, flood = 2, extreme = 2 }
+
+[[place]]
+id = "ca_on"
+name = "Toronto"
+description = "Toronto, Ontario."
+continent = "north_america"
+area = "Ontario"
+cloud = "Canada Central"
+country = "CA"
+standard = "base:region/na"
+lat_tenths = 437
+lon_tenths = -794
+land_percent = 120
+power_percent = 70
+wage_percent = 100
+tax_percent = 26
+network_percent = 95
+climate = { month_tenths = [-50, -31, 20, 90, 160, 211, 230, 211, 160, 90, 20, -31], swing_tenths = 65, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { tornado = 7, blizzard = 8, flood = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "ca_qc"
+name = "Montreal"
+description = "Montreal, Quebec."
+continent = "north_america"
+area = "Quebec"
+cloud = "Canada East"
+country = "CA"
+standard = "base:region/na"
+lat_tenths = 455
+lon_tenths = -736
+land_percent = 90
+power_percent = 40
+wage_percent = 95
+tax_percent = 27
+network_percent = 95
+climate = { month_tenths = [-85, -64, -7, 70, 148, 204, 225, 204, 148, 70, -7, -64], swing_tenths = 68, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "ca_ab"
+name = "Calgary"
+description = "Calgary, Alberta."
+continent = "north_america"
+area = "Alberta"
+cloud = "Canada West"
+country = "CA"
+standard = "base:region/na"
+lat_tenths = 510
+lon_tenths = -1141
+land_percent = 80
+power_percent = 85
+wage_percent = 105
+tax_percent = 23
+network_percent = 95
+climate = { month_tenths = [-80, -63, -17, 45, 108, 153, 170, 153, 108, 45, -17, -63], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { wildfire = 6, blizzard = 6, flood = 2, extreme = 2 }
+
+[[place]]
+id = "ca_bc"
+name = "Vancouver"
+description = "Vancouver, British Columbia."
+continent = "north_america"
+area = "British Columbia"
+cloud = "Canada West"
+country = "CA"
+standard = "base:region/na"
+lat_tenths = 493
+lon_tenths = -1231
+land_percent = 150
+power_percent = 45
+wage_percent = 100
+tax_percent = 27
+network_percent = 95
+climate = { month_tenths = [35, 44, 70, 105, 140, 166, 175, 166, 140, 105, 70, 44], swing_tenths = 47, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { quake = 4, wildfire = 5, flood = 3, tsunami = 1, blizzard = 2 }
+
+[[place]]
+id = "ca_ns"
+name = "Halifax"
+description = "Halifax, Nova Scotia."
+continent = "north_america"
+area = "Nova Scotia"
+cloud = "Canada East"
+country = "CA"
+standard = "base:region/na"
+lat_tenths = 446
+lon_tenths = -636
+land_percent = 70
+power_percent = 100
+wage_percent = 90
+tax_percent = 29
+network_percent = 95
+climate = { month_tenths = [-45, -30, 13, 70, 128, 170, 185, 170, 128, 70, 13, -30], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { hurricane = 4, flood = 4, blizzard = 5, blackout = 3 }
+
+[[place]]
+id = "ca_mb"
+name = "Winnipeg"
+description = "Winnipeg, Manitoba."
+continent = "north_america"
+area = "Manitoba"
+cloud = "Canada Central"
+country = "CA"
+standard = "base:region/na"
+lat_tenths = 499
+lon_tenths = -971
+land_percent = 55
+power_percent = 40
+wage_percent = 90
+tax_percent = 27
+network_percent = 95
+climate = { month_tenths = [-155, -130, -62, 30, 123, 190, 215, 190, 123, 30, -62, -130], swing_tenths = 70, wet_bulb_below_tenths = 55, month_humidity = [37, 38, 41, 45, 49, 52, 53, 52, 49, 45, 41, 38] }
+hazards = { blizzard = 12, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "mx_qro"
+name = "Queretaro"
+description = "Queretaro, Mexico."
+continent = "north_america"
+area = "Mexico"
+cloud = "Mexico"
+country = "MX"
+standard = "base:region/na"
+lat_tenths = 206
+lon_tenths = -1004
+land_percent = 45
+power_percent = 95
+wage_percent = 30
+tax_percent = 30
+network_percent = 60
+climate = { month_tenths = [135, 141, 158, 180, 202, 219, 225, 219, 202, 180, 158, 141], swing_tenths = 41, wet_bulb_below_tenths = 70, month_humidity = [30, 31, 34, 38, 42, 45, 46, 45, 42, 38, 34, 31] }
+hazards = { quake = 5, hurricane = 2, flood = 4, extreme = 3, blackout = 3 }
+
+[[place]]
+id = "br_sp"
+name = "Sao Paulo"
+description = "Sao Paulo, Brazil."
+continent = "south_america"
+area = "Brazil"
+cloud = "South America East"
+country = "BR"
+standard = "base:region/na"
+lat_tenths = -236
+lon_tenths = -466
+land_percent = 70
+power_percent = 160
+wage_percent = 35
+tax_percent = 34
+network_percent = 65
+climate = { month_tenths = [230, 225, 212, 195, 178, 165, 160, 165, 178, 195, 212, 225], swing_tenths = 38, wet_bulb_below_tenths = 40, month_humidity = [78, 77, 74, 70, 66, 63, 62, 63, 66, 70, 74, 77] }
+hazards = { flood = 6, hurricane = 2, quake = 3, blackout = 4, extreme = 3 }
+
+[[place]]
+id = "cl_scl"
+name = "Santiago"
+description = "Santiago, Chile."
+continent = "south_america"
+area = "Chile"
+cloud = "South America West"
+country = "CL"
+standard = "base:region/eu"
+lat_tenths = -334
+lon_tenths = -707
+land_percent = 60
+power_percent = 110
+wage_percent = 45
+tax_percent = 27
+network_percent = 65
+climate = { month_tenths = [215, 206, 180, 145, 110, 84, 75, 84, 110, 145, 180, 206], swing_tenths = 47, wet_bulb_below_tenths = 55, month_humidity = [53, 52, 49, 45, 41, 38, 37, 38, 41, 45, 49, 52] }
+hazards = { quake = 10, tsunami = 4, flood = 3, wildfire = 3, blackout = 2 }
+
+[[place]]
+id = "co_bog"
+name = "Bogota"
+description = "Bogota, Colombia."
+continent = "south_america"
+area = "Colombia"
+cloud = "South America West"
+country = "CO"
+standard = "base:region/na"
+lat_tenths = 47
+lon_tenths = -741
+land_percent = 50
+power_percent = 100
+wage_percent = 25
+tax_percent = 35
+network_percent = 55
+climate = { month_tenths = [135, 136, 138, 140, 142, 144, 145, 144, 142, 140, 138, 136], swing_tenths = 31, wet_bulb_below_tenths = 40, month_humidity = [67, 68, 71, 75, 79, 82, 83, 82, 79, 75, 71, 68] }
+hazards = { quake = 10, tsunami = 4, flood = 3, wildfire = 3, blackout = 2 }
+
+[[place]]
+id = "ar_eze"
+name = "Buenos Aires"
+description = "Buenos Aires, Argentina."
+continent = "south_america"
+area = "Argentina"
+cloud = "South America East"
+country = "AR"
+standard = "base:region/eu"
+lat_tenths = -346
+lon_tenths = -584
+land_percent = 45
+power_percent = 70
+wage_percent = 30
+tax_percent = 30
+network_percent = 55
+climate = { month_tenths = [255, 245, 218, 180, 142, 115, 105, 115, 142, 180, 218, 245], swing_tenths = 48, wet_bulb_below_tenths = 55, month_humidity = [73, 72, 69, 65, 61, 58, 57, 58, 61, 65, 69, 72] }
+hazards = { flood = 5, tornado = 2, extreme = 4, blackout = 3 }
+
+[[place]]
+id = "eu_is"
+name = "Reykjavik"
+description = "Reykjavik, Iceland."
+continent = "europe"
+area = "Iceland"
+country = "IS"
+standard = "base:region/eu"
+lat_tenths = 641
+lon_tenths = -219
+land_percent = 40
+power_percent = 30
+wage_percent = 115
+tax_percent = 20
+network_percent = 55
+climate = { month_tenths = [-5, 2, 23, 50, 78, 98, 105, 98, 78, 50, 23, 2], swing_tenths = 43, wet_bulb_below_tenths = 40, month_humidity = [62, 63, 66, 70, 74, 77, 78, 77, 74, 70, 66, 63] }
+hazards = { quake = 5, blizzard = 6, flood = 2 }
+
+[[place]]
+id = "eu_ie"
+name = "Dublin"
+description = "Dublin, Ireland."
+continent = "europe"
+area = "Ireland"
+cloud = "Europe West"
+country = "IE"
+standard = "base:region/eu"
+lat_tenths = 533
+lon_tenths = -63
+land_percent = 110
+power_percent = 150
+wage_percent = 110
+tax_percent = 13
+network_percent = 95
+climate = { month_tenths = [45, 52, 73, 100, 128, 148, 155, 148, 128, 100, 73, 52], swing_tenths = 43, wet_bulb_below_tenths = 40, month_humidity = [62, 63, 66, 70, 74, 77, 78, 77, 74, 70, 66, 63] }
+hazards = { flood = 4, extreme = 2, blizzard = 2, blackout = 1 }
+
+[[place]]
+id = "eu_gb"
+name = "London"
+description = "London, United Kingdom."
+continent = "europe"
+area = "United Kingdom"
+cloud = "Europe West"
+country = "GB"
+standard = "base:region/eu"
+lat_tenths = 515
+lon_tenths = -1
+land_percent = 200
+power_percent = 150
+wage_percent = 115
+tax_percent = 25
+network_percent = 100
+climate = { month_tenths = [40, 49, 75, 110, 145, 171, 180, 171, 145, 110, 75, 49], swing_tenths = 47, wet_bulb_below_tenths = 40, month_humidity = [62, 63, 66, 70, 74, 77, 78, 77, 74, 70, 66, 63] }
+hazards = { flood = 4, extreme = 2, blizzard = 2, blackout = 1 }
+
+[[place]]
+id = "eu_pt"
+name = "Lisbon"
+description = "Lisbon, Portugal."
+continent = "europe"
+area = "Portugal"
+cloud = "Europe South"
+country = "PT"
+standard = "base:region/eu"
+lat_tenths = 387
+lon_tenths = -91
+land_percent = 70
+power_percent = 125
+wage_percent = 55
+tax_percent = 21
+network_percent = 70
+climate = { month_tenths = [115, 122, 143, 170, 198, 218, 225, 218, 198, 170, 143, 122], swing_tenths = 43, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { wildfire = 6, flood = 4, quake = 2, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_es"
+name = "Madrid"
+description = "Madrid, Spain."
+continent = "europe"
+area = "Spain"
+cloud = "Europe South"
+country = "ES"
+standard = "base:region/eu"
+lat_tenths = 404
+lon_tenths = -37
+land_percent = 85
+power_percent = 130
+wage_percent = 65
+tax_percent = 25
+network_percent = 85
+climate = { month_tenths = [55, 68, 103, 150, 198, 232, 245, 232, 198, 150, 103, 68], swing_tenths = 53, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { wildfire = 6, flood = 4, quake = 2, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_fr"
+name = "Paris"
+description = "Paris, France."
+continent = "europe"
+area = "France"
+cloud = "Europe West"
+country = "FR"
+standard = "base:region/eu"
+lat_tenths = 489
+lon_tenths = 24
+land_percent = 150
+power_percent = 110
+wage_percent = 105
+tax_percent = 25
+network_percent = 95
+climate = { month_tenths = [40, 51, 80, 120, 160, 189, 200, 189, 160, 120, 80, 51], swing_tenths = 50, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 3, extreme = 3, blizzard = 2, blackout = 1 }
+
+[[place]]
+id = "eu_be"
+name = "Brussels"
+description = "Brussels, Belgium."
+continent = "europe"
+area = "Belgium"
+cloud = "Europe West"
+country = "BE"
+standard = "base:region/eu"
+lat_tenths = 508
+lon_tenths = 44
+land_percent = 110
+power_percent = 135
+wage_percent = 110
+tax_percent = 25
+network_percent = 90
+climate = { month_tenths = [30, 40, 68, 105, 142, 170, 180, 170, 142, 105, 68, 40], swing_tenths = 48, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 3, extreme = 3, blizzard = 2, blackout = 1 }
+
+[[place]]
+id = "eu_nl"
+name = "Amsterdam"
+description = "Amsterdam, Netherlands."
+continent = "europe"
+area = "Netherlands"
+cloud = "Europe West"
+country = "NL"
+standard = "base:region/eu"
+lat_tenths = 524
+lon_tenths = 49
+land_percent = 140
+power_percent = 125
+wage_percent = 115
+tax_percent = 26
+network_percent = 95
+climate = { month_tenths = [30, 40, 68, 105, 142, 170, 180, 170, 142, 105, 68, 40], swing_tenths = 48, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 3, extreme = 3, blizzard = 2, blackout = 1 }
+
+[[place]]
+id = "eu_lu"
+name = "Luxembourg"
+description = "Luxembourg, Luxembourg."
+continent = "europe"
+area = "Luxembourg"
+country = "LU"
+standard = "base:region/eu"
+lat_tenths = 496
+lon_tenths = 61
+land_percent = 130
+power_percent = 110
+wage_percent = 120
+tax_percent = 24
+network_percent = 90
+climate = { month_tenths = [15, 26, 55, 95, 135, 164, 175, 164, 135, 95, 55, 26], swing_tenths = 50, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 3, extreme = 3, blizzard = 2, blackout = 1 }
+
+[[place]]
+id = "eu_de"
+name = "Frankfurt"
+description = "Frankfurt, Germany."
+continent = "europe"
+area = "Germany"
+cloud = "Europe Central"
+country = "DE"
+standard = "base:region/eu"
+lat_tenths = 501
+lon_tenths = 87
+land_percent = 120
+power_percent = 170
+wage_percent = 115
+tax_percent = 30
+network_percent = 100
+climate = { month_tenths = [15, 27, 60, 105, 150, 183, 195, 183, 150, 105, 60, 27], swing_tenths = 52, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 4, blizzard = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "eu_ch"
+name = "Zurich"
+description = "Zurich, Switzerland."
+continent = "europe"
+area = "Switzerland"
+cloud = "Europe Central"
+country = "CH"
+standard = "base:region/eu"
+lat_tenths = 474
+lon_tenths = 85
+land_percent = 200
+power_percent = 95
+wage_percent = 150
+tax_percent = 15
+network_percent = 90
+climate = { month_tenths = [0, 13, 48, 95, 142, 177, 190, 177, 142, 95, 48, 13], swing_tenths = 53, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 4, blizzard = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "eu_it"
+name = "Milan"
+description = "Milan, Italy."
+continent = "europe"
+area = "Italy"
+cloud = "Europe South"
+country = "IT"
+standard = "base:region/eu"
+lat_tenths = 455
+lon_tenths = 92
+land_percent = 110
+power_percent = 150
+wage_percent = 80
+tax_percent = 28
+network_percent = 80
+climate = { month_tenths = [20, 35, 78, 135, 192, 235, 250, 235, 192, 135, 78, 35], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_at"
+name = "Vienna"
+description = "Vienna, Austria."
+continent = "europe"
+area = "Austria"
+cloud = "Europe Central"
+country = "AT"
+standard = "base:region/eu"
+lat_tenths = 482
+lon_tenths = 164
+land_percent = 100
+power_percent = 120
+wage_percent = 100
+tax_percent = 24
+network_percent = 85
+climate = { month_tenths = [-5, 10, 50, 105, 160, 200, 215, 200, 160, 105, 50, 10], swing_tenths = 57, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 4, blizzard = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "eu_cz"
+name = "Prague"
+description = "Prague, Czechia."
+continent = "europe"
+area = "Czechia"
+cloud = "Europe Central"
+country = "CZ"
+standard = "base:region/eu"
+lat_tenths = 501
+lon_tenths = 144
+land_percent = 70
+power_percent = 130
+wage_percent = 55
+tax_percent = 21
+network_percent = 80
+climate = { month_tenths = [-5, 8, 45, 95, 145, 182, 195, 182, 145, 95, 45, 8], swing_tenths = 55, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 4, blizzard = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "eu_pl"
+name = "Warsaw"
+description = "Warsaw, Poland."
+continent = "europe"
+area = "Poland"
+cloud = "Europe Central"
+country = "PL"
+standard = "base:region/eu"
+lat_tenths = 522
+lon_tenths = 210
+land_percent = 60
+power_percent = 115
+wage_percent = 50
+tax_percent = 19
+network_percent = 75
+climate = { month_tenths = [-30, -15, 28, 85, 142, 185, 200, 185, 142, 85, 28, -15], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 4, blizzard = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "eu_hu"
+name = "Budapest"
+description = "Budapest, Hungary."
+continent = "europe"
+area = "Hungary"
+country = "HU"
+standard = "base:region/eu"
+lat_tenths = 475
+lon_tenths = 190
+land_percent = 55
+power_percent = 110
+wage_percent = 45
+tax_percent = 9
+network_percent = 75
+climate = { month_tenths = [-5, 11, 55, 115, 175, 219, 235, 219, 175, 115, 55, 11], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 4, blizzard = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "eu_sk"
+name = "Bratislava"
+description = "Bratislava, Slovakia."
+continent = "europe"
+area = "Slovakia"
+country = "SK"
+standard = "base:region/eu"
+lat_tenths = 481
+lon_tenths = 171
+land_percent = 55
+power_percent = 120
+wage_percent = 45
+tax_percent = 21
+network_percent = 70
+climate = { month_tenths = [-10, 5, 48, 105, 162, 205, 220, 205, 162, 105, 48, 5], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 4, blizzard = 4, extreme = 4, blackout = 1 }
+
+[[place]]
+id = "eu_si"
+name = "Ljubljana"
+description = "Ljubljana, Slovenia."
+continent = "europe"
+area = "Slovenia"
+country = "SI"
+standard = "base:region/eu"
+lat_tenths = 461
+lon_tenths = 145
+land_percent = 60
+power_percent = 110
+wage_percent = 55
+tax_percent = 22
+network_percent = 70
+climate = { month_tenths = [-10, 5, 45, 100, 155, 195, 210, 195, 155, 100, 45, 5], swing_tenths = 57, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_hr"
+name = "Zagreb"
+description = "Zagreb, Croatia."
+continent = "europe"
+area = "Croatia"
+country = "HR"
+standard = "base:region/eu"
+lat_tenths = 458
+lon_tenths = 160
+land_percent = 55
+power_percent = 110
+wage_percent = 45
+tax_percent = 18
+network_percent = 65
+climate = { month_tenths = [0, 15, 55, 110, 165, 205, 220, 205, 165, 110, 55, 15], swing_tenths = 57, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_ro"
+name = "Bucharest"
+description = "Bucharest, Romania."
+continent = "europe"
+area = "Romania"
+country = "RO"
+standard = "base:region/eu"
+lat_tenths = 444
+lon_tenths = 261
+land_percent = 50
+power_percent = 100
+wage_percent = 35
+tax_percent = 16
+network_percent = 70
+climate = { month_tenths = [-10, 7, 53, 115, 178, 223, 240, 223, 178, 115, 53, 7], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_bg"
+name = "Sofia"
+description = "Sofia, Bulgaria."
+continent = "europe"
+area = "Bulgaria"
+country = "BG"
+standard = "base:region/eu"
+lat_tenths = 427
+lon_tenths = 233
+land_percent = 40
+power_percent = 90
+wage_percent = 30
+tax_percent = 10
+network_percent = 65
+climate = { month_tenths = [-10, 5, 48, 105, 162, 205, 220, 205, 162, 105, 48, 5], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_gr"
+name = "Athens"
+description = "Athens, Greece."
+continent = "europe"
+area = "Greece"
+country = "GR"
+standard = "base:region/eu"
+lat_tenths = 380
+lon_tenths = 237
+land_percent = 65
+power_percent = 130
+wage_percent = 45
+tax_percent = 22
+network_percent = 60
+climate = { month_tenths = [75, 89, 128, 180, 232, 271, 285, 271, 232, 180, 128, 89], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_cy"
+name = "Nicosia"
+description = "Nicosia, Cyprus."
+continent = "europe"
+area = "Cyprus"
+country = "CY"
+standard = "base:region/eu"
+lat_tenths = 352
+lon_tenths = 334
+land_percent = 60
+power_percent = 150
+wage_percent = 55
+tax_percent = 13
+network_percent = 55
+climate = { month_tenths = [90, 104, 143, 195, 248, 286, 300, 286, 248, 195, 143, 104], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { wildfire = 6, flood = 4, quake = 2, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_mt"
+name = "Valletta"
+description = "Valletta, Malta."
+continent = "europe"
+area = "Malta"
+country = "MT"
+standard = "base:region/eu"
+lat_tenths = 359
+lon_tenths = 145
+land_percent = 90
+power_percent = 135
+wage_percent = 55
+tax_percent = 35
+network_percent = 60
+climate = { month_tenths = [115, 125, 153, 190, 228, 255, 265, 255, 228, 190, 153, 125], swing_tenths = 48, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { wildfire = 6, flood = 4, quake = 2, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "eu_dk"
+name = "Copenhagen"
+description = "Copenhagen, Denmark."
+continent = "europe"
+area = "Denmark"
+cloud = "Europe North"
+country = "DK"
+standard = "base:region/eu"
+lat_tenths = 557
+lon_tenths = 126
+land_percent = 110
+power_percent = 110
+wage_percent = 110
+tax_percent = 22
+network_percent = 95
+climate = { month_tenths = [5, 16, 48, 90, 132, 164, 175, 164, 132, 90, 48, 16], swing_tenths = 51, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 3, extreme = 3, blizzard = 2, blackout = 1 }
+
+[[place]]
+id = "eu_se"
+name = "Stockholm"
+description = "Stockholm, Sweden."
+continent = "europe"
+area = "Sweden"
+cloud = "Europe North"
+country = "SE"
+standard = "base:region/eu"
+lat_tenths = 593
+lon_tenths = 181
+land_percent = 95
+power_percent = 70
+wage_percent = 105
+tax_percent = 21
+network_percent = 95
+climate = { month_tenths = [-35, -20, 20, 75, 130, 170, 185, 170, 130, 75, 20, -20], swing_tenths = 57, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { blizzard = 8, flood = 2, extreme = 2 }
+
+[[place]]
+id = "eu_no"
+name = "Oslo"
+description = "Oslo, Norway."
+continent = "europe"
+area = "Norway"
+cloud = "Europe North"
+country = "NO"
+standard = "base:region/eu"
+lat_tenths = 599
+lon_tenths = 108
+land_percent = 130
+power_percent = 60
+wage_percent = 120
+tax_percent = 22
+network_percent = 95
+climate = { month_tenths = [-50, -35, 8, 65, 122, 165, 180, 165, 122, 65, 8, -35], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { blizzard = 8, flood = 2, extreme = 2 }
+
+[[place]]
+id = "eu_fi"
+name = "Helsinki"
+description = "Helsinki, Finland."
+continent = "europe"
+area = "Finland"
+cloud = "Europe North"
+country = "FI"
+standard = "base:region/eu"
+lat_tenths = 602
+lon_tenths = 249
+land_percent = 90
+power_percent = 75
+wage_percent = 105
+tax_percent = 20
+network_percent = 90
+climate = { month_tenths = [-65, -48, -2, 60, 123, 168, 185, 168, 123, 60, -2, -48], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { blizzard = 8, flood = 2, extreme = 2 }
+
+[[place]]
+id = "eu_ee"
+name = "Tallinn"
+description = "Tallinn, Estonia."
+continent = "europe"
+area = "Estonia"
+country = "EE"
+standard = "base:region/eu"
+lat_tenths = 594
+lon_tenths = 248
+land_percent = 50
+power_percent = 115
+wage_percent = 60
+tax_percent = 20
+network_percent = 80
+climate = { month_tenths = [-50, -35, 8, 65, 122, 165, 180, 165, 122, 65, 8, -35], swing_tenths = 58, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { blizzard = 8, flood = 2, extreme = 2 }
+
+[[place]]
+id = "eu_lv"
+name = "Riga"
+description = "Riga, Latvia."
+continent = "europe"
+area = "Latvia"
+country = "LV"
+standard = "base:region/eu"
+lat_tenths = 569
+lon_tenths = 241
+land_percent = 45
+power_percent = 115
+wage_percent = 45
+tax_percent = 20
+network_percent = 70
+climate = { month_tenths = [-50, -34, 10, 70, 130, 174, 190, 174, 130, 70, 10, -34], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { blizzard = 8, flood = 2, extreme = 2 }
+
+[[place]]
+id = "eu_lt"
+name = "Vilnius"
+description = "Vilnius, Lithuania."
+continent = "europe"
+area = "Lithuania"
+country = "LT"
+standard = "base:region/eu"
+lat_tenths = 547
+lon_tenths = 253
+land_percent = 45
+power_percent = 110
+wage_percent = 45
+tax_percent = 15
+network_percent = 70
+climate = { month_tenths = [-55, -38, 8, 70, 133, 178, 195, 178, 133, 70, 8, -38], swing_tenths = 61, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { blizzard = 8, flood = 2, extreme = 2 }
+
+[[place]]
+id = "eu_tr"
+name = "Istanbul"
+description = "Istanbul, Turkey."
+continent = "europe"
+area = "Turkey"
+country = "TR"
+standard = "base:region/eu"
+lat_tenths = 410
+lon_tenths = 290
+land_percent = 50
+power_percent = 95
+wage_percent = 30
+tax_percent = 25
+network_percent = 70
+climate = { month_tenths = [40, 54, 93, 145, 198, 236, 250, 236, 198, 145, 93, 54], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "jp_tyo"
+name = "Tokyo"
+description = "Tokyo, Japan."
+continent = "asia"
+area = "Japan"
+cloud = "Asia Northeast"
+country = "JP"
+standard = "base:region/na"
+lat_tenths = 357
+lon_tenths = 1397
+land_percent = 220
+power_percent = 150
+wage_percent = 100
+tax_percent = 30
+network_percent = 100
+climate = { month_tenths = [55, 69, 108, 160, 212, 251, 265, 251, 212, 160, 108, 69], swing_tenths = 56, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 14, tsunami = 6, hurricane = 7, flood = 4, blackout = 2 }
+
+[[place]]
+id = "jp_osa"
+name = "Osaka"
+description = "Osaka, Japan."
+continent = "asia"
+area = "Japan"
+cloud = "Asia Northeast"
+country = "JP"
+standard = "base:region/na"
+lat_tenths = 347
+lon_tenths = 1355
+land_percent = 150
+power_percent = 150
+wage_percent = 95
+tax_percent = 30
+network_percent = 95
+climate = { month_tenths = [70, 83, 120, 170, 220, 257, 270, 257, 220, 170, 120, 83], swing_tenths = 55, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 14, tsunami = 6, hurricane = 7, flood = 4, blackout = 2 }
+
+[[place]]
+id = "tw_tpe"
+name = "Taipei"
+description = "Taipei, Taiwan."
+continent = "asia"
+area = "Taiwan"
+cloud = "Asia East"
+country = "TW"
+standard = "base:region/na"
+lat_tenths = 250
+lon_tenths = 1216
+land_percent = 150
+power_percent = 70
+wage_percent = 60
+tax_percent = 20
+network_percent = 90
+climate = { month_tenths = [160, 169, 195, 230, 265, 291, 300, 291, 265, 230, 195, 169], swing_tenths = 47, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { hurricane = 9, flood = 7, quake = 3, tsunami = 2, blackout = 3 }
+
+[[place]]
+id = "kr_sel"
+name = "Seoul"
+description = "Seoul, South Korea."
+continent = "asia"
+area = "South Korea"
+cloud = "Asia Northeast"
+country = "KR"
+standard = "base:region/eu"
+lat_tenths = 376
+lon_tenths = 1270
+land_percent = 170
+power_percent = 90
+wage_percent = 70
+tax_percent = 24
+network_percent = 100
+climate = { month_tenths = [-15, 4, 55, 125, 195, 246, 265, 246, 195, 125, 55, 4], swing_tenths = 65, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { hurricane = 9, flood = 7, quake = 3, tsunami = 2, blackout = 3 }
+
+[[place]]
+id = "sg"
+name = "Singapore"
+description = "Singapore, Singapore."
+continent = "asia"
+area = "Singapore"
+cloud = "Asia Southeast"
+country = "SG"
+standard = "base:region/eu"
+lat_tenths = 14
+lon_tenths = 1038
+land_percent = 300
+power_percent = 150
+wage_percent = 90
+tax_percent = 17
+network_percent = 100
+climate = { month_tenths = [265, 266, 270, 275, 280, 284, 285, 284, 280, 275, 270, 266], swing_tenths = 30, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { flood = 8, quake = 4, tsunami = 3, hurricane = 2, blackout = 3 }
+
+[[place]]
+id = "hk"
+name = "Hong Kong"
+description = "Hong Kong, Hong Kong."
+continent = "asia"
+area = "Hong Kong"
+cloud = "Asia East"
+country = "HK"
+standard = "base:region/eu"
+lat_tenths = 223
+lon_tenths = 1142
+land_percent = 330
+power_percent = 130
+wage_percent = 80
+tax_percent = 16
+network_percent = 100
+climate = { month_tenths = [165, 174, 200, 235, 270, 296, 305, 296, 270, 235, 200, 174], swing_tenths = 47, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { hurricane = 9, flood = 7, quake = 3, tsunami = 2, blackout = 3 }
+
+[[place]]
+id = "cn_sha"
+name = "Shanghai"
+description = "Shanghai, China."
+continent = "asia"
+area = "China"
+cloud = "Asia East"
+country = "CN"
+standard = "base:region/eu"
+lat_tenths = 312
+lon_tenths = 1215
+land_percent = 110
+power_percent = 75
+wage_percent = 35
+tax_percent = 25
+network_percent = 85
+climate = { month_tenths = [50, 66, 110, 170, 230, 274, 290, 274, 230, 170, 110, 66], swing_tenths = 60, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 6, hurricane = 3, extreme = 5, blackout = 2 }
+
+[[place]]
+id = "cn_bjs"
+name = "Beijing"
+description = "Beijing, China."
+continent = "asia"
+area = "China"
+cloud = "Asia East"
+country = "CN"
+standard = "base:region/eu"
+lat_tenths = 399
+lon_tenths = 1164
+land_percent = 120
+power_percent = 75
+wage_percent = 35
+tax_percent = 25
+network_percent = 80
+climate = { month_tenths = [-20, 0, 55, 130, 205, 260, 280, 260, 205, 130, 55, 0], swing_tenths = 67, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 6, hurricane = 3, extreme = 5, blackout = 2 }
+
+[[place]]
+id = "in_bom"
+name = "Mumbai"
+description = "Mumbai, India."
+continent = "asia"
+area = "India"
+cloud = "Asia South"
+country = "IN"
+standard = "base:region/eu"
+lat_tenths = 191
+lon_tenths = 729
+land_percent = 80
+power_percent = 100
+wage_percent = 15
+tax_percent = 25
+network_percent = 70
+climate = { month_tenths = [245, 248, 258, 270, 282, 292, 295, 292, 282, 270, 258, 248], swing_tenths = 30, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { flood = 8, extreme = 6, hurricane = 2, blackout = 5 }
+
+[[place]]
+id = "id_jkt"
+name = "Jakarta"
+description = "Jakarta, Indonesia."
+continent = "asia"
+area = "Indonesia"
+cloud = "Asia Southeast"
+country = "ID"
+standard = "base:region/eu"
+lat_tenths = -62
+lon_tenths = 1068
+land_percent = 60
+power_percent = 80
+wage_percent = 15
+tax_percent = 22
+network_percent = 55
+climate = { month_tenths = [277, 276, 274, 270, 266, 264, 263, 264, 266, 270, 274, 276], swing_tenths = 30, wet_bulb_below_tenths = 40, month_humidity = [86, 85, 82, 78, 74, 71, 70, 71, 74, 78, 82, 85] }
+hazards = { flood = 8, quake = 4, tsunami = 3, hurricane = 2, blackout = 3 }
+
+[[place]]
+id = "my_kul"
+name = "Kuala Lumpur"
+description = "Kuala Lumpur, Malaysia."
+continent = "asia"
+area = "Malaysia"
+cloud = "Asia Southeast"
+country = "MY"
+standard = "base:region/eu"
+lat_tenths = 31
+lon_tenths = 1017
+land_percent = 60
+power_percent = 60
+wage_percent = 25
+tax_percent = 24
+network_percent = 70
+climate = { month_tenths = [263, 264, 266, 270, 274, 276, 277, 276, 274, 270, 266, 264], swing_tenths = 30, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { flood = 8, quake = 4, tsunami = 3, hurricane = 2, blackout = 3 }
+
+[[place]]
+id = "th_bkk"
+name = "Bangkok"
+description = "Bangkok, Thailand."
+continent = "asia"
+area = "Thailand"
+cloud = "Asia Southeast"
+country = "TH"
+standard = "base:region/eu"
+lat_tenths = 138
+lon_tenths = 1005
+land_percent = 55
+power_percent = 85
+wage_percent = 25
+tax_percent = 20
+network_percent = 65
+climate = { month_tenths = [260, 263, 272, 285, 298, 307, 310, 307, 298, 285, 272, 263], swing_tenths = 30, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { flood = 8, extreme = 6, hurricane = 2, blackout = 5 }
+
+[[place]]
+id = "ph_mnl"
+name = "Manila"
+description = "Manila, Philippines."
+continent = "asia"
+area = "Philippines"
+cloud = "Asia Southeast"
+country = "PH"
+standard = "base:region/eu"
+lat_tenths = 146
+lon_tenths = 1210
+land_percent = 60
+power_percent = 130
+wage_percent = 20
+tax_percent = 25
+network_percent = 50
+climate = { month_tenths = [260, 263, 270, 280, 290, 297, 300, 297, 290, 280, 270, 263], swing_tenths = 35, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { hurricane = 9, flood = 7, quake = 3, tsunami = 2, blackout = 3 }
+
+[[place]]
+id = "vn_sgn"
+name = "Ho Chi Minh City"
+description = "Ho Chi Minh City, Vietnam."
+continent = "asia"
+area = "Vietnam"
+cloud = "Asia Southeast"
+country = "VN"
+standard = "base:region/eu"
+lat_tenths = 108
+lon_tenths = 1067
+land_percent = 45
+power_percent = 75
+wage_percent = 15
+tax_percent = 20
+network_percent = 55
+climate = { month_tenths = [260, 262, 268, 275, 282, 288, 290, 288, 282, 275, 268, 262], swing_tenths = 30, wet_bulb_below_tenths = 40, month_humidity = [70, 71, 74, 78, 82, 85, 86, 85, 82, 78, 74, 71] }
+hazards = { flood = 8, quake = 4, tsunami = 3, hurricane = 2, blackout = 3 }
+
+[[place]]
+id = "ae_dxb"
+name = "Dubai"
+description = "Dubai, United Arab Emirates."
+continent = "asia"
+area = "United Arab Emirates"
+cloud = "Middle East"
+country = "AE"
+standard = "base:region/eu"
+lat_tenths = 252
+lon_tenths = 553
+land_percent = 150
+power_percent = 60
+wage_percent = 60
+tax_percent = 9
+network_percent = 90
+climate = { month_tenths = [185, 198, 232, 280, 328, 362, 375, 362, 328, 280, 232, 198], swing_tenths = 53, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { extreme = 9, flood = 1, blackout = 2 }
+
+[[place]]
+id = "il_tlv"
+name = "Tel Aviv"
+description = "Tel Aviv, Israel."
+continent = "asia"
+area = "Israel"
+cloud = "Middle East"
+country = "IL"
+standard = "base:region/eu"
+lat_tenths = 321
+lon_tenths = 348
+land_percent = 130
+power_percent = 95
+wage_percent = 80
+tax_percent = 23
+network_percent = 85
+climate = { month_tenths = [140, 149, 175, 210, 245, 271, 280, 271, 245, 210, 175, 149], swing_tenths = 47, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { quake = 7, wildfire = 5, flood = 3, extreme = 5, blackout = 1 }
+
+[[place]]
+id = "au_syd"
+name = "Sydney"
+description = "Sydney, Australia."
+continent = "oceania"
+area = "Australia"
+cloud = "Asia Pacific South"
+country = "AU"
+standard = "base:region/eu"
+lat_tenths = -339
+lon_tenths = 1512
+land_percent = 150
+power_percent = 120
+wage_percent = 115
+tax_percent = 30
+network_percent = 90
+climate = { month_tenths = [235, 228, 208, 180, 152, 132, 125, 132, 152, 180, 208, 228], swing_tenths = 43, wet_bulb_below_tenths = 55, month_humidity = [68, 67, 64, 60, 56, 53, 52, 53, 56, 60, 64, 67] }
+hazards = { wildfire = 9, flood = 5, hurricane = 1, extreme = 7, blackout = 2 }
+
+[[place]]
+id = "au_mel"
+name = "Melbourne"
+description = "Melbourne, Australia."
+continent = "oceania"
+area = "Australia"
+cloud = "Asia Pacific South"
+country = "AU"
+standard = "base:region/eu"
+lat_tenths = -378
+lon_tenths = 1450
+land_percent = 120
+power_percent = 115
+wage_percent = 115
+tax_percent = 30
+network_percent = 85
+climate = { month_tenths = [205, 198, 178, 150, 122, 102, 95, 102, 122, 150, 178, 198], swing_tenths = 43, wet_bulb_below_tenths = 55, month_humidity = [68, 67, 64, 60, 56, 53, 52, 53, 56, 60, 64, 67] }
+hazards = { wildfire = 9, flood = 5, hurricane = 1, extreme = 7, blackout = 2 }
+
+[[place]]
+id = "au_per"
+name = "Perth"
+description = "Perth, Australia."
+continent = "oceania"
+area = "Australia"
+cloud = "Asia Pacific South"
+country = "AU"
+standard = "base:region/eu"
+lat_tenths = -320
+lon_tenths = 1159
+land_percent = 90
+power_percent = 110
+wage_percent = 115
+tax_percent = 30
+network_percent = 70
+climate = { month_tenths = [250, 241, 218, 185, 152, 129, 120, 129, 152, 185, 218, 241], swing_tenths = 46, wet_bulb_below_tenths = 55, month_humidity = [68, 67, 64, 60, 56, 53, 52, 53, 56, 60, 64, 67] }
+hazards = { wildfire = 9, flood = 5, hurricane = 1, extreme = 7, blackout = 2 }
+
+[[place]]
+id = "nz_akl"
+name = "Auckland"
+description = "Auckland, New Zealand."
+continent = "oceania"
+area = "New Zealand"
+cloud = "Asia Pacific South"
+country = "NZ"
+standard = "base:region/eu"
+lat_tenths = -368
+lon_tenths = 1748
+land_percent = 110
+power_percent = 100
+wage_percent = 95
+tax_percent = 28
+network_percent = 75
+climate = { month_tenths = [200, 194, 178, 155, 132, 116, 110, 116, 132, 155, 178, 194], swing_tenths = 41, wet_bulb_below_tenths = 55, month_humidity = [68, 67, 64, 60, 56, 53, 52, 53, 56, 60, 64, 67] }
+hazards = { quake = 9, flood = 4, tsunami = 2, wildfire = 1 }
+
+[[place]]
+id = "za_jnb"
+name = "Johannesburg"
+description = "Johannesburg, South Africa."
+continent = "africa"
+area = "South Africa"
+cloud = "Africa South"
+country = "ZA"
+standard = "base:region/eu"
+lat_tenths = -262
+lon_tenths = 280
+land_percent = 50
+power_percent = 70
+wage_percent = 30
+tax_percent = 27
+network_percent = 60
+climate = { month_tenths = [215, 208, 190, 165, 140, 122, 115, 122, 140, 165, 190, 208], swing_tenths = 42, wet_bulb_below_tenths = 55, month_humidity = [63, 62, 59, 55, 51, 48, 47, 48, 51, 55, 59, 62] }
+hazards = { flood = 5, extreme = 4, blackout = 9 }
+
+[[place]]
+id = "za_cpt"
+name = "Cape Town"
+description = "Cape Town, South Africa."
+continent = "africa"
+area = "South Africa"
+cloud = "Africa South"
+country = "ZA"
+standard = "base:region/eu"
+lat_tenths = -339
+lon_tenths = 184
+land_percent = 60
+power_percent = 70
+wage_percent = 30
+tax_percent = 27
+network_percent = 60
+climate = { month_tenths = [220, 213, 195, 170, 145, 127, 120, 127, 145, 170, 195, 213], swing_tenths = 42, wet_bulb_below_tenths = 55, month_humidity = [63, 62, 59, 55, 51, 48, 47, 48, 51, 55, 59, 62] }
+hazards = { flood = 5, extreme = 4, blackout = 9 }
+
+[[place]]
+id = "ng_los"
+name = "Lagos"
+description = "Lagos, Nigeria."
+continent = "africa"
+area = "Nigeria"
+country = "NG"
+standard = "base:region/eu"
+lat_tenths = 65
+lon_tenths = 34
+land_percent = 40
+power_percent = 70
+wage_percent = 15
+tax_percent = 30
+network_percent = 40
+climate = { month_tenths = [255, 257, 262, 270, 278, 283, 285, 283, 278, 270, 262, 257], swing_tenths = 33, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { flood = 5, extreme = 4, blackout = 9 }
+
+[[place]]
+id = "ke_nbo"
+name = "Nairobi"
+description = "Nairobi, Kenya."
+continent = "africa"
+area = "Kenya"
+country = "KE"
+standard = "base:region/eu"
+lat_tenths = -13
+lon_tenths = 368
+land_percent = 35
+power_percent = 90
+wage_percent = 15
+tax_percent = 30
+network_percent = 45
+climate = { month_tenths = [187, 185, 181, 175, 169, 165, 163, 165, 169, 175, 181, 185], swing_tenths = 33, wet_bulb_below_tenths = 55, month_humidity = [63, 62, 59, 55, 51, 48, 47, 48, 51, 55, 59, 62] }
+hazards = { flood = 5, extreme = 4, blackout = 9 }
+
+[[place]]
+id = "eg_cai"
+name = "Cairo"
+description = "Cairo, Egypt."
+continent = "africa"
+area = "Egypt"
+country = "EG"
+standard = "base:region/eu"
+lat_tenths = 300
+lon_tenths = 312
+land_percent = 35
+power_percent = 40
+wage_percent = 15
+tax_percent = 22
+network_percent = 40
+climate = { month_tenths = [125, 138, 172, 220, 268, 302, 315, 302, 268, 220, 172, 138], swing_tenths = 53, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { extreme = 9, flood = 1, blackout = 2 }
+
+[[place]]
+id = "ma_cas"
+name = "Casablanca"
+description = "Casablanca, Morocco."
+continent = "africa"
+area = "Morocco"
+country = "MA"
+standard = "base:region/eu"
+lat_tenths = 336
+lon_tenths = -76
+land_percent = 40
+power_percent = 90
+wage_percent = 20
+tax_percent = 31
+network_percent = 45
+climate = { month_tenths = [125, 132, 153, 180, 208, 228, 235, 228, 208, 180, 153, 132], swing_tenths = 43, wet_bulb_below_tenths = 55, month_humidity = [47, 48, 51, 55, 59, 62, 63, 62, 59, 55, 51, 48] }
+hazards = { wildfire = 6, flood = 4, quake = 2, extreme = 5, blackout = 1 }

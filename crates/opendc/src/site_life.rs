@@ -769,6 +769,7 @@ mod tests {
         let registry = registry();
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
+            place: None,
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
@@ -869,6 +870,7 @@ mod tests {
         let registry = registry();
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
+            place: None,
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
@@ -911,6 +913,7 @@ mod tests {
         let registry = mods::load_bundled().unwrap().0.registry;
         let options = NewGame {
             start: crate::starts(&registry)[0].clone(),
+            place: None,
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
@@ -1024,6 +1027,7 @@ mod tests {
         let registry = registry();
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
+            place: None,
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,
@@ -1052,6 +1056,7 @@ mod tests {
         let registry = registry();
         let options = NewGame {
             start: "base:start/starter_room".parse().unwrap(),
+            place: None,
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 100,

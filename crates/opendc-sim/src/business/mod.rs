@@ -520,6 +520,27 @@ impl Business {
 }
 
 impl Business {
+    /// The business of a new site: no clients, staff or news of its own, but
+    /// the company's terms, standing, research and rivals.
+    pub(crate) fn branch(&self, seed: u64) -> Self {
+        let mut branch = Self::new(seed);
+        branch.failure_percent = self.failure_percent;
+        branch.late_percent = self.late_percent;
+        branch.auto_suspend = self.auto_suspend;
+        branch.complexity = self.complexity;
+        branch.levels = self.levels;
+        branch.market_percent = self.market_percent;
+        branch.all_unlocked = self.all_unlocked;
+        branch.level = self.level;
+        branch.trust = self.trust;
+        branch.standing = self.standing;
+        branch.research = self.research.clone();
+        branch.rivals = self.rivals.clone();
+        branch.approval = self.approval;
+        branch.desk_by_hand = self.desk_by_hand;
+        branch
+    }
+
     /// How many clients are being served.
     pub fn in_service(&self) -> u32 {
         self.clients()

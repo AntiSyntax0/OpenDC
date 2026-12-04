@@ -229,6 +229,10 @@ fn write_fixture() {
         floors: Some(5),
         trays: None,
     })));
+    world.apply(Command::BuySite {
+        place: id("place/eu_de"),
+        name: "Frankfurt".into(),
+    });
     let header = SaveHeader::of(&world.registry, Vec::new(), world.game(), "Mine", 7);
     let bytes = encode(&header, world.game());
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/saves");

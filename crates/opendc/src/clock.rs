@@ -60,6 +60,7 @@ impl Clock {
         let options = NewGame {
             start: start.clone(),
             region: region.clone(),
+            place: None,
             company_name: "OpenDC".into(),
             failure_percent,
             late_percent,

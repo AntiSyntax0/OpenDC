@@ -4,7 +4,7 @@
 //! out cooling that has nothing to spare. Temperatures are in thousandths of a
 //! degree Celsius.
 
-use opendc_data::{Date, defs::Region};
+use opendc_data::{Date, defs::Weather as Climate};
 use serde::{Deserialize, Serialize};
 
 use crate::TICKS_PER_DAY;
@@ -166,7 +166,7 @@ impl Weather {
     /// says what there is to tell. A game with nothing going wrong has none.
     pub(crate) fn new_day(
         &mut self,
-        region: Option<&Region>,
+        climate: Option<&Climate>,
         day: u64,
         date: Date,
         wanted: bool,
@@ -174,8 +174,8 @@ impl Weather {
         let year = date.year();
         if self.planned_year != year {
             self.planned_year = year;
-            if wanted && let Some(region) = region {
-                self.plan(region, day, date);
+            if wanted && let Some(climate) = climate {
+                self.plan(climate, day, date);
             }
         }
         let mut news = Vec::new();
@@ -200,8 +200,8 @@ impl Weather {
     }
 
     /// Settles this year's waves, around the warmest month.
-    fn plan(&mut self, region: &Region, day: u64, date: Date) {
-        let months = &region.climate.month_tenths;
+    fn plan(&mut self, climate: &Climate, day: u64, date: Date) {
+        let months = &climate.month_tenths;
         let warmest = (0..12).max_by_key(|&m| months[m]).unwrap_or(6) as u64;
         // From a month and a half before the middle of that month.
         let first = (warmest * 30 + 15 + 365 - 45) % 365;
@@ -253,7 +253,7 @@ mod tests {
         let mut date = Date::new(2027, 1, 1).unwrap();
         let mut told = Vec::new();
         for day in 0..5 * 365 {
-            for news in weather.new_day(Some(&region.spec), day, date, wanted) {
+            for news in weather.new_day(Some(&region.spec.climate), day, date, wanted) {
                 told.push((day, news, weather.extra(day)));
             }
             date = date.next();

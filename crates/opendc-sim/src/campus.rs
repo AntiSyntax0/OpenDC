@@ -161,6 +161,11 @@ pub struct Campus {
     crew: Option<Crew>,
     /// Whether the providers have cut everything off over unpaid bills.
     suspended: bool,
+    /// What power and internet lines cost here, in percent of the usual.
+    #[serde(default = "a_hundred")]
+    power_percent: u16,
+    #[serde(default = "a_hundred")]
+    network_percent: u16,
     /// Connections out of order just now.
     #[serde(default)]
     down: BTreeSet<u32>,
@@ -182,13 +187,19 @@ fn times(amount: Money, count: u32) -> Money {
     Money::from_cents(amount.cents().saturating_mul(i64::from(count)))
 }
 
-fn subscription(id: &Id, plan: &UtilityPlan) -> Subscription {
+fn subscription(id: &Id, plan: &UtilityPlan, percent: u16) -> Subscription {
     Subscription {
         plan: id.clone(),
         service: plan.service,
         capacity: plan.capacity,
-        monthly_fee: units(plan.monthly_fee),
+        monthly_fee: Money::from_cents(
+            units(plan.monthly_fee).cents() * i64::from(percent) / 100,
+        ),
     }
+}
+
+const fn a_hundred() -> u16 {
+    100
 }
 
 fn plan_of<'a>(registry: &'a Registry, id: &Id) -> Result<&'a UtilityPlan, E> {
@@ -256,6 +267,8 @@ impl Campus {
             shelves: BTreeMap::new(),
             hookups: BTreeMap::new(),
             suspended: false,
+            power_percent: 100,
+            network_percent: 100,
             down: BTreeSet::new(),
             anywhere: true,
             next_hookup: 1,
@@ -282,6 +295,8 @@ impl Campus {
             shelves: BTreeMap::new(),
             hookups: BTreeMap::new(),
             suspended: false,
+            power_percent: 100,
+            network_percent: 100,
             down: BTreeSet::new(),
             anywhere: false,
             next_hookup: 1,
@@ -351,7 +366,7 @@ impl Campus {
                         edge,
                         route,
                         finished_tick: None,
-                        active: Some(subscription(&hookup.plan, plan)),
+                        active: Some(subscription(&hookup.plan, plan, 100)),
                         pending: None,
                         paid: Money::ZERO,
                     },
@@ -483,6 +498,40 @@ impl Campus {
 
     pub fn land_price(&self) -> Money {
         self.land_price
+    }
+
+    /// What the lines of a service cost here, in percent of the usual.
+    pub fn fee_percent(&self, service: Service) -> u16 {
+        match service {
+            Service::Power => self.power_percent,
+            Service::Internet => self.network_percent,
+            Service::Water => 100,
+        }
+    }
+
+    /// What power costs per kilowatt hour here, in percent of the usual.
+    pub fn power_percent(&self) -> u16 {
+        self.power_percent
+    }
+
+    /// Sets what land and the lines cost where the site is, in percent of the
+    /// usual, for a site just laid out.
+    pub(crate) fn set_prices(&mut self, (land, power, network): (u16, u16, u16)) {
+        self.land_price = Money::from_cents(self.land_price.cents() * i64::from(land) / 100);
+        self.power_percent = power;
+        self.network_percent = network;
+        let (power, network) = (power, network);
+        for hookup in self.hookups.values_mut() {
+            if let Some(line) = &mut hookup.active {
+                let percent = match line.service {
+                    Service::Power => power,
+                    Service::Internet => network,
+                    Service::Water => 100,
+                };
+                line.monthly_fee =
+                    Money::from_cents(line.monthly_fee.cents() * i64::from(percent) / 100);
+            }
+        }
     }
 
     pub fn tree(&self, tile: Tile) -> Option<u8> {
@@ -1052,7 +1101,7 @@ impl Campus {
                 finished_tick: None,
                 active: None,
                 pending: Some(Order {
-                    subscription: subscription(id, plan),
+                    subscription: subscription(id, plan, self.fee_percent(plan.service)),
                     ready_tick: ready_tick(now, days),
                     charge: cost,
                 }),
@@ -1075,6 +1124,7 @@ impl Campus {
         express: bool,
     ) -> Result<Money, E> {
         let plan = plan_of(registry, id)?;
+        let percent = self.fee_percent(plan.service);
         let hookup = self.hookups.get_mut(&number).ok_or(E::UnknownHookup)?;
         require(hookup.pending.is_none(), E::HookupBusy)?;
         let current = hookup.active.as_ref().ok_or(E::HookupBusy)?;
@@ -1092,7 +1142,7 @@ impl Campus {
         let charge = paid.minus(hookup.paid);
         hookup.paid = paid;
         hookup.pending = Some(Order {
-            subscription: subscription(id, plan),
+            subscription: subscription(id, plan, percent),
             ready_tick: ready_tick(now, days),
             charge,
         });

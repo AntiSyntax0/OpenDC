@@ -373,6 +373,7 @@ fn new_game(registry: &Registry) -> GameState {
         &NewGame {
             start: id("start/starter_room"),
             region: id("region/na"),
+            place: None,
             company_name: "Test".into(),
             failure_percent: 100,
             late_percent: 0,

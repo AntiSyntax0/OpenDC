@@ -62,7 +62,7 @@ pub use cooling::derate;
 pub use cooling::{
     AUTOMATIC, BLANKING_PRICE, COLDEST_MINUTE, FANS_FROM, GearClimate, HeatStage, OFF_FROM,
     RoomClimate, RoomPreset, SET_HUMIDITIES, SET_TEMPERATURES, Setpoint, THROTTLE_FROM, UnitState,
-    WARM_FROM, WARMEST_MINUTE, outside_temperature, room_of, rooms,
+    WARM_FROM, WARMEST_MINUTE, outside_temperature, room_of, temperature_in, rooms,
 };
 pub(crate) use drives::delivered as delivered_drive;
 pub use drives::{DriveWear, WORN_OUT_PPM};
@@ -458,6 +458,10 @@ pub struct Stock {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plant {
     region: Id,
+    /// Where in the world the site is, if it has been placed on the map. Its
+    /// climate is used in place of the region's.
+    #[serde(default)]
+    place: Option<Id>,
     /// Room for things without any shelves.
     free_store: u16,
     gear: BTreeMap<u32, Gear>,
@@ -629,6 +633,7 @@ impl Plant {
     pub(crate) fn new(region: Id, free_store: u16) -> Self {
         Self {
             region,
+            place: None,
             free_store,
             gear: BTreeMap::new(),
             links: BTreeMap::new(),
@@ -665,6 +670,36 @@ impl Plant {
     /// The part of the world whose mains the site is on.
     pub fn region(&self) -> &Id {
         &self.region
+    }
+
+    /// A plant for a new site that follows the same levels and rules as this
+    /// one, with nothing in it.
+    pub(crate) fn branch(&self, region: Id, place: Id, free_store: u16) -> Self {
+        let mut plant = Self::new(region, free_store);
+        plant.place = Some(place);
+        plant.feeders_on_trays = self.feeders_on_trays;
+        plant.lines_on_trays = self.lines_on_trays;
+        plant.no_router_rule = self.no_router_rule;
+        plant.net_level = self.net_level;
+        plant
+    }
+
+    /// The city the site is in, if it has one.
+    pub fn place(&self) -> Option<&Id> {
+        self.place.as_ref()
+    }
+
+    pub(crate) fn set_place(&mut self, place: Option<Id>) {
+        self.place = place;
+    }
+
+    /// The climate outdoors: the city's, or else the region's.
+    pub fn climate<'r>(&self, registry: &'r Registry) -> Option<&'r opendc_data::defs::Weather> {
+        self.place
+            .as_ref()
+            .and_then(|p| registry.place.get(p))
+            .map(|p| &p.spec.climate)
+            .or_else(|| registry.region.get(&self.region).map(|r| &r.spec.climate))
     }
 
     pub fn gear(&self) -> impl Iterator<Item = (u32, &Gear)> {

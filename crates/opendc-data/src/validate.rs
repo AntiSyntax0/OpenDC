@@ -1153,6 +1153,36 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.reference(segment, "segment", found);
         }
     });
+    plain!(place, |check, p| {
+        check.reference(
+            &p.standard,
+            "region",
+            registry.region.contains_key(&p.standard),
+        );
+        check.require(
+            (-900..=900).contains(&p.lat_tenths) && (-1800..=1800).contains(&p.lon_tenths),
+            "the position is off the map",
+        );
+        check.require(!p.area.trim().is_empty(), "'area' is empty");
+        check.require(p.country.len() == 2, "'country' must be two letters");
+        check.positive(&[
+            ("land_percent", p.land_percent.into()),
+            ("power_percent", p.power_percent.into()),
+            ("wage_percent", p.wage_percent.into()),
+            ("network_percent", p.network_percent.into()),
+        ]);
+        check.require(p.tax_percent <= 90, "'tax_percent' is out of range");
+        check.require(
+            p.climate
+                .month_humidity
+                .iter()
+                .all(|&h| (1..=100).contains(&h)),
+            "'month_humidity' must be 1 to 100",
+        );
+    });
+    plain!(landmass, |check, l| {
+        check.require(l.points.len() >= 3, "an outline needs three corners");
+    });
     plain!(loan, |check, l| {
         check.money(&[l.amount]);
         check.require(l.amount > 0, "lends nothing");

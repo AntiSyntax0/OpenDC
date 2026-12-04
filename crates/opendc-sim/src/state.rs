@@ -15,11 +15,14 @@ use crate::command::valid_name;
 use crate::grid::{Grid, NEW_QUIET_DAYS};
 use crate::moves::Moves;
 use crate::planning::Planning;
-use crate::plant::{COLDEST_MINUTE, Conditions, HeatNews, WARMEST_MINUTE, outside_temperature};
+use crate::plant::{
+    COLDEST_MINUTE, Conditions, HeatNews, WARMEST_MINUTE, outside_temperature, temperature_in,
+};
 use crate::plant::{
     CareNews, Done, FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Job, Network, Plant, PowerFlow,
 };
 use crate::server::Shop;
+use crate::sites::{SiteInfo, Sites, World};
 use crate::weather::{Weather, WeatherNews};
 use crate::{Complexity, Difficulty, Levels, Money, Rng, Skill, Terms};
 
@@ -81,6 +84,10 @@ pub struct NewGame {
     pub start: Id,
     /// The part of the world whose mains the site is on.
     pub region: Id,
+    /// The city the first site is in, if the player picked one on the map.
+    /// Its region takes the place of `region`.
+    #[serde(default)]
+    pub place: Option<Id>,
     pub company_name: String,
     pub seed: u64,
     /// How often drives fail, in percent of what is true to life.
@@ -114,6 +121,7 @@ pub enum NewGameError {
     UnknownStart(Id),
     UnknownSite(Id),
     UnknownRegion(Id),
+    UnknownPlace(Id),
     InvalidName,
 }
 
@@ -123,6 +131,7 @@ impl fmt::Display for NewGameError {
             Self::UnknownStart(id) => write!(f, "there is no start called {id}"),
             Self::UnknownSite(id) => write!(f, "there is no site called {id}"),
             Self::UnknownRegion(id) => write!(f, "there is no region called {id}"),
+            Self::UnknownPlace(id) => write!(f, "there is no place called {id}"),
             Self::InvalidName => f.write_str("that company name cannot be used"),
         }
     }
@@ -162,6 +171,9 @@ pub struct GameState {
     /// Names, colors, tags and notes.
     #[serde(default)]
     pub(crate) style: crate::style::Style,
+    /// The company's other sites, and which one is on view.
+    #[serde(default)]
+    pub(crate) sites: Sites,
 }
 
 impl GameState {
@@ -182,6 +194,17 @@ impl GameState {
         if !registry.region.contains_key(&options.region) {
             return Err(NewGameError::UnknownRegion(options.region.clone()));
         }
+        // A city on the map decides whose mains the site is on.
+        let region = match &options.place {
+            Some(place) => registry
+                .place
+                .get(place)
+                .ok_or_else(|| NewGameError::UnknownPlace(place.clone()))?
+                .spec
+                .standard
+                .clone(),
+            None => options.region.clone(),
+        };
         // The countryside has its own stream, so planting it cannot shift
         // anything that happens during play.
         let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
@@ -214,7 +237,8 @@ impl GameState {
             campus,
             shop,
             plant: {
-                let mut plant = Plant::new(options.region.clone(), start.free_store_units);
+                let mut plant = Plant::new(region, start.free_store_units);
+                plant.set_place(options.place.clone());
                 plant.feeders_on_trays = levels.power == Complexity::Expert;
                 plant.lines_on_trays = levels.cooling != Complexity::Technician;
                 plant.no_router_rule = !terms.router_rule;
@@ -228,6 +252,16 @@ impl GameState {
             planning: Planning::default(),
             moves: Moves::default(),
             style: crate::style::Style::default(),
+            sites: Sites {
+                active: 0,
+                next: 1,
+                list: vec![SiteInfo {
+                    id: 0,
+                    place: options.place.clone(),
+                    since: start.date,
+                }],
+                stored: BTreeMap::new(),
+            },
             difficulty: terms.difficulty,
             script_state: BTreeMap::new(),
             weather: Weather::new(options.seed),
@@ -517,10 +551,10 @@ impl GameState {
     /// The humidity indoors catches up with the last hour.
     fn step_humidity(&mut self, registry: &Registry) {
         let month = usize::from(self.date.month().clamp(1, 12)) - 1;
-        let weather = registry
-            .region
-            .get(self.plant.region())
-            .map_or(45, |r| r.spec.climate.month_humidity[month]);
+        let weather = self
+            .plant
+            .climate(registry)
+            .map_or(45, |c| c.month_humidity[month]);
         let level = self.level_of(Skill::Cooling);
         let found = self
             .plant
@@ -560,10 +594,9 @@ impl GameState {
     /// certain: heat waves are forecast before that.
     pub fn outlook(&self, registry: &Registry, days_ahead: u16) -> (i32, i32) {
         let date = (0..days_ahead).fold(self.date, |date, _| date.next());
-        let region = self.plant.region();
         let day = self.day_number() + u64::from(days_ahead);
         let at = |minute| {
-            let usual = outside_temperature(registry, region, date, minute);
+            let usual = self.usual_temperature(registry, date, minute);
             usual + self.weather.above_usual(day, minute)
         };
         (at(COLDEST_MINUTE), at(WARMEST_MINUTE))
@@ -572,8 +605,16 @@ impl GameState {
     /// The temperature outdoors now, in thousandths of a degree Celsius.
     pub fn outside_temperature(&self, registry: &Registry) -> i32 {
         let minute = self.minute_of_day();
-        let usual = outside_temperature(registry, self.plant.region(), self.date, minute);
+        let usual = self.usual_temperature(registry, self.date, minute);
         usual + self.weather.above_usual(self.day_number(), minute)
+    }
+
+    /// What is usual outdoors at the site on a date and time of day.
+    fn usual_temperature(&self, registry: &Registry, date: Date, minute: u32) -> i32 {
+        match self.plant.climate(registry) {
+            Some(climate) => temperature_in(climate, date, minute),
+            None => outside_temperature(registry, self.plant.region(), date, minute),
+        }
     }
 
     fn tell_care(&mut self, registry: &Registry, news: Vec<CareNews>) {
@@ -648,8 +689,47 @@ impl GameState {
     pub fn step(&mut self, registry: &Registry) {
         self.tick += 1;
         if self.minute_of_day() == 0 {
-            self.end_day(registry);
+            self.end_day(registry, true);
+            self.for_each_stored(|game| game.end_day(registry, false));
+            self.date = self.date.next();
+            self.new_weather(registry);
+            self.for_each_stored(|game| game.new_weather(registry));
         }
+        self.step_minute(registry);
+        self.for_each_stored(|game| game.step_minute(registry));
+    }
+
+    /// Runs something for each site that is not on view, as if it were.
+    fn for_each_stored(&mut self, mut each: impl FnMut(&mut Self)) {
+        let ids: Vec<u32> = self.sites.stored.keys().copied().collect();
+        for id in ids {
+            if let Some(mut world) = self.sites.stored.remove(&id) {
+                self.swap_world(&mut world);
+                each(self);
+                self.swap_world(&mut world);
+                self.sites.stored.insert(id, world);
+            }
+        }
+    }
+
+    /// Trades the site on view for another.
+    pub(crate) fn swap_world(&mut self, other: &mut World) {
+        use std::mem::swap;
+        swap(&mut self.campus, &mut other.campus);
+        swap(&mut self.shop, &mut other.shop);
+        swap(&mut self.plant, &mut other.plant);
+        swap(&mut self.business, &mut other.business);
+        swap(&mut self.street, &mut other.street);
+        swap(&mut self.history, &mut other.history);
+        swap(&mut self.grid, &mut other.grid);
+        swap(&mut self.weather, &mut other.weather);
+        swap(&mut self.planning, &mut other.planning);
+        swap(&mut self.moves, &mut other.moves);
+        swap(&mut self.style, &mut other.style);
+    }
+
+    /// One minute of one site.
+    fn step_minute(&mut self, registry: &Registry) {
         let now = self.tick;
         self.campus.call_trucks(now, &mut self.street);
         self.shop.call_trucks(now, &mut self.street);
@@ -793,7 +873,9 @@ impl GameState {
         (&mut self.business, ground)
     }
 
-    fn end_day(&mut self, registry: &Registry) {
+    /// The end of a day at the site on view. Only one site pays the interest on
+    /// the company's loan.
+    fn end_day(&mut self, registry: &Registry, pays_interest: bool) {
         self.plant.end_hot_day();
         if self.day_number().is_multiple_of(crate::plant::ROTATE_DAYS)
             && self.level_of(Skill::Cooling) == Complexity::Expert
@@ -801,12 +883,17 @@ impl GameState {
             self.plant.take_turns(registry, &self.campus);
         }
         let company = &mut self.company;
-        let accrued = i128::from(company.loan.cents()) * i128::from(company.loan_rate_bps)
-            + i128::from(company.interest_remainder);
-        let interest =
-            Money::from_cents(i64::try_from(accrued / INTEREST_DIVISOR).unwrap_or(i64::MAX));
-        company.interest_remainder = (accrued % INTEREST_DIVISOR) as u32;
-        company.cash = company.cash.minus(interest);
+        let interest = if pays_interest {
+            let accrued = i128::from(company.loan.cents()) * i128::from(company.loan_rate_bps)
+                + i128::from(company.interest_remainder);
+            let interest =
+                Money::from_cents(i64::try_from(accrued / INTEREST_DIVISOR).unwrap_or(i64::MAX));
+            company.interest_remainder = (accrued % INTEREST_DIVISOR) as u32;
+            company.cash = company.cash.minus(interest);
+            interest
+        } else {
+            Money::ZERO
+        };
 
         // A twelfth of a year's fees each month, charged by the day.
         let accrued =
@@ -858,14 +945,12 @@ impl GameState {
         let roll = self.grid.roll(7);
         self.plant.fuel.drift(roll);
         self.age_equipment(registry);
-        self.date = self.date.next();
-        self.new_weather(registry);
     }
 
     /// The heat waves, and the news of them. A game where nothing goes wrong
     /// has none.
     fn new_weather(&mut self, registry: &Registry) {
-        let region = registry.region.get(self.plant.region()).map(|r| &r.spec);
+        let region = self.plant.climate(registry);
         let day = self.tick / u64::from(TICKS_PER_DAY);
         let wanted = self.difficulty.terms().outage_percent > 0;
         for news in self.weather.new_day(region, day, self.date, wanted) {

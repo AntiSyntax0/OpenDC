@@ -165,6 +165,18 @@ pub struct Shop {
     rush: bool,
 }
 
+impl Shop {
+    /// The shop of a new site: the same saved designs, prices and delivery
+    /// terms, and nothing on order.
+    pub(crate) fn branch(&self) -> Self {
+        let mut shop = self.clone();
+        shop.orders.clear();
+        shop.sales.clear();
+        shop.sale = None;
+        shop
+    }
+}
+
 const fn list_price() -> u16 {
     100
 }

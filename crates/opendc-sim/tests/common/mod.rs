@@ -34,6 +34,7 @@ pub fn options(region: &str) -> NewGame {
     NewGame {
         start: id("start/starter_room"),
         region: id(&format!("region/{region}")),
+        place: None,
         company_name: "Test".into(),
         failure_percent: 100,
         late_percent: 0,
