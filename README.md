@@ -218,7 +218,7 @@ trades (hardware, network, power, support), each from level 1 to 5, and learn
 from the work they do; a course costs a month's wage for each level and takes
 five days. Harder jobs (upkeep, changing a cable, changing modules) need a
 level 2 or 3. The **Staff** tab lists a fresh set of candidates each week (a
-recruiter makes it eight instead of three), some of them better and dearer. At
+recruiter makes it eight instead of three), some of them better and more expensive. At
 the Engineer level of chores and above, the inventory has **Rush delivery**
 (half the wait for half as much again) and a **Keep at least** control on each
 spare part that orders more by itself. Your own technician still comes by truck.

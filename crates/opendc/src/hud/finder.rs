@@ -308,7 +308,7 @@ mod tests {
         let sorts = vec![
             ("As listed".to_owned(), By::Given),
             ("Cheapest".to_owned(), By::Low(0)),
-            ("Dearest".to_owned(), By::High(0)),
+            ("Most expensive".to_owned(), By::High(0)),
             ("Name".to_owned(), By::Name),
         ];
         let bar = Bar {

@@ -19,7 +19,7 @@ const MILLION: u64 = 1_000_000;
 pub enum Lost {
     /// No plan on sale had what they were after.
     NoPlan,
-    /// What would have done was too dear.
+    /// What would have done was too expensive.
     Price,
     /// The plan they wanted had reached its limit.
     SoldOut,

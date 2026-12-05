@@ -663,6 +663,8 @@ impl App {
                     game,
                     real,
                 };
+                // Trays not drawn (hidden, or on the workbench) cannot be clicked.
+                self.hud.trays_hidden = self.bench.is_some() || self.hide_trays;
                 for action in self.hud.world_click(&world, at, down) {
                     opened |= matches!(action, Action::Open(_));
                     self.apply(action);

@@ -506,6 +506,8 @@ enum Line {
 
 pub struct Hud {
     strings: Strings,
+    /// Trays are hidden, so a click passes through them to what is beneath.
+    pub trays_hidden: bool,
     /// The same for the new game window.
     new_game_levels: bool,
     categories: Vec<Category>,
@@ -624,6 +626,7 @@ impl Hud {
         let categories = catalog::build(registry, &strings);
         let mod_report = mods::report(outcome, unreadable, &strings);
         Self {
+            trays_hidden: false,
             chosen: vec![0; categories.len()],
             categories,
             category: 0,

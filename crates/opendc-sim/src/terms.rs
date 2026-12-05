@@ -74,7 +74,7 @@ pub struct Terms {
     pub market_percent: u16,
     /// What servers and parts cost, in percent of list price.
     pub parts_percent: u16,
-    /// Nothing is too dear, and debt has no consequences.
+    /// Nothing is too expensive, and debt has no consequences.
     pub unlimited_money: bool,
     /// Nothing waits for reputation.
     pub all_unlocked: bool,

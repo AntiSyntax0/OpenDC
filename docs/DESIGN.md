@@ -1876,7 +1876,7 @@ Asked and answered on 2026-11-30.
 - **Restarts** come only from changing the only supervisor or fabric module for
   another model. A pair of spares is changed one at a time, without stopping.
 - **Systems:** the maker's own (free, 10 minutes to restart) and three others:
-  a free open one that forwards fewer packets, a paid one, and a dear one for
+  a free open one that forwards fewer packets, a paid one, and an expensive one for
   carriers that runs on core equipment only. Changing the system of a mounted
   device restarts it at once. The fee is charged by the day for equipment out of
   the store. Features, reliability, support and vulnerabilities do nothing yet.
@@ -2326,7 +2326,7 @@ Choices are Claude's unless marked as the owner's answers (see below).
   an outage (3 days) or launch (7 days). Dice come from the game's own random
   numbers, so it is deterministic. Each move is news.
 - A client up for renewal adds a pull in percent to the chance of leaving: half
-  of how much dearer the company is than the cheapest rival that goes after
+  of how much more expensive the company is than the cheapest rival that goes after
   their kind of client, plus a twentieth of how far the rival's quality is
   above the client's satisfaction, at most 30. A rival in an outage pulls
   nobody. A client who goes this way leaves as `Leaving::Rival`.
@@ -2770,3 +2770,15 @@ asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
   "machine translated" in the picker.
 - **Shipping:** each finished stage is pushed as a test build with Claude's own
   player message.
+
+### Also asked for in this update (2026-12-05)
+- **Wording:** "dear" and "dearer" are gone from the game's text: "expensive",
+  "more expensive" and "pricier" instead.
+- **Blueprints** get a default key.
+- **Duplicate plan:** a button in the plan editor offers a copy of the plan, as it
+  stands in the editor, under the name "<name> (copy)".
+- **Hidden trays** (the tray layer turned off, or on the workbench) can no longer
+  be clicked: a click passes through to what is beneath.
+- **Quarrie Value 104** cost the same as the Value 208 (210). It should not: it
+  has half the bays, one supply bay and two slots, and its own description says
+  "for less". It is now 145 (my choice of number; the balance pass may move it).

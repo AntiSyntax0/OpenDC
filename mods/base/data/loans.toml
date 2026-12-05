@@ -8,7 +8,7 @@
 id = "starter"
 name = "Starter loan"
 description = "A small short loan for a company nobody knows."
-about = "Small, short and dear."
+about = "Small, short and expensive."
 amount = 20000
 rate_bps = 1200
 days = 30

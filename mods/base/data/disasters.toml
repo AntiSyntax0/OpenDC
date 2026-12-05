@@ -96,6 +96,6 @@ cover_percent = 50
 [[policy]]
 id = "full"
 name = "Full cover"
-description = "Pays for most of what clearing up costs. Dear where disasters are common."
+description = "Pays for most of what clearing up costs. Expensive where disasters are common."
 monthly_per_risk = 28
 cover_percent = 85

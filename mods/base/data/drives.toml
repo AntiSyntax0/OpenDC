@@ -93,7 +93,7 @@ yearly_failure_bp = 220
 [[drive]]
 id = "hdd_sata_ent_1t"
 name = "Pallas Citadel 1 TB SATA"
-description = "Enterprise disk. Dearer, and much less likely to fail."
+description = "Enterprise disk. More expensive, and much less likely to fail."
 price = 48
 lead_hours = 4
 interface = "sata"
@@ -111,7 +111,7 @@ yearly_failure_bp = 80
 [[drive]]
 id = "hdd_sata_ent_2t"
 name = "Pallas Citadel 2 TB SATA"
-description = "Enterprise disk. Dearer, and much less likely to fail."
+description = "Enterprise disk. More expensive, and much less likely to fail."
 price = 70
 lead_hours = 4
 interface = "sata"
@@ -129,7 +129,7 @@ yearly_failure_bp = 80
 [[drive]]
 id = "hdd_sata_ent_4t"
 name = "Pallas Citadel 4 TB SATA"
-description = "Enterprise disk. Dearer, and much less likely to fail."
+description = "Enterprise disk. More expensive, and much less likely to fail."
 price = 125
 lead_hours = 4
 interface = "sata"
@@ -147,7 +147,7 @@ yearly_failure_bp = 80
 [[drive]]
 id = "hdd_sata_ent_12t"
 name = "Pallas Citadel 12 TB SATA"
-description = "Enterprise disk. Dearer, and much less likely to fail."
+description = "Enterprise disk. More expensive, and much less likely to fail."
 price = 305
 lead_hours = 4
 interface = "sata"
@@ -165,7 +165,7 @@ yearly_failure_bp = 80
 [[drive]]
 id = "hdd_sata_ent_20t"
 name = "Pallas Citadel 20 TB SATA"
-description = "Enterprise disk. Dearer, and much less likely to fail."
+description = "Enterprise disk. More expensive, and much less likely to fail."
 price = 480
 lead_hours = 4
 interface = "sata"

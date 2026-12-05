@@ -37,7 +37,8 @@ impl Hud {
     ) -> Vec<Action> {
         // The floor under something drawn this far above it.
         let below = |height: f32| (at.0 + down.0 * height, at.1 + down.1 * height);
-        if let Some(tile) = overhead_tray(world, below(OVERHEAD))
+        if !self.trays_hidden
+            && let Some(tile) = overhead_tray(world, below(OVERHEAD))
             && self.show_next_cable(world, tile)
         {
             return Vec::new();
@@ -71,7 +72,7 @@ impl Hud {
             self.shown_link = None;
             return vec![Action::Open(Screen::Power)];
         }
-        if self.show_next_cable(world, tile_at(at)) {
+        if !self.trays_hidden && self.show_next_cable(world, tile_at(at)) {
             return Vec::new();
         }
         self.shown_link = None;

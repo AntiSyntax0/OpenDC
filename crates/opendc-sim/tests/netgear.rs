@@ -16,7 +16,7 @@ fn strict() -> Room {
     let mut options = options("na");
     options.terms = Terms {
         router_rule: true,
-        // These tests are not about money, and the equipment is dear.
+        // These tests are not about money, and the equipment is expensive.
         unlimited_money: true,
         all_unlocked: true,
         ..options.terms

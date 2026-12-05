@@ -1120,7 +1120,7 @@ impl Hud {
         let sold = world.game.business().subscribers(number);
         let dirty = draft.terms != draft.was;
 
-        let mut y = side.bottom() - 4 * (BUTTON + 2);
+        let mut y = side.bottom() - 5 * (BUTTON + 2);
         let mut slot = || {
             let rect = Rect::new(side.x, y, side.w, BUTTON);
             y += BUTTON + 2;
@@ -1165,6 +1165,23 @@ impl Hud {
             // The next pass takes a fresh copy.
             state.wanted = Some(number);
         }
+        // A copy of the plan as it stands in the editor, offered under a new name.
+        let mut copy = draft.terms.clone();
+        copy.name = strings.with("ui.business.copy_name", &draft.terms.name);
+        let rect = slot();
+        command_button(
+            pass,
+            strings,
+            world,
+            (WidgetId("business.copy_plan", 0), rect),
+            &strings.get("ui.business.copy_plan"),
+            Command::SavePlan {
+                number: None,
+                terms: Box::new(copy),
+                keep_old_prices: false,
+            },
+            actions,
+        );
         let rect = slot();
         command_button(
             pass,

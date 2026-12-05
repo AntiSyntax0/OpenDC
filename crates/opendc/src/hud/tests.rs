@@ -877,6 +877,13 @@ fn clicking_a_rack_or_a_tray_in_the_world_looks_at_it() {
     h.hud
         .world_click(&world, drawn_at((24.5, 36.5), 47.0), DOWN);
     assert!(h.hud.shown_link.take().is_some());
+    // Hidden trays are not there to click.
+    h.hud.trays_hidden = true;
+    h.hud
+        .world_click(&world, drawn_at((24.5, 36.5), 47.0), DOWN);
+    h.hud.world_click(&world, (24.5, 36.5), DOWN);
+    assert!(h.hud.shown_link.is_none());
+    h.hud.trays_hidden = false;
     assert_eq!(
         h.hud.world_click(&world, (21.5, 29.1), DOWN),
         [Action::Open(Screen::Power)]

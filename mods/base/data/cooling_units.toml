@@ -260,7 +260,7 @@ store_units = 12
 [[cooling_unit]]
 id = "chiller_aio_30"
 name = "Boreal 30 kW packaged chiller"
-description = "A chiller with its pump built in, for the yard. Easy to start with, but dearer to run and with no spare pump."
+description = "A chiller with its pump built in, for the yard. Easy to start with, but more expensive to run and with no spare pump."
 price = 12500
 lead_hours = 240
 regions = ["base:region/na", "base:region/eu"]
