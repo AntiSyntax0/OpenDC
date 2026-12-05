@@ -30,7 +30,7 @@ if [ -f "$dir/.opendc-update/.made-by-opendc" ]; then
     rm -rf -- "${dir:?}/.opendc-update"
 fi
 rm -rf -- "${dir:?}/mods/base" "${dir:?}/mods/painted-walls" "${dir:?}/mods/town-fair"
-rm -f -- "${dir:?}/opendc" "${dir:?}/README.md" "${dir:?}/LICENSE" "${dir:?}/LICENSE-ASSETS"
+rm -f -- "${dir:?}/opendc" "${dir:?}/README.md" "${dir:?}/LICENSE" "${dir:?}/LICENSE-ASSETS" "${dir:?}/LICENSE-FONTS" "${dir:?}/THIRD-PARTY-NOTICES.md"
 rm -f -- "${dir:?}/.opendc-installed" "${dir:?}/uninstall.sh"
 for folder in "$dir/mods" "$dir"; do
     rmdir -- "$folder" 2>/dev/null || true

@@ -435,24 +435,54 @@ fn main() {
     }
 }
 
-/// Logs to the terminal. A released game on Windows has none, so there it
-/// writes `opendc.log` beside its settings.
+/// Logs to the terminal and, for a released game in a window, also to
+/// `opendc.log` beside its settings, on every system. A panic is written there
+/// with the version, the build and a backtrace, so a crash leaves a trace.
 #[cfg(not(target_arch = "wasm32"))]
 fn start_logging(window: bool) {
     let mut logger = env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("warn,opendc=info,opendc_render=info"),
     );
-    if window && cfg!(all(windows, not(debug_assertions))) {
+    if window && cfg!(not(debug_assertions)) {
         let file = saves::settings_file().with_file_name("opendc.log");
         let made = file.parent().map(std::fs::create_dir_all);
         if made.is_some_and(|m| m.is_ok())
             && let Ok(file) = File::create(file)
         {
-            logger.target(env_logger::Target::Pipe(Box::new(file)));
-            std::panic::set_hook(Box::new(|panic| log::error!("{panic}")));
+            logger.target(env_logger::Target::Pipe(Box::new(Both(file))));
+            let default = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |panic| {
+                log::error!(
+                    "OpenDC {} (build {}, commit {}) crashed: {panic}\n{}",
+                    env!("CARGO_PKG_VERSION"),
+                    option_env!("OPENDC_BUILD").unwrap_or("local"),
+                    option_env!("OPENDC_COMMIT").unwrap_or("unknown"),
+                    std::backtrace::Backtrace::force_capture()
+                );
+                default(panic);
+            }));
         }
     }
     logger.init();
+}
+
+/// Writes the log to the file and to the terminal, if there is one.
+#[cfg(not(target_arch = "wasm32"))]
+struct Both(File);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl std::io::Write for Both {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        // A closed or missing terminal must not stop the file from being written.
+        let _ = std::io::stderr().write_all(bytes);
+        self.0.write_all(bytes)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let _ = std::io::stderr().flush();
+        self.0.flush()
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]

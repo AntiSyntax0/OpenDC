@@ -38,7 +38,7 @@ mkdir -p "$app/usr/bin" "$app/usr/share/applications" \
     "$app/usr/share/icons/hicolor/256x256/apps" "$app/usr/share/doc/opendc"
 cp "$game/opendc" "$app/usr/bin/"
 cp -R "$game/mods" "$app/usr/bin/"
-cp "$game/README.md" "$game/LICENSE" "$game/LICENSE-ASSETS" "$app/usr/share/doc/opendc/"
+cp "$game/README.md" "$game/LICENSE" "$game/LICENSE-ASSETS" "$game/LICENSE-FONTS" "$game/THIRD-PARTY-NOTICES.md" "$app/usr/share/doc/opendc/"
 cp "$here/opendc.desktop" "$app/"
 cp "$here/opendc.desktop" "$app/usr/share/applications/"
 cp "$art/icon-256.png" "$app/opendc.png"
@@ -58,12 +58,12 @@ cp -R "$game/mods" "$stage/usr/lib/opendc/"
 echo "Installed by a package manager, which also updates it." >"$stage/usr/lib/opendc/system-package"
 ln -s ../lib/opendc/opendc "$stage/usr/bin/opendc"
 cp "$here/opendc.desktop" "$stage/usr/share/applications/"
-for size in 256 512; do
+for size in 64 256 512; do
     icons=$stage/usr/share/icons/hicolor/${size}x${size}/apps
     mkdir -p "$icons"
     cp "$art/icon-$size.png" "$icons/opendc.png"
 done
-cp "$game/README.md" "$game/LICENSE-ASSETS" "$stage/usr/share/doc/opendc/"
+cp "$game/README.md" "$game/LICENSE-ASSETS" "$game/LICENSE-FONTS" "$game/THIRD-PARTY-NOTICES.md" "$stage/usr/share/doc/opendc/"
 cp "$game/LICENSE" "$stage/usr/share/doc/opendc/copyright"
 chmod -R u=rwX,go=rX "$stage"
 

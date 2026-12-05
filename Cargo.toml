@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.10.2"
+version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/AntiSyntax0/OpenDC"
@@ -22,11 +22,11 @@ rust-version = "1.100"
 # The region the computer is set to.
 sys-locale = "0.3.2"
 opendc-audio = { path = "crates/opendc-audio" }
-opendc-data = { path = "crates/opendc-data", version = "0.10.2" }
+opendc-data = { path = "crates/opendc-data", version = "1.0.0" }
 opendc-sim = { path = "crates/opendc-sim" }
 opendc-script = { path = "crates/opendc-script" }
 opendc-ui = { path = "crates/opendc-ui" }
-opendc-render = { path = "crates/opendc-render", version = "0.10.2" }
+opendc-render = { path = "crates/opendc-render", version = "1.0.0" }
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }
 env_logger = "0.11"
@@ -66,9 +66,12 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 unsafe_code = "forbid"
 
 [profile.release]
-lto = "thin"
+# Whole-program optimization: slower to build, a smaller and faster game.
+lto = "fat"
 codegen-units = 1
 strip = true
+# Nothing catches a panic; the log has it written down before the game stops.
+panic = "abort"
 
 # The browser demo is downloaded before it runs, so it is built to be small.
 [profile.web]

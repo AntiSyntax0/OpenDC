@@ -2724,3 +2724,49 @@ posters and more; the art of desks, posters, toilets and the like is redrawn.
   new "Turn Racks With" label is English only.
 - Not tried: the new art and the turning on real hardware, other than
   screenshots of the sprites.
+
+## 1.0: polish (1.0.0)
+
+Asked and answered on 2026-12-05. The owner will release 1.0 after this update and
+asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
+`v1.0.0` tag waits for the owner. The browser demo stays at 0.2.0.
+
+### Answers
+- **Scope:** polish, and finish every gap left from earlier milestones. The game
+  stays open-ended: no goals, achievements or game over.
+- **Balance:** a balance pass by headless bot runs, to a standard curve for a
+  reasonable player in the back room: Easy profitable in about two game-months
+  and hard to sink; Normal in four to six months, where mistakes hurt; Hard tight,
+  needing the loan, where a bad outage can sink you. Sandbox is left alone.
+- **Release:** a credits and licenses screen; the README and website rewritten for
+  1.0. No code signing. A crash log on every system; fat LTO and `panic = "abort"`
+  tried for size and speed.
+- **Security (M4 leftovers):** a simple ordered rule list on routers and firewalls,
+  allow or deny by VLAN and service, set automatically at Technician; a managed
+  firewall sold as a plan add-on; client kinds that require a firewall; DHCP pools
+  and static addresses at Expert; attacks on servers and switches, with holes in
+  server software too.
+- **Staff (M6 leftovers):** pinning a kind of ticket to a person or team, delivery
+  times that vary by chance, the support trade learning from tickets, and a
+  maintenance plan window.
+- **Career (M5 leftovers):** research that unlocks software and kinds of client, a
+  log of what each researcher did, an eight-GPU rack and AI contracts, and
+  tidiness in the lobby score.
+- **Small gaps:** tower and consumer cases, which mount **on rack shelves only**;
+  blueprints and area copies that keep cable groups, spanning tree, pairs and the
+  backup hour; a suspended colocation client's machines powered off.
+- **Help:** fix the tutorial's key names and its false "Press H" line, and add a
+  searchable Glossary window, linked from tooltips and Why? panels, with its
+  entries in the language files.
+- **Interface:** Business split into Business, Staff, Finance and Research; the
+  toolbar loses New Game, Saves and Mods and gains Power and Messages; Map,
+  Company, Notes and Blueprints get default keys; keybinds take Ctrl, Shift and
+  Alt, with Ctrl+Z and Ctrl+Y for undo and redo and the Ctrl+K palette rebindable;
+  a version line and Credits on the main menu.
+- **New Game:** company name and seed fields; four more starts: a colocation
+  building, a cold-climate site, a bought-out rival and an urban rooftop.
+- **Languages:** names and descriptions in data become translatable through
+  language keys and are machine-translated; every non-English language is marked
+  "machine translated" in the picker.
+- **Shipping:** each finished stage is pushed as a test build with Claude's own
+  player message.

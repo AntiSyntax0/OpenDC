@@ -115,7 +115,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist/OpenDC
-          cp target/${{ matrix.target }}/release/opendc README.md LICENSE LICENSE-ASSETS dist/OpenDC/
+          cp target/${{ matrix.target }}/release/opendc README.md LICENSE LICENSE-ASSETS LICENSE-FONTS THIRD-PARTY-NOTICES.md dist/OpenDC/
           cp -R mods dist/OpenDC/
           dist/OpenDC/opendc --check-mods
           dist/OpenDC/opendc --update-manifest > manifest-${{ matrix.name }}.json
@@ -132,7 +132,7 @@ jobs:
           cp target/${{ matrix.target }}/release/opendc "$app/Contents/MacOS/"
           mkdir -p "$app/Contents/Resources"
           cp -R mods "$app/Contents/Resources/"
-          cp packaging/art/opendc.icns LICENSE LICENSE-ASSETS "$app/Contents/Resources/"
+          cp packaging/art/opendc.icns LICENSE LICENSE-ASSETS LICENSE-FONTS THIRD-PARTY-NOTICES.md "$app/Contents/Resources/"
           if [ -n "${{ github.event_name == 'push' && github.run_number || '' }}" ]; then
             plutil -replace CFBundleVersion -string "${{ github.run_number }}" "$app/Contents/Info.plist"
           fi
@@ -141,7 +141,7 @@ jobs:
           codesign --verify --strict "$app"
           "$app/Contents/MacOS/opendc" --check-mods
           "$app/Contents/MacOS/opendc" --update-manifest > manifest-${{ matrix.name }}.json
-          cp README.md LICENSE LICENSE-ASSETS dist/OpenDC/
+          cp README.md LICENSE LICENSE-ASSETS LICENSE-FONTS THIRD-PARTY-NOTICES.md dist/OpenDC/
           # No hidden `._` files for extended attributes: the updater takes only
           # what is inside the OpenDC folder.
           COPYFILE_DISABLE=1 tar -C dist -czf OpenDC-${{ matrix.name }}.tar.gz OpenDC
@@ -150,7 +150,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/OpenDC
-          cp target/${{ matrix.target }}/release/opendc.exe README.md LICENSE LICENSE-ASSETS dist/OpenDC/
+          cp target/${{ matrix.target }}/release/opendc.exe README.md LICENSE LICENSE-ASSETS LICENSE-FONTS THIRD-PARTY-NOTICES.md dist/OpenDC/
           cp -R mods dist/OpenDC/
           dist/OpenDC/opendc.exe --check-mods
           dist/OpenDC/opendc.exe --update-manifest > manifest-${{ matrix.name }}.json
