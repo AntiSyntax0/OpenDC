@@ -237,3 +237,45 @@ fn a_text_field_takes_the_keyboard_when_clicked() {
     h.run(Event::Idle, 0, |_| {});
     assert!(!h.ui.typing());
 }
+
+#[test]
+fn links_take_no_room_of_their_own_and_wrap_whole() {
+    let font = skin().font;
+    let text = format!("a {} c", crate::link("term", "bb bb"));
+    // Each letter is 5 wide with 1 between: "a bb bb c" is 9 letters.
+    assert_eq!(font.width(&text), 9 * 6 - 1);
+    assert_eq!(crate::plain(&text), "a bb bb c");
+    // Broken over two lines, the link goes on in the second.
+    let lines = font.wrap(&text, 4 * 6);
+    assert_eq!(lines.iter().map(|l| crate::plain(l)).collect::<Vec<_>>(), ["a bb", "bb c"]);
+    for line in &lines {
+        let opens = crate::pieces(line)
+            .iter()
+            .filter(|p| matches!(p, crate::Piece::Link("term")))
+            .count();
+        assert_eq!(opens, 1, "{line:?}");
+    }
+    assert_eq!(font.fit(&text, 5 * 6), "a...");
+}
+
+#[test]
+fn a_link_is_clicked_by_its_words() {
+    let mut h = Harness::new();
+    h.ui.open(A, (200, 100));
+    let rect = h.ui.window_rect(A).unwrap();
+    let text = format!("see {} here", crate::link("term", "this"));
+    let run = |h: &mut Harness, event| {
+        h.run(event, 0, |pass| {
+            pass.window(A, "title", theme::TITLE_BLUE);
+            pass.linked_text(WidgetId("t", 0), rect.x + 10, rect.y + 30, &text, theme::TEXT)
+        })
+    };
+    // "see " is four letters of six pixels.
+    let on_link = (rect.x + 10 + 4 * 6 + 2, rect.y + 34);
+    h.ui.pointer_moved(Some(on_link));
+    assert_eq!(run(&mut h, Event::Press), None);
+    assert_eq!(run(&mut h, Event::Release).as_deref(), Some("term"));
+    h.ui.pointer_moved(Some((rect.x + 12, rect.y + 34)));
+    assert_eq!(run(&mut h, Event::Press), None);
+    assert_eq!(run(&mut h, Event::Release), None);
+}

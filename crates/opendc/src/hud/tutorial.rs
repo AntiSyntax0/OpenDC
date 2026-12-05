@@ -9,6 +9,7 @@ use opendc_ui::{Font, Pass, Rect, WidgetId, theme};
 
 use super::words::fill;
 use super::{Action, Hud, Screen, World};
+use crate::keys::KeyAction;
 
 const BUTTON: i32 = 15;
 
@@ -68,6 +69,35 @@ impl Step {
             Self::Plan => "plan",
             Self::Sale => "sale",
             Self::Done => "done",
+        }
+    }
+
+    /// The keyboard actions whose keys the step's text names, in the order of
+    /// its `{}`.
+    fn keys(self) -> &'static [KeyAction] {
+        use KeyAction::*;
+        match self {
+            Self::Welcome => &[
+                PanUp,
+                PanLeft,
+                PanDown,
+                PanRight,
+                RotateLeft,
+                RotateRight,
+                Pause,
+                SpeedNormal,
+                SpeedFast,
+                SpeedFastest,
+                Tutorial,
+            ],
+            Self::Rack => &[Servers],
+            Self::Place => &[SpeedFastest, Inventory, TurnRack],
+            Self::Mount => &[Racks],
+            Self::Trays => &[Build],
+            Self::Circuit => &[Power],
+            Self::Pool => &[Business],
+            Self::Done => &[Monitor, Staff, QuickSave, Back],
+            _ => &[],
         }
     }
 
@@ -266,21 +296,38 @@ impl Hud {
             let name = self
                 .strings
                 .get(&format!("ui.tutorial.{}.title", step.key()));
-            let key = if state.reached == 0 {
-                "ui.tutorial.status_start"
+            let tutorial = self.keybinds.keys.label(KeyAction::Tutorial);
+            if state.reached == 0 {
+                fill(&self.strings, "ui.tutorial.status_start", &[&tutorial])
             } else {
-                "ui.tutorial.status"
-            };
-            fill(&self.strings, key, &[&number, &count, &name])
+                let values = [&number, &count, &name, &tutorial];
+                fill(&self.strings, "ui.tutorial.status", &values.map(String::as_str))
+            }
         })
+    }
+
+    /// The text of a step, naming the keys bound now.
+    pub(super) fn tutorial_body(&self, step: Step) -> String {
+        // The last step speaks of saving, which the demo does not have.
+        let key = if self.demo && step == Step::Done {
+            "ui.tutorial.done.body_demo".to_owned()
+        } else {
+            format!("ui.tutorial.{}.body", step.key())
+        };
+        let keys = &self.keybinds.keys;
+        let labels: Vec<String> = step.keys().iter().map(|a| keys.label(*a)).collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        // Text that still names the usual keys in brackets is put right too.
+        keys.relabel(&fill(&self.strings, &key, &labels))
     }
 
     pub(super) fn tutorial_window(&mut self, pass: &mut Pass<'_>, actions: &mut Vec<Action>) {
         let strings = &self.strings;
         let title = strings.get("ui.window.tutorial");
         let area = pass.window(Screen::Tutorial.id(), &title, theme::TITLE_GREEN);
+        let step = Step::ALL[self.tutorial.shown];
+        let body = self.tutorial_body(step);
         let state = &mut self.tutorial;
-        let step = Step::ALL[state.shown];
 
         let name = strings.get(&format!("ui.tutorial.{}.title", step.key()));
         let heading = if matches!(step, Step::Welcome | Step::Done) {
@@ -297,13 +344,6 @@ impl Hud {
 
         let foot = area.bottom() - 2 * BUTTON - 2;
         let mut y = area.y + Font::LINE + 4;
-        // The last step speaks of saving, which the demo does not have.
-        let body = if self.demo && step == Step::Done {
-            strings.get("ui.tutorial.done.body_demo")
-        } else {
-            strings.get(&format!("ui.tutorial.{}.body", step.key()))
-        };
-        let body = self.keybinds.keys.relabel(&body);
         for paragraph in body.split('\n') {
             for line in pass.font().wrap(paragraph, area.w - 4) {
                 if y + Font::LINE <= foot {

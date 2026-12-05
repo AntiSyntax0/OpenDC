@@ -84,6 +84,17 @@ pub fn usual_region() -> Id {
 }
 
 /// The ways to begin, those that need the least borrowing first.
+/// The start the tutorial is written for: the back room.
+const TUTORIAL_START: &str = "base:start/starter_room";
+
+/// The start the tutorial begins in, or the first there is if a mod took the
+/// back room away.
+pub fn tutorial_start(ids: &[Id]) -> Option<&Id> {
+    ids.iter()
+        .find(|id| id.to_string() == TUTORIAL_START)
+        .or_else(|| ids.first())
+}
+
 pub fn starts(registry: &Registry) -> Vec<Id> {
     let mut found: Vec<_> = registry.start.iter().collect();
     found.sort_by_key(|(id, e)| (e.spec.loan, (*id).clone()));
@@ -245,7 +256,7 @@ impl Hud {
         let tip = strings.get("ui.new_game.tutorial.help");
         let rect = Rect::new(area.x + 3, y, half, 14);
         if pass.button(WidgetId("new_game.tutorial", 0), rect, &teach, false, &tip)
-            && let Some(start) = ids.first()
+            && let Some(start) = tutorial_start(&ids)
         {
             actions.push(Action::StartTutorial {
                 start: start.clone(),

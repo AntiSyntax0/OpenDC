@@ -24,6 +24,8 @@ pub const HEADING: Rgba = rgb(0x6c2c10);
 pub const WARNING: Rgba = rgb(0x9c1c10);
 pub const MONEY: Rgba = rgb(0x0c4c14);
 pub const TOOLTIP: Rgba = rgb(0xfcf4b4);
+/// Words that lead to the glossary.
+pub const LINK: Rgba = rgb(0x1c40a8);
 
 pub const TITLE_BROWN: Rgba = rgb(0x9c5c30);
 pub const TITLE_BLUE: Rgba = rgb(0x43648c);

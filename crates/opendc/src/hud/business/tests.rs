@@ -19,15 +19,14 @@ fn trading(h: &mut Harness) {
 #[test]
 fn every_tab_has_all_of_its_text() {
     let mut h = Harness::new();
-    Screen::Business.open(&mut h.ui);
     // With nothing yet, and then with a company that is selling.
     for tab in Tab::ALL {
-        h.hud.business.tab = tab;
+        h.hud.business.show(tab).open(&mut h.ui);
         h.pass(Event::Idle, 0);
     }
     trading(&mut h);
     for tab in Tab::ALL {
-        h.hud.business.tab = tab;
+        h.hud.business.show(tab).open(&mut h.ui);
         h.pass(Event::Idle, 0);
     }
     let business = h.clock.game().business();
@@ -155,7 +154,7 @@ fn a_price_can_be_typed() {
 fn the_research_tab_shows_a_lab_at_work() {
     use opendc_sim::Command;
     let mut h = Harness::new();
-    Screen::Business.open(&mut h.ui);
+    Screen::Research.open(&mut h.ui);
     let kind = |name: &str| format!("base:shelving/{name}").parse().unwrap();
     for (tiles, name) in [
         (vec![(25, 35), (26, 35)], "lab_desk"),
@@ -195,9 +194,9 @@ fn the_research_tab_shows_a_lab_at_work() {
 #[test]
 fn the_rivals_tab_lists_rivals_and_lost_clients() {
     let mut h = Harness::new();
-    Screen::Business.open(&mut h.ui);
+    Screen::Finance.open(&mut h.ui);
     trading(&mut h);
-    h.hud.business.tab = Tab::Rivals;
+    h.hud.business.show(Tab::Rivals);
     h.pass(Event::Idle, 0);
     // Let time pass, so rivals appear and clients come and go.
     for _ in 0..12 {
@@ -220,8 +219,8 @@ fn the_rivals_tab_lists_rivals_and_lost_clients() {
 #[test]
 fn the_bank_tab_lists_loans_and_the_starter_loan_can_be_quoted() {
     let mut h = Harness::new();
-    Screen::Business.open(&mut h.ui);
-    h.hud.business.tab = Tab::Bank;
+    Screen::Finance.open(&mut h.ui);
+    h.hud.business.show(Tab::Bank);
     h.pass(Event::Idle, 0);
     let offer = "base:loan/starter".parse::<opendc_data::Id>().unwrap();
     let command = opendc_sim::Command::TakeBankLoan { offer };
@@ -234,8 +233,8 @@ fn the_bank_tab_lists_loans_and_the_starter_loan_can_be_quoted() {
 #[test]
 fn the_ads_tab_renders_and_a_budget_can_be_quoted() {
     let mut h = Harness::new();
-    Screen::Business.open(&mut h.ui);
-    h.hud.business.tab = Tab::Ads;
+    Screen::Finance.open(&mut h.ui);
+    h.hud.business.show(Tab::Ads);
     h.pass(Event::Idle, 0);
     let segment = h
         .registry
@@ -260,8 +259,8 @@ fn the_ads_tab_marks_the_lobby_and_shows_its_score() {
     use crate::tools::Tool;
     use opendc_sim::Command;
     let mut h = Harness::new();
-    Screen::Business.open(&mut h.ui);
-    h.hud.business.tab = Tab::Ads;
+    Screen::Finance.open(&mut h.ui);
+    h.hud.business.show(Tab::Ads);
     // Unmarked: the button picks the tool, and the tool marks a clicked room.
     let actions = h.pass(Event::Idle, 0);
     assert!(actions.is_empty());

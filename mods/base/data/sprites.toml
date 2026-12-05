@@ -4730,3 +4730,57 @@ y = 0
 width = 12
 height = 12
 anchor = [0, 0]
+
+[[sprite]]
+id = "icon_power"
+image = "base:image/icons"
+x = 403
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_staff"
+image = "base:image/icons"
+x = 416
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_finance"
+image = "base:image/icons"
+x = 429
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_research"
+image = "base:image/icons"
+x = 442
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_messages"
+image = "base:image/icons"
+x = 455
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]
+
+[[sprite]]
+id = "icon_glossary"
+image = "base:image/icons"
+x = 468
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]

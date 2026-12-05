@@ -308,6 +308,9 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     if let Some(tab) = options.tab {
         hud.settings.show(tab);
     }
+    if let Some(tab) = options.business_tab {
+        hud.business.show(tab);
+    }
     let backdrop = (options.menu == Some(hud::Menu::Main))
         .then(backdrop::decode)
         .flatten();

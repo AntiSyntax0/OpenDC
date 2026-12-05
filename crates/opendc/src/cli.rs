@@ -36,10 +36,12 @@ Usage: opendc [OPTIONS]
                           [default: automatic]
   --heat                  show the heat map over the floor
   --open <WINDOW>         start with a window open: build, utilities, servers,
-                          rack, inventory, power, business, monitor, catalog,
-                          mods,
-                          settings, saves, tutorial, new_game, plans or
-                          blueprints, cooling, map or company (may be repeated)
+                          rack, inventory, power, business, staff, finance,
+                          research, monitor, catalog, mods, settings, saves,
+                          tutorial, new_game, plans, blueprints, cooling, map,
+                          company, messages, glossary or credits (may be
+                          repeated); bank, ads and rivals open Finance on
+                          that tab
   --plan <NUMBER>         show this plan of the site in planning mode
   --language <CODE>       the language of the interface for a screenshot: en, fr,
                           it, de, es, cn, jp, ko, pt, ru, pl or mx
@@ -119,6 +121,8 @@ pub struct Options {
     pub language: Option<String>,
     /// The tab of the Settings window to show.
     pub tab: Option<crate::hud::SettingsTab>,
+    /// The tab of the Finance window to show.
+    pub business_tab: Option<crate::hud::BusinessTab>,
     /// A menu to start in, for a picture of it.
     pub menu: Option<crate::hud::Menu>,
     /// The rack to show in the rack window.
@@ -205,6 +209,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         open: Vec::new(),
         language: None,
         tab: None,
+        business_tab: None,
         menu: None,
         design: None,
         plan: None,
@@ -305,10 +310,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
             }
             "--open" => {
                 let name = value()?;
-                let screen = Screen::ALL
+                // The tabs that left the Business window open where they went.
+                let tab = crate::hud::BusinessTab::ALL
                     .into_iter()
-                    .find(|screen| screen.name() == name)
-                    .context("--open expects the name of a window; see --help")?;
+                    .find(|tab| tab.name() == name && tab.screen() == Screen::Finance);
+                let screen = match (name.as_str(), tab) {
+                    ("messages", _) => Screen::Log,
+                    (_, Some(tab)) => {
+                        options.business_tab = Some(tab);
+                        Screen::Finance
+                    }
+                    _ => Screen::ALL
+                        .into_iter()
+                        .find(|screen| screen.name() == name)
+                        .context("--open expects the name of a window; see --help")?,
+                };
                 options.open.push(screen);
             }
             "--language" => options.language = Some(value()?),

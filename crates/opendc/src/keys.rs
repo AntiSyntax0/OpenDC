@@ -1,8 +1,9 @@
 //! Every keyboard action of the game, and the keys bound to them. Each action
-//! has up to two keys and no key serves two actions. Only plain keys can be
-//! bound: Ctrl, Shift and Alt are not part of a binding. (Shift still turns a
-//! rack the other way, and Ctrl and 0 is the fixed way out of a bad interface
-//! size.)
+//! has up to two keys and no key serves two actions. A key can be bound with
+//! Ctrl, Shift or Alt held (Cmd counts as Ctrl on a Mac). A key with Shift held
+//! that has nothing of its own does what the key alone does, so Shift still
+//! turns a rack the other way; Ctrl and Alt never fall back like that. Ctrl and
+//! 0 is kept as the fixed way out of a bad interface size.
 
 use std::collections::HashSet;
 
@@ -11,8 +12,69 @@ use winit::keyboard::KeyCode;
 /// How many keys one action may have.
 pub const SLOTS: usize = 2;
 
+/// The modifier keys held with a key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Mods(u8);
+
+impl Mods {
+    pub const NONE: Self = Self(0);
+    pub const CTRL: Self = Self(1);
+    pub const SHIFT: Self = Self(2);
+    pub const ALT: Self = Self(4);
+    /// In the order they are written.
+    const NAMES: [(Self, &'static str); 3] =
+        [(Self::CTRL, "Ctrl"), (Self::SHIFT, "Shift"), (Self::ALT, "Alt")];
+
+    pub fn new(ctrl: bool, shift: bool, alt: bool) -> Self {
+        Self(u8::from(ctrl) | (u8::from(shift) << 1) | (u8::from(alt) << 2))
+    }
+
+    pub const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub fn has(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The modifiers as written before a key, such as "Ctrl+Shift+".
+    fn prefix(self) -> String {
+        let mut out = String::new();
+        for (mods, name) in Self::NAMES {
+            if self.has(mods) {
+                out.push_str(name);
+                out.push('+');
+            }
+        }
+        out
+    }
+}
+
+/// A key, with the modifiers that must be held with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Binding {
+    pub code: KeyCode,
+    pub mods: Mods,
+}
+
+impl Binding {
+    pub const fn new(code: KeyCode, mods: Mods) -> Self {
+        Self { code, mods }
+    }
+}
+
+impl From<KeyCode> for Binding {
+    fn from(code: KeyCode) -> Self {
+        Self::new(code, Mods::NONE)
+    }
+}
+
 macro_rules! actions {
-    ($($variant:ident $name:literal [$($key:ident),*]),* $(,)?) => {
+    ($($variant:ident $name:literal [$($key:ident $(+ $m:ident)*),*]),* $(,)?) => {
         /// Something the keyboard can do.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum KeyAction {
@@ -30,9 +92,11 @@ macro_rules! actions {
             }
 
             /// The keys the game starts with.
-            fn defaults(self) -> [Option<KeyCode>; SLOTS] {
-                let keys: &[KeyCode] = match self {
-                    $(Self::$variant => &[$(KeyCode::$key),*]),*
+            fn defaults(self) -> [Option<Binding>; SLOTS] {
+                let keys: &[Binding] = match self {
+                    $(Self::$variant => &[$(
+                        Binding::new(KeyCode::$key, Mods::NONE$(.with(Mods::$m))*)
+                    ),*]),*
                 };
                 std::array::from_fn(|i| keys.get(i).copied())
             }
@@ -67,7 +131,7 @@ actions! {
     Cooling "cooling" [F3],
     HeatMap "heat_map" [F2],
     Catalog "catalog" [KeyB],
-    Mods "mods" [KeyM],
+    Mods "mods" [],
     Settings "settings" [KeyO],
     Saves "saves" [KeyL],
     Tutorial "tutorial" [F1],
@@ -77,11 +141,21 @@ actions! {
     TurnRack "turn_rack" [KeyR],
     Walls "walls" [KeyC],
     DayNight "day_night" [KeyN],
-    Undo "undo" [F6],
-    Redo "redo" [F8],
+    Undo "undo" [KeyZ + CTRL, F6],
+    Redo "redo" [KeyY + CTRL, F8],
     PhotoMode "photo_mode" [F10],
     Trays "trays" [F7],
     Back "back" [Escape],
+    Map "map" [KeyM],
+    Company "company" [KeyH],
+    Notes "notes" [KeyN + SHIFT],
+    Blueprints "blueprints" [KeyB + SHIFT],
+    GoTo "go_to" [KeyK + CTRL],
+    Staff "staff" [KeyT + SHIFT],
+    Finance "finance" [KeyF],
+    Research "research" [F4],
+    Messages "messages" [KeyY + SHIFT],
+    Glossary "glossary" [F1 + SHIFT],
 }
 
 macro_rules! key_names {
@@ -104,17 +178,44 @@ key_names! {
     Quote, Semicolon, Slash, IntlBackslash,
 }
 
-/// Whether a key may be bound.
-pub fn bindable(code: KeyCode) -> bool {
-    NAMED.iter().any(|(c, _)| *c == code)
+/// Whether a key may be bound. Ctrl and 0 is kept for setting the interface
+/// size back.
+pub fn bindable(binding: Binding) -> bool {
+    let reserved = binding.mods.has(Mods::CTRL)
+        && matches!(binding.code, KeyCode::Digit0 | KeyCode::Numpad0);
+    NAMED.iter().any(|(c, _)| *c == binding.code) && !reserved
 }
 
 fn key_id(code: KeyCode) -> Option<&'static str> {
     NAMED.iter().find(|(c, _)| *c == code).map(|(_, n)| *n)
 }
 
-/// How a key is shown to the player.
-pub fn label(code: KeyCode) -> String {
+/// How a key is shown to the player, with its modifiers, such as "Ctrl+Z".
+pub fn label(binding: Binding) -> String {
+    format!("{}{}", binding.mods.prefix(), key_label(binding.code))
+}
+
+/// A binding as written in the settings file, such as "Ctrl+KeyZ".
+fn binding_id(binding: Binding) -> Option<String> {
+    Some(format!("{}{}", binding.mods.prefix(), key_id(binding.code)?))
+}
+
+/// Reads a binding from the settings file. Plain key names, from before keys
+/// took modifiers, are read as they were.
+fn parse_binding(text: &str) -> Option<Binding> {
+    let mut parts: Vec<&str> = text.split('+').collect();
+    let key = parts.pop()?;
+    let code = NAMED.iter().find(|(_, id)| *id == key).map(|(c, _)| *c)?;
+    let mut mods = Mods::NONE;
+    for part in parts {
+        let (flag, _) = Mods::NAMES.iter().find(|(_, name)| *name == part)?;
+        mods = mods.with(*flag);
+    }
+    Some(Binding::new(code, mods))
+}
+
+/// How a key alone is shown.
+fn key_label(code: KeyCode) -> String {
     let id = key_id(code).unwrap_or("?");
     let single = |prefix: &str| id.strip_prefix(prefix).filter(|rest| rest.len() == 1);
     if let Some(rest) = single("Key").or_else(|| single("Digit")) {
@@ -156,7 +257,7 @@ pub enum Refused {
 /// The keys of every action.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keys {
-    slots: Vec<[Option<KeyCode>; SLOTS]>,
+    slots: Vec<[Option<Binding>; SLOTS]>,
 }
 
 impl Default for Keys {
@@ -168,21 +269,36 @@ impl Default for Keys {
 }
 
 impl Keys {
-    pub fn get(&self, action: KeyAction) -> [Option<KeyCode>; SLOTS] {
+    pub fn get(&self, action: KeyAction) -> [Option<Binding>; SLOTS] {
         self.slots[action as usize]
     }
 
-    /// The action a key does.
-    pub fn action_for(&self, code: KeyCode) -> Option<KeyAction> {
+    /// The action bound to exactly this key and these modifiers.
+    pub fn action_for(&self, binding: impl Into<Binding>) -> Option<KeyAction> {
+        let binding = binding.into();
         KeyAction::ALL
             .iter()
             .copied()
-            .find(|a| self.get(*a).contains(&Some(code)))
+            .find(|a| self.get(*a).contains(&Some(binding)))
+    }
+
+    /// The action a key press does with these modifiers held. With Shift
+    /// alone, a key that has no action of its own does what it does without
+    /// Shift; with Ctrl or Alt it never does.
+    pub fn action_for_press(&self, code: KeyCode, mods: Mods) -> Option<KeyAction> {
+        self.action_for(Binding::new(code, mods))
+            .or_else(|| (mods == Mods::SHIFT).then(|| self.action_for(code)).flatten())
     }
 
     /// Gives a key to one of an action's slots. A key another action has is
     /// refused, naming that action.
-    pub fn bind(&mut self, action: KeyAction, slot: usize, code: KeyCode) -> Result<(), Refused> {
+    pub fn bind(
+        &mut self,
+        action: KeyAction,
+        slot: usize,
+        binding: impl Into<Binding>,
+    ) -> Result<(), Refused> {
+        let code = binding.into();
         if !bindable(code) {
             return Err(Refused::Unbindable);
         }
@@ -224,9 +340,17 @@ impl Keys {
         self.get(action) == action.defaults()
     }
 
-    /// Whether any key of the action is down.
-    pub fn held(&self, action: KeyAction, down: &HashSet<KeyCode>) -> bool {
-        self.get(action).iter().flatten().any(|k| down.contains(k))
+    /// Whether any key of the action is down with what it needs held. A key
+    /// bound alone does not count while Ctrl or Alt is held.
+    pub fn held(&self, action: KeyAction, down: &HashSet<KeyCode>, mods: Mods) -> bool {
+        self.get(action).iter().flatten().any(|b| {
+            let wanted = if b.mods.is_empty() {
+                !mods.has(Mods::CTRL) && !mods.has(Mods::ALT)
+            } else {
+                mods.has(b.mods)
+            };
+            wanted && down.contains(&b.code)
+        })
     }
 
     /// The first key of an action, as shown, or a dash.
@@ -273,7 +397,8 @@ impl Keys {
             let codes = list
                 .iter()
                 .filter_map(toml::Value::as_str)
-                .filter_map(|n| NAMED.iter().find(|(_, id)| *id == n).map(|(c, _)| *c));
+                .filter_map(parse_binding)
+                .filter(|b| bindable(*b));
             let mut found = [None; SLOTS];
             for (slot, code) in found.iter_mut().zip(codes) {
                 *slot = Some(code);
@@ -309,8 +434,8 @@ impl Keys {
                 .get(*action)
                 .iter()
                 .flatten()
-                .filter_map(|k| key_id(*k))
-                .map(|n| n.into())
+                .filter_map(|k| binding_id(*k))
+                .map(toml::Value::from)
                 .collect();
             table.insert(action.name().into(), toml::Value::Array(names));
         }
@@ -350,11 +475,11 @@ mod tests {
         let refused = keys.bind(KeyAction::Build, 1, KeyCode::F1);
         assert_eq!(refused, Err(Refused::Taken(KeyAction::Tutorial)));
         keys.bind(KeyAction::Build, 1, KeyCode::F11).unwrap();
-        let both = [Some(KeyCode::KeyG), Some(KeyCode::F11)];
+        let both = [Some(KeyCode::KeyG.into()), Some(KeyCode::F11.into())];
         assert_eq!(keys.get(KeyAction::Build), both);
         // The same key moved to the other slot of the same action.
         keys.bind(KeyAction::Build, 0, KeyCode::F11).unwrap();
-        assert_eq!(keys.get(KeyAction::Build), [Some(KeyCode::F11), None]);
+        assert_eq!(keys.get(KeyAction::Build), [Some(KeyCode::F11.into()), None]);
         let shift = keys.bind(KeyAction::Build, 0, KeyCode::ShiftLeft);
         assert_eq!(shift, Err(Refused::Unbindable));
     }
@@ -389,7 +514,7 @@ mod tests {
         let text = "build = [\"KeyU\", \"Nonsense\", \"F11\"]\nutilities = [\"KeyU\"]\n\
                     from_the_future = 1\n";
         let keys = Keys::read(&text.parse().unwrap());
-        let build = [Some(KeyCode::KeyU), Some(KeyCode::F11)];
+        let build = [Some(KeyCode::KeyU.into()), Some(KeyCode::F11.into())];
         assert_eq!(keys.get(KeyAction::Build), build);
         assert_eq!(keys.get(KeyAction::Utilities), [None, None]);
         // No key is used twice, whatever the file said.
@@ -412,5 +537,70 @@ mod tests {
             keys.relabel("Build (G) and (F3) (x"),
             "Build (F11) and (F12) (x"
         );
+    }
+
+    #[test]
+    fn modifiers_make_keys_of_their_own() {
+        let keys = Keys::default();
+        let press = |code, mods| keys.action_for_press(code, mods);
+        assert_eq!(press(KeyCode::KeyZ, Mods::NONE), Some(KeyAction::Planning));
+        assert_eq!(press(KeyCode::KeyZ, Mods::CTRL), Some(KeyAction::Undo));
+        assert_eq!(press(KeyCode::KeyY, Mods::CTRL), Some(KeyAction::Redo));
+        assert_eq!(press(KeyCode::F6, Mods::NONE), Some(KeyAction::Undo));
+        assert_eq!(press(KeyCode::KeyK, Mods::CTRL), Some(KeyAction::GoTo));
+        assert_eq!(press(KeyCode::KeyK, Mods::NONE), Some(KeyAction::Racks));
+        // Shift alone falls back to the plain key; Ctrl and Alt never do.
+        assert_eq!(press(KeyCode::KeyR, Mods::SHIFT), Some(KeyAction::TurnRack));
+        assert_eq!(press(KeyCode::KeyN, Mods::SHIFT), Some(KeyAction::Notes));
+        assert_eq!(press(KeyCode::KeyG, Mods::CTRL), None);
+        assert_eq!(press(KeyCode::KeyG, Mods::ALT), None);
+        let both = Mods::CTRL.with(Mods::SHIFT);
+        assert_eq!(press(KeyCode::KeyZ, both), None);
+        // Panning with W stops while Ctrl is held for something else.
+        let down: HashSet<KeyCode> = [KeyCode::KeyW].into();
+        assert!(keys.held(KeyAction::PanUp, &down, Mods::SHIFT));
+        assert!(!keys.held(KeyAction::PanUp, &down, Mods::CTRL));
+    }
+
+    #[test]
+    fn a_combination_is_bound_shown_and_refused_like_a_key() {
+        let mut keys = Keys::default();
+        let ctrl_g = Binding::new(KeyCode::KeyG, Mods::CTRL);
+        keys.bind(KeyAction::Build, 1, ctrl_g).unwrap();
+        assert_eq!(keys.action_for(ctrl_g), Some(KeyAction::Build));
+        assert_eq!(label(ctrl_g), "Ctrl+G");
+        let all = Binding::new(KeyCode::KeyG, Mods::CTRL.with(Mods::SHIFT).with(Mods::ALT));
+        assert_eq!(label(all), "Ctrl+Shift+Alt+G");
+        let refused = keys.bind(KeyAction::Inventory, 0, ctrl_g);
+        assert_eq!(refused, Err(Refused::Taken(KeyAction::Build)));
+        let refused = keys.bind(KeyAction::Inventory, 0, Binding::new(KeyCode::KeyZ, Mods::CTRL));
+        assert_eq!(refused, Err(Refused::Taken(KeyAction::Undo)));
+        // Ctrl and 0 always sets the interface size back.
+        let reserved = Binding::new(KeyCode::Digit0, Mods::CTRL);
+        assert_eq!(keys.bind(KeyAction::Build, 0, reserved), Err(Refused::Unbindable));
+        assert_eq!(Keys::read(&keys.write()), keys);
+        assert!(keys.write()["build"].to_string().contains("Ctrl+KeyG"));
+    }
+
+    #[test]
+    fn a_file_from_before_modifiers_still_loads() {
+        let text = "build = [\"KeyG\", \"F11\"]\nundo = [\"F6\"]\ngo_to = [\"Ctrl+Nonsense\"]\n\
+                    redo = [\"Hyper+KeyY\", \"Shift+F8\"]\n";
+        let keys = Keys::read(&text.parse().unwrap());
+        let build = [Some(KeyCode::KeyG.into()), Some(KeyCode::F11.into())];
+        assert_eq!(keys.get(KeyAction::Build), build);
+        assert_eq!(keys.get(KeyAction::Undo), [Some(KeyCode::F6.into()), None]);
+        assert_eq!(keys.get(KeyAction::GoTo), [None, None]);
+        let shift_f8 = Binding::new(KeyCode::F8, Mods::SHIFT);
+        assert_eq!(keys.get(KeyAction::Redo), [Some(shift_f8), None]);
+    }
+
+    #[test]
+    fn help_text_shows_a_combination() {
+        let mut keys = Keys::default();
+        assert_eq!(keys.relabel("Go to (Ctrl+K)"), "Go to (Ctrl+K)");
+        keys.bind(KeyAction::GoTo, 0, Binding::new(KeyCode::KeyP, Mods::ALT))
+            .unwrap();
+        assert_eq!(keys.relabel("Go to (Ctrl+K)"), "Go to (Alt+P)");
     }
 }

@@ -26,6 +26,82 @@ pub struct Font {
 
 const ELLIPSIS: &str = "...";
 
+/// Starts a link in text: the hidden ID of what it leads to follows.
+pub const LINK_START: char = '\u{1}';
+/// Ends the hidden ID of a link; the words shown follow.
+pub const LINK_WORDS: char = '\u{3}';
+/// Ends a link.
+pub const LINK_END: char = '\u{2}';
+
+/// A link in text, shown as `words` in the link color, that leads to `id`.
+pub fn link(id: &str, words: &str) -> String {
+    format!("{LINK_START}{id}{LINK_WORDS}{words}{LINK_END}")
+}
+
+/// One character of marked-up text, as it is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Piece<'a> {
+    /// A character shown, and whether it is part of a link.
+    Char(char, bool),
+    /// A link begins, leading to this ID.
+    Link(&'a str),
+    /// The link ends.
+    End,
+}
+
+/// The characters of marked-up text as they are shown. Markers that do not
+/// make a whole link are dropped.
+pub fn pieces(text: &str) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    let mut in_link = false;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let after = &rest[c.len_utf8()..];
+        match c {
+            LINK_START => {
+                if let Some(end) = after.find(LINK_WORDS) {
+                    out.push(Piece::Link(&after[..end]));
+                    in_link = true;
+                    rest = &after[end + LINK_WORDS.len_utf8()..];
+                    continue;
+                }
+            }
+            LINK_END if in_link => {
+                out.push(Piece::End);
+                in_link = false;
+            }
+            LINK_END | LINK_WORDS => {}
+            c => out.push(Piece::Char(c, in_link)),
+        }
+        rest = after;
+    }
+    out
+}
+
+/// Text without its links' markers: just the words shown.
+pub fn plain(text: &str) -> String {
+    pieces(text)
+        .into_iter()
+        .filter_map(|p| match p {
+            Piece::Char(c, _) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ID of a link that is still open at the end of the text, if one is.
+fn open_link(text: &str) -> Option<&str> {
+    let mut open = None;
+    for piece in pieces(text) {
+        match piece {
+            Piece::Link(id) => open = Some(id),
+            Piece::End => open = None,
+            Piece::Char(..) => {}
+        }
+    }
+    open
+}
+
 impl Font {
     /// Height of a glyph, including room for descenders.
     pub const HEIGHT: i32 = 9;
@@ -42,16 +118,21 @@ impl Font {
     }
 
     pub fn width(&self, text: &str) -> i32 {
-        let sum: i32 = text.chars().map(|c| self.glyph(c).width + 1).sum();
+        let sum: i32 = if text.contains([LINK_START, LINK_END, LINK_WORDS]) {
+            plain(text).chars().map(|c| self.glyph(c).width + 1).sum()
+        } else {
+            text.chars().map(|c| self.glyph(c).width + 1).sum()
+        };
         (sum - 1).max(0)
     }
 
-    /// `text`, cut short with dots if it is wider than `width`.
+    /// `text`, cut short with dots if it is wider than `width`. Text cut
+    /// short loses its links.
     pub fn fit(&self, text: &str, width: i32) -> String {
         if self.width(text) <= width {
             return text.to_owned();
         }
-        let mut out: String = text.to_owned();
+        let mut out: String = plain(text);
         while !out.is_empty() {
             out.pop();
             let candidate = format!("{}{ELLIPSIS}", out.trim_end());
@@ -63,8 +144,24 @@ impl Font {
     }
 
     /// Breaks text into lines no wider than `width`, between words where it
-    /// can. Line breaks in the text are kept.
+    /// can. Line breaks in the text are kept. A link broken over two lines is
+    /// a link on both.
     pub fn wrap(&self, text: &str, width: i32) -> Vec<String> {
+        let mut lines = self.wrap_plain(text, width);
+        let mut carried: Option<String> = None;
+        for line in &mut lines {
+            if let Some(id) = carried.take() {
+                *line = format!("{LINK_START}{id}{LINK_WORDS}{line}");
+            }
+            if let Some(id) = open_link(line) {
+                carried = Some(id.to_owned());
+                line.push(LINK_END);
+            }
+        }
+        lines
+    }
+
+    fn wrap_plain(&self, text: &str, width: i32) -> Vec<String> {
         let mut lines = Vec::new();
         for paragraph in text.split('\n') {
             let mut line = String::new();
