@@ -2788,3 +2788,10 @@ asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
   panning uneven. The lowest rate it ever drops to is 30: in the background, and
   when paused and left untouched for two seconds (my choice of delay; the full
   rate comes back at the first touch).
+- **Feedback (asked for during this update):** an in-game Feedback window whose
+  Send opens the browser on a new GitHub issue, already filled in, under a
+  "feedback" issue template. It carries the game's version, build, commit and
+  system, and a short summary of the game (date, difficulty, complexity, mods,
+  number of sites), never anything the player typed elsewhere. The player needs a
+  GitHub account. The game cannot file the issue itself: that would need a token
+  inside a public game.
