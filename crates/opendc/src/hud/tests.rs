@@ -2623,15 +2623,26 @@ fn the_tutorial_names_the_keys_bound_now() {
     let mut h = Harness::new();
     let welcome = h.hud.tutorial_body(Step::Welcome);
     assert!(welcome.contains("W A S D"), "{welcome}");
-    assert!(welcome.contains("F1 hides or shows this window"), "{welcome}");
+    assert!(
+        welcome.contains("F1 hides or shows this window"),
+        "{welcome}"
+    );
     assert!(!welcome.contains("Press H"), "{welcome}");
     assert!(!welcome.contains("{}"), "{welcome}");
     let mut keys = crate::keys::Keys::default();
     keys.bind(KeyAction::Servers, 0, KeyCode::F11).unwrap();
-    keys.bind(KeyAction::Tutorial, 0, Binding::new(KeyCode::KeyH, Mods::NONE))
-        .unwrap_err();
-    keys.bind(KeyAction::Tutorial, 0, Binding::new(KeyCode::F12, Mods::ALT))
-        .unwrap();
+    keys.bind(
+        KeyAction::Tutorial,
+        0,
+        Binding::new(KeyCode::KeyH, Mods::NONE),
+    )
+    .unwrap_err();
+    keys.bind(
+        KeyAction::Tutorial,
+        0,
+        Binding::new(KeyCode::F12, Mods::ALT),
+    )
+    .unwrap();
     h.hud.keybinds.keys = keys;
     let rack = h.hud.tutorial_body(Step::Rack);
     assert!(rack.contains("Servers window (F11)"), "{rack}");
@@ -2682,7 +2693,11 @@ fn the_main_menu_has_mods_credits_and_the_version() {
     for choice in [MenuChoice::Mods, MenuChoice::Credits] {
         assert!(found.contains(&Action::Menu(choice)), "{found:?}");
     }
-    assert!(h.hud.version_line().contains("1.0"), "{}", h.hud.version_line());
+    assert!(
+        h.hud.version_line().contains("1.0"),
+        "{}",
+        h.hud.version_line()
+    );
     Screen::Credits.open(&mut h.ui);
     h.pass(Event::Idle, 0);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());

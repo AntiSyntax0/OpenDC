@@ -276,7 +276,13 @@ impl Hud {
             }
             let rect = Rect::new(x, area.y, width, BUTTON);
             let number = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0) as u32;
-            if pass.button(WidgetId("business.tab", number), rect, &label, shown == tab, "") {
+            if pass.button(
+                WidgetId("business.tab", number),
+                rect,
+                &label,
+                shown == tab,
+                "",
+            ) {
                 self.business.show(tab);
             }
             x += width + 2;

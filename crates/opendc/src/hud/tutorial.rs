@@ -301,7 +301,11 @@ impl Hud {
                 fill(&self.strings, "ui.tutorial.status_start", &[&tutorial])
             } else {
                 let values = [&number, &count, &name, &tutorial];
-                fill(&self.strings, "ui.tutorial.status", &values.map(String::as_str))
+                fill(
+                    &self.strings,
+                    "ui.tutorial.status",
+                    &values.map(String::as_str),
+                )
             }
         })
     }

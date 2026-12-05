@@ -139,7 +139,10 @@ mod tests {
             ("glossary.ups.title", "UPS"),
             ("glossary.ups.body", "Batteries."),
             ("glossary.hot-spare.title", "Hot spare"),
-            ("tip", "A [[ups]], [[ups|UPS units]], a [[hot-spare]] and [[no-such-term]] or [[nope|words]]."),
+            (
+                "tip",
+                "A [[ups]], [[ups|UPS units]], a [[hot-spare]] and [[no-such-term]] or [[nope|words]].",
+            ),
             ("broken", "Left [[open"),
         ]);
         let tip = strings.get("tip");

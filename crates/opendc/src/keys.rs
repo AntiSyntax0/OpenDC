@@ -22,8 +22,11 @@ impl Mods {
     pub const SHIFT: Self = Self(2);
     pub const ALT: Self = Self(4);
     /// In the order they are written.
-    const NAMES: [(Self, &'static str); 3] =
-        [(Self::CTRL, "Ctrl"), (Self::SHIFT, "Shift"), (Self::ALT, "Alt")];
+    const NAMES: [(Self, &'static str); 3] = [
+        (Self::CTRL, "Ctrl"),
+        (Self::SHIFT, "Shift"),
+        (Self::ALT, "Alt"),
+    ];
 
     pub fn new(ctrl: bool, shift: bool, alt: bool) -> Self {
         Self(u8::from(ctrl) | (u8::from(shift) << 1) | (u8::from(alt) << 2))
@@ -181,8 +184,8 @@ key_names! {
 /// Whether a key may be bound. Ctrl and 0 is kept for setting the interface
 /// size back.
 pub fn bindable(binding: Binding) -> bool {
-    let reserved = binding.mods.has(Mods::CTRL)
-        && matches!(binding.code, KeyCode::Digit0 | KeyCode::Numpad0);
+    let reserved =
+        binding.mods.has(Mods::CTRL) && matches!(binding.code, KeyCode::Digit0 | KeyCode::Numpad0);
     NAMED.iter().any(|(c, _)| *c == binding.code) && !reserved
 }
 
@@ -197,7 +200,11 @@ pub fn label(binding: Binding) -> String {
 
 /// A binding as written in the settings file, such as "Ctrl+KeyZ".
 fn binding_id(binding: Binding) -> Option<String> {
-    Some(format!("{}{}", binding.mods.prefix(), key_id(binding.code)?))
+    Some(format!(
+        "{}{}",
+        binding.mods.prefix(),
+        key_id(binding.code)?
+    ))
 }
 
 /// Reads a binding from the settings file. Plain key names, from before keys
@@ -286,8 +293,11 @@ impl Keys {
     /// alone, a key that has no action of its own does what it does without
     /// Shift; with Ctrl or Alt it never does.
     pub fn action_for_press(&self, code: KeyCode, mods: Mods) -> Option<KeyAction> {
-        self.action_for(Binding::new(code, mods))
-            .or_else(|| (mods == Mods::SHIFT).then(|| self.action_for(code)).flatten())
+        self.action_for(Binding::new(code, mods)).or_else(|| {
+            (mods == Mods::SHIFT)
+                .then(|| self.action_for(code))
+                .flatten()
+        })
     }
 
     /// Gives a key to one of an action's slots. A key another action has is
@@ -479,7 +489,10 @@ mod tests {
         assert_eq!(keys.get(KeyAction::Build), both);
         // The same key moved to the other slot of the same action.
         keys.bind(KeyAction::Build, 0, KeyCode::F11).unwrap();
-        assert_eq!(keys.get(KeyAction::Build), [Some(KeyCode::F11.into()), None]);
+        assert_eq!(
+            keys.get(KeyAction::Build),
+            [Some(KeyCode::F11.into()), None]
+        );
         let shift = keys.bind(KeyAction::Build, 0, KeyCode::ShiftLeft);
         assert_eq!(shift, Err(Refused::Unbindable));
     }
@@ -573,11 +586,18 @@ mod tests {
         assert_eq!(label(all), "Ctrl+Shift+Alt+G");
         let refused = keys.bind(KeyAction::Inventory, 0, ctrl_g);
         assert_eq!(refused, Err(Refused::Taken(KeyAction::Build)));
-        let refused = keys.bind(KeyAction::Inventory, 0, Binding::new(KeyCode::KeyZ, Mods::CTRL));
+        let refused = keys.bind(
+            KeyAction::Inventory,
+            0,
+            Binding::new(KeyCode::KeyZ, Mods::CTRL),
+        );
         assert_eq!(refused, Err(Refused::Taken(KeyAction::Undo)));
         // Ctrl and 0 always sets the interface size back.
         let reserved = Binding::new(KeyCode::Digit0, Mods::CTRL);
-        assert_eq!(keys.bind(KeyAction::Build, 0, reserved), Err(Refused::Unbindable));
+        assert_eq!(
+            keys.bind(KeyAction::Build, 0, reserved),
+            Err(Refused::Unbindable)
+        );
         assert_eq!(Keys::read(&keys.write()), keys);
         assert!(keys.write()["build"].to_string().contains("Ctrl+KeyG"));
     }

@@ -384,7 +384,10 @@ impl Pass<'_> {
         let mut open: Option<(String, i32)> = None;
         let mut close = |open: &mut Option<(String, i32)>, x: i32| {
             if let Some((id, from)) = open.take() {
-                links.push((id, Rect::new(from, y, (x - 1 - from).max(1), Font::HEIGHT + 1)));
+                links.push((
+                    id,
+                    Rect::new(from, y, (x - 1 - from).max(1), Font::HEIGHT + 1),
+                ));
             }
         };
         for piece in crate::skin::pieces(text) {

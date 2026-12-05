@@ -247,7 +247,10 @@ fn links_take_no_room_of_their_own_and_wrap_whole() {
     assert_eq!(crate::plain(&text), "a bb bb c");
     // Broken over two lines, the link goes on in the second.
     let lines = font.wrap(&text, 4 * 6);
-    assert_eq!(lines.iter().map(|l| crate::plain(l)).collect::<Vec<_>>(), ["a bb", "bb c"]);
+    assert_eq!(
+        lines.iter().map(|l| crate::plain(l)).collect::<Vec<_>>(),
+        ["a bb", "bb c"]
+    );
     for line in &lines {
         let opens = crate::pieces(line)
             .iter()
@@ -267,7 +270,13 @@ fn a_link_is_clicked_by_its_words() {
     let run = |h: &mut Harness, event| {
         h.run(event, 0, |pass| {
             pass.window(A, "title", theme::TITLE_BLUE);
-            pass.linked_text(WidgetId("t", 0), rect.x + 10, rect.y + 30, &text, theme::TEXT)
+            pass.linked_text(
+                WidgetId("t", 0),
+                rect.x + 10,
+                rect.y + 30,
+                &text,
+                theme::TEXT,
+            )
         })
     };
     // "see " is four letters of six pixels.

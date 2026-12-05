@@ -8,8 +8,8 @@ mod bulk;
 mod business;
 mod column;
 mod company;
-mod credits;
 pub mod cooling;
+mod credits;
 mod customize;
 mod drives;
 mod finder;
@@ -921,13 +921,25 @@ impl Hud {
                     "ui.tool.planning",
                     (Action::TogglePlanning, info.planning.is_some()),
                 ),
-                (icons.utilities, "ui.tool.utilities", open(Screen::Utilities)),
+                (
+                    icons.utilities,
+                    "ui.tool.utilities",
+                    open(Screen::Utilities),
+                ),
                 (icons.power, "ui.tool.power", open(Screen::Power)),
                 (icons.cooling, "ui.tool.cooling", open(Screen::Cooling)),
                 (icons.servers, "ui.tool.servers", open(Screen::Servers)),
                 (icons.racks, "ui.tool.racks", open(Screen::Rack)),
-                (icons.blueprints, "ui.tool.blueprints", open(Screen::Blueprints)),
-                (icons.inventory, "ui.tool.inventory", open(Screen::Inventory)),
+                (
+                    icons.blueprints,
+                    "ui.tool.blueprints",
+                    open(Screen::Blueprints),
+                ),
+                (
+                    icons.inventory,
+                    "ui.tool.inventory",
+                    open(Screen::Inventory),
+                ),
             ],
             // Running the company.
             &[
