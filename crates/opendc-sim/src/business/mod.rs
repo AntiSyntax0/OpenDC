@@ -10,6 +10,7 @@ mod colo;
 mod contracts;
 mod drives;
 mod earnings;
+mod firewalls;
 mod hardware;
 mod hours;
 mod loans;
@@ -57,6 +58,7 @@ pub use drives::{
     Replacement,
 };
 pub use earnings::Earnings;
+pub use firewalls::{FirewallTrouble, NO_FIREWALL_UPSET, UNPROTECTED_UPSET};
 use hours::Hours;
 pub use hours::{HOURS_SHOWN, HourSummary};
 pub use loans::{BankLoan, DEFAULT_DAYS, LOCK_DAYS, open_offers};
@@ -70,7 +72,10 @@ pub use plans::{
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
 pub use research::{Lab, MOST_SERVER_PERCENT, POINTS_A_DAY, SERVER_PERCENT, Standing};
 pub use rivals::{Departed, MOST_DISCOUNT, RivalNow, WIN_BACK_DAYS};
-pub use security::{ABUSE_DAYS, Attack, FILTER_FEE_CENTS_A_DAY, HOLE_DAYS, Reach};
+pub use security::{
+    ABUSE_DAYS, Attack, FILTER_FEE_CENTS_A_DAY, HOLE_DAYS, INTRUSION_MINUTES, Reach,
+    SERVER_PATCH_MINUTES,
+};
 pub use staff::{
     COURSE_DAYS, Candidate, Course, Employee, MAX_STAFF, POOL_LARGE, POOL_SMALL, Shift, xp_for_next,
 };
@@ -269,6 +274,13 @@ pub enum Event {
     Quit,
     /// Someone reached a new level. The client's name is their number.
     Learned,
+    /// A hole was found in a server's operating system. The plan's name is
+    /// the system's.
+    HoleFoundServers,
+    /// Someone tried to break into a server or switch and was kept out, or
+    /// got in. The plan's name is the equipment's.
+    IntrusionBlocked,
+    Intrusion,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -649,6 +661,7 @@ impl Business {
         let minute = (ground.now % u64::from(TICKS_PER_DAY)) as u32;
         if minute.is_multiple_of(SAMPLE_MINUTES) {
             self.sync_tenants(ground.plant);
+            self.sync_services(ground.registry, ground.plant);
             let power = ground.plant.power_flow(ground.registry, ground.campus);
             let network = ground.plant.network(ground.registry, ground.campus, &power);
             self.note_leaks(ground.plant, &network.leaks);

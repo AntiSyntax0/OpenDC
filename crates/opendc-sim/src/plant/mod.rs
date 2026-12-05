@@ -23,6 +23,7 @@ mod refit;
 mod relocate;
 mod route;
 mod routers;
+mod rules;
 mod run;
 mod security;
 mod sell;
@@ -89,6 +90,7 @@ pub use refit::{CARD_SWAP_MINUTES, Refit};
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
 pub use run::{ROTATE_DAYS, RunMode, may_stand_by};
+pub use rules::{MOST_RULES, NetService, Rule, first_fit, on_guard};
 pub use security::{Hole, LEAST_PREFIX, MOST_PREFIX, Subnet};
 pub use sell::{Look, RESALE_PERCENT, SCRAP_PERCENT, SaleItem};
 pub(crate) use specs::nodes_of;
@@ -350,6 +352,13 @@ pub struct Gear {
     /// The holes in its software that have been closed in it.
     #[serde(default)]
     pub patched: std::collections::BTreeSet<u32>,
+    /// A router's or firewall's own rule list. None follows the automatic one.
+    #[serde(default)]
+    pub rules: Option<Vec<Rule>>,
+    /// A machine's address given by hand, at the expert level. Without one it
+    /// takes one from its VLAN's pool.
+    #[serde(default)]
+    pub static_address: Option<u32>,
 }
 
 /// One end of a cable.
@@ -548,6 +557,14 @@ pub struct Plant {
     /// The address block of each VLAN that has one.
     #[serde(default)]
     pub(crate) ranges: BTreeMap<u16, Subnet>,
+    /// What each machine of a client is reached for, as the business last
+    /// said.
+    #[serde(default)]
+    pub(crate) services: BTreeMap<u32, NetService>,
+    /// At the expert level, the part of a VLAN's block that is handed out by
+    /// itself: the first and last address.
+    #[serde(default)]
+    pub(crate) pools: BTreeMap<u16, (u32, u32)>,
 }
 
 /// How much room something takes: whole units, and the number of small things.
@@ -651,6 +668,8 @@ impl Plant {
             vlans: BTreeMap::new(),
             tenants: BTreeMap::new(),
             ranges: BTreeMap::new(),
+            services: BTreeMap::new(),
+            pools: BTreeMap::new(),
             numbered: 0,
             to_cable: BTreeSet::new(),
             fuel: Fuel::default(),
@@ -907,6 +926,8 @@ impl Plant {
                 patched: Default::default(),
                 net_os: None,
                 restart: 0,
+                rules: None,
+                static_address: None,
             },
         );
     }
@@ -1131,6 +1152,8 @@ impl Plant {
                         takeover: 0,
                         port_vlan: BTreeMap::new(),
                         patched: Default::default(),
+                        rules: None,
+                        static_address: None,
                     },
                 );
             }

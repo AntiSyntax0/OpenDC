@@ -2,6 +2,8 @@
 # slowness matter to them. `leads_milli` is how many shoppers come each month, in
 # thousandths, for a company of middling name. Each shopper wants one of the
 # sizes at least. These numbers are placeholders until the balance pass.
+# `firewall_percent` is how many in a hundred require their traffic to pass a
+# firewall made for it.
 
 [[segment]]
 id = "hobbyists"
@@ -525,6 +527,7 @@ sizes = [
 id = "enterprise"
 tours = true
 name = "Enterprise teams"
+firewall_percent = 40
 description = "Large budgets, long terms and no patience for outages."
 price_percent = 50
 uptime_percent = 250
@@ -621,6 +624,7 @@ sizes = [
 id = "it_firms"
 tours = true
 name = "IT service firms"
+firewall_percent = 20
 description = "Firms that run gear for others and rent space by the part rack."
 price_percent = 100
 uptime_percent = 170
@@ -674,6 +678,7 @@ sizes = [
 id = "anchor_tenants"
 tours = true
 name = "Anchor tenants"
+firewall_percent = 30
 description = "Companies that take whole racks, or a cage of their own, and stay for years."
 price_percent = 60
 uptime_percent = 260
@@ -755,6 +760,7 @@ sizes = [{ hdd_gb = 500, port_mbps = 100 }]
 [[segment]]
 id = "shops"
 name = "Online shops"
+firewall_percent = 15
 description = "A slow page or an hour offline costs them sales, and they know the sum."
 price_percent = 90
 uptime_percent = 190
@@ -768,7 +774,7 @@ disk_percent = 45
 peak_hour = 20
 term_weights = [30, 20, 50]
 min_reputation = 1000
-addons = [{ addon = "base:addon/replication", percent = 20 }, { addon = "base:addon/backups", percent = 70 }, { addon = "base:addon/ddos", percent = 35 }, { addon = "base:addon/priority", percent = 15 }]
+addons = [{ addon = "base:addon/replication", percent = 20 }, { addon = "base:addon/backups", percent = 70 }, { addon = "base:addon/ddos", percent = 35 }, { addon = "base:addon/priority", percent = 15 }, { addon = "base:addon/managed_firewall", percent = 10 }]
 names = ["Thistle and Twine", "Copper Kettle Supply", "The Sock Drawer", "Marlowe Cycles", "Pepper Lane", "Bright Fern Plants", "Anvil Tools Direct", "Paper Harbor", "Mothball Vintage", "Good Crumb Bakery", "Tall Ship Coffee", "Wren and Willow", "Spoke and Chain", "Juniper Candles", "Brass Button", "Little Acre Seeds"]
 
 [[segment.wants]]
@@ -827,6 +833,7 @@ sizes = [{ cores = 4, memory_gb = 16, hdd_gb = 8000, port_mbps = 1000, traffic_g
 [[segment]]
 id = "practices"
 name = "Clinics and practices"
+firewall_percent = 60
 description = "Records they are bound to keep safe, on systems someone supports."
 price_percent = 70
 uptime_percent = 200
@@ -841,7 +848,7 @@ peak_hour = 10
 term_weights = [10, 20, 70]
 supported_os = true
 min_reputation = 1000
-addons = [{ addon = "base:addon/replication", percent = 30 }, { addon = "base:addon/backups", percent = 95 }, { addon = "base:addon/managed", percent = 35 }, { addon = "base:addon/snapshots", percent = 30 }]
+addons = [{ addon = "base:addon/replication", percent = 30 }, { addon = "base:addon/backups", percent = 95 }, { addon = "base:addon/managed", percent = 35 }, { addon = "base:addon/snapshots", percent = 30 }, { addon = "base:addon/managed_firewall", percent = 25 }]
 names = ["Larkfield Surgery", "Mill Road Dental", "Harbour Physio", "Oakwell Opticians", "Stonebridge Accountants", "Linden Veterinary", "Cresswell and Daughters", "Fairway Audiology", "Northside Chiropractic", "Beech Court Law", "Willowmere Care", "Quayside Pharmacy", "Ashgrove Pediatrics", "Copperfield Tax"]
 
 [[segment.wants]]

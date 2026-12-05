@@ -74,3 +74,12 @@ market_cents = 1200
 cost_cents = 150
 due_percent = 50
 penalty_percent = 200
+
+[[addon]]
+id = "managed_firewall"
+name = "Managed firewall"
+description = "You keep a firewall in front of the client and look after its rules. It takes 200 Mb/s of filtering on a firewall made for it, between the router and their machines. Without that much to spare it does not protect them, and they notice."
+products = ["dedicated", "vps", "service", "colo"]
+market_cents = 1800
+cost_cents = 200
+firewall_mbps = 200

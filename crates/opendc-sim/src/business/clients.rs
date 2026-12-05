@@ -922,6 +922,9 @@ impl Business {
         terms.needs_management = self
             .client(number)
             .is_some_and(|c| c.terms.needs_management);
+        terms.needs_firewall = self
+            .client(number)
+            .is_some_and(|c| c.terms.needs_firewall);
         let Some(client) = self.clients.get_mut(&number) else {
             return;
         };

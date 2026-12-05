@@ -1,7 +1,7 @@
 //! Finding everything that wants attention.
 
 use opendc_data::defs::UnitRole;
-use opendc_sim::business::{ClientState, DEBT_DAYS, DriveAlert};
+use opendc_sim::business::{ClientState, DEBT_DAYS, DriveAlert, FirewallTrouble};
 use opendc_sim::plant::{
     DeviceState, End, HeatStage, Kind, LONG_PERCENT, Plant, PowerFlow, Task, UnitState,
 };
@@ -339,11 +339,39 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
             strings.with("ui.security.problem_attack", &bandwidth(attack.mbps.into())),
         );
     }
+    let technician = game.level_of(opendc_sim::Skill::Network) == Complexity::Technician;
     for (id, _) in plant.gear() {
-        let open = plant.open_holes(id, business.holes());
-        if !open.is_empty() && game.level_of(opendc_sim::Skill::Network) != Complexity::Technician {
+        let open = business.open_holes(plant, id);
+        if !open.is_empty() && !technician {
             list.gear(Level::Warning, id, say("ui.security.problem_hole"));
         }
+        // A router or firewall in use whose own rules let everything in.
+        if !technician
+            && network.online.contains_key(&id)
+            && plant.has_rules(registry, id)
+            && !opendc_sim::plant::on_guard(&plant.rules_of(id))
+        {
+            list.gear(Level::Warning, id, say("ui.rules.problem_open"));
+        }
+    }
+    // Firewalls that clients require, or pay for, and do not get.
+    for (client, trouble) in business.firewall_troubles(registry, plant, &network) {
+        let Some(c) = business.client(client) else {
+            continue;
+        };
+        let text = match trouble {
+            FirewallTrouble::Missing => strings.with("ui.security.problem_no_firewall", &c.name),
+            FirewallTrouble::NoDevice => strings.with("ui.security.problem_managed_none", &c.name),
+            FirewallTrouble::Short { device, asked } => {
+                let has = plant.filter_mbps(registry, device);
+                fill(
+                    strings,
+                    "ui.security.problem_managed_short",
+                    &[&c.name, &bandwidth(asked), &bandwidth(has)],
+                )
+            }
+        };
+        list.company(Level::Warning, Goto::Business(Tab::Clients), text);
     }
     for (client, _) in business.abuse() {
         let _ = client;

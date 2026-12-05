@@ -5,6 +5,8 @@
 # packets a second. `routing` makes a device a router. `spanning_tree` is `none`,
 # `classic` or `rapid`; without it, rapid. With `pairing`, two of a model can
 # work as a pair. A router's `lines` is how many internet lines it takes.
+# Routers and firewalls hold a rule list. A model with sprites named
+# `unit_front_net_<id>_<N>u_l` and `_r` is drawn with its own front.
 
 [[switch]]
 id = "gig_24"

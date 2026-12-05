@@ -89,6 +89,12 @@ pub enum Fault {
     TakingOver,
     /// A router that is neither the one in use nor paired with it.
     NotPaired,
+    /// A rule of a router or firewall on the way stops its service.
+    RuleDenied,
+    /// The pool of addresses of its VLAN is used up.
+    PoolFull,
+    /// The address it was given by hand is taken, or not in its block.
+    BadAddress,
 }
 
 /// What is wrong and where: at the equipment asked about, or at a switch on its
@@ -171,13 +177,18 @@ impl Plant {
         power: &PowerFlow,
         gear: u32,
     ) -> Offline {
-        if self.vlans_matter() {
+        if self.vlans_matter() || !self.services.is_empty() {
             let network = self.network(registry, campus, power);
             let fault = network.vlan_faults.get(&gear).map(|f| match f {
                 super::VlanFault::Wrong { .. } => Fault::WrongVlan,
                 super::VlanFault::Blocked { .. } => Fault::VlanBlocked,
                 super::VlanFault::NoAddress { .. } => Fault::NoAddress,
                 super::VlanFault::Conflict { .. } => Fault::AddressClash,
+                super::VlanFault::Denied { .. } => Fault::RuleDenied,
+                super::VlanFault::PoolFull { .. } => Fault::PoolFull,
+                super::VlanFault::SameAddress { .. } | super::VlanFault::OutsideBlock { .. } => {
+                    Fault::BadAddress
+                }
             });
             if let Some(fault) = fault {
                 return Offline { fault, at: gear };
@@ -415,6 +426,7 @@ impl Plant {
             }
         }
         self.apply_vlans(registry, &mut network);
+        self.apply_rules(registry, &mut network);
         network.managed = self.reached_controllers(registry, campus, power, &network);
         network
     }

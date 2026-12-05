@@ -3,6 +3,7 @@
 # client or a terabyte of raw disk. `licence_min` is the fewest units billed for
 # a server. Some clients only buy from pools whose system is `supported`.
 # `software_raid` lists the RAID levels the system can build without a card.
+# `weakness_percent` is how often holes are found in it, in percent of usual.
 
 [[os]]
 id = "bare_handover"
@@ -18,6 +19,7 @@ id = "larkspur"
 name = "Larkspur Linux"
 description = "A free community server system with solid software RAID. Nobody to call when it breaks."
 role = "bare_metal"
+weakness_percent = 80
 install_minutes = 25
 memory_gb = 1
 software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
@@ -27,6 +29,7 @@ id = "pane_server"
 name = "Pane Server"
 description = "A commercial server system licensed by the core, with a vendor behind it. Many companies will rent nothing else."
 role = "bare_metal"
+weakness_percent = 130
 fee_cents = 200
 licence = "core"
 licence_min = 8
@@ -106,6 +109,7 @@ id = "frontdesk"
 name = "Frontdesk Panel"
 description = "A control panel licensed by the account. Clients know their way around it and help themselves."
 role = "web"
+weakness_percent = 150
 fee_cents = 120
 licence = "client"
 supported = true
@@ -119,6 +123,7 @@ id = "stockade"
 name = "Stockade Panel"
 description = "A free control panel for game servers, kept up by enthusiasts. Expect questions."
 role = "game"
+weakness_percent = 90
 ticket_percent = 130
 install_minutes = 40
 memory_gb = 2
@@ -142,6 +147,7 @@ id = "letterbox"
 name = "Letterbox"
 description = "A free mail server stack. Powerful and fussy."
 role = "mail"
+weakness_percent = 140
 ticket_percent = 130
 install_minutes = 40
 memory_gb = 2
@@ -188,6 +194,7 @@ id = "rookery"
 name = "Rookery DB"
 description = "A free database stack. You are the database administrator."
 role = "database"
+weakness_percent = 120
 ticket_percent = 130
 install_minutes = 40
 memory_gb = 3
@@ -198,6 +205,7 @@ id = "ledgerline"
 name = "Ledgerline Database"
 description = "A commercial database licensed by the core. Clients who care ask for it by name."
 role = "database"
+weakness_percent = 70
 fee_cents = 300
 licence = "core"
 supported = true

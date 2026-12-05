@@ -227,6 +227,146 @@ pub const UNITS: [Unit; 10] = [
     Unit::PatchRear,
 ];
 
+/// The front of a router or firewall model: its maker's colors and its
+/// ports, one row of pixels a rack unit, the lowest first. Each row is read
+/// across the face, stretched to its width: `e` ear, `b` body, `a` the
+/// maker's accent, `c` copper ports, `s` SFP+ cages, `y` SFP28, `q` QSFP,
+/// `g` a green light, `w` a white label and `r` red.
+pub struct NetFront {
+    pub model: &'static str,
+    pub body: u32,
+    pub ear: u32,
+    pub accent: u32,
+    pub rows: &'static [&'static str],
+}
+
+impl NetFront {
+    pub fn height(&self) -> i32 {
+        self.rows.len() as i32
+    }
+
+    fn color(&self, column: usize, row: i32, width: usize) -> Rgba {
+        let pattern = self.rows[row as usize].as_bytes();
+        let at = (column * pattern.len() / width.max(1)).min(pattern.len() - 1);
+        rgb(match pattern[at] {
+            b'e' => self.ear,
+            b'a' => self.accent,
+            b'c' => 0x101418,
+            b's' => 0x3c4450,
+            b'y' => 0x6c6038,
+            b'q' => 0x262a34,
+            b'g' => 0x50d050,
+            b'w' => 0xd8dce0,
+            b'r' => 0xe04040,
+            _ => self.body,
+        })
+    }
+}
+
+/// Each router and firewall of the base game: Wren in copper and orange,
+/// Tern in teal and blue, Aurelian in charcoal and gold. Firewalls are red.
+pub const NET_FRONTS: [NetFront; 12] = [
+    NetFront {
+        model: "wren_r4",
+        body: 0xb86c2c,
+        ear: 0x5c3418,
+        accent: 0xf0a040,
+        rows: &["ebgacbcbcbcbasbsbe"],
+    },
+    NetFront {
+        model: "wren_r4_used",
+        body: 0x8c6a50,
+        ear: 0x4c3c30,
+        accent: 0xa08060,
+        rows: &["ebbacbcbcbbbasbbbe"],
+    },
+    NetFront {
+        model: "tern_e4g",
+        body: 0x2c6c8c,
+        ear: 0x1c3c4c,
+        accent: 0x78c8f0,
+        rows: &["egwacccccccccasbse"],
+    },
+    NetFront {
+        model: "tern_e8",
+        body: 0x2c6c8c,
+        ear: 0x1c3c4c,
+        accent: 0x78c8f0,
+        rows: &["egacccbsssssssssae"],
+    },
+    NetFront {
+        model: "wren_r10",
+        body: 0xb86c2c,
+        ear: 0x5c3418,
+        accent: 0xf0a040,
+        rows: &["egabsbsbsbsbaayyae"],
+    },
+    NetFront {
+        model: "aurelian_e2x",
+        body: 0x34343c,
+        ear: 0x1c1c22,
+        accent: 0xd0a030,
+        rows: &["egaayyaasssssssswe"],
+    },
+    NetFront {
+        model: "aurelian_e4c",
+        body: 0x34343c,
+        ear: 0x1c1c22,
+        accent: 0xd0a030,
+        rows: &["egayyyyyyyyaqqqqae"],
+    },
+    NetFront {
+        model: "tern_c16",
+        body: 0x1c3c6c,
+        ear: 0x10203c,
+        accent: 0x78c8f0,
+        rows: &["egsssssssssssssyye"],
+    },
+    NetFront {
+        model: "aurelian_c8q",
+        body: 0x34343c,
+        ear: 0x1c1c22,
+        accent: 0x8858c8,
+        rows: &["egyyyyyyyyabqqqqbe", "eawaaaaaaaaaaaaage"],
+    },
+    NetFront {
+        model: "tern_fw1",
+        body: 0xa83434,
+        ear: 0x1c3c4c,
+        accent: 0x78c8f0,
+        rows: &["egrwbccccccccbsbse"],
+    },
+    NetFront {
+        model: "wren_fw10",
+        body: 0xb84024,
+        ear: 0x5c3418,
+        accent: 0xf0a040,
+        rows: &["egrwabssssssssbbae"],
+    },
+    NetFront {
+        model: "aurelian_fw100",
+        body: 0x242428,
+        ear: 0x141418,
+        accent: 0xd0a030,
+        rows: &["egyyyyyyyyabqqqqbe", "erraarrrrrrrrrrwge"],
+    },
+];
+
+/// The front of a router or firewall model.
+pub fn net_front(front: &NetFront, side: Side) -> Drawing {
+    let columns = rack::face(side);
+    let width = rack::inner_width(side);
+    let light = if side == Side::Left { 100 } else { 82 };
+    let mut canvas = Canvas::new();
+    for column in 0..width {
+        for row in 0..front.height() {
+            let (x, y) = rack::unit_pixel(&columns, column, row);
+            canvas.put(x, y, shade(front.color(column, row, width), light));
+        }
+    }
+    canvas.finish()
+}
+
 /// Equipment in the lowest rack unit; the game raises it as needed.
 pub fn unit(kind: Unit, height: i32, side: Side) -> Drawing {
     let columns = rack::face(side);

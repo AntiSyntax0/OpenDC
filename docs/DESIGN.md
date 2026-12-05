@@ -2770,3 +2770,88 @@ asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
   "machine translated" in the picker.
 - **Shipping:** each finished stage is pushed as a test build with Claude's own
   player message.
+
+### Security leftovers as built (Claude's choices)
+
+- **Rule lists:** every router and firewall (any device with `filter_gbps`)
+  holds an ordered list of up to 32 rules, each allowing or denying one VLAN
+  or any, and one service or any. Services are web, mail, game, SSH and
+  database, taken from what a client's machine runs: a pool's system role
+  (web and cloud are web, mail, game, database), and SSH for whole servers,
+  virtual servers, storage and colocation. The first rule that fits counts;
+  **traffic that no rule fits is allowed** (my choice, so that a list nobody
+  set up never cuts anyone off).
+- **What a rule does:** a deny that fits a client's machine on any router or
+  firewall on its way cuts that machine off; the Why? window names the device
+  and the rule, and the machine shows as stopped by a firewall rule. A list
+  whose first rule for everything (any VLAN, any service) denies is **on its
+  guard**: only a working device on its guard shields what is behind it from
+  holes being used, break-ins and abuse. A list without such a rule lets them
+  through, and Problems says so for each router or firewall in use.
+- **Automatic list:** a device whose list was never changed follows one made
+  from what clients buy: an allow for each VLAN and service in use (each
+  service from any VLAN if there would be more than 31), then deny everything.
+  Technician always has it and cannot change it. At Engineer and Expert any
+  change makes the list the player's own, and "Use Automatic List" goes back.
+  So old saves, and players who never open the window, keep the protection
+  routers gave before (my choice; the alternative, new devices starting with
+  an empty list, would have broken older games).
+- **Window:** Firewall Rules (also from the palette and from a router's or
+  firewall's panel in the rack window) lists the rules; picking one offers
+  VLAN and service (each cycling through any and every choice), allow or deny,
+  move up and down, and remove; Add Rule puts an allow-web rule after the one
+  picked. One command, `SetRules`, sets the whole list.
+- **Blueprints and area copies do not carry rule lists**, as they carry no
+  port VLANs either: rules name the company's VLANs. A device placed from a
+  blueprint follows the automatic list, which fits wherever it lands.
+- **Managed firewall:** the add-on `managed_firewall` (18.00 a month, costs
+  you 2.00, offered on the Dedicated Starter and Pro templates, wished for by
+  clinics at 25% and online shops at 10%) takes `firewall_mbps` = 200 Mb/s of
+  filtering on the nearest working firewall (a device with filtering and no
+  routing) on the client's way. Clients are served in the order they came; a
+  firewall asked for more than it filters, or none at all, does not protect
+  them: a Problems entry, and 20 satisfaction a day. While it protects, attacks
+  on them are held like paid filtering (no daily fee) and their abuse is
+  blocked.
+- **Clients who require a firewall:** `firewall_percent` on a kind of client:
+  clinics 60, enterprise 40, anchor tenants 30, IT service firms 20, online
+  shops 15. Rolled on the security dice when they sign, kept in their terms
+  across plan changes; plans themselves never require it. Without a working
+  firewall on their way: a Problems entry and 30 satisfaction a day, so that
+  they leave as unhappy clients do. They still sign without one (the answer
+  said unmet means unhappy).
+- **DHCP and static addresses (Expert):** a VLAN with a block can be given a
+  DHCP pool (first and last address, inside the block). Machines without a
+  static address take the pool in the order they were bought; those beyond it
+  are off ("pool used up"). Without a pool, the whole block is handed out as
+  before. A static address must be a machine's address in some block; one that
+  another machine already has, one inside the pool, or one outside its VLAN's
+  block cuts that machine off, with the reason in Why?. The rack window gives
+  a machine the first free address outside the pool, and the VLAN panel steps
+  the pool down to half and a quarter of the block. Engineer keeps one block per
+  VLAN, handed out automatically; Technician sees none of it.
+- **Holes in server systems:** a separate roll (1% a day) finds a hole in a
+  system a pool's servers run, weighted by the system's new
+  `weakness_percent` (100 if left out; set for seven systems). Same news and
+  seven days. Patching a server restarts it for 15 minutes; at Technician it
+  happens out of sight on the day. At the deadline each unpatched, unshielded
+  server is broken into: reputation as for switches, and 30 minutes down.
+- **Break-ins on servers and switches:** each day a chance of 0.2% plus 0.1%
+  for each twenty points of reputation, up to 1.5%, that someone tries an
+  online server or switch. Shielded by a guarded router or firewall: a news
+  item that it was kept out. Otherwise 3 points of reputation and 30 minutes
+  down while it is cleaned up.
+- **Dice:** all new rolls use `security::dice` with new purposes (10 to 13,
+  and the client's number for who requires a firewall), so the holes, attacks
+  and abuse of older games come as they did.
+- **Pictures:** each base router and firewall has its own front, drawn by
+  `tools/spritegen` in its maker's colors (Wren copper and orange, Tern teal
+  and blue, Aurelian charcoal with gold or purple, firewalls red) with its own
+  port layout; the two 2U models are drawn two units tall. A mod's model gets
+  its own front by sprite name, and falls back to the shared switch front.
+- **Saves:** only new fields with defaults (`Gear::rules`,
+  `Gear::static_address`, `Plant::services`, `Plant::pools`,
+  `PlanTerms::needs_firewall`), new `Event`, `Command` and `CommandError`
+  variants at the ends. The layout number is left for the integrator.
+- **Not tried:** how it feels to play, on real hardware. Balance of the new
+  chances and upsets is a first guess.

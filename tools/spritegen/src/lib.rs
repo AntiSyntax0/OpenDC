@@ -158,6 +158,18 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
             }
         }
     }
+    for front in &equipment::NET_FRONTS {
+        for (side, side_name) in [(Side::Left, "l"), (Side::Right, "r")] {
+            list.push((
+                format!(
+                    "unit_front_net_{}_{}u_{side_name}",
+                    front.model,
+                    front.height()
+                ),
+                equipment::net_front(front, side),
+            ));
+        }
+    }
     for (role, name) in plant::ROLES {
         for facing in 0..4 {
             list.push((format!("plant_{name}_{facing}"), plant::unit(role, facing)));

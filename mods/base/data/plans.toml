@@ -57,6 +57,7 @@ addons = [
     { addon = "base:addon/backups", price_cents = 600 },
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed_firewall", price_cents = 1800 },
 ]
 
 [[plan_template]]
@@ -72,6 +73,7 @@ addons = [
     { addon = "base:addon/backups", price_cents = 600 },
     { addon = "base:addon/extra_ip", price_cents = 500 },
     { addon = "base:addon/ddos", price_cents = 900 },
+    { addon = "base:addon/managed_firewall", price_cents = 1800 },
     { addon = "base:addon/managed", price_cents = 2500 },
 ]
 

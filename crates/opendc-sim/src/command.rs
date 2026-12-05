@@ -681,6 +681,24 @@ pub enum Command {
         module: String,
         action: ScriptAction,
     },
+    /// Gives a router or firewall its own rule list, or with none has it
+    /// follow the automatic one.
+    SetRules {
+        gear: u32,
+        rules: Option<Vec<crate::plant::Rule>>,
+    },
+    /// At the expert level, sets the part of a VLAN's block that is handed
+    /// out by itself: its first and last address. None hands out all of it.
+    SetDhcpPool {
+        vlan: u16,
+        pool: Option<(u32, u32)>,
+    },
+    /// At the expert level, gives a machine an address by hand, or with none
+    /// has it take one from its VLAN's pool.
+    SetStaticAddress {
+        gear: u32,
+        address: Option<u32>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -890,6 +908,13 @@ pub enum CommandError {
     SellFromPool,
     BadDriveLimit,
     NoAutoDrives,
+    /// Only routers and firewalls have rule lists.
+    NoRuleList,
+    TooManyRules,
+    /// The VLAN has no block of addresses.
+    NoRange,
+    /// The address is not one a machine can have there.
+    BadAddress,
 }
 
 impl CommandError {
@@ -1062,6 +1087,10 @@ impl CommandError {
             Self::SellFromPool => "error.sell_from_pool",
             Self::BadDriveLimit => "error.bad_drive_limit",
             Self::NoAutoDrives => "error.no_auto_drives",
+            Self::NoRuleList => "error.no_rule_list",
+            Self::TooManyRules => "error.too_many_rules",
+            Self::NoRange => "error.no_range",
+            Self::BadAddress => "error.bad_address",
             Self::UpkeepWaiting => "error.upkeep_waiting",
         }
     }
@@ -1724,6 +1753,9 @@ impl GameState {
             | Command::SetPortVlan { .. }
             | Command::SetTrunk { .. }
             | Command::SetVlanRange { .. }
+            | Command::SetRules { .. }
+            | Command::SetDhcpPool { .. }
+            | Command::SetStaticAddress { .. }
             | Command::UnpairDevice { .. }
             | Command::Recable { .. } => unreachable!("handled by the plant"),
             Command::CreatePool { .. }
@@ -2257,6 +2289,9 @@ impl GameState {
             | Command::SetPortVlan { .. }
             | Command::SetTrunk { .. }
             | Command::SetVlanRange { .. }
+            | Command::SetRules { .. }
+            | Command::SetDhcpPool { .. }
+            | Command::SetStaticAddress { .. }
             | Command::UnpairDevice { .. }
             | Command::Recable { .. } => self.plant.clone(),
             _ => return Ok(None),
@@ -2311,6 +2346,11 @@ impl GameState {
             }
             Command::SetTrunk { link, trunk } => plant.set_trunk(*link, trunk.clone())?,
             &Command::SetVlanRange { vlan, range } => plant.set_range(vlan, range)?,
+            Command::SetRules { gear, rules } => plant.set_rules(registry, *gear, rules.clone())?,
+            &Command::SetDhcpPool { vlan, pool } => plant.set_pool(vlan, pool)?,
+            &Command::SetStaticAddress { gear, address } => {
+                plant.set_static_address(gear, address)?;
+            }
             &Command::UnpairDevice { gear } => plant.unpair_device(gear)?,
             &Command::SetSpanningTree { gear, on } => {
                 plant.set_spanning_tree(registry, gear, on)?

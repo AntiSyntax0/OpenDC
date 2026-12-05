@@ -59,6 +59,26 @@ impl Business {
         }
     }
 
+    /// Tells the plant what each client's machine is reached for, so that
+    /// the rules of routers and firewalls can be weighed.
+    pub(crate) fn sync_services(&self, registry: &opendc_data::Registry, plant: &mut Plant) {
+        let mut services = BTreeMap::new();
+        for client in self.clients.values() {
+            if !matches!(client.state, ClientState::Setup | ClientState::Active) {
+                continue;
+            }
+            let service = crate::plant::NetService::of_role(self.role_for(registry, &client.terms));
+            let machines: Vec<u32> = match client.terms.product {
+                ProductKind::Colo => plant.client_gear(client.number).map(|(id, _)| id).collect(),
+                _ => client.host.into_iter().collect(),
+            };
+            for gear in machines {
+                services.entry(gear).or_insert(service);
+            }
+        }
+        plant.set_services(services);
+    }
+
     pub(crate) fn set_client_vlan(
         &mut self,
         plant: &mut Plant,
