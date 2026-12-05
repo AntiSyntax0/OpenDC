@@ -1,5 +1,7 @@
-//! The business window: the money, the pools of servers, the plans on sale,
-//! the clients and their support tickets.
+//! The business windows. Business has the money, the pools of servers, the
+//! plans on sale, the clients, their support tickets and contracts; Staff, Finance
+//! (the bank, ads and rivals) and Research are windows of their own, drawn from
+//! the same tabs.
 
 mod ads;
 mod bank;
@@ -73,11 +75,42 @@ impl Tab {
             Self::Ads => "ads",
         }
     }
+
+    /// The window the tab is in.
+    pub fn screen(self) -> Screen {
+        match self {
+            Self::Staff => Screen::Staff,
+            Self::Research => Screen::Research,
+            Self::Bank | Self::Ads | Self::Rivals => Screen::Finance,
+            _ => Screen::Business,
+        }
+    }
+}
+
+/// The tabs of each of the business windows, in order.
+fn tabs_of(screen: Screen) -> &'static [Tab] {
+    match screen {
+        Screen::Staff => &[Tab::Staff],
+        Screen::Research => &[Tab::Research],
+        Screen::Finance => &[Tab::Bank, Tab::Ads, Tab::Rivals],
+        _ => &[
+            Tab::Overview,
+            Tab::Pools,
+            Tab::Plans,
+            Tab::Clients,
+            Tab::Tickets,
+            Tab::Contracts,
+        ],
+    }
 }
 
 #[derive(Default)]
 pub struct BusinessState {
+    /// The tab of the Business window.
     pub tab: Tab,
+    /// The tab of the Finance window, if one was picked: it starts on the
+    /// bank.
+    pub finance: Option<Tab>,
     pools: pools::PoolsState,
     plans: plans::PlansState,
     staff: staff::StaffState,
@@ -89,6 +122,19 @@ pub struct BusinessState {
     client: Option<u32>,
     /// The client whose service is to be ended, once asked twice.
     ending: Option<u32>,
+}
+
+impl BusinessState {
+    /// Brings a tab forward in its window, which is the one to open.
+    pub fn show(&mut self, tab: Tab) -> Screen {
+        match tab.screen() {
+            Screen::Business => self.tab = tab,
+            Screen::Finance => self.finance = Some(tab),
+            _ => {}
+        }
+        self.ending = None;
+        tab.screen()
+    }
 }
 
 #[cfg(test)]
@@ -146,14 +192,54 @@ fn command_button(
 }
 
 impl Hud {
+    /// One of the business windows: Business, Staff, Finance or Research.
     pub(super) fn business_window(
         &mut self,
         pass: &mut Pass<'_>,
+        screen: Screen,
         world: &World<'_>,
         actions: &mut Vec<Action>,
     ) {
-        let title = self.strings.get("ui.window.business");
-        let area = pass.window(Screen::Business.id(), &title, theme::TITLE_BROWN);
+        let title = self.strings.get(&format!("ui.window.{}", screen.name()));
+        let area = pass.window(screen.id(), &title, theme::TITLE_BROWN);
+        let tabs = tabs_of(screen);
+        let shown = match screen {
+            Screen::Business => self.business.tab,
+            Screen::Finance => self.business.finance.unwrap_or(Tab::Bank),
+            _ => tabs[0],
+        };
+        // A window of one tab has no row of tabs.
+        let body = if tabs.len() > 1 {
+            self.business_tabs(pass, world, area, tabs, shown);
+            let top = area.y + BUTTON + 4;
+            Rect::new(area.x, top, area.w, area.bottom() - top)
+        } else {
+            area
+        };
+        match shown {
+            Tab::Overview => self.overview_tab(pass, world, body, actions),
+            Tab::Pools => self.pools_tab(pass, world, body, actions),
+            Tab::Plans => self.plans_tab(pass, world, body, actions),
+            Tab::Clients => self.clients_tab(pass, world, body, actions),
+            Tab::Contracts => self.contracts_tab(pass, world, body, actions),
+            Tab::Tickets => self.tickets_tab(pass, world, body, actions),
+            Tab::Staff => self.staff_tab(pass, world, body, actions),
+            Tab::Research => self.research_tab(pass, world, body, actions),
+            Tab::Rivals => self.rivals_tab(pass, world, body, actions),
+            Tab::Bank => self.bank_tab(pass, world, body, actions),
+            Tab::Ads => self.ads_tab(pass, world, body, actions),
+        }
+    }
+
+    /// The row of tabs at the top of a business window.
+    fn business_tabs(
+        &mut self,
+        pass: &mut Pass<'_>,
+        world: &World<'_>,
+        area: Rect,
+        tabs: &[Tab],
+        shown: Tab,
+    ) {
         let waiting = world
             .game
             .business()
@@ -175,8 +261,8 @@ impl Hud {
             .filter(|o| o.source != opendc_sim::business::Source::Board)
             .count();
         let mut x = area.x;
-        let width = area.w / Tab::ALL.len() as i32 - 2;
-        for (i, tab) in Tab::ALL.into_iter().enumerate() {
+        let width = area.w / tabs.len() as i32 - 2;
+        for &tab in tabs {
             let mut label = self.strings.get(&format!("ui.business.tab.{}", tab.name()));
             // What wants attention is counted on the tab.
             let count = match tab {
@@ -189,27 +275,17 @@ impl Hud {
                 label = format!("{label} ({count})");
             }
             let rect = Rect::new(x, area.y, width, BUTTON);
-            let on = self.business.tab == tab;
-            if pass.button(WidgetId("business.tab", i as u32), rect, &label, on, "") {
-                self.business.tab = tab;
-                self.business.ending = None;
+            let number = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0) as u32;
+            if pass.button(
+                WidgetId("business.tab", number),
+                rect,
+                &label,
+                shown == tab,
+                "",
+            ) {
+                self.business.show(tab);
             }
             x += width + 2;
-        }
-        let top = area.y + BUTTON + 4;
-        let body = Rect::new(area.x, top, area.w, area.bottom() - top);
-        match self.business.tab {
-            Tab::Overview => self.overview_tab(pass, world, body, actions),
-            Tab::Pools => self.pools_tab(pass, world, body, actions),
-            Tab::Plans => self.plans_tab(pass, world, body, actions),
-            Tab::Clients => self.clients_tab(pass, world, body, actions),
-            Tab::Contracts => self.contracts_tab(pass, world, body, actions),
-            Tab::Tickets => self.tickets_tab(pass, world, body, actions),
-            Tab::Staff => self.staff_tab(pass, world, body, actions),
-            Tab::Research => self.research_tab(pass, world, body, actions),
-            Tab::Rivals => self.rivals_tab(pass, world, body, actions),
-            Tab::Bank => self.bank_tab(pass, world, body, actions),
-            Tab::Ads => self.ads_tab(pass, world, body, actions),
         }
     }
 }

@@ -34,7 +34,7 @@ use crate::clock::{Clock, Speed};
 use crate::daylight;
 use crate::hud::Setup;
 use crate::hud::{self, Action, Hud, Info, Screen, World};
-use crate::keys::KeyAction;
+use crate::keys::{Binding, KeyAction, Mods};
 use crate::library::Library;
 use crate::locale;
 use crate::planmode::{self, Planner};
@@ -376,7 +376,7 @@ impl App {
         // Shelving and furniture only run one way or the other, so the turning
         // key swaps them: R, or Q and E when those turn racks.
         if matches!(self.tool, Some(Tool::Shelving(_))) {
-            let action = self.prefs.kept.keys.action_for(code);
+            let action = self.prefs.kept.keys.action_for_press(code, self.mods());
             let turns = match self.prefs.kept.turn_with {
                 TurnWith::QAndE => {
                     matches!(action, Some(KeyAction::RotateLeft | KeyAction::RotateRight))
@@ -398,7 +398,7 @@ impl App {
         }
         let clockwise = match (
             self.prefs.kept.turn_with,
-            self.prefs.kept.keys.action_for(code),
+            self.prefs.kept.keys.action_for_press(code, self.mods()),
         ) {
             (TurnWith::KeyR, Some(KeyAction::TurnRack)) => !self.modifiers.shift_key(),
             (TurnWith::QAndE, Some(KeyAction::RotateLeft)) => false,
@@ -675,6 +675,16 @@ impl App {
             }
         }
         opened
+    }
+
+    /// The modifier keys held, for keyboard actions. Cmd on a Mac counts as
+    /// Ctrl.
+    fn mods(&self) -> Mods {
+        Mods::new(
+            self.modifiers.control_key() || self.modifiers.super_key(),
+            self.modifiers.shift_key(),
+            self.modifiers.alt_key(),
+        )
     }
 
     /// Whether the key for picking several things is held: Ctrl, or Cmd on
@@ -1044,6 +1054,8 @@ impl App {
             }
             New => Screen::NewGame.open(&mut self.ui),
             Settings => Screen::Settings.open(&mut self.ui),
+            hud::MenuChoice::Mods => Screen::Mods.open(&mut self.ui),
+            Credits => Screen::Credits.open(&mut self.ui),
             ToMain => {
                 self.autosave_on_exit();
                 self.playing = false;
@@ -1644,8 +1656,8 @@ impl App {
             marks.extend(self.hud.cooling.room_marks(&self.registry, world.game));
         }
         marks.extend(self.hud.route_marks(&world, self.tool == Some(Tool::Via)));
-        let business = self.ui.is_open(Screen::Business.id());
-        marks.extend(self.hud.lobby_marks(&self.registry, world.game, business));
+        let finance = self.ui.is_open(Screen::Finance.id());
+        marks.extend(self.hud.lobby_marks(&self.registry, world.game, finance));
         if self.ui.is_open(Screen::Cabling.id()) {
             marks.extend(self.hud.pick_marks(&world));
         }
@@ -1716,8 +1728,11 @@ impl App {
         }
         if let PhysicalKey::Code(code) = event.physical_key {
             if event.state == ElementState::Pressed {
+                // Modifiers alone are waited past: they go with the next key.
+                let binding = Binding::new(code, self.mods());
                 if !event.repeat
-                    && let Some(keys) = self.hud.keys_pressed(&self.prefs.kept.keys, code)
+                    && !is_modifier(code)
+                    && let Some(keys) = self.hud.keys_pressed(&self.prefs.kept.keys, binding)
                 {
                     self.apply(Action::SetKeys(keys));
                 }
@@ -1731,7 +1746,8 @@ impl App {
 
     fn pan_from_keys(&mut self) {
         let keys = &self.prefs.kept.keys;
-        let held = |action| f32::from(keys.held(action, &self.held));
+        let mods = self.mods();
+        let held = |action| f32::from(keys.held(action, &self.held, mods));
         let x = held(KeyAction::PanRight) - held(KeyAction::PanLeft);
         let y = held(KeyAction::PanDown) - held(KeyAction::PanUp);
         if x == 0.0 && y == 0.0 {
@@ -1759,8 +1775,9 @@ impl App {
         if repeat {
             return;
         }
+        let pressed = self.prefs.kept.keys.action_for_press(code, self.mods());
         // Under a menu, Escape is the only key.
-        if self.menu.is_some() && self.prefs.kept.keys.action_for(code) != Some(KeyAction::Back) {
+        if self.menu.is_some() && pressed != Some(KeyAction::Back) {
             return;
         }
         if self.turn_key(code) {
@@ -1768,7 +1785,7 @@ impl App {
             return;
         }
         let speed = |speed| Some(Action::SetSpeed(speed));
-        let Some(bound) = self.prefs.kept.keys.action_for(code) else {
+        let Some(bound) = pressed else {
             return;
         };
         let action = match bound {
@@ -1812,6 +1829,16 @@ impl App {
             KeyAction::Remove => Some(Action::SetRemove(!self.remove)),
             KeyAction::Catalog => Some(Action::Toggle(Screen::Catalog)),
             KeyAction::Mods => Some(Action::Toggle(Screen::Mods)),
+            KeyAction::Map => Some(Action::Toggle(Screen::Map)),
+            KeyAction::Company => Some(Action::Toggle(Screen::Company)),
+            KeyAction::Notes => Some(Action::Toggle(Screen::Notes)),
+            KeyAction::Blueprints => Some(Action::Toggle(Screen::Blueprints)),
+            KeyAction::Staff => Some(Action::Toggle(Screen::Staff)),
+            KeyAction::Finance => Some(Action::Toggle(Screen::Finance)),
+            KeyAction::Research => Some(Action::Toggle(Screen::Research)),
+            KeyAction::Messages => Some(Action::Toggle(Screen::Log)),
+            KeyAction::Glossary => Some(Action::Toggle(Screen::Glossary)),
+            KeyAction::GoTo => Some(Action::Open(Screen::Palette)),
             KeyAction::Settings => Some(Action::Toggle(Screen::Settings)),
             KeyAction::RotateLeft => Some(Action::RotateLeft),
             KeyAction::RotateRight => Some(Action::RotateRight),
@@ -2125,36 +2152,21 @@ impl ApplicationHandler<Opened> for App {
                 self.set_scale(None);
                 self.redraw_soon();
             }
-            // Ctrl+Z takes back, Ctrl+Shift+Z or Ctrl+Y does again.
-            WindowEvent::KeyboardInput { event, .. }
-                if event.state == ElementState::Pressed
-                    && (self.modifiers.control_key() || self.modifiers.super_key())
-                    && !self.ui.typing()
-                    && matches!(
-                        event.physical_key,
-                        PhysicalKey::Code(KeyCode::KeyZ | KeyCode::KeyY)
-                    ) =>
-            {
-                let again = event.physical_key == PhysicalKey::Code(KeyCode::KeyY)
-                    || self.modifiers.shift_key();
-                if again {
-                    self.redo();
-                } else {
-                    self.undo();
-                }
-                self.redraw_soon();
-            }
-            // Ctrl+K, or Cmd+K: a box to type what to open.
+            WindowEvent::KeyboardInput { event, .. } if self.rebinding(&event) => {}
+            // The Go to box opens even from a text field, when its key needs
+            // Ctrl or Alt and so cannot be typed.
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
                     && !event.repeat
-                    && (self.modifiers.control_key() || self.modifiers.super_key())
-                    && event.physical_key == PhysicalKey::Code(KeyCode::KeyK) =>
+                    && self.ui.typing()
+                    && (self.mods().has(Mods::CTRL) || self.mods().has(Mods::ALT))
+                    && matches!(event.physical_key, PhysicalKey::Code(code)
+                        if self.prefs.kept.keys.action_for_press(code, self.mods())
+                            == Some(KeyAction::GoTo)) =>
             {
                 Screen::Palette.open(&mut self.ui);
                 self.redraw_soon();
             }
-            WindowEvent::KeyboardInput { event, .. } if self.rebinding(&event) => {}
             WindowEvent::KeyboardInput { event, .. } if self.ui.typing() => {
                 if event.state == ElementState::Pressed {
                     self.type_key(event_loop, &event);
@@ -2493,4 +2505,20 @@ pub mod web {
             let _ = body.set_attribute("data-opendc", "failed");
         }
     }
+}
+
+/// Whether a key is Ctrl, Shift, Alt or the system key, which only change
+/// another key.
+fn is_modifier(code: KeyCode) -> bool {
+    matches!(
+        code,
+        KeyCode::ControlLeft
+            | KeyCode::ControlRight
+            | KeyCode::ShiftLeft
+            | KeyCode::ShiftRight
+            | KeyCode::AltLeft
+            | KeyCode::AltRight
+            | KeyCode::SuperLeft
+            | KeyCode::SuperRight
+    )
 }

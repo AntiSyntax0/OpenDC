@@ -4,7 +4,7 @@ use opendc_ui::{Pass, Rect, WidgetId, theme};
 use winit::keyboard::KeyCode;
 
 use super::{Action, Hud, Info};
-use crate::keys::{self, KeyAction, Keys, Refused, SLOTS};
+use crate::keys::{self, Binding, KeyAction, Keys, Refused, SLOTS};
 
 const LIST: WidgetId = WidgetId("keys.list", 0);
 const ROW: i32 = 16;
@@ -38,18 +38,19 @@ impl Hud {
     }
 
     /// A key pressed while waiting for one. Returns the new keys, if the key
-    /// was taken. Escape gives up, and Delete empties the slot.
-    pub fn keys_pressed(&mut self, keys: &Keys, code: KeyCode) -> Option<Keys> {
+    /// was taken. Escape gives up, and Delete empties the slot. The key comes
+    /// with the modifiers held, such as Ctrl.
+    pub fn keys_pressed(&mut self, keys: &Keys, binding: Binding) -> Option<Keys> {
         let (action, slot) = self.keybinds.waiting?;
         let mut new = keys.clone();
         self.keybinds.message = None;
-        match code {
+        match binding.code {
             KeyCode::Escape => {
                 self.keybinds.waiting = None;
                 return None;
             }
             KeyCode::Delete => new.clear(action, slot),
-            _ => match new.bind(action, slot, code) {
+            _ => match new.bind(action, slot, binding) {
                 Ok(()) => {}
                 Err(Refused::Taken(other)) => {
                     let name = self.action_name(other);
@@ -126,6 +127,7 @@ impl Hud {
                         .flatten()
                         .map_or_else(|| "-".to_owned(), keys::label)
                 };
+                let text = pass.font().fit(&text, SLOT_WIDTH - 6);
                 let id = WidgetId("keys.slot", (i * SLOTS + slot) as u32);
                 if pass.button(id, rect, &text, on, "") {
                     clicked = Some((action, slot));

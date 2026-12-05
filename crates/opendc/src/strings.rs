@@ -41,11 +41,52 @@ impl Strings {
     }
 
     fn find(&self, key: &str) -> Option<String> {
-        let found = self.text.get(key).cloned();
+        let found = self.text.get(key).map(|text| self.links(text));
         if found.is_none() {
             self.missing.borrow_mut().insert(key.to_owned());
         }
         found
+    }
+
+    /// Text with each `[[term]]` made a link to that glossary entry, shown as
+    /// the entry's title. `[[term|words]]` shows other words. A term with no
+    /// entry is shown as plain words.
+    fn links(&self, text: &str) -> String {
+        if !text.contains("[[") {
+            return text.to_owned();
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(start) = rest.find("[[") {
+            let Some(length) = rest[start + 2..].find("]]") else {
+                break;
+            };
+            out.push_str(&rest[..start]);
+            let inner = &rest[start + 2..start + 2 + length];
+            let (id, words) = inner.split_once('|').unwrap_or((inner, ""));
+            let id = id.trim();
+            match self.text.get(&format!("glossary.{id}.title")) {
+                Some(title) => {
+                    let words = if words.is_empty() { title } else { words };
+                    out.push_str(&opendc_ui::link(id, words));
+                }
+                None if words.is_empty() => out.push_str(&id.replace(['-', '_'], " ")),
+                None => out.push_str(words),
+            }
+            rest = &rest[start + 4 + length..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// The terms of the glossary: every `glossary.<term>.title` key, by term.
+    pub fn glossary_terms(&self) -> Vec<String> {
+        self.text
+            .range("glossary.".to_owned()..)
+            .take_while(|(key, _)| key.starts_with("glossary."))
+            .filter_map(|(key, _)| key.strip_prefix("glossary.")?.strip_suffix(".title"))
+            .map(str::to_owned)
+            .collect()
     }
 
     /// The text for `key`, or the key itself so a gap is easy to see.
@@ -75,5 +116,50 @@ impl Strings {
         std::mem::take(&mut *self.missing.borrow_mut())
             .into_iter()
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(pairs: &[(&str, &str)]) -> Strings {
+        Strings {
+            text: pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            missing: RefCell::default(),
+        }
+    }
+
+    #[test]
+    fn glossary_markup_becomes_links_or_plain_words() {
+        let strings = strings(&[
+            ("glossary.ups.title", "UPS"),
+            ("glossary.ups.body", "Batteries."),
+            ("glossary.hot-spare.title", "Hot spare"),
+            (
+                "tip",
+                "A [[ups]], [[ups|UPS units]], a [[hot-spare]] and [[no-such-term]] or [[nope|words]].",
+            ),
+            ("broken", "Left [[open"),
+        ]);
+        let tip = strings.get("tip");
+        assert_eq!(
+            opendc_ui::plain(&tip),
+            "A UPS, UPS units, a Hot spare and no such term or words."
+        );
+        let links: Vec<_> = opendc_ui::pieces(&tip)
+            .into_iter()
+            .filter_map(|p| match p {
+                opendc_ui::Piece::Link(id) => Some(id.to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(links, ["ups", "ups", "hot-spare"]);
+        assert_eq!(strings.get("broken"), "Left [[open");
+        assert_eq!(strings.glossary_terms(), ["hot-spare", "ups"]);
+        assert!(strings.take_missing().is_empty());
     }
 }

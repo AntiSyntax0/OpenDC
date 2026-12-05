@@ -26,7 +26,7 @@ impl Hud {
     /// open.
     pub fn lobby_marks(&self, registry: &Registry, game: &GameState, open: bool) -> Vec<Mark> {
         match game.business().lobby() {
-            Some(tile) if open && self.business.tab == Tab::Ads => {
+            Some(tile) if open && self.business.finance == Some(Tab::Ads) => {
                 room_of(registry, game.campus(), tile)
                     .into_iter()
                     .map(|t| Mark::Fill(t, LOBBY_MARK))

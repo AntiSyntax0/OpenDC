@@ -119,57 +119,69 @@ fn plain_info(h: &Harness) -> Info {
     }
 }
 
+/// What each toolbar button asks for, left to right.
+fn toolbar_actions(h: &mut Harness) -> Vec<Action> {
+    let width = h.ui.screen().0;
+    let mut found: Vec<Action> = Vec::new();
+    for x in (0..width).step_by(3) {
+        for action in h.click((x, 11)) {
+            if found.last() != Some(&action) {
+                found.push(action);
+            }
+        }
+    }
+    found
+}
+
 #[test]
 fn toolbar_buttons_ask_for_their_actions() {
     let mut h = Harness::new();
-    // Buttons are 19 pixels apart, with 10 more between groups.
-    // Settings is the first button, before the time buttons.
-    assert_eq!(h.click((12, 11)), [Action::Toggle(Screen::Settings)]);
-    assert_eq!(h.click((32 + 9, 11)), [Action::SetSpeed(Speed::Paused)]);
-    assert_eq!(
-        h.click((32 + 3 * 19 + 9, 11)),
-        [Action::SetSpeed(Speed::Fastest)]
-    );
-    assert_eq!(
-        h.click((32 + 4 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Build)]
-    );
-    assert_eq!(
-        h.click((32 + 5 * 19 + 10 + 9, 11)),
-        [Action::TogglePlanning]
-    );
-    assert_eq!(
-        h.click((32 + 8 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Rack)]
-    );
-    assert_eq!(
-        h.click((32 + 9 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Blueprints)]
-    );
-    assert_eq!(
-        h.click((32 + 10 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Inventory)]
-    );
-    assert_eq!(
-        h.click((32 + 11 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Business)]
-    );
-    assert_eq!(
-        h.click((32 + 12 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Monitor)]
-    );
-    assert_eq!(
-        h.click((32 + 13 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Cooling)]
-    );
-    assert_eq!(
-        h.click((32 + 14 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Problems)]
-    );
-    assert_eq!(
-        h.click((32 + 15 * 19 + 10 + 9, 11)),
-        [Action::Toggle(Screen::Catalog)]
-    );
+    let open = Action::Toggle;
+    let expected = [
+        open(Screen::Settings),
+        Action::SetSpeed(Speed::Paused),
+        Action::SetSpeed(Speed::Normal),
+        Action::SetSpeed(Speed::Fast),
+        Action::SetSpeed(Speed::Fastest),
+        open(Screen::Build),
+        Action::TogglePlanning,
+        open(Screen::Utilities),
+        open(Screen::Power),
+        open(Screen::Cooling),
+        open(Screen::Servers),
+        open(Screen::Rack),
+        open(Screen::Blueprints),
+        open(Screen::Inventory),
+        open(Screen::Business),
+        open(Screen::Staff),
+        open(Screen::Finance),
+        open(Screen::Research),
+        open(Screen::Company),
+        open(Screen::Map),
+        open(Screen::Monitor),
+        open(Screen::Problems),
+        open(Screen::Log),
+        open(Screen::Catalog),
+        open(Screen::Notes),
+        open(Screen::Tutorial),
+        open(Screen::Glossary),
+        Action::RotateLeft,
+        Action::RotateRight,
+        Action::ZoomIn,
+        Action::ZoomOut,
+    ];
+    // Every button fits the smallest screen, and a wide one.
+    for width in [640, 1280] {
+        h.ui.set_screen((width, 360));
+        let found = toolbar_actions(&mut h);
+        assert_eq!(found[..expected.len()], expected, "{width}");
+        assert_eq!(found.len(), expected.len() + 2, "{width}");
+        // New game, saves and mods are on the menus instead.
+        for gone in [Screen::NewGame, Screen::Saves, Screen::Mods] {
+            assert!(!found.contains(&open(gone)), "{gone:?}");
+        }
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
 #[test]
@@ -2662,5 +2674,197 @@ fn firewall_rules_and_addresses_have_all_of_their_text() {
     ] {
         h.hud.strings.get(error.key());
     }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_business_tabs_open_in_their_own_windows() {
+    use super::business::Tab as BusinessTab;
+    let mut h = Harness::new();
+    for (tab, screen) in [
+        (BusinessTab::Pools, Screen::Business),
+        (BusinessTab::Tickets, Screen::Business),
+        (BusinessTab::Staff, Screen::Staff),
+        (BusinessTab::Bank, Screen::Finance),
+        (BusinessTab::Ads, Screen::Finance),
+        (BusinessTab::Rivals, Screen::Finance),
+        (BusinessTab::Research, Screen::Research),
+    ] {
+        let world = World {
+            registry: &h.registry,
+            game: h.clock.game(),
+            real: h.clock.game(),
+        };
+        let mut actions = Vec::new();
+        h.hud
+            .go_to(&world, trouble::Goto::Business(tab), &mut actions);
+        assert_eq!(actions, [Action::Open(screen)], "{tab:?}");
+        screen.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+    }
+    // Each window kept the tab it was sent to last.
+    assert_eq!(h.hud.business.tab, BusinessTab::Tickets);
+    assert_eq!(h.hud.business.finance, Some(BusinessTab::Rivals));
+    // Finance has its own row of three tabs; the first is the bank.
+    let window = h.ui.window_rect(Screen::Finance.id()).unwrap();
+    for other in [Screen::Business, Screen::Staff, Screen::Research] {
+        h.ui.close(other.id());
+    }
+    h.click((window.x + 10, window.y + 16 + 8));
+    assert_eq!(h.hud.business.finance, Some(BusinessTab::Bank));
+    assert_eq!(h.hud.business.tab, BusinessTab::Tickets);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn every_glossary_link_has_an_entry_and_every_entry_a_text() {
+    let h = Harness::new();
+    let english = &h.registry.lang["en"];
+    let terms = h.hud.strings.glossary_terms();
+    assert!(terms.len() >= 40, "{}", terms.len());
+    for term in &terms {
+        let body = format!("glossary.{term}.body");
+        assert!(english.contains_key(&body), "{body}");
+    }
+    let mut links = 0;
+    for (key, text) in english {
+        let mut rest = text.as_str();
+        while let Some(start) = rest.find("[[") {
+            let end = rest[start..].find("]]").expect(key) + start;
+            let inner = &rest[start + 2..end];
+            let term = inner.split('|').next().unwrap();
+            assert!(terms.iter().any(|t| t == term), "{key}: {term}");
+            links += 1;
+            rest = &rest[end..];
+        }
+    }
+    assert!(links >= 15 + 20, "{links}");
+}
+
+#[test]
+fn links_show_as_words_and_open_the_glossary() {
+    let mut h = Harness::new();
+    let text = h.hud.strings.get("ui.why.feed");
+    assert_ne!(text, opendc_ui::plain(&text));
+    assert_eq!(opendc_ui::plain(&text), "Circuit breaker {} feeds {}");
+    // The glossary lists every entry, and a link in an entry leads on.
+    h.hud.glossary.show("ups");
+    Screen::Glossary.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    let window = h.ui.window_rect(Screen::Glossary.id()).unwrap();
+    let mut found = None;
+    'search: for y in (window.y + 16..window.bottom()).step_by(2) {
+        for x in (window.x + 160..window.right()).step_by(3) {
+            h.click((x, y));
+            if h.hud.glossary.shown() != Some("ups") {
+                found = h.hud.glossary.shown().map(str::to_owned);
+                break 'search;
+            }
+        }
+    }
+    assert_eq!(found.as_deref(), Some("generator"));
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_glossary_finds_entries_by_their_words() {
+    let mut h = Harness::new();
+    Screen::Glossary.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    let window = h.ui.window_rect(Screen::Glossary.id()).unwrap();
+    h.click((window.x + 20, window.y + 16 + 8));
+    for c in "compressor".chars() {
+        h.pass(Event::Type(c), 0);
+    }
+    // The first entry left is the one clicked.
+    h.click((window.x + 20, window.y + 16 + 20 + 6));
+    assert_eq!(h.hud.glossary.shown(), Some("crac"));
+}
+
+#[test]
+fn the_tutorial_names_the_keys_bound_now() {
+    use super::tutorial::Step;
+    use crate::keys::{Binding, KeyAction, Mods};
+    use winit::keyboard::KeyCode;
+    let mut h = Harness::new();
+    let welcome = h.hud.tutorial_body(Step::Welcome);
+    assert!(welcome.contains("W A S D"), "{welcome}");
+    assert!(
+        welcome.contains("F1 hides or shows this window"),
+        "{welcome}"
+    );
+    assert!(!welcome.contains("Press H"), "{welcome}");
+    assert!(!welcome.contains("{}"), "{welcome}");
+    let mut keys = crate::keys::Keys::default();
+    keys.bind(KeyAction::Servers, 0, KeyCode::F11).unwrap();
+    keys.bind(
+        KeyAction::Tutorial,
+        0,
+        Binding::new(KeyCode::KeyH, Mods::NONE),
+    )
+    .unwrap_err();
+    keys.bind(
+        KeyAction::Tutorial,
+        0,
+        Binding::new(KeyCode::F12, Mods::ALT),
+    )
+    .unwrap();
+    h.hud.keybinds.keys = keys;
+    let rack = h.hud.tutorial_body(Step::Rack);
+    assert!(rack.contains("Servers window (F11)"), "{rack}");
+    let welcome = h.hud.tutorial_body(Step::Welcome);
+    assert!(welcome.contains("Alt+F12 hides"), "{welcome}");
+    for step in Step::ALL {
+        let body = h.hud.tutorial_body(step);
+        assert!(!body.contains("{}"), "{step:?}: {body}");
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_tutorial_starts_in_the_back_room_whatever_comes_first() {
+    let h = Harness::new();
+    let mut ids = starts(&h.registry);
+    ids.reverse();
+    let back_room: Id = "base:start/starter_room".parse().unwrap();
+    assert_eq!(super::new_game::tutorial_start(&ids), Some(&back_room));
+}
+
+#[test]
+fn the_main_menu_has_mods_credits_and_the_version() {
+    let mut h = Harness::new();
+    let mut found = Vec::new();
+    for y in (0..360).step_by(4) {
+        let mut info = plain_info(&h);
+        info.menu = Some(Menu::Main);
+        h.ui.pointer_moved(Some((60, y)));
+        for event in [Event::Press, Event::Release] {
+            let world = World {
+                registry: &h.registry,
+                game: h.clock.game(),
+                real: h.clock.game(),
+            };
+            let mut frame = opendc_render::Frame::new([0; 4], 1);
+            let (hud, art) = (&mut h.hud, &h.art);
+            let actions = h.ui.pass(event, 0, &art.skin, &mut frame, |pass| {
+                hud.build(pass, art, &info, &world)
+            });
+            for action in actions {
+                if found.last() != Some(&action) {
+                    found.push(action);
+                }
+            }
+        }
+    }
+    for choice in [MenuChoice::Mods, MenuChoice::Credits] {
+        assert!(found.contains(&Action::Menu(choice)), "{found:?}");
+    }
+    assert!(
+        h.hud.version_line().contains("1.0"),
+        "{}",
+        h.hud.version_line()
+    );
+    Screen::Credits.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }

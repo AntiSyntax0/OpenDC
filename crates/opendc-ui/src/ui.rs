@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use opendc_render::{Frame, Rgba, SpriteId, WHITE};
 
-use crate::{Font, ICON_SIZE, Rect, Skin, theme};
+use crate::{Font, ICON_SIZE, Piece, Rect, Skin, theme};
 
 /// How long the pointer rests on a widget before its tooltip shows.
 pub const TOOLTIP_DELAY_MS: u64 = 500;
@@ -363,14 +363,74 @@ impl Pass<'_> {
         self.fill(Rect::new(rect.right() - 1, rect.y, 1, rect.h), bottom);
     }
 
-    /// Draws one line of text with its top-left corner at `(x, y)`.
+    /// Draws one line of text with its top-left corner at `(x, y)`. Links in
+    /// it are drawn in the link color.
     pub fn text(&mut self, x: i32, y: i32, text: &str, color: Rgba) {
+        self.draw_text(x, y, text, color);
+    }
+
+    /// Draws text, and returns each link in it with where it is.
+    fn draw_text(&mut self, x: i32, y: i32, text: &str, color: Rgba) -> Vec<(String, Rect)> {
         let mut x = x;
-        for c in text.chars() {
-            let glyph = self.skin.font.glyph(c);
-            self.frame.draw(glyph.sprite, x, y + glyph.dy, color);
-            x += glyph.width + 1;
+        if !text.contains([crate::skin::LINK_START, crate::skin::LINK_END]) {
+            for c in text.chars() {
+                let glyph = self.skin.font.glyph(c);
+                self.frame.draw(glyph.sprite, x, y + glyph.dy, color);
+                x += glyph.width + 1;
+            }
+            return Vec::new();
         }
+        let mut links = Vec::new();
+        let mut open: Option<(String, i32)> = None;
+        let mut close = |open: &mut Option<(String, i32)>, x: i32| {
+            if let Some((id, from)) = open.take() {
+                links.push((
+                    id,
+                    Rect::new(from, y, (x - 1 - from).max(1), Font::HEIGHT + 1),
+                ));
+            }
+        };
+        for piece in crate::skin::pieces(text) {
+            match piece {
+                Piece::Link(id) => {
+                    close(&mut open, x);
+                    open = Some((id.to_owned(), x));
+                }
+                Piece::End => close(&mut open, x),
+                Piece::Char(c, linked) => {
+                    let glyph = self.skin.font.glyph(c);
+                    let shade = if linked { theme::LINK } else { color };
+                    self.frame.draw(glyph.sprite, x, y + glyph.dy, shade);
+                    x += glyph.width + 1;
+                }
+            }
+        }
+        close(&mut open, x);
+        links
+    }
+
+    /// Text whose links can be clicked: they are underlined, and the ID of
+    /// the one clicked is returned. Each call needs its own `id`.
+    pub fn linked_text(
+        &mut self,
+        id: WidgetId,
+        x: i32,
+        y: i32,
+        text: &str,
+        color: Rgba,
+    ) -> Option<String> {
+        let mut clicked = None;
+        for (i, (link, rect)) in self.draw_text(x, y, text, color).into_iter().enumerate() {
+            let widget = WidgetId(id.0, id.1.wrapping_mul(64).wrapping_add(i as u32));
+            let (hovered, _, pressed) = self.interact(widget, rect);
+            let underline = if hovered { theme::HEADING } else { theme::LINK };
+            self.fill(Rect::new(rect.x, rect.bottom() - 1, rect.w, 1), underline);
+            if pressed {
+                self.ui.clicked = true;
+                clicked = Some(link);
+            }
+        }
+        clicked
     }
 
     /// Text at a whole multiple of the font's size, for a figure that should

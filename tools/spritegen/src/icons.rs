@@ -150,6 +150,30 @@ const ICONS: &[(&str, [&str; 12])] = &[
         "............", "..kkkkkkkk..", "..kwwkwwkk..", "..kkkkkkkk..",
         "..kwwkwwkk..", "..kkkkkkkk..", "..kwwkwwkk..", "..kkkkkkkk..",
         "..kwwkkwwk..", "..kkkkkkkk..", ".kkkkkkkkkk.", "............"]),
+    ("power", [
+        "......kkkk..", ".....kyyk...", "....kyyk....", "...kyyk.....",
+        "..kyyykkkk..", ".kyyyyyyyk..", "..kkkkyyk...", ".....kyk....",
+        "....kyk.....", "...kyk......", "..kyk.......", "..kk........"]),
+    ("staff", [
+        "............", "...kk..kk...", "..kwwkkwwk..", "..kwwkkwwk..",
+        "...kk..kk...", "..kkkk.kkkk.", ".kBBBBkkbbbk", ".kBBBBkkbbbk",
+        ".kBBBBkkbbbk", ".kBBBBkkbbbk", ".kkkkkkkkkkk", "............"]),
+    ("finance", [
+        "............", "....kkkkk...", "...kyyyyyk..", "...kkkkkkk..",
+        "...kyyyyyk..", ".kkkkkkkkkk.", "kyyyyyyyyyyk", "kkkkkkkkkkkk",
+        "kyyyyyyyyyyk", "kkkkkkkkkkkk", "kooooooooook", "kkkkkkkkkkkk"]),
+    ("research", [
+        "....kkkk....", "....kSSk....", "....kSSk....", "....kSSk....",
+        "...kSSSSk...", "..kSSSSSSk..", "..kGGGGGGk..", ".kGGwGGGGGk.",
+        ".kGGGGGwGGk.", "kGGGGGGGGGGk", "kGGwGGGGGGGk", ".kkkkkkkkkk."]),
+    ("messages", [
+        "............", "kkkkkkkkkkkk", "kwwwwwwwwwwk", "kwkkkkkkkwwk",
+        "kwwwwwwwwwwk", "kwkkkkkwwwwk", "kwwwwwwwwwwk", "kwkkkkkkkkwk",
+        "kwwwwwwwwwwk", "kkkkkkkkkkkk", "..kwwk......", "..kkk......."]),
+    ("glossary", [
+        "............", ".kkkkkkkkkk.", ".knkwwwwwwk.", ".knkwwkkwwk.",
+        ".knkwkwwkwk.", ".knkwkkkkwk.", ".knkwkwwkwk.", ".knkwkwwkwk.",
+        ".knkwwwwwwk.", ".knkkkkkkkk.", ".knnnnnnnnk.", ".kkkkkkkkkk."]),
 ];
 
 pub fn drawings() -> Vec<(String, Drawing)> {

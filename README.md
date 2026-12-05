@@ -45,7 +45,8 @@ the market, the price of parts and how often things go wrong, and a complexity
 it apart for each part of the game. It can be changed later in Settings, as can
 the currency and whether lengths are metric or imperial.
 **Play the tutorial** on that screen leads you from an empty room to your first
-sale. `H` shows or hides it.
+sale, in the back room. `F1` shows or hides it, and its text names the keys as
+you have bound them.
 
 - **Build** (`G`): choose land, flooring, a wall, a door, a cable tray or shelving, then
   click or drag on the map. The cost, or the reason it cannot be done, shows
@@ -194,6 +195,17 @@ yet, so wording may be off; fixes are welcome in `mods/base/lang`. Letters the
 game's own font lacks are drawn with open pixel fonts, credited in
 [docs/FONTS.md](docs/FONTS.md).
 
+**Interface and help** *(new in 1.0.0 test builds)*: the business window is
+split in four: **Business** (overview, pools, plans, clients, tickets and
+contracts), **Staff**, **Finance** (the bank, ads and rivals) and **Research**,
+each with its own toolbar button and key. The toolbar gains **Power** and
+**Messages** buttons and loses New Game, Saves and Mods, which are on the menus.
+A searchable **Glossary** (`Shift`+`F1`, or the book on the toolbar) explains about
+40 words of the trade, from PUE and RAID to spanning tree and null routes;
+highlighted words in tooltips and Why? panels lead to it. The main menu shows
+the version and has **Mods** and **Credits** (the game, music, fonts, map data,
+libraries and licenses). Keybinds take `Ctrl`, `Shift` and `Alt`.
+
 **Polish, part one** *(new in 0.10.0 test builds)*: the game opens to a **main
 menu** (Continue Game, New Game, Load Game, Settings, Exit to Desktop) over a
 picture. `Esc`, with every window closed, opens a **pause menu** over the
@@ -213,7 +225,7 @@ counter, window mode and size, day-night strength, and how often the game
 autosaves and how many autosaves it keeps. The **Keybinds** tab rebinds every keyboard action. The music mutes when the window loses
 focus. In the Business window you can choose to approve clients by hand, all
 automatically (the default), or by type of service and price.
-Also: **undo and redo** (Ctrl+Z, Ctrl+Y; up to 100 steps), a **Go to** palette
+Also: **undo and redo** (Ctrl+Z or F6, Ctrl+Y or F8; up to 100 steps), a **Go to** palette
 (Ctrl+K), a **Messages** log, per-category music mixer, alert settings that pause
 or slow the game, color-blind and high-contrast filters, rack color tags, a cost
 preview with warnings, **photo mode** and a tray layer toggle, a paint strip to
@@ -230,7 +242,7 @@ worn out for two weeks, or unpaid for three days, quits. People have four
 trades (hardware, network, power, support), each from level 1 to 5, and learn
 from the work they do; a course costs a month's wage for each level and takes
 five days. Harder jobs (upkeep, changing a cable, changing modules) need a
-level 2 or 3. The **Staff** tab lists a fresh set of candidates each week (a
+level 2 or 3. The **Staff** window lists a fresh set of candidates each week (a
 recruiter makes it eight instead of three), some of them better and more expensive. At
 the Engineer level of chores and above, the inventory has **Rush delivery**
 (half the wait for half as much again) and a **Keep at least** control on each
@@ -249,8 +261,8 @@ plans out of those schedules. At the Technician level upkeep stays automatic.
 
 **Research** *(new in 0.6.0 test builds)*: build a lab. Lab desks and lab benches
 in one room make it a lab (they are in the build menu, with shelving), and hired
-researchers sit at the desks and work on the projects of the new **Research** tab
-of the business window. A project costs money to start and days of work, and
+researchers sit at the desks and work on the projects of the **Research**
+window. A project costs money to start and days of work, and
 each bench lets the lab run one at a time. The research list opens the fastest
 networking (25, 100 and 400 gigabit) and the cards and racks for dense,
 GPU-heavy servers; suppliers will not sell what it opens until it is done.
@@ -266,7 +278,7 @@ Servers running in the lab room that serve no clients make the work go faster.
 Desks and benches cost upkeep every day.
 
 **Lobby** *(new in 0.6.0 test builds)*: furnish a room with a lobby desk, plants
-and sofas (all in the build menu) and mark it on the **Ads** tab with "Mark a
+and sofas (all in the build menu) and mark it on the **Ads** tab of Finance with "Mark a
 room as the lobby", then click a tile of the room. The tab shows the tour score
 out of 100 and how many points more likely big clients touring the site are to
 sign. Tidiness counts too: dusty servers, failed cables left in, equipment
@@ -621,10 +633,10 @@ Open **Business** (`T`) once a server is running and online.
    goes down. Each support desk can look after 15 of them (the company's own
    counts as one; a senior agent adds 26). Beyond that they all grow unhappy.
    Well looked after, they grow happier and are half as likely to leave.
-6. **Staff:** hire support for day or night, technicians, logistics, sales and
-   researchers. Wages are paid each day.
-   **Research** lists the lab's projects, what each needs and what it opens.
-   **Rivals** lists the companies that compete with you and the clients who left,
+6. **Staff** (its own window, `Shift`+`T`): hire support for day or night,
+   technicians, logistics, sales and researchers. Wages are paid each day.
+   **Research** (its own window, `F4`) lists the lab's projects, what each needs
+   and what it opens. The **Finance** window (`F`) has three tabs. **Rivals** lists the companies that compete with you and the clients who left,
    with offers (and discounts) to win them back.
    **Bank** lists the loans the bank offers as your reputation level grows,
    and those you are repaying. Miss five days in a row and the bank takes
@@ -717,7 +729,7 @@ a raised floor.
 
 ## Saving
 
-Press `L` or the disk button to save and load by name. `F5` quicksaves and `F9`
+Press `L`, or Save or Load on the pause menu (`Esc`), to save and load by name. `F5` quicksaves and `F9`
 loads the quicksave. A game in progress is also saved to `Autosave` every five
 minutes and when you quit. Loading always leaves the game paused.
 
@@ -764,7 +776,8 @@ Press `O` or the gear button at the left of the toolbar. Its tabs:
   music and effects volumes, a volume for each kind of effect, and whether the
   main menu has music.
 - **Saving:** autosave, how often, how many are kept, and Autosave on Exit.
-- **Keybinds:** a Primary and a Secondary key for each action.
+- **Keybinds:** a Primary and a Secondary key for each action, alone or with
+  `Ctrl`, `Shift` or `Alt`. A key another action has is refused, naming it.
 - **Updates:** Auto Check, Auto Install, Stable or Testing, the update address,
   and Check for Updates.
 
@@ -777,7 +790,8 @@ OpenDC has 100 tracks, ten of each kind: jazz, ambient, synth-funk, Celtic and
 folk, classical, reggae, pop, rock, techno and synthwave, in a 16-bit style,
 with 8-bit effects. All of it is made by the game's code as it plays; nothing is
 recorded. The classical tracks are themes from out-of-copyright works, arranged
-for the game ([credits](docs/MUSIC.md)); everything else is original. Press `F`, or the note on the toolbar:
+for the game ([credits](docs/MUSIC.md)); everything else is original. The
+**Sound** tab of Settings holds:
 
 - **Jukebox:** play, pause, skip, shuffle, switch each kind of music on or off,
   search and sort the tracks, and play or leave out single tracks.
@@ -797,7 +811,18 @@ folders called `jazz`, `ambient`, `funk`, `celtic`, `classical`, `reggae`,
 ## Controls
 
 The toolbar along the top does most of this too; rest the pointer on a button to
-see what it does. Drag a window by its title bar.
+see what it does and its key. From the left: Settings; pause and the three
+speeds; building (Build, Planning, Utilities, Power, Cooling, Servers, Racks,
+Blueprints, Inventory); the company (Business, Staff, Finance, Research,
+Company, World map); keeping watch and help (Monitor, Problems, Messages, Parts
+catalog, Notes, Tutorial, Glossary); and the view. New Game, saving and loading,
+Mods and Credits are on the main menu, and saving, loading and Mods on the pause
+menu (`Esc`). Drag a window by its title bar.
+
+Every key below can be changed in the **Keybinds** tab of Settings, to any key
+alone or with `Ctrl`, `Shift` or `Alt` held, two keys for each action. A key with
+`Shift` held that has nothing of its own does what the key alone does; with
+`Ctrl` or `Alt` it does only what it is bound to.
 
 | Input | Action |
 |---|---|
@@ -813,15 +838,25 @@ see what it does. Drag a window by its title bar.
 | `K` | Racks window; finishes choosing a cable's way |
 | `J` | Inventory |
 | `P` | Electrical panel window |
-| `T` | Business window |
+| `T` | Business window: overview, pools, plans, clients, tickets and contracts |
+| `Shift`+`T` | Staff window |
+| `F` | Finance window: the bank, ads and rivals |
+| `F4` | Research window |
+| `H` | Company window: every site |
+| `M` | World map |
+| `Shift`+`B` | Blueprints |
+| `Shift`+`N` | Notes |
 | `I` | Monitor |
 | `L` | Save and load window |
 | `F5` / `F9` | Quicksave, load the quicksave |
 | `F1` | Tutorial |
+| `Shift`+`F1` | Glossary: the words of the trade, searchable |
 | `X` | Switch between building and removing |
 | `B` | Parts catalog |
-| `M` | Mods |
 | `Y` | Problems: everything that is wrong, with a way to each |
+| `Shift`+`Y` | Messages: what the bottom bar said lately |
+| `Ctrl`+`K` | Go to: type part of a window's name |
+| `Ctrl`+`Z` or `F6` / `Ctrl`+`Y` or `F8` | Undo / redo |
 | `F2` / `F3` | Heat map / Cooling window |
 | `O` | Settings |
 | `Ctrl`+`0` (`Cmd`+`0` on macOS) | Interface size back to automatic |

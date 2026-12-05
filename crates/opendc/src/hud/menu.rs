@@ -27,6 +27,8 @@ pub enum MenuChoice {
     New,
     LoadGame,
     Settings,
+    Mods,
+    Credits,
 }
 
 const BUTTON_WIDTH: i32 = 168;
@@ -46,6 +48,8 @@ impl MenuChoice {
             Self::New => "new",
             Self::LoadGame => "load_game",
             Self::Settings => "settings",
+            Self::Mods => "mods",
+            Self::Credits => "credits",
         }
     }
 }
@@ -62,8 +66,8 @@ impl Hud {
     ) {
         use MenuChoice::*;
         let choices: &[MenuChoice] = match menu {
-            Menu::Main => &[Continue, New, LoadGame, Settings, ToDesktop],
-            Menu::Pause => &[Resume, Save, Load, ToMain, ToDesktop],
+            Menu::Main => &[Continue, New, LoadGame, Settings, Mods, Credits, ToDesktop],
+            Menu::Pause => &[Resume, Save, Load, Mods, ToMain, ToDesktop],
         };
         let (width, height) = pass.screen();
         pass.panel(0, Rect::new(0, 0, width, height));
@@ -94,6 +98,14 @@ impl Hud {
             if action_button(pass, id, rect, &label, enabled, &tip) {
                 actions.push(Action::Menu(choice));
             }
+        }
+        // The version, in a corner of the main menu.
+        if menu == Menu::Main {
+            let version = self.version_line();
+            let w = pass.font().width(&version);
+            let at = (width - w - 6, height - 14);
+            pass.fill(Rect::new(at.0 - 3, at.1 - 3, w + 6, 14), [0, 0, 0, 120]);
+            pass.text(at.0, at.1, &version, opendc_ui::theme::TEXT_LIGHT);
         }
     }
 }

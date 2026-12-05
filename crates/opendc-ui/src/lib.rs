@@ -11,5 +11,5 @@ pub mod theme;
 mod ui;
 
 pub use geometry::Rect;
-pub use skin::{Font, Glyph, ICON_SIZE, Skin};
+pub use skin::{Font, Glyph, ICON_SIZE, Piece, Skin, link, pieces, plain};
 pub use ui::{Event, Pass, TOOLTIP_DELAY_MS, Ui, WidgetId, WindowId};

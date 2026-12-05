@@ -2981,3 +2981,62 @@ All numbers are placeholders for the balance pass.
   `Contract.research`, `ai`, and the research field `clients`.
 - **Not tried:** nobody has played with these on real hardware, and no balance
   pass was done. Sound was not touched.
+
+### Interface and help: as built (Claude's choices)
+- **Business split:** Business keeps Overview, Pools, Plans, Clients, Tickets
+  and Contracts; Staff and Research are windows of one tab each, with no row of
+  tabs; Finance holds Bank, Ads and Rivals and opens on Bank. The tab modules are
+  unchanged: one `business_window` draws all four from the tab list of each
+  window. `BusinessState::show(tab)` brings a tab forward and returns the window
+  to open, so links from Problems go to the right window. `--open staff`,
+  `finance`, `research`, `glossary`, `credits` and `messages` are new; the old
+  names still work, and `--open bank`, `ads` or `rivals` opens Finance on that
+  tab. The lobby marks on the map show while Finance is open on Ads.
+- **Toolbar** (*my order*): Settings; time; building (Build, Planning,
+  Utilities, Power, Cooling, Servers, Racks, Blueprints, Inventory); the company
+  (Business, Staff, Finance, Research, Company, Map); watching and help
+  (Monitor, Problems, Messages, Catalog, Notes, Tutorial, Glossary); the view.
+  That is 33 buttons: below 680 interface pixels wide they shrink from 18 to 16
+  pixels with smaller gaps, so all fit at 640. New icons for Power, Staff,
+  Finance, Research, Messages and Glossary are drawn in `tools/spritegen`.
+  Mods is on the main menu and the pause menu; Credits on the main menu.
+- **Default keys** (*my choice*): Map `M` (Mods loses `M` and has no default
+  key now that it is a menu item), Company `H`, Notes `Shift+N`, Blueprints
+  `Shift+B`, Staff `Shift+T`, Finance `F`, Research `F4`, Messages `Shift+Y`,
+  Glossary `Shift+F1`, Go to `Ctrl+K`, Undo `Ctrl+Z` and `F6`, Redo `Ctrl+Y` and
+  `F8`. F11 and F12 stay free. Ctrl+Shift+Z no longer redoes (two keys per
+  action).
+- **Modifier keys:** a binding is a key with any of Ctrl, Shift and Alt (Cmd
+  counts as Ctrl). A press matches its exact binding; with Shift alone and no
+  binding of its own it falls back to the key alone (so Shift+R still turns a
+  rack the other way, and Shift does not stop panning); Ctrl and Alt never fall
+  back, so Ctrl+Z does not also plan. A plain panning key stops counting while
+  Ctrl or Alt is held. Ctrl+0 stays the fixed way back to the automatic size and
+  cannot be bound. The settings file writes `"Ctrl+KeyZ"`; older files with
+  plain names load as before. While typing in a field, letters go to the field,
+  but the Go to key opens its box when it needs Ctrl or Alt.
+- **Tutorial:** every key a step names is a `{}` filled from the keys bound now
+  (the status line's F1 too); the "Press H" line became "F1 hides or shows this
+  window"; the last step points to the Staff window and the pause menu instead of
+  the Save window. The Tutorial button picks `base:start/starter_room` by ID, or
+  the first start if a mod removed it. The other languages keep their old text
+  (with hard-coded keys, still relabeled where written in brackets) until the
+  translation stage.
+- **Glossary:** 42 entries in `en.toml` (`glossary.<term>.title` and `.body`);
+  the window lists every such key in the loaded language files, so mods add
+  more. The search box matches every typed word in a title or text. `[[term]]`
+  or `[[term|words]]` in any language text becomes a link when the text is read
+  (`Strings`); a term with no entry shows as plain words. The link travels as
+  invisible marker characters that `opendc-ui` draws in a link color, keeps
+  whole when wrapping, and drops when cutting text short. Links can be clicked
+  in Why? panels and in the glossary itself (they are underlined there); in
+  tooltips they are only colored. 22 help texts carry links (power, cooling,
+  arrays, complexity, news), avoiding the security, network, staff and research
+  texts that other work in this update changes.
+- **Credits:** a scrolling window from the main menu: the game, music (the
+  classical sources from `docs/MUSIC.md`), fonts, Natural Earth, a pointer to
+  `THIRD-PARTY-NOTICES.md`, and the three licenses. The version line, the same
+  text as in Settings > Updates, is in the corner of the main menu and at the
+  top of Credits.
+- Not tried: real hardware, a Mac's Cmd key, and play by a person; checked by
+  tests and headless screenshots only.

@@ -91,6 +91,21 @@ impl Hud {
         clicked
     }
 
+    /// The version of the game, such as "Version 1.0.0", or with the build
+    /// number and commit on the testing channel.
+    pub(super) fn version_line(&self) -> String {
+        let view = &self.updates.view;
+        let build = &view.build;
+        // The testing builds are told apart by their number.
+        if build.number == 0 || view.settings.channel == Channel::Stable {
+            self.strings.with("ui.updates.own_build", VERSION)
+        } else {
+            let text = self.strings.with("ui.updates.build", VERSION);
+            let text = text.replacen("{}", &build.number.to_string(), 1);
+            text.replacen("{}", build.short_commit(), 1)
+        }
+    }
+
     pub(super) fn updates_tab(
         &mut self,
         pass: &mut Pass<'_>,
@@ -99,15 +114,7 @@ impl Hud {
     ) {
         let view = self.updates.view.clone();
         let strings = &self.strings;
-        let build = view.build;
-        // The testing builds are told apart by their number.
-        let this = if build.number == 0 || view.settings.channel == Channel::Stable {
-            strings.with("ui.updates.own_build", VERSION)
-        } else {
-            let text = strings.with("ui.updates.build", VERSION);
-            let text = text.replacen("{}", &build.number.to_string(), 1);
-            text.replacen("{}", build.short_commit(), 1)
-        };
+        let this = self.version_line();
         pass.text(area.x + 3, area.y + 2, &this, theme::HEADING);
 
         // While files are on their way, nothing about where from can change.

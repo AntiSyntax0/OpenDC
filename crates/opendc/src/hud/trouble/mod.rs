@@ -106,8 +106,8 @@ impl Hud {
                 actions.push(Action::Open(Screen::Power));
             }
             Goto::Business(tab) => {
-                self.business.tab = tab;
-                actions.push(Action::Open(Screen::Business));
+                let screen = self.business.show(tab);
+                actions.push(Action::Open(screen));
             }
             Goto::Window(screen) => actions.push(Action::Open(screen)),
             Goto::Moves => {
@@ -235,6 +235,8 @@ impl Hud {
             }
             wrapped(pass, below, &line, color, &mut rows);
         }
-        text_area(pass, CHAIN, below, &rows);
+        if let Some(term) = super::glossary::linked_area(pass, CHAIN, below, &rows) {
+            self.open_glossary(&term, actions);
+        }
     }
 }

@@ -9,9 +9,11 @@ mod business;
 mod column;
 mod company;
 pub mod cooling;
+mod credits;
 mod customize;
 mod drives;
 mod finder;
+mod glossary;
 mod health;
 pub mod inventory;
 mod keybinds;
@@ -72,6 +74,7 @@ use crate::tools::Tool;
 use crate::update::UpdateAction;
 
 pub use blueprints::{BenchPanel, BlueprintAction};
+pub use business::Tab as BusinessTab;
 pub use menu::{Menu, MenuChoice};
 pub use new_game::{Setup, starts, usual_region};
 pub use settings::Tab as SettingsTab;
@@ -171,10 +174,20 @@ pub enum Screen {
     Rules,
     /// Maintenance plans.
     Maintenance,
+    /// The people of the company.
+    Staff,
+    /// The bank, advertising and rivals.
+    Finance,
+    /// Projects that unlock things.
+    Research,
+    /// Words of the trade, explained.
+    Glossary,
+    /// Who made the game and under which licenses.
+    Credits,
 }
 
 impl Screen {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 37] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -207,6 +220,11 @@ impl Screen {
         Self::Palette,
         Self::Rules,
         Self::Maintenance,
+        Self::Staff,
+        Self::Finance,
+        Self::Research,
+        Self::Glossary,
+        Self::Credits,
     ];
 
     pub fn id(self) -> WindowId {
@@ -249,6 +267,9 @@ impl Screen {
             Self::Palette => (300, 200),
             Self::Rules => (470, 270),
             Self::Maintenance => (632, 322),
+            Self::Staff | Self::Finance | Self::Research => (632, 322),
+            Self::Glossary => (520, 300),
+            Self::Credits => (460, 322),
         }
     }
 
@@ -286,6 +307,11 @@ impl Screen {
             Self::Palette => "palette",
             Self::Rules => "rules",
             Self::Maintenance => "maintenance",
+            Self::Staff => "staff",
+            Self::Finance => "finance",
+            Self::Research => "research",
+            Self::Glossary => "glossary",
+            Self::Credits => "credits",
         }
     }
 
@@ -562,6 +588,7 @@ pub struct Hud {
     rules: rules::RulesState,
     palette: palette::PaletteState,
     maintenance: maintenance::MaintenanceState,
+    glossary: glossary::GlossaryState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -679,6 +706,7 @@ impl Hud {
             rules: rules::RulesState::default(),
             palette: palette::PaletteState::default(),
             maintenance: maintenance::MaintenanceState::default(),
+            glossary: glossary::GlossaryState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -775,7 +803,9 @@ impl Hud {
                 Screen::Settings => self.settings_window(pass, info, world, &mut actions),
                 Screen::KeepScale => self.keep_scale_window(pass, info, &mut actions),
                 // The company and its readings are never the planned ones.
-                Screen::Business => self.business_window(pass, &world.built(), &mut actions),
+                Screen::Business | Screen::Staff | Screen::Finance | Screen::Research => {
+                    self.business_window(pass, screen, &world.built(), &mut actions);
+                }
                 Screen::Monitor => self.monitor_window(pass, &world.built()),
                 Screen::Saves => self.saves_window(pass, &mut actions),
                 Screen::Tutorial => self.tutorial_window(pass, &mut actions),
@@ -796,6 +826,8 @@ impl Hud {
                 Screen::Maintenance => {
                     self.maintenance_window(pass, &world.built(), &mut actions);
                 }
+                Screen::Glossary => self.glossary_window(pass),
+                Screen::Credits => self.credits_window(pass),
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());
@@ -887,19 +919,17 @@ impl Hud {
         let speed = |s| (Action::SetSpeed(s), info.speed == s);
         let walls = Action::SetWalls(info.walls.next());
         let day_night = Action::SetDayNight(!info.day_night);
+        let open = |screen: Screen| (Action::Toggle(screen), false);
         // Each group is set apart by a gap.
-        let groups: [&[_]; 4] = [
-            &[(
-                icons.settings,
-                "ui.tool.settings",
-                (Action::Toggle(Screen::Settings), false),
-            )],
+        let groups: [&[_]; 6] = [
+            &[(icons.settings, "ui.tool.settings", open(Screen::Settings))],
             &[
                 (icons.pause, "ui.tool.pause", speed(Speed::Paused)),
                 (icons.speeds[0], "ui.tool.speed_1", speed(Speed::Normal)),
                 (icons.speeds[1], "ui.tool.speed_2", speed(Speed::Fast)),
                 (icons.speeds[2], "ui.tool.speed_3", speed(Speed::Fastest)),
             ],
+            // Building the site.
             &[
                 (
                     icons.build,
@@ -917,88 +947,45 @@ impl Hud {
                 (
                     icons.utilities,
                     "ui.tool.utilities",
-                    (Action::Toggle(Screen::Utilities), false),
+                    open(Screen::Utilities),
                 ),
-                (
-                    icons.servers,
-                    "ui.tool.servers",
-                    (Action::Toggle(Screen::Servers), false),
-                ),
-                (
-                    icons.racks,
-                    "ui.tool.racks",
-                    (Action::Toggle(Screen::Rack), false),
-                ),
+                (icons.power, "ui.tool.power", open(Screen::Power)),
+                (icons.cooling, "ui.tool.cooling", open(Screen::Cooling)),
+                (icons.servers, "ui.tool.servers", open(Screen::Servers)),
+                (icons.racks, "ui.tool.racks", open(Screen::Rack)),
                 (
                     icons.blueprints,
                     "ui.tool.blueprints",
-                    (Action::Toggle(Screen::Blueprints), false),
+                    open(Screen::Blueprints),
                 ),
                 (
                     icons.inventory,
                     "ui.tool.inventory",
-                    (Action::Toggle(Screen::Inventory), false),
+                    open(Screen::Inventory),
                 ),
-                (
-                    icons.business,
-                    "ui.tool.business",
-                    (Action::Toggle(Screen::Business), false),
-                ),
-                (
-                    icons.monitor,
-                    "ui.tool.monitor",
-                    (Action::Toggle(Screen::Monitor), false),
-                ),
-                (
-                    icons.cooling,
-                    "ui.tool.cooling",
-                    (Action::Toggle(Screen::Cooling), false),
-                ),
-                (
-                    icons.problems,
-                    "ui.tool.problems",
-                    (Action::Toggle(Screen::Problems), false),
-                ),
-                (
-                    icons.catalog,
-                    "ui.tool.catalog",
-                    (Action::Toggle(Screen::Catalog), false),
-                ),
-                (
-                    icons.mods,
-                    "ui.tool.mods",
-                    (Action::Toggle(Screen::Mods), false),
-                ),
-                (
-                    icons.notes,
-                    "ui.tool.notes",
-                    (Action::Toggle(Screen::Notes), false),
-                ),
-                (
-                    icons.globe,
-                    "ui.tool.map",
-                    (Action::Toggle(Screen::Map), false),
-                ),
-                (
-                    icons.company,
-                    "ui.tool.company",
-                    (Action::Toggle(Screen::Company), false),
-                ),
-                (
-                    icons.saves,
-                    "ui.tool.saves",
-                    (Action::Toggle(Screen::Saves), false),
-                ),
+            ],
+            // Running the company.
+            &[
+                (icons.business, "ui.tool.business", open(Screen::Business)),
+                (icons.staff, "ui.tool.staff", open(Screen::Staff)),
+                (icons.finance, "ui.tool.finance", open(Screen::Finance)),
+                (icons.research, "ui.tool.research", open(Screen::Research)),
+                (icons.company, "ui.tool.company", open(Screen::Company)),
+                (icons.globe, "ui.tool.map", open(Screen::Map)),
+            ],
+            // Keeping watch, and help.
+            &[
+                (icons.monitor, "ui.tool.monitor", open(Screen::Monitor)),
+                (icons.problems, "ui.tool.problems", open(Screen::Problems)),
+                (icons.messages, "ui.tool.messages", open(Screen::Log)),
+                (icons.catalog, "ui.tool.catalog", open(Screen::Catalog)),
+                (icons.notes, "ui.tool.notes", open(Screen::Notes)),
                 (
                     icons.help,
                     "ui.tool.tutorial",
                     (Action::Toggle(Screen::Tutorial), self.tutorial.active),
                 ),
-                (
-                    icons.new_game,
-                    "ui.tool.new_game",
-                    (Action::Toggle(Screen::NewGame), false),
-                ),
+                (icons.glossary, "ui.tool.glossary", open(Screen::Glossary)),
             ],
             &[
                 (
@@ -1021,24 +1008,24 @@ impl Hud {
                 ),
             ],
         ];
+        // On a narrow screen the buttons close up, so that all of them fit.
+        let count: i32 = groups.iter().map(|g| g.len() as i32).sum();
+        let wide = 3 + count * 19 + (groups.len() as i32 - 1) * 10 <= width;
+        let (size, gap) = if wide { (18, 10) } else { (16, 6) };
         let mut x = 3;
         let mut number = 0;
         for group in groups {
             for (icon, tip, (action, on)) in group {
-                // The demo has nowhere to save to, and no sound.
-                let left_out = [Screen::Saves].map(Action::Toggle);
-                if self.demo && left_out.contains(action) {
-                    continue;
-                }
-                let rect = Rect::new(x, 2, 18, 18);
+                let top = (TOOLBAR_HEIGHT - size) / 2;
+                let rect = Rect::new(x, top, size, size);
                 let tip = info.keys.relabel(&self.strings.get(tip));
                 if pass.icon_button(WidgetId("tool", number), rect, *icon, *on, &tip) {
                     actions.push(action.clone());
                 }
-                x += 19;
+                x += size + 1;
                 number += 1;
             }
-            x += 10;
+            x += gap;
         }
     }
 
