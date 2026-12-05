@@ -8,7 +8,9 @@ use opendc_sim::{Command, CommandError as E};
 
 fn score(world: &World) -> u32 {
     let game = world.game();
-    game.business().tour_score(&world.registry, game.campus())
+    let site = (game.plant(), game.campus());
+    game.business()
+        .tour_score(&world.registry, site, game.tick())
 }
 
 #[test]
@@ -33,10 +35,11 @@ fn amenities_in_the_marked_room_make_the_tour_score() {
     });
     assert_eq!(world.game().business().lobby(), Some((20, 34)));
     assert_eq!(score(world), 30 + 2 * 10);
-    let points = world
-        .game()
+    let game = world.game();
+    let site = (game.plant(), game.campus());
+    let points = game
         .business()
-        .tour_points(&world.registry, world.game().campus());
+        .tour_points(&world.registry, site, game.tick());
     assert_eq!(points, 50 * MOST_TOUR_POINTS / FULL_SCORE);
     // A tile that is no room cannot be marked.
     assert_eq!(

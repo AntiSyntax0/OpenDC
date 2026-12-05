@@ -17,6 +17,7 @@ pub mod inventory;
 mod keybinds;
 mod levels;
 mod log;
+mod maintenance;
 mod map;
 mod menu;
 mod mods;
@@ -165,10 +166,12 @@ pub enum Screen {
     Log,
     /// A box to type what to open.
     Palette,
+    /// Maintenance plans.
+    Maintenance,
 }
 
 impl Screen {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -199,6 +202,7 @@ impl Screen {
         Self::Company,
         Self::Log,
         Self::Palette,
+        Self::Maintenance,
     ];
 
     pub fn id(self) -> WindowId {
@@ -239,6 +243,7 @@ impl Screen {
             Self::Company => (632, 322),
             Self::Log => (420, 250),
             Self::Palette => (300, 200),
+            Self::Maintenance => (632, 322),
         }
     }
 
@@ -274,6 +279,7 @@ impl Screen {
             Self::Company => "company",
             Self::Log => "log",
             Self::Palette => "palette",
+            Self::Maintenance => "maintenance",
         }
     }
 
@@ -546,6 +552,7 @@ pub struct Hud {
     keybinds: keybinds::KeybindsState,
     log: log::LogState,
     palette: palette::PaletteState,
+    maintenance: maintenance::MaintenanceState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -660,6 +667,7 @@ impl Hud {
             keybinds: keybinds::KeybindsState::default(),
             log: log::LogState::default(),
             palette: palette::PaletteState::default(),
+            maintenance: maintenance::MaintenanceState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -773,6 +781,9 @@ impl Hud {
                 Screen::Map => self.map_window(pass, world, &mut actions),
                 Screen::Company => self.company_window(pass, &world.built(), &mut actions),
                 Screen::Palette => self.palette_window(pass, &mut actions),
+                Screen::Maintenance => {
+                    self.maintenance_window(pass, &world.built(), &mut actions);
+                }
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());

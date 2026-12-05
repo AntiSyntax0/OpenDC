@@ -1,5 +1,6 @@
 //! The people who can be hired, and those who have been.
 
+use opendc_data::defs::StaffJob;
 use opendc_data::{Id, Registry};
 use opendc_sim::business::{Employee, MAX_STAFF, Shift};
 use opendc_sim::plant::Trade;
@@ -11,7 +12,7 @@ use crate::catalog::money;
 use crate::hud::column::Column;
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{fill, name_of};
-use crate::hud::{Action, Hud, World};
+use crate::hud::{Action, Hud, Screen, World};
 use crate::strings::Strings;
 
 const ROLES: i32 = 210;
@@ -148,6 +149,15 @@ impl Hud {
             );
         }
 
+        // Rules for the technicians' upkeep, in a window of their own.
+        column.gap();
+        let rect = Rect::new(side.x, column.y, side.w, BUTTON);
+        let label = strings.get("ui.ops.open_plans");
+        let tip = strings.get("ui.ops.open_plans_tip");
+        if pass.button(WidgetId("business.maintenance", 0), rect, &label, false, &tip) {
+            actions.push(Action::Open(Screen::Maintenance));
+        }
+
         // Who has been.
         let x = area.x + ROLES + ABOUT + 8;
         let side = Rect::new(x, area.y, area.right() - x, area.h);
@@ -280,7 +290,7 @@ impl Hud {
 }
 
 /// Room for the lines about the person chosen.
-const DETAILS: i32 = 52;
+const DETAILS: i32 = 62;
 
 fn trade_key(trade: Trade) -> &'static str {
     match trade {
@@ -316,6 +326,14 @@ fn details_of(strings: &Strings, registry: &Registry, e: &Employee) -> Vec<Strin
             &[&(e.fatigue / 10).to_string()],
         ),
     ];
+    let desk = registry
+        .staff
+        .get(&e.role)
+        .is_some_and(|s| matches!(s.spec.job, StaffJob::Support | StaffJob::NightSupport));
+    if desk {
+        let speed = e.desk_speed(registry).to_string();
+        lines.push(strings.with("ui.ops.desk_speed", &speed));
+    }
     if let Some(course) = e.course {
         let name = strings.get(trade_key(course.trade));
         let days = course.minutes_left.div_ceil(24 * 60).to_string();

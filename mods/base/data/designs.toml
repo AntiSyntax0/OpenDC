@@ -123,6 +123,22 @@ parts = [
 ]
 
 [[server_design]]
+id = "eight_gpu"
+name = "Eight-card training server"
+description = "Eight training cards in 6U, for AI labs and training contracts. It draws over three kilowatts: give it its own circuits, a cold aisle and a 25 GbE link."
+chassis = "base:chassis/g860"
+board = "base:motherboard/varga_cv6g"
+parts = [
+    { slot = "cpu", part = "base:cpu/rook_9448", count = 2 },
+    { slot = "cooler", part = "base:cooler/cv6_2u", count = 2 },
+    { slot = "memory", part = "base:memory/ddr5r_64", count = 16 },
+    { slot = "card", part = "base:accelerator/blaze_d8", count = 8 },
+    { slot = "u2_bay", part = "base:drive/nvme_u2_7t6", count = 4 },
+    { slot = "m2_slot", part = "base:drive/m2_ent_480", count = 2 },
+    { slot = "psu", part = "base:psu/crps_2000", count = 4 },
+]
+
+[[server_design]]
 id = "bulk"
 name = "Bulk storage server"
 description = "Twenty-four large disks, with twelve bays left to grow into."

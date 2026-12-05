@@ -1414,6 +1414,9 @@ spec! {
         /// Whether a vendor stands behind it, which some clients insist on.
         #[serde(default)]
         pub supported: bool,
+        /// The research project that must be done before a pool can run it.
+        #[serde(default)]
+        pub research: Option<Id>,
     }
 }
 
@@ -1634,6 +1637,19 @@ spec! {
         /// arrive.
         #[serde(default = "usually_late")]
         pub late_milli: u16,
+        /// The research project that must be done before they come at all.
+        #[serde(default)]
+        pub research: Option<Id>,
+        /// If any, they buy only from pools that run one of these systems.
+        #[serde(default)]
+        pub systems: Vec<Id>,
+        /// Add-ons they insist on: a plan that does not offer them all will
+        /// not do, and they always take them.
+        #[serde(default)]
+        pub requires_addons: Vec<Id>,
+        /// What what they buy is worth to them, in percent of the going rate.
+        #[serde(default = "hundred")]
+        pub pay_percent: u16,
         /// How much of what they buy they use at busy times, in percent.
         pub cpu_percent: u8,
         pub memory_percent: u8,
@@ -1796,6 +1812,13 @@ spec! {
         pub base_cents: i64,
         #[serde(default)]
         pub work_cents: i64,
+        /// The research project that must be done before it is posted.
+        #[serde(default)]
+        pub research: Option<Id>,
+        /// Batch: the work is training, counted in AI score hours, and only
+        /// servers with accelerator cards get through it.
+        #[serde(default)]
+        pub ai: bool,
         /// Names that those who post it go by.
         pub clients: Vec<String>,
     }
@@ -1822,7 +1845,7 @@ spec! {
 
 choice! {
     /// The shelf of the research list that a project is on.
-    pub enum ResearchField { Hardware, Networking, Power, Software, }
+    pub enum ResearchField { Hardware, Networking, Power, Software, Clients, }
 }
 
 spec! {

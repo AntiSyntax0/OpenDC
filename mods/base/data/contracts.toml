@@ -539,3 +539,69 @@ memory_gb = 16
 base_cents = 15000
 work_cents = 48
 clients = ["River Model Consortium", "Urban Heat Study", "Northfield University", "Meridia Bank"]
+
+# AI work. Training is batch work counted in AI score hours (`ai = true`): only
+# servers with accelerator cards get through it, at the AI score of their cards
+# for each hour that they are idle. Inference hosting asks for whole servers
+# with cards. Each comes on the board once the lab has done its project.
+
+[[contract]]
+id = "ai_finetune"
+name = "Fine-tuning a model"
+description = "A start-up wants its model trained a little further on its own data, by the end of the week."
+kind = "batch"
+role = "bare_metal"
+ai = true
+research = "base:research/gpu_cards"
+min_reputation = 500
+weight = 12
+standing = 4
+work = [8000, 30000]
+hours = [72, 168]
+memory_gb = 32
+base_cents = 15000
+work_cents = 160
+clients = ["Axiom Compute", "Stratum AI", "Bluefin Labs", "Tessellate AI", "Zenith Brain Works"]
+
+[[contract]]
+id = "ai_training_run"
+name = "Training run"
+description = "A lab has a model to train from scratch and a date to show it. Eight-card servers make light of it."
+kind = "batch"
+role = "bare_metal"
+ai = true
+research = "base:research/gpu_training"
+min_reputation = 1500
+weight = 10
+standing = 9
+bid = true
+work = [80000, 400000]
+hours = [120, 336]
+memory_gb = 128
+base_cents = 40000
+work_cents = 150
+clients = ["Deepwell Research", "Northlight Foundation Models", "Obsidian Cognition", "Halcyon Training Co", "Meridian Neural"]
+
+[[contract]]
+id = "ai_inference_fleet"
+name = "Inference servers"
+description = "A company serving a model wants whole servers with cards, kept running."
+kind = "hosting"
+role = "bare_metal"
+research = "base:research/gpu_cards"
+min_reputation = 1000
+weight = 10
+standing = 7
+bid = true
+units = [2, 6]
+size = { cores = 8, memory_gb = 64, nvme_gb = 1000, port_mbps = 10000, ai_score = 500 }
+rate_percent = 95
+months = [6, 12]
+slas = ["base:sla/standard", "base:sla/business", "base:sla/high"]
+start_days = 10
+cpu_percent = 40
+memory_percent = 60
+disk_percent = 40
+peak_hour = 14
+unit_kbps = 30000
+clients = ["Axiom Compute", "Cairn Intelligence", "Stratum AI", "Lantern Speech", "Glimmer Vision"]

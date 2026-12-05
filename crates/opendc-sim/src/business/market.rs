@@ -182,6 +182,10 @@ impl Business {
             if unlocked < segment.min_reputation {
                 continue;
             }
+            // Some kinds of client come only once the lab has opened them.
+            if segment.research.as_ref().is_some_and(|r| !self.researched(r)) {
+                continue;
+            }
             for want in &segment.wants {
                 // A month is thirty days here.
                 let chance = u64::from(want.leads_milli) * 1000 * pull(reputation) / 100 / 720;
@@ -231,6 +235,17 @@ impl Business {
                 return None;
             }
         }
+        // Some want their own kind of system under them.
+        if !segment.systems.is_empty() && terms.product != ProductKind::Colo {
+            let system = terms.pool.and_then(|p| self.pool(p)).map(|p| &p.system);
+            if !system.is_some_and(|s| segment.systems.contains(s)) {
+                return None;
+            }
+        }
+        // And some will not do without certain add-ons.
+        if segment.requires_addons.iter().any(|a| terms.addon(a).is_none()) {
+            return None;
+        }
         let mut price = sold.price.cents();
         let mut worth = {
             // What they need is worth full price to them, and extras half.
@@ -242,6 +257,8 @@ impl Business {
             );
             let have = going_rate(registry, &sold);
             let base = need.cents() + (have.cents() - need.cents()).max(0) / 2;
+            // Demanding clients pay for what they demand.
+            let base = base * i64::from(segment.pay_percent) / 100;
             self.market_worth(Money::from_cents(base)).cents()
         };
         let mut missing = 0;
@@ -268,6 +285,9 @@ impl Business {
                 }
                 _ => {}
             }
+        }
+        if segment.requires_addons.iter().any(|a| !taken.contains(a)) {
+            return None;
         }
         price = price * (100 - i64::from(terms.discount(shopper.months))) / 100;
         if let Some(promo) = terms.promo {
@@ -304,7 +324,7 @@ impl Business {
         // A little known firm is taken a chance on less often.
         let trust = (85 + self.reputation().min(LEVEL_POINTS) / 10).min(100);
         let tour = if segment.tours {
-            self.tour_points(registry, ground.campus)
+            self.tour_points(registry, (ground.plant, ground.campus), ground.now)
         } else {
             0
         };
@@ -369,12 +389,17 @@ impl Business {
 fn shopper(ground: &mut Ground<'_>, id: &Id, segment: &Segment, want: &Want) -> Shopper {
     let rng = &mut *ground.rng;
     let need = want.sizes[rng.below(want.sizes.len() as u32) as usize];
-    let addons = segment
+    let mut addons: Vec<Id> = segment
         .addons
         .iter()
         .filter(|wish| rng.below(100) < u32::from(wish.percent))
         .map(|wish| wish.addon.clone())
         .collect();
+    for addon in &segment.requires_addons {
+        if !addons.contains(addon) {
+            addons.push(addon.clone());
+        }
+    }
     let weights = segment.term_weights.map(u32::from);
     let mut pick = rng.below(weights.iter().sum::<u32>().max(1));
     let mut months = 1;

@@ -252,6 +252,31 @@ airflow = "high"
 fan_power_w = 220
 
 [[chassis]]
+id = "g860"
+research = "base:research/gpu_training"
+hot_swap_drives = true
+hot_swap_psus = true
+hot_swap_fans = true
+name = "Halvard G860"
+description = "Eight double-width cards, six supply bays and a wall of fans in 6U. Built for training."
+price = 5200
+reputation = 2000
+lead_hours = 72
+rack_units = 6
+board_form_factors = ["base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 6
+lff_bays = 0
+sff_bays = 0
+u2_bays = 8
+expansion_slots = 16
+full_height_cards = true
+max_card_length_mm = 340
+max_cooler_height_mm = 125
+airflow = "high"
+fan_power_w = 380
+
+[[chassis]]
 id = "q408"
 name = "Quarrie Hush 408"
 description = "A 4U case that takes tower coolers and ordinary supplies."

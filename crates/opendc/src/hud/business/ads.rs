@@ -69,19 +69,56 @@ impl Hud {
             theme::HEADING,
         );
         let (campus, lobby) = (world.game.campus(), business.lobby());
+        let site = (world.game.plant(), campus);
+        let now = world.game.tick();
         let line = match lobby {
             None => strings.get("ui.business.lobby.none"),
             Some(_) => fill(
                 strings,
                 "ui.business.lobby.score",
                 &[
-                    &business.tour_score(registry, campus).to_string(),
+                    &business.tour_score(registry, site, now).to_string(),
                     &FULL_SCORE.to_string(),
-                    &business.tour_points(registry, campus).to_string(),
+                    &business.tour_points(registry, site, now).to_string(),
                 ],
             ),
         };
         column.text(pass, &line, theme::TEXT);
+        if lobby.is_some() {
+            let tidy = business.tidiness(registry, site, now);
+            let line = fill(
+                strings,
+                "ui.ops.tidiness",
+                &[
+                    &business.amenity_score(registry, campus).to_string(),
+                    &tidy.score.to_string(),
+                ],
+            );
+            column.text(pass, &line, theme::TEXT_SOFT);
+            let mut why = Vec::new();
+            if tidy.dusty > 0 {
+                why.push(strings.with("ui.ops.untidy.dusty", &tidy.dusty.to_string()));
+            }
+            if tidy.failed_cables > 0 {
+                let n = tidy.failed_cables.to_string();
+                why.push(strings.with("ui.ops.untidy.cables", &n));
+            }
+            if tidy.neglected > 0 {
+                let n = tidy.neglected.to_string();
+                why.push(strings.with("ui.ops.untidy.neglected", &n));
+            }
+            if tidy.crowded {
+                why.push(strings.get("ui.ops.untidy.crowded"));
+            }
+            if tidy.building > 0 {
+                let n = tidy.building.to_string();
+                why.push(strings.with("ui.ops.untidy.building", &n));
+            }
+            if !why.is_empty() {
+                let text = strings.with("ui.ops.untidy", &why.join(", "));
+                column.text(pass, &text, theme::WARNING);
+            }
+        }
         let (mark, tip) = ("ui.business.lobby.mark", "ui.business.lobby.mark_tip");
         if column.button(
             pass,

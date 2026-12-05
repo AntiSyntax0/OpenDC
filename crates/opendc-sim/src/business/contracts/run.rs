@@ -299,6 +299,24 @@ impl Business {
         )
     }
 
+    /// What a server has to spare for batch work: its compute score, or for
+    /// training the AI score of its cards, in the share that is idle, and
+    /// its free memory.
+    pub(super) fn spare_power(&self, registry: &Registry, gear: u32, ai: bool) -> (u64, u32) {
+        let (compute, free_gb) = self.spare_compute(registry, gear);
+        if !ai {
+            return (compute, free_gb);
+        }
+        let Some(member) = self.members.get(&gear) else {
+            return (0, 0);
+        };
+        let full = u64::from(member.compute);
+        if full == 0 {
+            return (0, free_gb);
+        }
+        (u64::from(member.ai) * compute / full, free_gb)
+    }
+
     /// An hour of batch work on whatever pools are not using, and the power it
     /// takes. The most pressing job goes first.
     pub(in crate::business) fn run_batch(&mut self, ground: &mut Ground<'_>, network: &Network) {
@@ -310,19 +328,18 @@ impl Business {
             .map(|c| (c.due, c.number))
             .collect();
         queue.sort_unstable();
-        // What each server still has to give this hour, and has given.
-        let mut spare: BTreeMap<u32, (u64, u32)> = BTreeMap::new();
-        let mut given: BTreeMap<u32, u64> = BTreeMap::new();
+        // What each server still has to give this hour, and has given: in
+        // compute score, and for training in the AI score of its cards.
+        let mut spare: BTreeMap<(u32, bool), (u64, u32)> = BTreeMap::new();
+        let mut given: BTreeMap<(u32, bool), u64> = BTreeMap::new();
         let mut done = Vec::new();
         for (_, number) in queue {
             let Some(contract) = self.jobs.contracts.get(&number) else {
                 continue;
             };
-            let memory = ground
-                .registry
-                .contract
-                .get(&contract.job.template)
-                .map_or(0, |t| t.spec.memory_gb);
+            let template = ground.registry.contract.get(&contract.job.template);
+            let memory = template.map_or(0, |t| t.spec.memory_gb);
+            let ai = template.is_some_and(|t| t.spec.ai);
             let mut left = contract.job.work.saturating_sub(contract.done);
             let mut worked = 0;
             let servers: Vec<u32> = self
@@ -341,16 +358,16 @@ impl Business {
                     break;
                 }
                 let room = *spare
-                    .entry(gear)
-                    .or_insert_with(|| self.spare_compute(ground.registry, gear));
+                    .entry((gear, ai))
+                    .or_insert_with(|| self.spare_power(ground.registry, gear, ai));
                 if room.0 == 0 || room.1 < memory {
                     continue;
                 }
                 let take = room.0.min(left);
                 left -= take;
                 worked += take;
-                spare.insert(gear, (room.0 - take, room.1 - memory));
-                *given.entry(gear).or_default() += take;
+                spare.insert((gear, ai), (room.0 - take, room.1 - memory));
+                *given.entry((gear, ai)).or_default() += take;
             }
             if let Some(contract) = self.jobs.contracts.get_mut(&number) {
                 contract.done += worked;
@@ -360,17 +377,15 @@ impl Business {
                 }
             }
         }
-        let work = given
-            .into_iter()
-            .map(|(gear, amount)| {
-                let full = self
-                    .members
-                    .get(&gear)
-                    .map_or(1, |m| u64::from(m.compute).max(1));
-                let percent = (amount * BATCH_POWER_PERCENT).div_ceil(full).min(100);
-                (gear, percent as u8)
-            })
-            .collect();
+        let mut work: BTreeMap<u32, u8> = BTreeMap::new();
+        for ((gear, ai), amount) in given {
+            let full = self.members.get(&gear).map_or(1, |m| {
+                u64::from(if ai { m.ai } else { m.compute }).max(1)
+            });
+            let percent = (amount * BATCH_POWER_PERCENT).div_ceil(full).min(100) as u8;
+            let most = work.entry(gear).or_default();
+            *most = (*most).max(percent);
+        }
         ground.plant.set_work(&work);
         for number in done {
             self.finish_batch(ground, number);

@@ -488,6 +488,10 @@ pub struct Plant {
     /// Hired technicians at their tasks, by employee number.
     #[serde(default)]
     helpers: BTreeMap<u32, Helper>,
+    /// Tasks kept for some of the hired people for the minute under way, by
+    /// employee number. Set and cleared within each minute, so never saved.
+    #[serde(skip)]
+    held: Vec<(Task, Vec<u32>)>,
     /// The last number given to gear, a link or a job.
     numbered: u32,
     /// At the technician level, equipment still waiting for its cables.
@@ -645,6 +649,7 @@ impl Plant {
             jobs: VecDeque::new(),
             tech: None,
             helpers: BTreeMap::new(),
+            held: Vec::new(),
             net_level: Complexity::default(),
             ways: BTreeMap::new(),
             gateways: BTreeMap::new(),

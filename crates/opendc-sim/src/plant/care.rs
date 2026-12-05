@@ -596,6 +596,17 @@ impl Plant {
     /// piece is checked each month and serviced each quarter, and what is
     /// found is put right.
     pub fn upkeep_due(&self, registry: &Registry, now: u64, chores: Complexity) -> Vec<(u32, Job)> {
+        self.upkeep_due_but(registry, now, chores, &[])
+    }
+
+    /// The same, leaving out the jobs that maintenance plans look after.
+    pub fn upkeep_due_but(
+        &self,
+        registry: &Registry,
+        now: u64,
+        chores: Complexity,
+        planned: &[(u32, Job)],
+    ) -> Vec<(u32, Job)> {
         let automatic = chores == Complexity::Technician;
         self.gear()
             .filter(|(_, g)| g.installed && !g.care.contract)
@@ -616,10 +627,11 @@ impl Plant {
                         .zip(last)
                         .is_some_and(|(days, at)| now.saturating_sub(at) >= days * DAY)
                 };
-                if sort.takes(Job::Service) && due(service, g.care.serviced) {
+                let own = |job| !planned.contains(&(id, job));
+                if sort.takes(Job::Service) && own(Job::Service) && due(service, g.care.serviced) {
                     return Some((id, Job::Service));
                 }
-                due(checks, g.care.checked).then_some((id, Job::Check))
+                (own(Job::Check) && due(checks, g.care.checked)).then_some((id, Job::Check))
             })
             .collect()
     }

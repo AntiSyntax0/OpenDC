@@ -140,6 +140,13 @@ impl Sale {
     }
 }
 
+/// What a supplier's wait comes to, in percent of what it says: from the
+/// first to the second, in steps of [`LEAD_STEP`], each as likely.
+pub const LEAD_SPREAD: (u64, u64) = (80, 140);
+pub const LEAD_STEP: u64 = 5;
+/// What the dice of delivery times start from.
+const LEAD_SEED: u64 = 0x1EAD_71E5;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shop {
     designs: Vec<SavedDesign>,
@@ -563,6 +570,27 @@ impl Shop {
         self.numbered
     }
 
+    /// How long goods ordered at a moment take to come: the supplier's usual
+    /// wait, more or less as luck has it that day for that kind of goods, then
+    /// as short as logistics and rush delivery make it. Goods of one kind
+    /// ordered on one day come together. What a client sends comes when they
+    /// say.
+    fn wait_for(&self, registry: &Registry, goods: &Goods, now: u64) -> u64 {
+        let minutes = goods_minutes(registry, goods);
+        let kind = match goods {
+            Goods::Client(_) => return minutes,
+            Goods::Part { part, .. } => part,
+            Goods::Server(design) => &design.chassis,
+            Goods::Chassis(design) => &design.build.chassis,
+        };
+        let day = (now / u64::from(crate::TICKS_PER_DAY)) as u32;
+        let salt = opendc_data::fnv1a64(kind.to_string().as_bytes());
+        let steps = (LEAD_SPREAD.1 - LEAD_SPREAD.0) / LEAD_STEP + 1;
+        let roll = crate::business::dice(LEAD_SEED, day, salt, steps as u32);
+        let percent = LEAD_SPREAD.0 + u64::from(roll) * LEAD_STEP;
+        self.hurried(minutes * percent / 100)
+    }
+
     /// A wait for a delivery, as short as logistics can make it.
     pub fn hurried(&self, minutes: u64) -> u64 {
         let minutes = minutes * u64::from(100 - self.haste.min(90)) / 100;
@@ -789,7 +817,7 @@ impl Shop {
             .goods_price(registry, &goods)
             .map(|p| self.with_rush(p))
             .ok_or(CommandError::UnknownItem)?;
-        let arrives_tick = now.saturating_add(self.hurried(goods_minutes(registry, &goods)));
+        let arrives_tick = now.saturating_add(self.wait_for(registry, &goods, now));
         let number = self.next_number();
         self.orders.push(Order {
             number,
@@ -827,7 +855,7 @@ impl Shop {
                 .goods_price(registry, goods)
                 .ok_or(CommandError::UnknownItem)?;
             cost = cost.plus(times(paid_each, *count));
-            let minutes = self.hurried(goods_minutes(registry, goods));
+            let minutes = self.wait_for(registry, goods, now);
             arrives = arrives.max(now.saturating_add(minutes));
             lines.push(Line {
                 goods: goods.clone(),

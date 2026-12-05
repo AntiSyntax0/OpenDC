@@ -125,6 +125,7 @@ impl Business {
             .contract
             .iter()
             .filter(|(_, c)| c.spec.min_reputation <= reputation)
+            .filter(|(_, c)| c.spec.research.as_ref().is_none_or(|r| self.researched(r)))
             .map(|(id, c)| (id, u32::from(c.spec.weight)))
             .collect();
         let total: u32 = open.iter().map(|&(_, w)| w).sum();

@@ -4,19 +4,22 @@ use opendc_data::Id;
 use opendc_data::defs::StaffJob;
 use opendc_sim::Command;
 use opendc_sim::Complexity;
-use opendc_sim::business::{Priority, SUPPORT_HOURS, Ticket};
+use opendc_sim::business::{Assignee, PIN_WAIT_MINUTES, Priority, SUPPORT_HOURS, Ticket};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{BUTTON, TALL_ROW};
 use crate::catalog::money;
 use crate::hud::column::Column;
 use crate::hud::finder;
+use crate::hud::maintenance::{assignee_words, next_assignee};
 use crate::hud::servers::{row_colors, tall_row};
 use crate::hud::words::{duration, fill, name_of};
 use crate::hud::{Action, Hud, World};
 use crate::strings::Strings;
 
 const QUEUE: i32 = 270;
+/// The width of the button that says who a kind of ticket is pinned to.
+const PIN_W: i32 = 84;
 const TICKETS: WidgetId = WidgetId("business.tickets", 0);
 const KINDS: WidgetId = WidgetId("business.kinds", 0);
 
@@ -317,8 +320,28 @@ impl Hud {
                 };
                 let auto_x = row.right() - 80;
                 let priority_x = auto_x - 56;
-                let name = pass.font().fit(&entry.name, priority_x - row.x - 6);
+                let pin_x = priority_x - PIN_W - 2;
+                let name = pass.font().fit(&entry.name, pin_x - row.x - 6);
                 pass.text(row.x + 3, row.y + 5, &name, theme::TEXT);
+
+                // Who it goes to first.
+                let pin = business.pin(id);
+                let rect = Rect::new(pin_x, row.y + 1, PIN_W, BUTTON);
+                let who = assignee_words(strings, registry, business, pin);
+                let label = pass.font().fit(&who, PIN_W - 6);
+                let tip = fill(
+                    strings,
+                    "ui.ops.pin_help",
+                    &[&who, &(PIN_WAIT_MINUTES / 60).to_string()],
+                );
+                let button = WidgetId("business.pin", i as u32);
+                if pass.button(button, rect, &label, pin != Assignee::Anyone, &tip) {
+                    let jobs = [StaffJob::Support, StaffJob::NightSupport, StaffJob::Technician];
+                    pressed.push(Command::PinTickets {
+                        kind: id.clone(),
+                        to: next_assignee(registry, business, pin, &jobs),
+                    });
+                }
 
                 let priority = business.priority(id);
                 let next = match priority {
