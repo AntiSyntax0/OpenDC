@@ -2521,7 +2521,11 @@ fn firewall_rules_and_addresses_have_all_of_their_text() {
         .find(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Server { .. }))
         .map(|(id, _)| id)
         .unwrap();
-    for level in [Complexity::Technician, Complexity::Engineer, Complexity::Expert] {
+    for level in [
+        Complexity::Technician,
+        Complexity::Engineer,
+        Complexity::Expert,
+    ] {
         let _ = h.clock.apply(
             &registry,
             &Command::SetLevel {
@@ -2639,7 +2643,9 @@ fn firewall_rules_and_addresses_have_all_of_their_text() {
         h.hud.strings.get(key);
     }
     for service in NetService::ALL {
-        h.hud.strings.get(&format!("ui.rules.service.{}", service.name()));
+        h.hud
+            .strings
+            .get(&format!("ui.rules.service.{}", service.name()));
     }
     for error in [
         CommandError::NoRuleList,

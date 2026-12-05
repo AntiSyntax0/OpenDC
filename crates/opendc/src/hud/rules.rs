@@ -130,12 +130,7 @@ impl Hud {
         let level = game.level_of(Skill::Network);
         let rules = plant.rules_of(device).into_owned();
         let automatic = plant.rules_automatic(device);
-        let mut side = Column::new(Rect::new(
-            area.right() - SIDE,
-            area.y,
-            SIDE,
-            area.h,
-        ));
+        let mut side = Column::new(Rect::new(area.right() - SIDE, area.y, SIDE, area.h));
         let head = strings.with("ui.rules.of", &label(strings, item));
         side.text(pass, &head, theme::HEADING);
         let (state, color) = if on_guard(&rules) {
@@ -230,7 +225,11 @@ impl Hud {
         );
         let fits = rules.len() < MOST_RULES;
         let add = strings.get("ui.rules.add");
-        let list = if fits { Some(added) } else { Some(rules.clone()) };
+        let list = if fits {
+            Some(added)
+        } else {
+            Some(rules.clone())
+        };
         if issue(&mut side, pass, 0, &add, list, "ui.rules.add_tip") {
             self.rules.picked = Some(at);
         }
@@ -257,14 +256,37 @@ impl Hud {
                 "ui.rules.make_allow"
             };
             let list = change(&|l| l[i].allow = !rule.allow);
-            issue(&mut side, pass, 1, &strings.get(key), list, "ui.rules.action_tip");
+            issue(
+                &mut side,
+                pass,
+                1,
+                &strings.get(key),
+                list,
+                "ui.rules.action_tip",
+            );
             let up = strings.get("ui.rules.up");
-            if i > 0 && issue(&mut side, pass, 2, &up, change(&|l| l.swap(i, i - 1)), "ui.rules.move_tip") {
+            if i > 0
+                && issue(
+                    &mut side,
+                    pass,
+                    2,
+                    &up,
+                    change(&|l| l.swap(i, i - 1)),
+                    "ui.rules.move_tip",
+                )
+            {
                 self.rules.picked = Some(i - 1);
             }
             let down = strings.get("ui.rules.down");
             if i + 1 < rules.len()
-                && issue(&mut side, pass, 3, &down, change(&|l| l.swap(i, i + 1)), "ui.rules.move_tip")
+                && issue(
+                    &mut side,
+                    pass,
+                    3,
+                    &down,
+                    change(&|l| l.swap(i, i + 1)),
+                    "ui.rules.move_tip",
+                )
             {
                 self.rules.picked = Some(i + 1);
             }

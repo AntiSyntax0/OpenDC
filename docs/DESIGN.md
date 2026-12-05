@@ -2841,6 +2841,9 @@ asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
   online server or switch. Shielded by a guarded router or firewall: a news
   item that it was kept out. Otherwise 3 points of reputation and 30 minutes
   down while it is cleaned up.
+- **A quiet start:** neither of the two rolls above is made in a company's
+  first 90 days, so a new site is not hit before it could buy a firewall, and
+  games before that day go as they did. Switch and router holes come as before.
 - **Dice:** all new rolls use `security::dice` with new purposes (10 to 13,
   and the client's number for who requires a firewall), so the holes, attacks
   and abuse of older games come as they did.

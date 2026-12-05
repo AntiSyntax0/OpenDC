@@ -89,8 +89,8 @@ pub use power::{
 pub use refit::{CARD_SWAP_MINUTES, Refit};
 pub use relocate::MoveReport;
 pub use route::{MAX_VIA, Route, RouteProblem};
-pub use run::{ROTATE_DAYS, RunMode, may_stand_by};
 pub use rules::{MOST_RULES, NetService, Rule, first_fit, on_guard};
+pub use run::{ROTATE_DAYS, RunMode, may_stand_by};
 pub use security::{Hole, LEAST_PREFIX, MOST_PREFIX, Subnet};
 pub use sell::{Look, RESALE_PERCENT, SCRAP_PERCENT, SaleItem};
 pub(crate) use specs::nodes_of;

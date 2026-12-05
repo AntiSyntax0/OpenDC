@@ -6,8 +6,8 @@ use opendc_sim::{Command, Complexity, Skill};
 use opendc_ui::{Pass, WidgetId, theme};
 
 use crate::hud::column::Column;
-use crate::hud::{Action, World};
 use crate::hud::words::fill;
+use crate::hud::{Action, World};
 use crate::strings::Strings;
 
 /// The most VLANs that are listed with a switch each, in a trunk's panel.
@@ -362,7 +362,13 @@ fn about_server_holes(
             None => strings.get("ui.security.patch_server_tip"),
         };
         let text = strings.get("ui.security.patch");
-        if column.button(pass, WidgetId("rack.patch", 1), &text, error.is_none(), &tip) {
+        if column.button(
+            pass,
+            WidgetId("rack.patch", 1),
+            &text,
+            error.is_none(),
+            &tip,
+        ) {
             actions.push(Action::Issue(command));
         }
     }
@@ -415,9 +421,8 @@ fn about_address(
             let (first, last) = range.hosts();
             let pool = plant.pool(vlan);
             let taken: Vec<u32> = plant.gear().filter_map(|(_, g)| g.static_address).collect();
-            let free = (first..=last).find(|a| {
-                !taken.contains(a) && pool.is_none_or(|(p, q)| !(p..=q).contains(a))
-            });
+            let free = (first..=last)
+                .find(|a| !taken.contains(a) && pool.is_none_or(|(p, q)| !(p..=q).contains(a)));
             Command::SetStaticAddress {
                 gear: id,
                 address: free,
@@ -434,7 +439,13 @@ fn about_address(
     } else {
         "ui.address.to_static"
     };
-    if column.button(pass, WidgetId("rack.address", 0), &strings.get(key), error.is_none(), &tip) {
+    if column.button(
+        pass,
+        WidgetId("rack.address", 0),
+        &strings.get(key),
+        error.is_none(),
+        &tip,
+    ) {
         actions.push(Action::Issue(command));
     }
 }

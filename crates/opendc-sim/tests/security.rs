@@ -255,12 +255,10 @@ fn rule_lists_are_kept_to_routers_and_firewalls_and_the_levels() {
     let (mut room, router) = routed(Complexity::Engineer);
     let switch = room.switch;
     let set = |gear, rules| Command::SetRules { gear, rules };
+    assert_eq!(room.world.refused(set(switch, Some(vec![]))), E::NoRuleList);
     assert_eq!(
-        room.world.refused(set(switch, Some(vec![]))),
-        E::NoRuleList
-    );
-    assert_eq!(
-        room.world.refused(set(router, Some(vec![rule(Some(77), None, true)]))),
+        room.world
+            .refused(set(router, Some(vec![rule(Some(77), None, true)]))),
         E::UnknownVlan
     );
     let many = vec![rule(None, None, true); MOST_RULES + 1];
@@ -271,10 +269,7 @@ fn rule_lists_are_kept_to_routers_and_firewalls_and_the_levels() {
     set_level(&mut room, Complexity::Technician);
     assert!(room.world.game().plant().rules_automatic(router));
     assert!(on_guard(&room.world.game().plant().rules_of(router)));
-    assert_eq!(
-        room.world.refused(set(router, None)),
-        E::NetworkNotEngineer
-    );
+    assert_eq!(room.world.refused(set(router, None)), E::NetworkNotEngineer);
 }
 
 #[test]
@@ -285,11 +280,7 @@ fn a_list_that_is_not_on_its_guard_lets_holes_be_used() {
     let mut guarded = room.world.game().clone();
     // With the automatic list in front of it, the switch is safe.
     let network = guarded.network(&registry);
-    assert!(
-        guarded
-            .plant()
-            .is_shielded(&registry, &network, switch)
-    );
+    assert!(guarded.plant().is_shielded(&registry, &network, switch));
     let mut open = guarded.clone();
     open.apply(
         &registry,
@@ -347,9 +338,7 @@ fn the_automatic_list_follows_what_clients_buy() {
     let rules = plant.rules_of(router);
     for service in services {
         assert!(
-            rules
-                .iter()
-                .any(|r| r.allow && r.service == Some(service)),
+            rules.iter().any(|r| r.allow && r.service == Some(service)),
             "{service:?}"
         );
     }
@@ -379,7 +368,12 @@ fn a_client_who_requires_a_firewall_is_upset_without_one() {
     days(&mut game, &registry, 1);
     days(&mut calm, &registry, 1);
     let feel = |g: &GameState| g.business().client(client).map(|c| c.satisfaction);
-    assert!(feel(&game) < feel(&calm), "{:?} {:?}", feel(&game), feel(&calm));
+    assert!(
+        feel(&game) < feel(&calm),
+        "{:?} {:?}",
+        feel(&game),
+        feel(&calm)
+    );
     // With a firewall between the router and the switch, they are content.
     let firewall = add_firewall(&mut room, router, "switch/tern_fw1");
     let mut game = room.world.game().clone();
@@ -458,12 +452,7 @@ fn a_managed_firewall_needs_room_on_a_firewall_in_front() {
     let reach = game.business().reach(game.plant(), &registry, &network);
     assert_eq!(reach.down, None);
     // Asked for more than it filters, it does not protect.
-    registry
-        .addon
-        .get_mut(&addon)
-        .unwrap()
-        .spec
-        .firewall_mbps = 5000;
+    registry.addon.get_mut(&addon).unwrap().spec.firewall_mbps = 5000;
     assert_eq!(
         trouble(&game, &registry),
         Some(FirewallTrouble::Short {
@@ -519,7 +508,11 @@ fn a_dhcp_pool_that_is_used_up_cuts_off_the_machines_beyond_it() {
     let registry = room.world.registry.clone();
     let servers = room.servers.clone();
     let (first, _) = block.hosts();
-    assert!(servers.iter().all(|&s| online(room.world.game(), &registry, s)));
+    assert!(
+        servers
+            .iter()
+            .all(|&s| online(room.world.game(), &registry, s))
+    );
     // A pool of one address.
     room.world.apply(Command::SetDhcpPool {
         vlan: 10,
@@ -595,7 +588,10 @@ fn static_addresses_that_clash_are_problems() {
     let network = room.world.game().network(&registry);
     assert_eq!(
         network.vlan_faults[&servers[1]],
-        VlanFault::SameAddress { vlan: 10, with: None }
+        VlanFault::SameAddress {
+            vlan: 10,
+            with: None
+        }
     );
     let power = room.world.game().power_flow(&registry);
     let why = room.world.game().plant().why_offline(
@@ -639,7 +635,13 @@ fn a_hole_in_a_server_system_needs_a_patch_and_a_restart() {
         .unwrap()
         .host
         .unwrap();
-    let system = room.world.game().business().server_os(host).unwrap().clone();
+    let system = room
+        .world
+        .game()
+        .business()
+        .server_os(host)
+        .unwrap()
+        .clone();
     // With the router on its guard, the hole is not used.
     let mut guarded = room.world.game().clone();
     let number = guarded

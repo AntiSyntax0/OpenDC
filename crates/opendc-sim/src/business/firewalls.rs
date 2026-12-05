@@ -58,12 +58,16 @@ impl Business {
     /// Whether a new client of this kind requires a firewall. Rolled on the
     /// security dice, so that nothing else in the game moves.
     pub(super) fn requires_firewall(&self, percent: u8) -> bool {
-        percent > 0
-            && self.roll(REQUIRE_SALT + u64::from(self.numbered), 100) < u32::from(percent)
+        percent > 0 && self.roll(REQUIRE_SALT + u64::from(self.numbered), 100) < u32::from(percent)
     }
 
     /// The first working firewall made for it on a machine's way out.
-    fn firewall_for(registry: &Registry, plant: &Plant, network: &Network, gear: u32) -> Option<u32> {
+    fn firewall_for(
+        registry: &Registry,
+        plant: &Plant,
+        network: &Network,
+        gear: u32,
+    ) -> Option<u32> {
         plant
             .filters_on_way(registry, network, gear)
             .into_iter()

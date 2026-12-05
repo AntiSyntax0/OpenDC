@@ -159,9 +159,10 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                                 format!("rear_server_{height}u"),
                             ),
                             // A model may have a front of its own.
-                            Kind::Switch(model) => {
-                                (crate::art::net_front(model, height), "rear_switch_1u".to_owned())
-                            }
+                            Kind::Switch(model) => (
+                                crate::art::net_front(model, height),
+                                "rear_switch_1u".to_owned(),
+                            ),
                             // A power strip shows only from behind.
                             _ => ("front_blank_1u".to_owned(), "rear_switch_1u".to_owned()),
                         };

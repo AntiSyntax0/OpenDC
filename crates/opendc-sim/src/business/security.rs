@@ -44,6 +44,10 @@ pub const SERVER_PATCH_MINUTES: u8 = 15;
 /// up to [`MOST_INTRUSION_CHANCE`].
 const INTRUSION_CHANCE: u32 = 2;
 const MOST_INTRUSION_CHANCE: u32 = 15;
+/// For its first days a company is too new to be noticed: no hole is found
+/// in a server's system and nobody tries to break in. Holes in switches and
+/// routers come as they always did.
+const QUIET_DAYS: u32 = 90;
 /// What a break-in costs in reputation, in thousandths of a point, and how
 /// long the equipment is down while it is cleaned up, in minutes.
 const INTRUSION_LOSS: i64 = 3000;
@@ -470,7 +474,7 @@ impl Business {
     /// It rolls dice of its own, so that the holes of switches and routers
     /// come as they did.
     fn server_holes_today(&mut self, ground: &mut Ground<'_>) {
-        if self.roll(SALT_SERVER_HOLE, 1000) >= SERVER_HOLE_CHANCE {
+        if self.day < QUIET_DAYS || self.roll(SALT_SERVER_HOLE, 1000) >= SERVER_HOLE_CHANCE {
             return;
         }
         let mut systems: Vec<(opendc_data::Id, u32)> = Vec::new();
@@ -507,7 +511,11 @@ impl Business {
             return;
         };
         self.hole_numbers += 1;
-        let name = ground.registry.name_of(&system).unwrap_or_default().to_owned();
+        let name = ground
+            .registry
+            .name_of(&system)
+            .unwrap_or_default()
+            .to_owned();
         self.holes.push(Hole {
             number: self.hole_numbers,
             software: Some(system),
@@ -521,7 +529,7 @@ impl Business {
     /// firewall on its guard in front of it keeps them out.
     fn intrusions_today(&mut self, ground: &mut Ground<'_>, network: &Network) {
         let chance = (INTRUSION_CHANCE + self.reputation() / 20).min(MOST_INTRUSION_CHANCE);
-        if self.roll(SALT_INTRUSION, 1000) >= chance {
+        if self.day < QUIET_DAYS || self.roll(SALT_INTRUSION, 1000) >= chance {
             return;
         }
         let targets: Vec<u32> = ground
