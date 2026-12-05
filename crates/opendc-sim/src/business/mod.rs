@@ -79,11 +79,11 @@ pub use research::{
     LOG_KEPT, Lab, LogEntry, MOST_SERVER_PERCENT, POINTS_A_DAY, SERVER_PERCENT, Standing,
 };
 pub use rivals::{Departed, MOST_DISCOUNT, RivalNow, WIN_BACK_DAYS};
+pub(crate) use security::dice;
 pub use security::{
     ABUSE_DAYS, Attack, FILTER_FEE_CENTS_A_DAY, HOLE_DAYS, INTRUSION_MINUTES, Reach,
     SERVER_PATCH_MINUTES,
 };
-pub(crate) use security::dice;
 pub use staff::{
     Assignee, COURSE_DAYS, Candidate, Course, Employee, MAX_STAFF, PIN_WAIT_MINUTES, POOL_LARGE,
     POOL_SMALL, Shift, xp_for_next,
