@@ -903,6 +903,9 @@ pub fn offline_reason(
         Fault::AddressClash => "address_clash",
         Fault::TakingOver => "taking_over",
         Fault::NotPaired => "not_paired",
+        Fault::RuleDenied => "rule_denied",
+        Fault::PoolFull => "pool_full",
+        Fault::BadAddress => "bad_address",
     };
     match plant.item(why.at).filter(|_| why.at != gear) {
         Some(other) => {

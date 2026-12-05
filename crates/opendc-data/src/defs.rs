@@ -1414,6 +1414,9 @@ spec! {
         /// Whether a vendor stands behind it, which some clients insist on.
         #[serde(default)]
         pub supported: bool,
+        /// How often it is found to have a hole, in percent of usual.
+        #[serde(default = "usual_weakness")]
+        pub weakness_percent: u16,
     }
 }
 
@@ -1563,6 +1566,11 @@ spec! {
         /// that are not looked after.
         #[serde(default)]
         pub care_days: u16,
+        /// A managed firewall: the filtering it takes on a firewall in front
+        /// of the client, in Mb/s. Without that much spare it does not
+        /// protect them.
+        #[serde(default)]
+        pub firewall_mbps: u32,
     }
 }
 
@@ -1613,6 +1621,10 @@ spec! {
     pub struct Segment {
         #[serde(default)]
         pub min_reputation: u32,
+        /// Of these clients, how many in a hundred require their traffic to
+        /// pass a firewall made for it.
+        #[serde(default)]
+        pub firewall_percent: u8,
         /// How much price matters to them.
         pub price_percent: u16,
         /// How much outages upset them.

@@ -34,6 +34,7 @@ mod pointing;
 mod power;
 mod rack;
 mod rooms;
+mod rules;
 mod saves;
 mod servers;
 mod shelf;
@@ -165,10 +166,12 @@ pub enum Screen {
     Log,
     /// A box to type what to open.
     Palette,
+    /// The rule list of a router or firewall.
+    Rules,
 }
 
 impl Screen {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -199,6 +202,7 @@ impl Screen {
         Self::Company,
         Self::Log,
         Self::Palette,
+        Self::Rules,
     ];
 
     pub fn id(self) -> WindowId {
@@ -239,6 +243,7 @@ impl Screen {
             Self::Company => (632, 322),
             Self::Log => (420, 250),
             Self::Palette => (300, 200),
+            Self::Rules => (470, 270),
         }
     }
 
@@ -274,6 +279,7 @@ impl Screen {
             Self::Company => "company",
             Self::Log => "log",
             Self::Palette => "palette",
+            Self::Rules => "rules",
         }
     }
 
@@ -547,6 +553,7 @@ pub struct Hud {
     pub settings: settings::SettingsState,
     keybinds: keybinds::KeybindsState,
     log: log::LogState,
+    rules: rules::RulesState,
     palette: palette::PaletteState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
@@ -662,6 +669,7 @@ impl Hud {
             settings: settings::SettingsState::default(),
             keybinds: keybinds::KeybindsState::default(),
             log: log::LogState::default(),
+            rules: rules::RulesState::default(),
             palette: palette::PaletteState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
@@ -776,6 +784,7 @@ impl Hud {
                 Screen::Map => self.map_window(pass, world, &mut actions),
                 Screen::Company => self.company_window(pass, &world.built(), &mut actions),
                 Screen::Palette => self.palette_window(pass, &mut actions),
+                Screen::Rules => self.rules_window(pass, world, &mut actions),
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());

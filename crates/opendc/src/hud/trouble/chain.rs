@@ -515,6 +515,37 @@ impl Chain<'_> {
                     &[&label(vlan), &label(with)],
                 );
             }
+            opendc_sim::plant::VlanFault::Denied { device, rule } => {
+                let name = plant
+                    .item(device)
+                    .map(|g| crate::gear::label(strings, g))
+                    .unwrap_or_default();
+                let rules = plant.rules_of(device);
+                let line = rules.get(usize::from(rule)).map_or_else(String::new, |&r| {
+                    crate::hud::rules::rule_line(strings, plant, usize::from(rule), r)
+                });
+                self.with(Mark::Note, "ui.why.rule_denied", &[&name, &line]);
+            }
+            opendc_sim::plant::VlanFault::PoolFull { vlan, size } => {
+                self.with(
+                    Mark::Note,
+                    "ui.why.pool_full",
+                    &[&label(vlan), &size.to_string()],
+                );
+            }
+            opendc_sim::plant::VlanFault::SameAddress { vlan, with } => match with {
+                Some(other) => {
+                    let name = plant
+                        .item(other)
+                        .map(|g| crate::gear::label(strings, g))
+                        .unwrap_or_default();
+                    self.with(Mark::Note, "ui.why.same_address", &[&label(vlan), &name]);
+                }
+                None => self.with(Mark::Note, "ui.why.address_in_pool", &[&label(vlan)]),
+            },
+            opendc_sim::plant::VlanFault::OutsideBlock { vlan } => {
+                self.with(Mark::Note, "ui.why.outside_block", &[&label(vlan)]);
+            }
             opendc_sim::plant::VlanFault::Blocked { cable, vlan } => {
                 let Some(link) = plant.link(cable) else {
                     return;

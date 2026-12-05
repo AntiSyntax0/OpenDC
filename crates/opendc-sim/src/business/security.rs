@@ -1,5 +1,6 @@
-//! Attacks on clients, holes found in the software of switches and routers,
-//! and clients whose machines send out abuse.
+//! Attacks on clients, break-ins on servers and switches, holes found in the
+//! software of switches, routers and servers, and clients whose machines send
+//! out abuse.
 //!
 //! An attack floods one client. A firewall or router between them and the
 //! internet filters some of it out; with filtering switched on for them, and
@@ -33,6 +34,30 @@ pub const HOLE_DAYS: u32 = 7;
 /// and the most devices that are counted in a day.
 const BREACH_LOSS: i64 = 4000;
 const MOST_BREACHES: usize = 3;
+/// The chance in a thousand each day that a hole is found in a server
+/// operating system that a pool runs.
+const SERVER_HOLE_CHANCE: u32 = 10;
+/// How long a server is down while it is patched, in minutes.
+pub const SERVER_PATCH_MINUTES: u8 = 15;
+/// The chance in a thousand each day that someone tries to break into a
+/// server or switch, besides one more for each twenty points of reputation,
+/// up to [`MOST_INTRUSION_CHANCE`].
+const INTRUSION_CHANCE: u32 = 2;
+const MOST_INTRUSION_CHANCE: u32 = 15;
+/// For its first days a company is too new to be noticed: no hole is found
+/// in a server's system and nobody tries to break in. Holes in switches and
+/// routers come as they always did.
+const QUIET_DAYS: u32 = 90;
+/// What a break-in costs in reputation, in thousandths of a point, and how
+/// long the equipment is down while it is cleaned up, in minutes.
+const INTRUSION_LOSS: i64 = 3000;
+pub const INTRUSION_MINUTES: u8 = 30;
+/// The purposes of the security dice that came with servers' holes and
+/// break-ins. Those before them keep their numbers.
+const SALT_SERVER_HOLE: u64 = 10;
+const SALT_SERVER_HOLE_PICK: u64 = 11;
+const SALT_INTRUSION: u64 = 12;
+const SALT_INTRUSION_PICK: u64 = 13;
 /// The chance in ten thousand each day that a client's machines send abuse.
 const ABUSE_CHANCE: u32 = 2;
 /// What a day of abuse costs in reputation, and the days the provider waits
@@ -60,7 +85,7 @@ pub struct Reach {
 }
 
 /// The machine of a client that attacks are aimed at, and abuse comes from.
-fn machine_of(plant: &Plant, client: &Client) -> Option<u32> {
+pub(super) fn machine_of(plant: &Plant, client: &Client) -> Option<u32> {
     match client.terms.product {
         ProductKind::Colo => plant.client_gear(client.number).map(|(id, _)| id).next(),
         _ => client.host,
@@ -81,7 +106,7 @@ pub(super) fn dice(seed: u64, day: u32, salt: u64, below: u32) -> u32 {
 }
 
 impl Business {
-    fn roll(&self, salt: u64, below: u32) -> u32 {
+    pub(super) fn roll(&self, salt: u64, below: u32) -> u32 {
         dice(self.security_seed, self.day, salt, below)
     }
 
@@ -103,6 +128,19 @@ impl Business {
         self.holes.push(Hole {
             number: self.hole_numbers,
             software: None,
+            found: self.day,
+            deadline: self.day + deadline_in,
+        });
+        self.hole_numbers
+    }
+
+    /// Finds a hole in a server operating system, for tests.
+    #[doc(hidden)]
+    pub fn pretend_server_hole(&mut self, system: opendc_data::Id, deadline_in: u32) -> u32 {
+        self.hole_numbers += 1;
+        self.holes.push(Hole {
+            number: self.hole_numbers,
+            software: Some(system),
             found: self.day,
             deadline: self.day + deadline_in,
         });
@@ -163,8 +201,9 @@ impl Business {
                 slows_all: false,
             };
         }
-        let held =
-            self.levels.network == Complexity::Technician || self.filtered.contains(&attack.client);
+        let held = self.levels.network == Complexity::Technician
+            || self.filtered.contains(&attack.client)
+            || self.managed_protects(registry, plant, network, attack.client);
         let enough =
             self.filtering_of(plant, registry, network, attack.client) >= u64::from(attack.mbps);
         if held && enough {
@@ -222,12 +261,43 @@ impl Business {
         if ground.plant.item(gear).is_none() {
             return Err(E::NoSuchGear);
         }
-        let open = ground.plant.open_holes(gear, &self.holes);
+        let open = self.open_holes(ground.plant, gear);
         if open.is_empty() {
             return Err(E::NothingToDo);
         }
-        ground.plant.patch(ground.registry, gear, &open);
+        self.close_holes(ground, gear, &open);
         Ok(())
+    }
+
+    /// The operating system of a server in a pool.
+    pub fn server_os(&self, gear: u32) -> Option<&opendc_data::Id> {
+        let member = self.member(gear)?;
+        self.pool(member.pool).map(|p| &p.system)
+    }
+
+    /// The holes found that are open in a switch, router or server.
+    pub fn open_holes(&self, plant: &Plant, gear: u32) -> Vec<u32> {
+        let mut open = plant.open_holes(gear, &self.holes);
+        if let (Some(system), Some(item)) = (self.server_os(gear), plant.item(gear))
+            && !item.kind.is_switch()
+        {
+            open.extend(
+                self.holes
+                    .iter()
+                    .filter(|h| h.software.as_ref() == Some(system))
+                    .filter(|h| !item.patched.contains(&h.number))
+                    .map(|h| h.number),
+            );
+        }
+        open
+    }
+
+    /// Closes holes in a device, which restarts it: a server for longer.
+    fn close_holes(&self, ground: &mut Ground<'_>, gear: u32, holes: &[u32]) {
+        ground.plant.patch(ground.registry, gear, holes);
+        if ground.plant.item(gear).is_some_and(|g| !g.kind.is_switch()) {
+            ground.plant.set_restart(gear, SERVER_PATCH_MINUTES);
+        }
     }
 
     /// The day's turn of attacks, holes, abuse and fees. Called before the
@@ -237,8 +307,10 @@ impl Business {
         let network = ground.plant.network(ground.registry, ground.campus, &power);
         self.attacks_today(ground);
         self.holes_today(ground, &network);
+        self.intrusions_today(ground, &network);
         self.abuse_today(ground, &network);
         self.pay_filters(ground);
+        self.firewall_day(ground, &network);
     }
 
     fn attacks_today(&mut self, ground: &mut Ground<'_>) {
@@ -288,9 +360,9 @@ impl Business {
         if self.levels.network == Complexity::Technician {
             let gear: Vec<u32> = ground.plant.gear().map(|(id, _)| id).collect();
             for id in gear {
-                let open = ground.plant.open_holes(id, &self.holes);
+                let open = self.open_holes(ground.plant, id);
                 if !open.is_empty() {
-                    ground.plant.patch(ground.registry, id, &open);
+                    self.close_holes(ground, id, &open);
                 }
             }
         }
@@ -304,15 +376,17 @@ impl Business {
             let open: Vec<u32> = ground
                 .plant
                 .gear()
+                .filter(|(_, g)| g.installed)
                 .map(|(id, _)| id)
-                .filter(|&id| {
-                    ground.plant.open_holes(id, std::slice::from_ref(hole)) == [hole.number]
-                })
+                .filter(|&id| self.hole_open_in(ground.plant, id, hole))
                 .filter(|&id| !ground.plant.is_shielded(ground.registry, network, id))
                 .collect();
             for id in open {
                 broken += 1;
                 ground.plant.patch(ground.registry, id, &[hole.number]);
+                if ground.plant.item(id).is_some_and(|g| !g.kind.is_switch()) {
+                    ground.plant.set_restart(id, INTRUSION_MINUTES);
+                }
             }
         }
         if broken > 0 {
@@ -321,6 +395,7 @@ impl Business {
         }
         let still: BTreeSet<u32> = self.holes.iter().map(|h| h.number).collect();
         ground.plant.forget_holes(&still);
+        self.server_holes_today(ground);
         // A new one may be found, in what some device runs.
         if self.roll(5, 1000) >= HOLE_CHANCE {
             return;
@@ -379,6 +454,117 @@ impl Business {
         self.tell(ground.date, "", &name, event);
     }
 
+    /// Whether one hole is open in a device: in its own software, or in the
+    /// system of the pool a server is in.
+    fn hole_open_in(&self, plant: &Plant, gear: u32, hole: &Hole) -> bool {
+        let Some(item) = plant.item(gear) else {
+            return false;
+        };
+        if item.patched.contains(&hole.number) {
+            return false;
+        }
+        if item.kind.is_switch() {
+            plant.open_holes(gear, std::slice::from_ref(hole)) == [hole.number]
+        } else {
+            hole.software.is_some() && self.server_os(gear) == hole.software.as_ref()
+        }
+    }
+
+    /// A hole may be found in an operating system that a pool's servers run.
+    /// It rolls dice of its own, so that the holes of switches and routers
+    /// come as they did.
+    fn server_holes_today(&mut self, ground: &mut Ground<'_>) {
+        if self.day < QUIET_DAYS || self.roll(SALT_SERVER_HOLE, 1000) >= SERVER_HOLE_CHANCE {
+            return;
+        }
+        let mut systems: Vec<(opendc_data::Id, u32)> = Vec::new();
+        for (id, gear) in ground.plant.gear() {
+            if !gear.installed {
+                continue;
+            }
+            let Some(system) = self.server_os(id) else {
+                continue;
+            };
+            if systems.iter().any(|(s, _)| s == system) {
+                continue;
+            }
+            let weight = ground
+                .registry
+                .os
+                .get(system)
+                .map_or(100, |os| os.spec.weakness_percent);
+            systems.push((system.clone(), u32::from(weight)));
+        }
+        let total: u32 = systems.iter().map(|(_, w)| w).sum();
+        if total == 0 {
+            return;
+        }
+        let mut pick = self.roll(SALT_SERVER_HOLE_PICK, total);
+        let Some((system, _)) = systems.into_iter().find(|(_, w)| {
+            if pick < *w {
+                true
+            } else {
+                pick -= w;
+                false
+            }
+        }) else {
+            return;
+        };
+        self.hole_numbers += 1;
+        let name = ground
+            .registry
+            .name_of(&system)
+            .unwrap_or_default()
+            .to_owned();
+        self.holes.push(Hole {
+            number: self.hole_numbers,
+            software: Some(system),
+            found: self.day,
+            deadline: self.day + HOLE_DAYS,
+        });
+        self.tell(ground.date, "", &name, Event::HoleFoundServers);
+    }
+
+    /// Someone may try to break into a server or a switch. A router or
+    /// firewall on its guard in front of it keeps them out.
+    fn intrusions_today(&mut self, ground: &mut Ground<'_>, network: &Network) {
+        let chance = (INTRUSION_CHANCE + self.reputation() / 20).min(MOST_INTRUSION_CHANCE);
+        if self.day < QUIET_DAYS || self.roll(SALT_INTRUSION, 1000) >= chance {
+            return;
+        }
+        let targets: Vec<u32> = ground
+            .plant
+            .gear()
+            .filter(|(_, g)| g.installed)
+            .filter(|(_, g)| {
+                g.kind.is_switch() || matches!(g.kind, crate::plant::Kind::Server { .. })
+            })
+            .map(|(id, _)| id)
+            .filter(|&id| network.online.contains_key(&id))
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+        let target = targets[self.roll(SALT_INTRUSION_PICK, targets.len() as u32) as usize];
+        self.intrude(ground, network, target);
+    }
+
+    /// Someone tries to break into a server or switch.
+    pub(crate) fn intrude(&mut self, ground: &mut Ground<'_>, network: &Network, target: u32) {
+        let name = ground
+            .plant
+            .item(target)
+            .map(|g| g.name.clone())
+            .unwrap_or_default();
+        if ground.plant.is_shielded(ground.registry, network, target) {
+            self.tell(ground.date, "", &name, Event::IntrusionBlocked);
+            return;
+        }
+        self.credit(-INTRUSION_LOSS);
+        ground.plant.set_restart(target, INTRUSION_MINUTES);
+        self.tell(ground.date, "", &name, Event::Intrusion);
+    }
+
     fn abuse_today(&mut self, ground: &mut Ground<'_>, network: &Network) {
         let numbers: Vec<u32> = self
             .clients
@@ -394,7 +580,8 @@ impl Business {
                 continue;
             };
             let (who, plan) = (client.name.clone(), client.terms.name.clone());
-            let shielded = ground.plant.is_shielded(ground.registry, network, gear);
+            let shielded = ground.plant.is_shielded(ground.registry, network, gear)
+                || self.managed_protects(ground.registry, ground.plant, network, number);
             match self.abuse.get(&number).copied() {
                 Some(days) if shielded => {
                     self.abuse.remove(&number);

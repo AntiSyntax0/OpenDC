@@ -200,6 +200,12 @@ const UNIT_SPRITES: [&str; 20] = [
     "rear_patch_1u",
 ];
 
+/// The name the fixtures give the front of a switch model of some height, so
+/// that a model with a picture of its own is drawn with it.
+pub fn net_front(model: &Id, height: u8) -> String {
+    format!("net:{model}_{height}u")
+}
+
 /// The sprites the interface draws with.
 pub struct Interface {
     pub skin: Skin,
@@ -279,6 +285,9 @@ pub struct Sprites {
     coolers: [[Placed; 4]; 19],
     /// By name, as seen on the left and right faces.
     units: BTreeMap<&'static str, [Placed; 2]>,
+    /// The fronts of switch models that have their own, by the name the
+    /// fixtures give them: [`net_front`].
+    net_fronts: BTreeMap<String, [Placed; 2]>,
     /// A single white pixel, for status lights.
     pub led: Placed,
     /// White, to be tinted: data, power then pipes, each overhead then
@@ -356,8 +365,17 @@ impl Sprites {
         self.panels[along(axis)]
     }
 
-    /// Equipment on the left or right face of a rack.
+    /// Equipment on the left or right face of a rack. A switch model with
+    /// no front of its own shows the shared one.
     pub fn unit(&self, name: &str, right: bool) -> Placed {
+        if let Some(pair) = self.net_fronts.get(name) {
+            return pair[usize::from(right)];
+        }
+        let name = if name.starts_with("net:") {
+            "front_switch_1u"
+        } else {
+            name
+        };
         self.units
             .get(name)
             .map_or(self.unknown, |u| u[usize::from(right)])
@@ -511,6 +529,26 @@ pub fn build(registry: &Registry) -> Result<Art> {
     // A name that no sprite has, which yields the marker without a warning.
     let unknown = loader.marker();
 
+    // A switch model's own front, by its mod's sprite of the model's name.
+    let mut net_fronts: Vec<(String, [usize; 2])> = Vec::new();
+    for id in loader.registry.switch.keys() {
+        for height in [1, 2, 4] {
+            let stem = format!(
+                "{}:sprite/unit_front_net_{}_{height}u",
+                id.namespace(),
+                id.name()
+            );
+            let has = |side: &str| {
+                format!("{stem}_{side}")
+                    .parse::<Id>()
+                    .is_ok_and(|s| loader.registry.sprite.contains_key(&s))
+            };
+            if has("l") && has("r") {
+                let pair = ["l", "r"].map(|side| loader.get_id(&format!("{stem}_{side}")));
+                net_fronts.push((net_front(id, height), pair));
+            }
+        }
+    }
     // Whatever flooring, walls and trays the mods define.
     let floors: Vec<(Id, usize)> = registry
         .flooring
@@ -659,6 +697,10 @@ pub fn build(registry: &Registry) -> Result<Art> {
         units: UNIT_SPRITES
             .into_iter()
             .zip(units)
+            .map(|(name, pair)| (name, pair.map(placed)))
+            .collect(),
+        net_fronts: net_fronts
+            .into_iter()
             .map(|(name, pair)| (name, pair.map(placed)))
             .collect(),
         led: placed(led),

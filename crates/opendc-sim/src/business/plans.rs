@@ -72,6 +72,10 @@ pub struct PlanTerms {
     /// controller that can be reached. A plan on sale never does.
     #[serde(default)]
     pub needs_management: bool,
+    /// In what a client holds: whether they require their traffic to pass a
+    /// firewall made for it. A plan on sale never does.
+    #[serde(default)]
+    pub needs_firewall: bool,
 }
 
 impl PlanTerms {
@@ -128,6 +132,7 @@ pub fn terms_from_template(registry: &Registry, template: &Id) -> Option<PlanTer
         approval: false,
         on_sale: true,
         needs_management: false,
+        needs_firewall: false,
     })
 }
 

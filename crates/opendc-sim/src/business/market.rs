@@ -317,6 +317,7 @@ impl Business {
             return;
         }
         let mut why = Lost::NoRoom;
+        let firewall = self.requires_firewall(segment.firewall_percent);
         for offer in offers {
             // Nobody settles for something they would not have chosen.
             if roll >= (buy_chance(offer.strikes) * trust / 100 + tour).min(100) {
@@ -324,6 +325,7 @@ impl Business {
             }
             let mut terms = offer.terms;
             terms.needs_management = shopper.management;
+            terms.needs_firewall = firewall;
             if terms.limit > 0 && self.subscribers(offer.plan) >= usize::from(terms.limit) {
                 why = Lost::SoldOut;
                 continue;

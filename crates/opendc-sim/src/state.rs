@@ -879,6 +879,14 @@ impl GameState {
             .guess_wear(registry, &mut self.plant, &mut self.rng);
     }
 
+    /// Someone tries to break into a server or switch, for tests.
+    #[doc(hidden)]
+    pub fn pretend_intrusion(&mut self, registry: &Registry, target: u32) {
+        let network = self.network(registry);
+        let (business, mut ground) = self.ground(registry);
+        business.intrude(&mut ground, &network, target);
+    }
+
     /// The business, and the rest of the game as it sees it.
     pub(crate) fn ground<'a>(
         &'a mut self,

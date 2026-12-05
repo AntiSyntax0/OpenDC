@@ -2505,3 +2505,162 @@ fn the_map_and_company_windows_have_all_their_text() {
     h.pass(Event::Idle, 0);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn firewall_rules_and_addresses_have_all_of_their_text() {
+    use opendc_sim::plant::{NetService, Rule, Subnet};
+    use opendc_sim::{Command, CommandError, Complexity, Skill};
+
+    let mut h = Harness::new();
+    // Nothing to show yet.
+    Screen::Rules.open(&mut h.ui);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    script(&mut h, include_str!("../../../../docs/examples/racks.toml"));
+    let registry = h.registry.clone();
+    let plant = h.clock.game().plant();
+    let router = plant
+        .gear()
+        .map(|(id, _)| id)
+        .find(|&id| plant.has_rules(&registry, id))
+        .expect("the example has a router");
+    let server = plant
+        .gear()
+        .find(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Server { .. }))
+        .map(|(id, _)| id)
+        .unwrap();
+    for level in [
+        Complexity::Technician,
+        Complexity::Engineer,
+        Complexity::Expert,
+    ] {
+        let _ = h.clock.apply(
+            &registry,
+            &Command::SetLevel {
+                skill: Skill::Network,
+                level,
+            },
+        );
+        if level == Complexity::Expert {
+            let _ = h.clock.apply(
+                &registry,
+                &Command::SetVlanRange {
+                    vlan: 1,
+                    range: Some(Subnet {
+                        net: 10 << 24 | 1 << 8,
+                        prefix: 24,
+                    }),
+                },
+            );
+            let _ = h.clock.apply(
+                &registry,
+                &Command::SetDhcpPool {
+                    vlan: 1,
+                    pool: Some((10 << 24 | 1 << 8 | 2, 10 << 24 | 1 << 8 | 100)),
+                },
+            );
+            let _ = h.clock.apply(
+                &registry,
+                &Command::SetStaticAddress {
+                    gear: server,
+                    address: Some(10 << 24 | 1 << 8 | 200),
+                },
+            );
+            let _ = h.clock.apply(
+                &registry,
+                &Command::SetRules {
+                    gear: router,
+                    rules: Some(vec![Rule {
+                        vlan: Some(1),
+                        service: Some(NetService::Web),
+                        allow: false,
+                    }]),
+                },
+            );
+        }
+        h.hud.show_rules(router);
+        h.hud.rules.picked = Some(0);
+        Screen::Rules.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Rules.id());
+        let rack = rack::standing_racks(h.clock.game())[0];
+        h.hud.show_rack(rack);
+        Screen::Rack.open(&mut h.ui);
+        for id in [router, server] {
+            h.hud.racks.select_gear(id);
+            h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        }
+        h.ui.close(Screen::Rack.id());
+        Screen::Problems.open(&mut h.ui);
+        h.hud.preset_why(server);
+        Screen::Why.open(&mut h.ui);
+        h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+        h.ui.close(Screen::Problems.id());
+        h.ui.close(Screen::Why.id());
+    }
+    // What only shows when something is going on.
+    for key in [
+        "ui.rules.none",
+        "ui.rules.guarded",
+        "ui.rules.open",
+        "ui.rules.kept",
+        "ui.rules.automatic",
+        "ui.rules.own",
+        "ui.rules.allow",
+        "ui.rules.deny",
+        "ui.rules.any_vlan",
+        "ui.rules.any_service",
+        "ui.rules.make_allow",
+        "ui.rules.make_deny",
+        "ui.rules.up",
+        "ui.rules.down",
+        "ui.rules.reset",
+        "ui.rules.summary_guarded",
+        "ui.rules.summary_open",
+        "ui.rules.problem_open",
+        "ui.why.rule_denied",
+        "ui.why.pool_full",
+        "ui.why.same_address",
+        "ui.why.address_in_pool",
+        "ui.why.outside_block",
+        "ui.business.fault.rule_denied",
+        "ui.business.fault_at.rule_denied",
+        "ui.business.fault.pool_full",
+        "ui.business.fault_at.pool_full",
+        "ui.business.fault.bad_address",
+        "ui.business.fault_at.bad_address",
+        "ui.business.news.hole_found_servers",
+        "ui.business.news.intrusion_blocked",
+        "ui.business.news.intrusion",
+        "ui.security.server_holes",
+        "ui.security.patch_server_tip",
+        "ui.security.problem_no_firewall",
+        "ui.security.problem_managed_none",
+        "ui.security.problem_managed_short",
+        "ui.address.dhcp",
+        "ui.address.static",
+        "ui.address.to_static",
+        "ui.address.to_dhcp",
+        "ui.address.tip",
+        "ui.address.pool",
+        "ui.address.pool_all",
+        "ui.address.pool_smaller",
+        "ui.address.pool_whole",
+        "ui.address.pool_tip",
+    ] {
+        h.hud.strings.get(key);
+    }
+    for service in NetService::ALL {
+        h.hud
+            .strings
+            .get(&format!("ui.rules.service.{}", service.name()));
+    }
+    for error in [
+        CommandError::NoRuleList,
+        CommandError::TooManyRules,
+        CommandError::NoRange,
+        CommandError::BadAddress,
+    ] {
+        h.hud.strings.get(error.key());
+    }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}

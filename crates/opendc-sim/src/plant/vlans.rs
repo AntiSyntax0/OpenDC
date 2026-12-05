@@ -68,6 +68,18 @@ pub enum VlanFault {
     NoAddress { vlan: u16, room: u32 },
     /// Its VLAN's block of addresses overlaps another's.
     Conflict { vlan: u16, with: u16 },
+    /// A rule of a router or firewall on its way stops its service: the
+    /// device, and the rule's place in its list.
+    Denied { device: u32, rule: u16 },
+    /// At the expert level, its VLAN's pool of addresses handed out by itself
+    /// is used up.
+    PoolFull { vlan: u16, size: u32 },
+    /// At the expert level, the address it was given by hand is also another
+    /// machine's, or in the pool when there is none.
+    SameAddress { vlan: u16, with: Option<u32> },
+    /// At the expert level, the address it was given by hand is not in its
+    /// VLAN's block.
+    OutsideBlock { vlan: u16 },
 }
 
 impl Plant {

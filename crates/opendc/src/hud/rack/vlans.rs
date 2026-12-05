@@ -6,6 +6,7 @@ use opendc_sim::{Command, Complexity, Skill};
 use opendc_ui::{Pass, WidgetId, theme};
 
 use crate::hud::column::Column;
+use crate::hud::words::fill;
 use crate::hud::{Action, World};
 use crate::strings::Strings;
 
@@ -269,6 +270,7 @@ pub fn about_security(
     let (registry, game) = (world.registry, world.game);
     let plant = game.plant();
     let Some(spec) = plant.switch_spec(registry, id) else {
+        about_server_holes(pass, strings, world, column, id, actions);
         return;
     };
     if let Some(gbps) = spec.filter_gbps {
@@ -278,11 +280,24 @@ pub fn about_security(
             "ui.security.filters_firewall"
         };
         column.text(pass, &strings.with(key, &gbps.to_string()), theme::TEXT);
+        let rules = plant.rules_of(id);
+        let key = if opendc_sim::plant::on_guard(&rules) {
+            "ui.rules.summary_guarded"
+        } else {
+            "ui.rules.summary_open"
+        };
+        let text = strings.with(key, &rules.len().to_string());
+        column.text(pass, &text, theme::TEXT_SOFT);
+        let tip = strings.get("ui.rules.open_tip");
+        let text = strings.get("ui.rules.open_window");
+        if column.button(pass, WidgetId("rack.rules", 0), &text, true, &tip) {
+            actions.push(Action::Open(crate::hud::Screen::Rules));
+        }
     }
     if game.level_of(Skill::Network) == Complexity::Technician {
         return;
     }
-    let open = plant.open_holes(id, game.business().holes());
+    let open = game.business().open_holes(plant, id);
     if open.is_empty() {
         return;
     }
@@ -307,6 +322,127 @@ pub fn about_security(
         pass,
         WidgetId("rack.patch", 0),
         &text,
+        error.is_none(),
+        &tip,
+    ) {
+        actions.push(Action::Issue(command));
+    }
+}
+
+/// The holes found in a server's operating system, and the button that
+/// patches it, with a restart.
+fn about_server_holes(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    id: u32,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    if game.level_of(Skill::Network) == Complexity::Technician {
+        return;
+    }
+    let business = game.business();
+    let open = business.open_holes(game.plant(), id);
+    if !open.is_empty() {
+        let days = business
+            .holes()
+            .iter()
+            .filter(|h| open.contains(&h.number))
+            .map(|h| h.deadline.saturating_sub(business.day()))
+            .min()
+            .unwrap_or(0);
+        let text = strings.with("ui.security.server_holes", &days.to_string());
+        column.text(pass, &text, theme::WARNING);
+        let command = Command::PatchDevice { gear: id };
+        let error = game.quote(registry, &command).error;
+        let tip = match error {
+            Some(error) => strings.get(error.key()),
+            None => strings.get("ui.security.patch_server_tip"),
+        };
+        let text = strings.get("ui.security.patch");
+        if column.button(
+            pass,
+            WidgetId("rack.patch", 1),
+            &text,
+            error.is_none(),
+            &tip,
+        ) {
+            actions.push(Action::Issue(command));
+        }
+    }
+    about_address(pass, strings, world, column, id, actions);
+}
+
+/// An address as four numbers.
+pub fn dotted(address: u32) -> String {
+    let [a, b, c, d] = address.to_be_bytes();
+    format!("{a}.{b}.{c}.{d}")
+}
+
+/// At the expert level, how a machine gets its address, and buttons to give
+/// it one by hand or let its VLAN's pool hand one out.
+fn about_address(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    id: u32,
+    actions: &mut Vec<Action>,
+) {
+    let (registry, game) = (world.registry, world.game);
+    if game.level_of(Skill::Network) != Complexity::Expert {
+        return;
+    }
+    let plant = game.plant();
+    let Some(item) = plant.item(id) else {
+        return;
+    };
+    let network = game.network(registry);
+    let Some(&vlan) = network.vlan_of.get(&id) else {
+        return;
+    };
+    let Some(range) = plant.range(vlan) else {
+        return;
+    };
+    let text = match item.static_address {
+        Some(a) => strings.with("ui.address.static", &dotted(a)),
+        None => strings.get("ui.address.dhcp"),
+    };
+    column.text(pass, &text, theme::TEXT);
+    let command = match item.static_address {
+        Some(_) => Command::SetStaticAddress {
+            gear: id,
+            address: None,
+        },
+        None => {
+            // The first address that is neither in the pool nor anyone's.
+            let (first, last) = range.hosts();
+            let pool = plant.pool(vlan);
+            let taken: Vec<u32> = plant.gear().filter_map(|(_, g)| g.static_address).collect();
+            let free = (first..=last)
+                .find(|a| !taken.contains(a) && pool.is_none_or(|(p, q)| !(p..=q).contains(a)));
+            Command::SetStaticAddress {
+                gear: id,
+                address: free,
+            }
+        }
+    };
+    let error = game.quote(registry, &command).error;
+    let tip = match error {
+        Some(error) => strings.get(error.key()),
+        None => strings.get("ui.address.tip"),
+    };
+    let key = if item.static_address.is_some() {
+        "ui.address.to_dhcp"
+    } else {
+        "ui.address.to_static"
+    };
+    if column.button(
+        pass,
+        WidgetId("rack.address", 0),
+        &strings.get(key),
         error.is_none(),
         &tip,
     ) {
@@ -398,6 +534,50 @@ pub fn about_range(
             pass,
             WidgetId("rack.range", 1),
             &text,
+            error.is_none(),
+            &tip,
+        ) {
+            actions.push(Action::Issue(command));
+        }
+    }
+    // The expert sets how much of the block is handed out by itself.
+    if level == Complexity::Expert
+        && let Some(r) = now
+    {
+        let (first, last) = r.hosts();
+        let text = match plant.pool(vlan) {
+            Some((a, b)) => fill(
+                strings,
+                "ui.address.pool",
+                &[&dotted(a), &dotted(b), &(b - a + 1).to_string()],
+            ),
+            None => strings.get("ui.address.pool_all"),
+        };
+        column.text(pass, &text, theme::TEXT);
+        // The whole block, then its first half, then a quarter, and round.
+        let size = last - first + 1;
+        let next = match plant.pool(vlan) {
+            None if size >= 4 => Some((first, first + size / 2 - 1)),
+            Some((a, b)) if a == first && b - a + 1 > size / 4 && size >= 8 => {
+                Some((first, first + size / 4 - 1))
+            }
+            _ => None,
+        };
+        let command = Command::SetDhcpPool { vlan, pool: next };
+        let error = game.quote(registry, &command).error;
+        let tip = match error {
+            Some(error) => strings.get(error.key()),
+            None => strings.get("ui.address.pool_tip"),
+        };
+        let key = if next.is_some() {
+            "ui.address.pool_smaller"
+        } else {
+            "ui.address.pool_whole"
+        };
+        if column.button(
+            pass,
+            WidgetId("rack.pool", 0),
+            &strings.get(key),
             error.is_none(),
             &tip,
         ) {
