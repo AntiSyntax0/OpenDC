@@ -27,7 +27,7 @@ use crate::{GameState, Money};
 
 const MARK: &[u8; 8] = b"OPENDCSV";
 /// Raised whenever the layout of a save changes.
-pub const SAVE_VERSION: u16 = 36;
+pub const SAVE_VERSION: u16 = 37;
 /// The oldest layout that can still be read: that of OpenDC 0.1.
 pub const OLDEST_SAVE_VERSION: u16 = 2;
 /// The first layout that names its fields.
@@ -263,5 +263,9 @@ fn bring_up_to_date(registry: &Registry, version: u16, game: &mut GameState) {
     // Version 36 brought several sites. An older game has the one.
     if version < 36 {
         game.give_old_save_sites();
+    }
+    // Version 37 began to keep which way shelving and furniture runs.
+    if version < 37 {
+        game.orient_old_shelving();
     }
 }

@@ -109,6 +109,7 @@ fn chain(complexity: Complexity) -> Chain {
     let room = room_with(options);
     let mut world = room.world;
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 32), (27, 33), (27, 34), (27, 35)],
         kind: id("shelving/steel"),
     });

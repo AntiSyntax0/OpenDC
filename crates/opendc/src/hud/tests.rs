@@ -1129,6 +1129,7 @@ fn with_a_plan() -> Harness {
         Command::Disconnect { links: vec![link] },
         Command::Remove { gear: vec![server] },
         Command::LayShelving {
+            along_y: false,
             tiles: vec![(27, 33)],
             kind: "base:shelving/steel".parse().unwrap(),
         },

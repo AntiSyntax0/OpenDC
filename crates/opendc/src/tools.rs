@@ -276,6 +276,8 @@ pub fn command(
                 Command::LayShelving {
                     tiles,
                     kind: kind.clone(),
+                    // The way it was turned, not the way it was dragged.
+                    along_y: matches!(turned, Some(Facing::PosY | Facing::NegY)),
                 }
             }
         }
@@ -561,12 +563,12 @@ fn ghosts(game: &GameState, registry: &Registry, command: &Command) -> Vec<Ghost
                 })
                 .collect()
         }
-        Command::LayShelving { tiles, kind } => {
-            // Shelving runs the way it was dragged.
-            let along_x = tiles
-                .first()
-                .zip(tiles.last())
-                .is_none_or(|(a, b)| (b.0 - a.0).abs() >= (b.1 - a.1).abs());
+        Command::LayShelving {
+            tiles,
+            kind,
+            along_y,
+        } => {
+            let along_x = !along_y;
             tiles
                 .iter()
                 .map(|&tile| {

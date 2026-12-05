@@ -58,6 +58,7 @@ pub enum Planned {
     Shelf {
         tile: Tile,
         kind: Option<Id>,
+        along_y: bool,
     },
     /// A new utility connection.
     NewLine {
@@ -327,10 +328,15 @@ fn changes_between(before: &GameState, after: &GameState) -> Vec<Planned> {
             let kind = kinds[1].cloned();
             found.push(Planned::Floor { tile, kind });
         }
-        let kinds = [old, new].map(|c| c.shelf(tile).map(|s| &s.kind));
+        let kinds = [old, new].map(|c| c.shelf(tile).map(|s| (&s.kind, s.along_y)));
         if kinds[0] != kinds[1] {
-            let kind = kinds[1].cloned();
-            found.push(Planned::Shelf { tile, kind });
+            let kind = kinds[1].map(|(kind, _)| kind.clone());
+            let along_y = kinds[1].is_some_and(|(_, along_y)| along_y);
+            found.push(Planned::Shelf {
+                tile,
+                kind,
+                along_y,
+            });
         }
     }
     let edges: BTreeSet<Edge> = old.walls().chain(new.walls()).map(|w| w.0).collect();
@@ -554,9 +560,13 @@ impl GameState {
                     None => campus.remove_trays(&[slot.tile], slot.mount, slot.carries)?,
                 };
             }
-            Planned::Shelf { tile, kind } => {
+            Planned::Shelf {
+                tile,
+                kind,
+                along_y,
+            } => {
                 match kind {
-                    Some(kind) => campus.lay_shelving(registry, &[*tile], kind)?,
+                    Some(kind) => campus.lay_shelving(registry, &[*tile], kind, *along_y)?,
                     None => campus.remove_shelving(&[*tile])?,
                 };
             }

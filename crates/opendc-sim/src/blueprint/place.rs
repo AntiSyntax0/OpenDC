@@ -534,17 +534,21 @@ impl GameState {
             self.draw_pieces(registry, pieces, together, one, drawn);
         }
 
-        let mut shelves: BTreeMap<&Id, Vec<Tile>> = BTreeMap::new();
+        let mut shelves: BTreeMap<(&Id, bool), Vec<Tile>> = BTreeMap::new();
         for shelf in &blueprint.shelves {
             let tile = at(shelf.x, shelf.y);
             if allowed(Piece::Shelf(tile), &[tile], drawn) {
-                shelves.entry(&shelf.kind).or_default().push(tile);
+                shelves
+                    .entry((&shelf.kind, shelf.along_y))
+                    .or_default()
+                    .push(tile);
             }
         }
-        for (kind, tiles) in shelves {
+        for ((kind, along_y), tiles) in shelves {
             let together = Command::LayShelving {
                 tiles: tiles.clone(),
                 kind: kind.clone(),
+                along_y,
             };
             let pieces = tiles.into_iter().map(Piece::Shelf).collect();
             let one = |piece: Piece| Command::LayShelving {
@@ -553,6 +557,7 @@ impl GameState {
                     _ => Vec::new(),
                 },
                 kind: kind.clone(),
+                along_y,
             };
             self.draw_pieces(registry, pieces, together, one, drawn);
         }

@@ -2695,3 +2695,32 @@ release and not as 1.0.0.
 - Not tried: audio (the muffle and the menu music cannot be heard here), play on
   real hardware, and a native read of any translation. Each language was looked at in
   screenshots of Settings only, not every window.
+
+## OpenDC 0.10.2: furniture
+
+Owner's answers: furniture always starts along x when picked; R turns it, and a
+drag lays a row the way it is turned (not the way the pointer moved); the
+build page called "Shelves" is renamed "Other", since it holds desks, toilets,
+posters and more; the art of desks, posters, toilets and the like is redrawn.
+
+- **Stored facing:** a `Shelf` now keeps `along_y`, and `Command::LayShelving`
+  carries it. Before, the way a piece ran was worked out each frame from its
+  neighbors, so it changed when a neighbor was added, and R did nothing for it.
+  Laying a piece of the same kind on a tile that has one only turns it: no
+  price and no new work. Blueprints, area copies and moves carry it; turning an
+  area or a move a quarter swaps it, mirroring does not.
+- **Save layout 37:** old saves are given the way their pieces were drawn
+  (a piece with neighbors above or below and none beside runs along y; every
+  other piece runs along x), in every site, by `bring_up_to_date`.
+- **Keys:** with a build tool for furniture in hand, R (or Q and E when racks
+  are turned with those) swaps the two ways. Shift+R does the same. The setting
+  "Turn Racks With" is back in Settings (the 0.10.0 menu rewrite had dropped its
+  row, leaving old values with no way to change them).
+- **Art:** `tools/spritegen/src/furniture.rs` draws the office desk, lab desk,
+  reception desk, café table, toilet, basin and poster with lit rims, drawers,
+  fittings and a dark outline (`Canvas::finish_outlined`). Boxes thinner than
+  about 0.05 of a tile come out in stripes; keep parts at least that thick.
+- Choice (mine): the other languages keep "Shelves" until retranslated, and the
+  new "Turn Racks With" label is English only.
+- Not tried: the new art and the turning on real hardware, other than
+  screenshots of the sprites.

@@ -70,6 +70,7 @@ fn an_overloaded_breaker_trips_after_a_while_and_stays_off() {
     };
     world.session.issue(&world.registry, loan).unwrap();
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 30), (27, 31)],
         kind: id("shelving/steel"),
     });
@@ -293,6 +294,7 @@ fn orders_count_against_the_room_in_the_store() {
     };
     assert_eq!(capacity(&world), 24);
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 30)],
         kind: id("shelving/steel"),
     });
@@ -404,6 +406,7 @@ fn only_ports_and_cables_that_fit_connect() {
 fn fiber_needs_matching_modules() {
     let mut world = World::new("na");
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 30), (27, 31)],
         kind: id("shelving/steel"),
     });
@@ -480,6 +483,7 @@ fn fiber_needs_matching_modules() {
 fn a_cable_between_racks_follows_the_trays() {
     let mut world = World::new("na");
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 33), (27, 34)],
         kind: id("shelving/steel"),
     });
@@ -652,4 +656,30 @@ fn an_offline_server_says_what_is_wrong() {
     world.apply(Command::Disconnect { links: vec![own] });
     world.settle();
     assert_eq!(why(world), (Fault::NoCable, server));
+}
+
+/// Shelving and furniture keep the way they were turned, and turning one that
+/// stands costs nothing and needs no new work.
+#[test]
+fn furniture_keeps_the_way_it_was_turned() {
+    let mut world = World::new("na");
+    let loan = Command::TakeLoan {
+        amount: opendc_sim::Money::from_units(60_000),
+    };
+    world.session.issue(&world.registry, loan).unwrap();
+    let lay = |along_y| Command::LayShelving {
+        along_y,
+        tiles: vec![(27, 30), (27, 31)],
+        kind: id("shelving/steel"),
+    };
+    world.apply(lay(true));
+    world.run(DAY);
+    assert!(world.game().campus().shelf((27, 30)).unwrap().along_y);
+    let cash = world.game().company().cash;
+    world.apply(lay(false));
+    let campus = world.game().campus();
+    assert!(!campus.shelf((27, 30)).unwrap().along_y);
+    assert!(!campus.shelf((27, 31)).unwrap().along_y);
+    assert_eq!(campus.shelf((27, 30)).unwrap().todo, 0);
+    assert_eq!(world.game().company().cash, cash);
 }

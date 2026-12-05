@@ -361,6 +361,14 @@ impl GameState {
         self.give_old_save_disasters();
     }
 
+    /// Gives the shelving of every site the way it ran before it was kept.
+    pub(crate) fn orient_old_shelving(&mut self) {
+        self.campus.orient_old_shelving();
+        for world in self.sites.stored.values_mut() {
+            world.campus.orient_old_shelving();
+        }
+    }
+
     /// Puts another site on view.
     pub(crate) fn switch_site(&mut self, site: u32) -> Result<(), E> {
         if site == self.sites.active {

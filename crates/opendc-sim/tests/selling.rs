@@ -16,6 +16,7 @@ fn stocked(parts: &[(&str, u16)]) -> World {
         amount: Money::from_units(60_000),
     });
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: (19..26).map(|x| (x, 32)).collect(),
         kind: id("shelving/steel"),
     });

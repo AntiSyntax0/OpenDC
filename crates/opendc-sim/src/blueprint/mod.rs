@@ -178,6 +178,9 @@ pub struct BlueprintTile {
     pub x: i32,
     pub y: i32,
     pub kind: Id,
+    /// For shelving: whether it runs along y rather than along x.
+    #[serde(default)]
+    pub along_y: bool,
 }
 
 /// A wall or door on a line of an area.

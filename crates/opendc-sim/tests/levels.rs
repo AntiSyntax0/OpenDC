@@ -75,6 +75,7 @@ fn a_sandbox_can_make_everything_affordable_and_unlocked() {
 fn a_technician_cables_what_is_mounted() {
     let mut world = World::with(with(Difficulty::Normal, Complexity::Technician));
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 30), (27, 31)],
         kind: id("shelving/steel"),
     });
@@ -264,6 +265,7 @@ fn a_technicians_breaker_comes_back_with_something_switched_off() {
         ..with(Difficulty::Sandbox, Complexity::Technician)
     });
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 30), (27, 31)],
         kind: id("shelving/steel"),
     });

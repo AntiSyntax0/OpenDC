@@ -6,6 +6,7 @@ mod crew;
 mod decor;
 mod equipment;
 mod font;
+mod furniture;
 mod icons;
 pub mod installer;
 mod lab;
@@ -120,26 +121,29 @@ fn equipment_drawings() -> Vec<(String, Drawing)> {
     for (axis, axis_name) in [(Axis::X, "x"), (Axis::Y, "y")] {
         list.push((format!("panel_{axis_name}"), equipment::panel(axis)));
         list.push((format!("shelving_{axis_name}"), equipment::shelving(axis)));
-        list.push((format!("lab_desk_{axis_name}"), lab::desk(axis)));
+        list.push((format!("lab_desk_{axis_name}"), furniture::lab_desk(axis)));
         list.push((format!("lab_bench_{axis_name}"), lab::bench(axis)));
-        list.push((format!("lobby_desk_{axis_name}"), office::lobby_desk(axis)));
+        list.push((
+            format!("lobby_desk_{axis_name}"),
+            furniture::lobby_desk(axis),
+        ));
         list.push((format!("plant_pot_{axis_name}"), office::plant_pot(axis)));
         list.push((
             format!("lounge_sofa_{axis_name}"),
             office::lounge_sofa(axis),
         ));
         for (name, draw) in [
-            ("office_desk", decor::office_desk as fn(Axis) -> _),
-            ("table", decor::table),
+            ("office_desk", furniture::office_desk as fn(Axis) -> _),
+            ("table", furniture::table),
             ("vending_machine", decor::vending_machine),
             ("coffee_machine", decor::coffee_machine),
             ("water_cooler", decor::water_cooler),
             ("locker", decor::locker),
-            ("toilet", decor::toilet),
-            ("sink", decor::sink),
+            ("toilet", furniture::toilet),
+            ("sink", furniture::sink),
             ("rug", decor::rug),
             ("tv", decor::tv),
-            ("poster", decor::poster),
+            ("poster", furniture::poster),
         ] {
             list.push((format!("{name}_{axis_name}"), draw(axis)));
         }

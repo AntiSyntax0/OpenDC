@@ -115,6 +115,7 @@ impl Blueprint {
         tile: impl Fn(i32, i32) -> Tile,
         wall: impl Fn(i32, i32, Axis) -> (i32, i32, Axis),
         facing: impl Fn(Facing) -> Facing,
+        swaps: bool,
     ) {
         for piece in self
             .floors
@@ -123,6 +124,12 @@ impl Blueprint {
             .chain(&mut self.shelves)
         {
             (piece.x, piece.y) = tile(piece.x, piece.y);
+        }
+        // A turn swaps the two ways shelving runs; a mirror does not.
+        if swaps {
+            for shelf in &mut self.shelves {
+                shelf.along_y = !shelf.along_y;
+            }
         }
         for piece in &mut self.walls {
             (piece.x, piece.y, piece.axis) = wall(piece.x, piece.y, piece.axis);
@@ -148,6 +155,7 @@ impl Blueprint {
                 Axis::Y => (depth - 1 - y, x, Axis::X),
             },
             Facing::next,
+            true,
         );
     }
 
@@ -161,6 +169,7 @@ impl Blueprint {
                 Axis::Y => (width - x, y, axis),
             },
             mirrored_facing,
+            false,
         );
     }
 
@@ -185,6 +194,7 @@ impl Blueprint {
                 x: t.x + dx,
                 y: t.y + dy,
                 kind: t.kind.clone(),
+                along_y: t.along_y,
             };
             all.floors.extend(self.floors.iter().map(moved));
             all.trays.extend(self.trays.iter().map(moved));
@@ -272,6 +282,7 @@ impl GameState {
                 x,
                 y,
                 kind: kind.clone(),
+                along_y: false,
             };
             if parts.floor
                 && let Some(floor) = campus.floor(tile)
@@ -281,7 +292,10 @@ impl GameState {
             if parts.shelves
                 && let Some(shelf) = campus.shelf(tile)
             {
-                blueprint.shelves.push(piece(&shelf.kind));
+                blueprint.shelves.push(BlueprintTile {
+                    along_y: shelf.along_y,
+                    ..piece(&shelf.kind)
+                });
             }
         }
         if parts.trays {
@@ -292,6 +306,7 @@ impl GameState {
                         x,
                         y,
                         kind: tray.kind.clone(),
+                        along_y: false,
                     });
                 }
             }

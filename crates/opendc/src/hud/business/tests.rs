@@ -162,6 +162,7 @@ fn the_research_tab_shows_a_lab_at_work() {
         (vec![(27, 35)], "lab_bench"),
     ] {
         let command = Command::LayShelving {
+            along_y: false,
             tiles,
             kind: kind(name),
         };
@@ -278,6 +279,7 @@ fn the_ads_tab_marks_the_lobby_and_shows_its_score() {
     );
     // The starter room has a floor; put an amenity in it.
     let plant = Command::LayShelving {
+        along_y: false,
         tiles: vec![(25, 35)],
         kind: "base:shelving/plant_pot".parse().unwrap(),
     };

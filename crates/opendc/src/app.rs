@@ -299,6 +299,8 @@ struct App {
     remove: bool,
     /// How the next rack is to be turned, kept from one to the next.
     facing: Facing,
+    /// Whether shelving and furniture in hand runs along y. It starts along x.
+    shelf_along_y: bool,
     /// Where in the world the button went down with a tool.
     drag: Option<(f32, f32)>,
     refused: Option<(CommandError, Instant)>,
@@ -356,11 +358,33 @@ impl App {
 
     /// The way a rack will face, when keys turn it.
     fn turned(&self) -> Option<Facing> {
+        if matches!(self.tool, Some(Tool::Shelving(_))) {
+            return Some(if self.shelf_along_y {
+                Facing::PosY
+            } else {
+                Facing::PosX
+            });
+        }
         (self.prefs.kept.turn_with != TurnWith::Pointer).then_some(self.facing)
     }
 
     /// Turns the rack in hand, if this key does that. Returns whether it did.
     fn turn_key(&mut self, code: KeyCode) -> bool {
+        // Shelving and furniture only run one way or the other, so the turning
+        // key swaps them: R, or Q and E when those turn racks.
+        if matches!(self.tool, Some(Tool::Shelving(_))) {
+            let action = self.prefs.kept.keys.action_for(code);
+            let turns = match self.prefs.kept.turn_with {
+                TurnWith::QAndE => {
+                    matches!(action, Some(KeyAction::RotateLeft | KeyAction::RotateRight))
+                }
+                _ => matches!(action, Some(KeyAction::TurnRack)),
+            };
+            if turns {
+                self.shelf_along_y = !self.shelf_along_y;
+            }
+            return turns;
+        }
         if !matches!(
             self.tool,
             Some(
@@ -1460,6 +1484,10 @@ impl App {
                 {
                     self.facing = facing;
                 }
+                // Furniture starts along x each time it is picked.
+                if matches!(tool, Some(Tool::Shelving(_))) {
+                    self.shelf_along_y = false;
+                }
                 self.tool = tool;
             }
             Action::SetRemove(remove) => self.remove = remove,
@@ -2349,6 +2377,7 @@ pub fn run(mut options: Options) -> Result<()> {
         tool,
         remove: options.remove,
         facing: options.facing.unwrap_or(Facing::PosY),
+        shelf_along_y: false,
         drag: None,
         refused: None,
         // What the command line asks for goes before what is kept.

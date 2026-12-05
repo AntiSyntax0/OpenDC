@@ -173,7 +173,7 @@ impl GameState {
                         }
                     }
                 }
-                Planned::Shelf { tile, kind } => {
+                Planned::Shelf { tile, kind, .. } => {
                     if kind.is_some() {
                         needs.push(adds(Subject::Floor(*tile)));
                         for (other, there) in self.plant.gear() {

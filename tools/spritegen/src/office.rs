@@ -5,66 +5,6 @@ use opendc_render::iso::Axis;
 use crate::lab::{part, slab};
 use crate::paint::{Canvas, Drawing, rgb};
 
-/// A reception desk with a counter at the front and a small screen on it.
-pub fn lobby_desk(axis: Axis) -> Drawing {
-    let mut canvas = Canvas::new();
-    let body = rgb(0x6a7a8c);
-    let top = rgb(0xd8c8a8);
-    slab(
-        &mut canvas,
-        part(axis, (0.06, 0.94), (0.3, 0.9)),
-        0,
-        15,
-        body,
-    );
-    // The raised counter along the visitor's side.
-    slab(
-        &mut canvas,
-        part(axis, (0.04, 0.96), (0.7, 0.94)),
-        15,
-        18,
-        top,
-    );
-    // The working surface behind it.
-    slab(
-        &mut canvas,
-        part(axis, (0.06, 0.94), (0.28, 0.7)),
-        15,
-        17,
-        top,
-    );
-    // A small screen on a stand, and a pad of paper.
-    slab(
-        &mut canvas,
-        part(axis, (0.6, 0.78), (0.4, 0.56)),
-        17,
-        19,
-        rgb(0x2c323c),
-    );
-    slab(
-        &mut canvas,
-        part(axis, (0.64, 0.74), (0.44, 0.52)),
-        19,
-        26,
-        rgb(0x2c323c),
-    );
-    slab(
-        &mut canvas,
-        part(axis, (0.66, 0.72), (0.4, 0.56)),
-        21,
-        25,
-        rgb(0x78c8e8),
-    );
-    slab(
-        &mut canvas,
-        part(axis, (0.2, 0.34), (0.38, 0.54)),
-        17,
-        18,
-        rgb(0xf0f0e8),
-    );
-    canvas.finish()
-}
-
 /// A plant in a round-ish pot, with leaves in two shades of green.
 pub fn plant_pot(axis: Axis) -> Drawing {
     let mut canvas = Canvas::new();

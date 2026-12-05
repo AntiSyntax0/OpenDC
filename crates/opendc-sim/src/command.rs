@@ -191,6 +191,10 @@ pub enum Command {
     LayShelving {
         tiles: Vec<Tile>,
         kind: Id,
+        /// Whether it runs along y rather than along x. Scripts may leave it
+        /// out.
+        #[serde(default)]
+        along_y: bool,
     },
     RemoveShelving {
         tiles: Vec<Tile>,
@@ -1667,7 +1671,11 @@ impl GameState {
             | Command::MoveArea { .. }
             | Command::CancelMove { .. }
             | Command::HoldPlan { .. } => unreachable!("handled above"),
-            Command::LayShelving { tiles, kind } => campus.lay_shelving(registry, tiles, kind)?,
+            Command::LayShelving {
+                tiles,
+                kind,
+                along_y,
+            } => campus.lay_shelving(registry, tiles, kind, *along_y)?,
             Command::RemoveShelving { tiles } => campus.remove_shelving(tiles)?,
             Command::SaveDesign { .. }
             | Command::DeleteDesign { .. }

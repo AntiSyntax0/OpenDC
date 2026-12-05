@@ -75,6 +75,10 @@ pub struct Tray {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shelf {
     pub kind: Id,
+    /// Whether it runs along y rather than along x. Old saves did not say:
+    /// see `bring_up_to_date`.
+    #[serde(default)]
+    pub along_y: bool,
     pub paid: Money,
     pub todo: u16,
 }
@@ -573,6 +577,25 @@ impl Campus {
         self.shelves.iter().map(|(t, s)| (*t, s))
     }
 
+    /// Turns shelving the way its neighbors were when it was not kept: a row
+    /// runs the way its neighbors are, and one piece alone runs along x.
+    pub(crate) fn orient_old_shelving(&mut self) {
+        let turned: Vec<Tile> = self
+            .shelves
+            .keys()
+            .copied()
+            .filter(|&(x, y)| {
+                let beside = |dx, dy| self.shelves.contains_key(&(x + dx, y + dy));
+                (beside(0, -1) || beside(0, 1)) && !(beside(-1, 0) || beside(1, 0))
+            })
+            .collect();
+        for tile in turned {
+            if let Some(shelf) = self.shelves.get_mut(&tile) {
+                shelf.along_y = true;
+            }
+        }
+    }
+
     /// The room that finished shelving adds to the store.
     pub fn shelf_room(&self, registry: &Registry) -> u32 {
         self.shelves
@@ -1025,6 +1048,7 @@ impl Campus {
         registry: &Registry,
         tiles: &[Tile],
         kind: &Id,
+        along_y: bool,
     ) -> Result<Money, E> {
         let spec = &registry.shelving.get(kind).ok_or(E::UnknownItem)?.spec;
         self.check_count(tiles.len())?;
@@ -1033,17 +1057,24 @@ impl Campus {
         for &tile in tiles {
             require(self.contains(tile), E::OutsideSite)?;
             require(self.floors.contains_key(&tile), E::NeedsFloor)?;
-            let old = self.shelves.get(&tile);
-            if old.is_some_and(|s| s.kind == *kind) {
+            if let Some(old) = self.shelves.get_mut(&tile)
+                && old.kind == *kind
+            {
+                // The same piece turned: no new work and no new price.
+                if old.along_y != along_y {
+                    old.along_y = along_y;
+                    changed = true;
+                }
                 continue;
             }
-            let refund = old.map_or(Money::ZERO, |s| s.paid);
+            let refund = self.shelves.get(&tile).map_or(Money::ZERO, |s| s.paid);
             let price = units(spec.price);
             cost = cost.plus(price).minus(refund);
             self.shelves.insert(
                 tile,
                 Shelf {
                     kind: kind.clone(),
+                    along_y,
                     paid: price,
                     todo: spec.build_minutes,
                 },

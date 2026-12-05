@@ -29,6 +29,7 @@ fn install(cooling: Complexity, parts: &[(&str, bool)]) -> Loop {
     options.levels = Some(Levels::all(Complexity::Technician).with(Skill::Cooling, cooling));
     let mut world = World::with(options);
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: (19..26).map(|x| (x, 32)).collect(),
         kind: id("shelving/steel"),
     });

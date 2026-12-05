@@ -174,11 +174,6 @@ pub fn overlay(registry: &Registry, game: &GameState, plan: &SitePlan) -> Overla
             |(_, i)| matches!(&i.change, Planned::Tray { slot: s, kind: Some(_) } if *s == slot),
         )
     };
-    let shelf_planned = |tile: Tile| {
-        plan.items().any(
-            |(_, i)| matches!(&i.change, Planned::Shelf { tile: t, kind: Some(_) } if *t == tile),
-        )
-    };
     for (_, item) in plan.items() {
         let mut shapes: Vec<Shape> = Vec::new();
         let mut adds: Vec<Tile> = Vec::new();
@@ -273,12 +268,13 @@ pub fn overlay(registry: &Registry, game: &GameState, plan: &SitePlan) -> Overla
                 }
                 None => takes.push(slot.tile),
             },
-            Planned::Shelf { tile, kind } => match kind {
+            Planned::Shelf {
+                tile,
+                kind,
+                along_y,
+            } => match kind {
                 Some(kind) => {
-                    let along_x = [-1, 1].into_iter().any(|dx| {
-                        let next = (tile.0 + dx, tile.1);
-                        campus.shelf(next).is_some() || shelf_planned(next)
-                    });
+                    let along_x = !along_y;
                     shapes.push(Shape::Shelving {
                         tile: *tile,
                         kind: kind.clone(),

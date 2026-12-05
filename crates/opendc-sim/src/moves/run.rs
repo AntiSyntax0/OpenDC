@@ -290,6 +290,7 @@ impl GameState {
                 x,
                 y,
                 kind: kind.clone(),
+                along_y: false,
             }
         };
         for &tile in &tiles {
@@ -301,7 +302,11 @@ impl GameState {
             if request.parts.shelves
                 && let Some(shelf) = self.campus.shelf(tile)
             {
-                structure.shelves.push(piece(tile, &shelf.kind));
+                // A turned move swaps the two ways it can run.
+                structure.shelves.push(BlueprintTile {
+                    along_y: shelf.along_y != (shift.turns % 2 == 1),
+                    ..piece(tile, &shelf.kind)
+                });
             }
         }
         if request.parts.trays {

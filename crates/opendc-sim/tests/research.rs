@@ -7,12 +7,14 @@ use opendc_sim::{Command, CommandError as E, Money};
 fn furnish(world: &mut World, desks: &[(i32, i32)], benches: &[(i32, i32)]) {
     if !desks.is_empty() {
         world.apply(Command::LayShelving {
+            along_y: false,
             tiles: desks.to_vec(),
             kind: id("shelving/lab_desk"),
         });
     }
     if !benches.is_empty() {
         world.apply(Command::LayShelving {
+            along_y: false,
             tiles: benches.to_vec(),
             kind: id("shelving/lab_bench"),
         });

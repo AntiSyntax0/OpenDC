@@ -483,10 +483,15 @@ impl GameState {
                     carries: slot.carries,
                 },
             },
-            Planned::Shelf { tile, kind } => match kind {
+            Planned::Shelf {
+                tile,
+                kind,
+                along_y,
+            } => match kind {
                 Some(kind) => Command::LayShelving {
                     tiles: vec![*tile],
                     kind: kind.clone(),
+                    along_y: *along_y,
                 },
                 None => Command::RemoveShelving { tiles: vec![*tile] },
             },

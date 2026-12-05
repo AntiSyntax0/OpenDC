@@ -20,6 +20,7 @@ fn amenities_in_the_marked_room_make_the_tour_score() {
         (vec![(21, 34), (22, 34)], "shelving/plant_pot"),
     ] {
         world.apply(Command::LayShelving {
+            along_y: false,
             tiles,
             kind: id(kind),
         });
@@ -53,6 +54,7 @@ fn amenities_cost_upkeep_by_the_day() {
     let mut room = room("na");
     let world = &mut room.world;
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(20, 34)],
         kind: id("shelving/lounge_sofa"),
     });

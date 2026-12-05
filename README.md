@@ -52,6 +52,8 @@ sale. `H` shows or hides it.
   before you let go. Floors and land fill a rectangle. Walls follow a straight
   drag or outline a rectangle, and a single click takes the nearest tile edge.
   Trays follow an L-shaped path. On a tall wall, point at its base.
+  The "Other" page holds furniture and shelving: they start along x, `R` turns
+  them, and a drag lays a row the way they are turned.
 - **Remove** (`X`): the same tools take things away and refund what you paid.
   Things that came with your start were free, so removing them returns nothing.
 - **Utilities** (`U`): compare providers, choose a plan, then click a plain

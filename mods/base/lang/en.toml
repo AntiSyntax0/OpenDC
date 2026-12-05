@@ -362,7 +362,7 @@
 "ui.build.hint_door" = "Click a tile side."
 "ui.build.hint_tray" = "Drag to lay a path. Trays go indoors."
 "ui.build.hint_duct" = "Drag to lay a duct from a CRAC or CRAH to its vents. A technician runs ducts for you."
-"ui.build.hint_shelving" = "Drag over indoor floor. Builders put it up."
+"ui.build.hint_shelving" = "Drag over indoor floor. R turns it. Builders put it up."
 "ui.build.jobs" = "Jobs left: {}. About {}."
 "ui.build.jobs_paused" = "Builders work once time runs."
 "ui.build.in_line" = "The builders' truck is waiting its turn."
@@ -3485,7 +3485,7 @@
 "ui.build.page.walls" = "Walls"
 "ui.build.page.doors" = "Doors"
 "ui.build.page.trays" = "Trays"
-"ui.build.page.shelving" = "Shelves"
+"ui.build.page.shelving" = "Other"
 
 "ui.settings.tab.general" = "General"
 "ui.settings.tab.customization" = "Customization"

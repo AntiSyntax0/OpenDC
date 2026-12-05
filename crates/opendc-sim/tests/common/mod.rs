@@ -254,6 +254,7 @@ pub fn room_designed(
         "breaker/eu_16a_1p"
     };
     world.apply(Command::LayShelving {
+        along_y: false,
         tiles: vec![(27, 30), (27, 31)],
         kind: id("shelving/steel"),
     });

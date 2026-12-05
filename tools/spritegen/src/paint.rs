@@ -58,6 +58,36 @@ impl Canvas {
             .put((x + REACH_X) as u32, (y + ABOVE) as u32, color);
     }
 
+    /// Like `finish`, with a dark line drawn along the edge of the shape, to
+    /// set it off from the floor.
+    pub fn finish_outlined(mut self) -> Drawing {
+        let (w, h) = (
+            i64::from(self.image.width()),
+            i64::from(self.image.height()),
+        );
+        let clear = |image: &Image, x: i64, y: i64| {
+            x < 0 || y < 0 || x >= w || y >= h || image.get(x as u32, y as u32)[3] == 0
+        };
+        let mut edge = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                let color = self.image.get(x as u32, y as u32);
+                if color[3] != 0
+                    && (clear(&self.image, x - 1, y)
+                        || clear(&self.image, x + 1, y)
+                        || clear(&self.image, x, y - 1)
+                        || clear(&self.image, x, y + 1))
+                {
+                    edge.push((x as u32, y as u32, shade(color, 52)));
+                }
+            }
+        }
+        for (x, y, color) in edge {
+            self.image.put(x, y, color);
+        }
+        self.finish()
+    }
+
     pub fn finish(self) -> Drawing {
         let (x, y, width, height) = self.image.content_bounds().expect("drawing is not empty");
         Drawing {
