@@ -21,7 +21,7 @@ const SIDE: i32 = 168;
 #[derive(Debug, Default)]
 pub struct RulesState {
     pub device: Option<u32>,
-    picked: Option<usize>,
+    pub(super) picked: Option<usize>,
 }
 
 /// One rule in words: what it does, to which VLAN and which service.
@@ -195,17 +195,23 @@ impl Hud {
             return;
         }
         let picked = self.rules.picked.filter(|&i| i < rules.len());
-        let mut issue = |side: &mut Column, pass: &mut Pass<'_>, n: u32, key: &str, list: Option<Vec<Rule>>, tip: &str| {
+        // A button that sets the list, offered only where it would be taken.
+        let mut issue = |side: &mut Column,
+                         pass: &mut Pass<'_>,
+                         n: u32,
+                         text: &str,
+                         list: Option<Vec<Rule>>,
+                         tip: &str| {
             let command = Command::SetRules {
                 gear: device,
-                rules: list.clone(),
+                rules: list,
             };
             let error = game.quote(registry, &command).error;
             let tip = match error {
                 Some(e) => strings.get(e.key()),
                 None => strings.get(tip),
             };
-            let clicked = side.button(pass, WidgetId("rules.edit", n), &strings.get(key), error.is_none(), &tip);
+            let clicked = side.button(pass, WidgetId("rules.edit", n), text, error.is_none(), &tip);
             if clicked {
                 actions.push(Action::Issue(command));
             }
@@ -223,72 +229,57 @@ impl Hud {
             },
         );
         let fits = rules.len() < MOST_RULES;
-        if issue(
-            &mut side,
-            pass,
-            0,
-            "ui.rules.add",
-            fits.then_some(added).or(Some(rules.clone())),
-            "ui.rules.add_tip",
-        ) {
+        let add = strings.get("ui.rules.add");
+        let list = if fits { Some(added) } else { Some(rules.clone()) };
+        if issue(&mut side, pass, 0, &add, list, "ui.rules.add_tip") {
             self.rules.picked = Some(at);
         }
         if let Some(i) = picked {
             let rule = rules[i];
-            let mut change = |f: &dyn Fn(&mut Vec<Rule>)| {
+            let change = |f: &dyn Fn(&mut Vec<Rule>)| {
                 let mut list = rules.clone();
                 f(&mut list);
                 Some(list)
             };
-            let vlan = change(&|l| l[i].vlan = next_vlan(plant, rule.vlan));
-            let vlan_key = "ui.rules.vlan";
-            let vlan_text = match rule.vlan {
+            let vlan = match rule.vlan {
                 Some(v) => super::rack::vlans::label(strings, plant, v),
                 None => strings.get("ui.rules.any_vlan"),
             };
-            let text = strings.with(vlan_key, &vlan_text);
-            let command = Command::SetRules {
-                gear: device,
-                rules: vlan,
-            };
-            let ok = game.quote(registry, &command).error.is_none();
-            let tip = strings.get("ui.rules.vlan_tip");
-            if side.button(pass, WidgetId("rules.vlan", 0), &text, ok, &tip) {
-                actions.push(Action::Issue(command));
-            }
+            let text = strings.with("ui.rules.vlan", &vlan);
+            let list = change(&|l| l[i].vlan = next_vlan(plant, rule.vlan));
+            issue(&mut side, pass, 6, &text, list, "ui.rules.vlan_tip");
             let text = strings.with("ui.rules.service", &service_name(strings, rule.service));
-            let command = Command::SetRules {
-                gear: device,
-                rules: change(&|l| l[i].service = next_service(rule.service)),
-            };
-            let tip = strings.get("ui.rules.service_tip");
-            if side.button(pass, WidgetId("rules.service", 0), &text, true, &tip) {
-                actions.push(Action::Issue(command));
-            }
+            let list = change(&|l| l[i].service = next_service(rule.service));
+            issue(&mut side, pass, 7, &text, list, "ui.rules.service_tip");
             let key = if rule.allow {
                 "ui.rules.make_deny"
             } else {
                 "ui.rules.make_allow"
             };
-            let flipped = change(&|l| l[i].allow = !rule.allow);
-            issue(&mut side, pass, 1, key, flipped, "ui.rules.action_tip");
-            if i > 0 && issue(&mut side, pass, 2, "ui.rules.up", change(&|l| l.swap(i, i - 1)), "ui.rules.move_tip") {
+            let list = change(&|l| l[i].allow = !rule.allow);
+            issue(&mut side, pass, 1, &strings.get(key), list, "ui.rules.action_tip");
+            let up = strings.get("ui.rules.up");
+            if i > 0 && issue(&mut side, pass, 2, &up, change(&|l| l.swap(i, i - 1)), "ui.rules.move_tip") {
                 self.rules.picked = Some(i - 1);
             }
+            let down = strings.get("ui.rules.down");
             if i + 1 < rules.len()
-                && issue(&mut side, pass, 3, "ui.rules.down", change(&|l| l.swap(i, i + 1)), "ui.rules.move_tip")
+                && issue(&mut side, pass, 3, &down, change(&|l| l.swap(i, i + 1)), "ui.rules.move_tip")
             {
                 self.rules.picked = Some(i + 1);
             }
-            if issue(&mut side, pass, 4, "ui.rules.remove", change(&|l| {
+            let remove = strings.get("ui.rules.remove");
+            let list = change(&|l| {
                 l.remove(i);
-            }), "ui.rules.remove_tip") {
+            });
+            if issue(&mut side, pass, 4, &remove, list, "ui.rules.remove_tip") {
                 self.rules.picked = None;
             }
         }
         side.gap();
         if !automatic {
-            issue(&mut side, pass, 5, "ui.rules.reset", None, "ui.rules.reset_tip");
+            let reset = strings.get("ui.rules.reset");
+            issue(&mut side, pass, 5, &reset, None, "ui.rules.reset_tip");
         }
     }
 }

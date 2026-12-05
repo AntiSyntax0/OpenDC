@@ -301,8 +301,12 @@ fn a_list_that_is_not_on_its_guard_lets_holes_be_used() {
     .unwrap();
     let network = open.network(&registry);
     assert!(!open.plant().is_shielded(&registry, &network, switch));
+    // The router has nothing in front of it, so it is patched in both; only
+    // the switch behind it is left to the router's rules.
     for game in [&mut guarded, &mut open] {
         game.business_mut().pretend_hole(1);
+        game.apply(&registry, &Command::PatchDevice { gear: router })
+            .unwrap();
         days(game, &registry, 2);
     }
     assert_eq!(news(&guarded, Event::Breach), 0);
@@ -419,7 +423,7 @@ fn shoppers_of_a_kind_that_requires_firewalls_hold_to_it() {
     assert!(business.clients().count() > 0);
     assert!(business.clients().all(|c| c.terms.needs_firewall));
     // The plan itself never requires it.
-    assert!(business.plans().all(|p| !p.terms.needs_firewall));
+    assert!(business.plans().iter().all(|p| !p.terms.needs_firewall));
 }
 
 #[test]
