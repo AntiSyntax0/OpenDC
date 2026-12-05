@@ -239,6 +239,18 @@ impl Hud {
         if let Some(i) = choose(pass, area, y, "settings.join", &label, &join) {
             actions.push(Action::SetPauseOnJoin(i == 0));
         }
+        y += ROW;
+        let label = strings.get("ui.settings.turn");
+        let turns: Vec<(String, bool)> = crate::settings::TurnWith::ALL
+            .iter()
+            .map(|&with| {
+                let text = strings.get(&format!("ui.turn_with.{}", with.name()));
+                (text, info.turn_with == with)
+            })
+            .collect();
+        if let Some(i) = choose(pass, area, y, "settings.turn", &label, &turns) {
+            actions.push(Action::SetTurnWith(crate::settings::TurnWith::ALL[i]));
+        }
         if self.demo {
             let note = self.strings.get("ui.settings.not_saved");
             pass.text(area.x + 3, area.bottom() - 10, &note, theme::TEXT_SOFT);

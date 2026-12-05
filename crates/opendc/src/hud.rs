@@ -319,6 +319,7 @@ pub enum Action {
     SetRemove(bool),
     SetLanguage(Option<String>),
     SetPauseOnJoin(bool),
+    SetTurnWith(crate::settings::TurnWith),
     SetRoomNames(crate::settings::RoomNames),
     SetGraphics(crate::options::Graphics),
     SetAutosave(crate::options::Autosave),

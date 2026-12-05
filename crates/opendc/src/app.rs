@@ -1473,6 +1473,10 @@ impl App {
                 self.prefs.kept.pause_on_join = on;
                 self.keep_settings();
             }
+            Action::SetTurnWith(with) => {
+                self.prefs.kept.turn_with = with;
+                self.keep_settings();
+            }
             Action::Menu(choice) => self.menu_choice(choice),
             Action::SetRoomNames(mode) => {
                 self.prefs.kept.room_names = mode;

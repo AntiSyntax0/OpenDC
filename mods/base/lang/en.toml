@@ -3499,6 +3499,7 @@
 "ui.settings.global" = "Global"
 "ui.settings.language" = "Language"
 "ui.settings.pause_on_join" = "Pause on Join"
+"ui.settings.turn" = "Turn Racks With"
 "ui.options.background" = "Reduce FPS in Background"
 "ui.language.english" = "English"
 "ui.language.french" = "French"
