@@ -38,7 +38,7 @@ out = [
     "# Third-party notices",
     "",
     "OpenDC is built with the Rust libraries below. Each is used under the",
-    "license named; the texts their authors ship follow each entry. The game's",
+    "license named; the license texts their authors ship are at the end. The game's",
     "own code is under `LICENSE`, its art and audio under `LICENSE-ASSETS` and",
     "its fonts under `LICENSE-FONTS`. Map outlines come from Natural Earth,",
     "which is in the public domain.",
@@ -46,30 +46,41 @@ out = [
     "This file is written by `tools/dev/notices.py`.",
     "",
 ]
+# The same license text is shipped by many crates: each is written once, at
+# the end, and the crates point to it.
+texts = {}
 for p in used:
     out.append(f"## {p['name']} {p['version']}")
     out.append("")
-    out.append(f"License: {p.get('license') or 'see below'}")
+    out.append(f"License: {p.get('license') or 'see the texts named below'}")
     if p.get("repository"):
         out.append(f"Source: {p['repository']}")
-    out.append("")
     folder = os.path.dirname(p["manifest_path"])
-    texts = sorted(
+    names = sorted(
         f
         for f in os.listdir(folder)
         if f.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT"))
         and os.path.isfile(os.path.join(folder, f))
     )
-    for name in texts:
+    refs = []
+    for name in names:
         with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
             body = f.read().strip()
-        out.append(f"<details><summary>{name}</summary>")
-        out.append("")
-        out.append("```text")
-        out.append(body.replace("```", "'''"))
-        out.append("```")
-        out.append("")
-        out.append("</details>")
-        out.append("")
+        number = texts.setdefault(body, len(texts) + 1)
+        refs.append(f"[text {number}](#text-{number}) ({name})")
+    if refs:
+        out.append("Texts: " + ", ".join(refs))
+    out.append("")
+
+out.append("# License texts")
+out.append("")
+for body, number in texts.items():
+    out.append(f'<a id="text-{number}"></a>')
+    out.append(f"## Text {number}")
+    out.append("")
+    out.append("```text")
+    out.append(body.replace("```", "\'\'\'"))
+    out.append("```")
+    out.append("")
 
 sys.stdout.write("\n".join(out) + "\n")
