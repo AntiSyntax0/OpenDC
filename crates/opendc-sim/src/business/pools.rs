@@ -588,7 +588,12 @@ impl Business {
         }
         let os = registry.os.get(system).ok_or(E::UnknownItem)?;
         // Some systems come out of the lab.
-        if os.spec.research.as_ref().is_some_and(|r| !self.researched(r)) {
+        if os
+            .spec
+            .research
+            .as_ref()
+            .is_some_and(|r| !self.researched(r))
+        {
             return Err(E::NeedsResearch);
         }
         if self.pools.len() >= MAX_POOLS {

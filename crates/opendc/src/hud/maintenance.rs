@@ -176,7 +176,10 @@ impl Hud {
         let automatic = world.game.level_of(Skill::Chores) == Complexity::Technician;
         let plans = business.maintenance_plans();
         let state = &mut self.maintenance;
-        if state.plan.is_some_and(|n| plans.iter().all(|p| p.number != n)) {
+        if state
+            .plan
+            .is_some_and(|n| plans.iter().all(|p| p.number != n))
+        {
             state.plan = None;
         }
         if state.plan.is_none() {
@@ -215,7 +218,13 @@ impl Hud {
                         ],
                     );
                     let under = reading_words(strings, world, &plan.rule, now);
-                    tall_row(pass, row, row_colors(selected == Some(i)), [&name, ""], &under);
+                    tall_row(
+                        pass,
+                        row,
+                        row_colors(selected == Some(i)),
+                        [&name, ""],
+                        &under,
+                    );
                 },
             );
             if let Some(i) = clicked {
@@ -267,9 +276,9 @@ impl Hud {
 /// What a plan covers, when it is next due and what it costs.
 fn reading_words(strings: &Strings, world: &World<'_>, rule: &Rule, now: u64) -> String {
     let game = world.game;
-    let reading = game
-        .business()
-        .plan_reading(world.registry, game.plant(), game.campus(), rule, now);
+    let reading =
+        game.business()
+            .plan_reading(world.registry, game.plant(), game.campus(), rule, now);
     let count = reading.gear.len().to_string();
     let due = match reading.next_due {
         None => strings.get("ui.ops.due_none"),
@@ -337,14 +346,30 @@ fn plan_panel(
         let rect = Rect::new(side.x, column.y, side.w, BUTTON);
         column.y += BUTTON + 2;
         let id = WidgetId("maintenance.edit", index);
-        command_button(pass, strings, world, (id, rect), &label, save(changed), actions);
+        command_button(
+            pass,
+            strings,
+            world,
+            (id, rect),
+            &label,
+            save(changed),
+            actions,
+        );
     };
 
     let all = targets(world);
     let at = all.iter().position(|&t| t == rule.target);
     let next = all[at.map_or(0, |i| (i + 1) % all.len())];
     let label = strings.with("ui.ops.what", &target_words(strings, rule.target));
-    row(pass, 0, label, Rule { target: next, ..rule });
+    row(
+        pass,
+        0,
+        label,
+        Rule {
+            target: next,
+            ..rule
+        },
+    );
 
     let job = if rule.job == Job::Service {
         Job::Check

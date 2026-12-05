@@ -379,9 +379,10 @@ impl Business {
         }
         let mut work: BTreeMap<u32, u8> = BTreeMap::new();
         for ((gear, ai), amount) in given {
-            let full = self.members.get(&gear).map_or(1, |m| {
-                u64::from(if ai { m.ai } else { m.compute }).max(1)
-            });
+            let full = self
+                .members
+                .get(&gear)
+                .map_or(1, |m| u64::from(if ai { m.ai } else { m.compute }).max(1));
             let percent = (amount * BATCH_POWER_PERCENT).div_ceil(full).min(100) as u8;
             let most = work.entry(gear).or_default();
             *most = (*most).max(percent);

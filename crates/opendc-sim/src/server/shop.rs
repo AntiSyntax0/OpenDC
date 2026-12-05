@@ -571,22 +571,18 @@ impl Shop {
     }
 
     /// How long goods ordered at a moment take to come: the supplier's usual
-    /// wait, more or less as luck has it that day for that kind of goods, then
-    /// as short as logistics and rush delivery make it. Goods of one kind
-    /// ordered on one day come together. What a client sends comes when they
-    /// say.
+    /// wait, longer or shorter as luck has it that day, then as short as
+    /// logistics and rush delivery make it. One day's luck holds for all
+    /// suppliers, so what is ordered together still comes in the order that
+    /// was quoted. What a client sends comes when they say.
     fn wait_for(&self, registry: &Registry, goods: &Goods, now: u64) -> u64 {
         let minutes = goods_minutes(registry, goods);
-        let kind = match goods {
-            Goods::Client(_) => return minutes,
-            Goods::Part { part, .. } => part,
-            Goods::Server(design) => &design.chassis,
-            Goods::Chassis(design) => &design.build.chassis,
-        };
+        if matches!(goods, Goods::Client(_)) {
+            return minutes;
+        }
         let day = (now / u64::from(crate::TICKS_PER_DAY)) as u32;
-        let salt = opendc_data::fnv1a64(kind.to_string().as_bytes());
         let steps = (LEAD_SPREAD.1 - LEAD_SPREAD.0) / LEAD_STEP + 1;
-        let roll = crate::business::dice(LEAD_SEED, day, salt, steps as u32);
+        let roll = crate::business::dice(LEAD_SEED, day, 0, steps as u32);
         let percent = LEAD_SPREAD.0 + u64::from(roll) * LEAD_STEP;
         self.hurried(minutes * percent / 100)
     }

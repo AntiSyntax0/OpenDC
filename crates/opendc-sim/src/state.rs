@@ -662,9 +662,9 @@ impl GameState {
             .into_iter()
             .map(|(gear, job)| (gear, job, None))
             .collect();
-        let by_plans = self
-            .business
-            .maintenance_due(registry, &self.plant, &self.campus, self.tick);
+        let by_plans =
+            self.business
+                .maintenance_due(registry, &self.plant, &self.campus, self.tick);
         due.extend(by_plans.into_iter().map(|(g, j, p)| (g, j, Some(p))));
         for (gear, job, plan) in due {
             let cost = self.upkeep_cost(registry, gear, job);

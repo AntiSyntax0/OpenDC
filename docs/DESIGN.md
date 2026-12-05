@@ -2786,11 +2786,13 @@ All numbers are placeholders for the balance pass.
   technicians and from the owner's own technician. Letting someone go unpins
   what was theirs. Command `PinTickets`.
 - **Delivery times** vary by `security::dice`: a wait is 80 to 140 percent of
-  the supplier's (in steps of 5, each as likely), drawn from the day and the
-  kind of goods (the part, or the chassis of a server or switch), so what is
-  ordered together on one day still comes together; then logistics take their
-  share off and rush halves it as before. What a colocation client ships is
-  not varied. No saved field: the dice need only the day and the goods.
+  the supplier's (in steps of 5, each as likely), drawn from the day of the
+  order. One day's luck holds for every supplier (traffic, weather, a busy
+  week), so what is ordered together still arrives in the order it was quoted,
+  and the example scripts that name equipment by number keep working. Then
+  logistics take their share off and rush halves it as before. What a
+  colocation client ships is not varied. No saved field: the dice need only
+  the day.
 - **The support trade** learns from tickets: each minute at a desk with a
   ticket is a minute of support experience (the same 600, 1800, 3600, 6000
   minutes per level as the other trades). A desk is the role's speed plus a
@@ -2839,11 +2841,14 @@ All numbers are placeholders for the balance pass.
   finished then. A day that follows the last carries the spell on. The newest
   80 spells are kept. The Research tab has a button that shows it in place of
   the project.
-- **Eight-GPU server and AI contracts:** a new chassis, the Halvard G860 (6U,
-  16 slots for eight double-width cards, six supply bays, opened by
-  `gpu_training`), and the ready-made **Eight-card training server** (Varga
-  C2-Accel board, two 48-core processors, 1 TB of memory, eight Blaze D8 cards,
-  four 7.68 TB U.2 drives, four 2,000 W supplies). Contracts can name a project
+- **Eight-GPU server and AI contracts:** a double-width card covers the slot
+  after it, so no board of the game takes eight Blaze D8 cards. New: the
+  **Nimbra Blaze M8 module** (the D8's chip on a single-slot module, 400 W,
+  1,150 AI score, from `gpu_training`), the Halvard G860 chassis (6U, eight
+  openings, six supply bays, from `gpu_training`) and the ready-made
+  **Eight-card training server** (Varga C2-Accel board, two 48-core
+  processors, 1.5 TB of memory, eight M8 modules, four 7.68 TB U.2 drives,
+  four 2,000 W supplies). Contracts can name a project
   and can be `ai`: batch work counted in AI score hours, which only servers with
   cards get through, at their AI score for the idle share of the hour. Three
   jobs: fine-tuning (from `gpu_cards`), a training run (from `gpu_training`)

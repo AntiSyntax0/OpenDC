@@ -336,7 +336,11 @@ impl Hud {
                 );
                 let button = WidgetId("business.pin", i as u32);
                 if pass.button(button, rect, &label, pin != Assignee::Anyone, &tip) {
-                    let jobs = [StaffJob::Support, StaffJob::NightSupport, StaffJob::Technician];
+                    let jobs = [
+                        StaffJob::Support,
+                        StaffJob::NightSupport,
+                        StaffJob::Technician,
+                    ];
                     pressed.push(Command::PinTickets {
                         kind: id.clone(),
                         to: next_assignee(registry, business, pin, &jobs),

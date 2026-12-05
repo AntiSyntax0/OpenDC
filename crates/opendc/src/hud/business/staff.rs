@@ -154,7 +154,13 @@ impl Hud {
         let rect = Rect::new(side.x, column.y, side.w, BUTTON);
         let label = strings.get("ui.ops.open_plans");
         let tip = strings.get("ui.ops.open_plans_tip");
-        if pass.button(WidgetId("business.maintenance", 0), rect, &label, false, &tip) {
+        if pass.button(
+            WidgetId("business.maintenance", 0),
+            rect,
+            &label,
+            false,
+            &tip,
+        ) {
             actions.push(Action::Open(Screen::Maintenance));
         }
 

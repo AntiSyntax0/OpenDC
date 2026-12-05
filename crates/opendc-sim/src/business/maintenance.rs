@@ -58,9 +58,7 @@ impl Equipment {
     pub fn of(sort: Sort) -> Self {
         match sort {
             Sort::Unit(UnitRole::Generator) => Self::Generators,
-            Sort::Unit(UnitRole::Ups | UnitRole::BatteryCabinet) | Sort::RackUps => {
-                Self::Batteries
-            }
+            Sort::Unit(UnitRole::Ups | UnitRole::BatteryCabinet) | Sort::RackUps => Self::Batteries,
             Sort::Unit(UnitRole::Transformer | UnitRole::TransferSwitch) => Self::Switchgear,
             Sort::Unit(UnitRole::FuelTank) | Sort::Cooler(CoolingRole::WaterTank) => Self::Tanks,
             Sort::Pump => Self::Pumps,
@@ -181,7 +179,11 @@ impl Business {
         }
         match number {
             Some(number) => {
-                let plan = self.maintenance.plans.iter_mut().find(|p| p.number == number);
+                let plan = self
+                    .maintenance
+                    .plans
+                    .iter_mut()
+                    .find(|p| p.number == number);
                 let plan = plan.ok_or(E::NothingToDo)?;
                 if plan.rule == rule {
                     return Err(E::NothingToDo);
@@ -193,14 +195,20 @@ impl Business {
                     return Err(E::TooMuchAtOnce);
                 }
                 let number = self.next_number();
-                self.maintenance.plans.push(MaintenancePlan { number, rule });
+                self.maintenance
+                    .plans
+                    .push(MaintenancePlan { number, rule });
             }
         }
         Ok(())
     }
 
     pub(crate) fn delete_maintenance_plan(&mut self, number: u32) -> Result<(), E> {
-        let at = self.maintenance.plans.iter().position(|p| p.number == number);
+        let at = self
+            .maintenance
+            .plans
+            .iter()
+            .position(|p| p.number == number);
         self.maintenance.plans.remove(at.ok_or(E::NothingToDo)?);
         self.maintenance.given.retain(|g| g.plan != number);
         Ok(())
@@ -394,11 +402,17 @@ impl Business {
         }
         let covered = self.planned_jobs(registry, plant, campus);
         let mut wanted: Vec<(Equipment, Job, u16)> = Vec::new();
-        for (id, gear) in plant.gear().filter(|(_, g)| g.installed && !g.care.contract) {
+        for (id, gear) in plant
+            .gear()
+            .filter(|(_, g)| g.installed && !g.care.contract)
+        {
             let Some(sort) = Plant::care_sort(registry, gear) else {
                 continue;
             };
-            for (job, every) in [(Job::Service, gear.care.every), (Job::Check, gear.care.checks)] {
+            for (job, every) in [
+                (Job::Service, gear.care.every),
+                (Job::Check, gear.care.checks),
+            ] {
                 let Some(days) = every.days() else {
                     continue;
                 };
@@ -435,7 +449,6 @@ impl Business {
         Ok(wanted.len() as u32)
     }
 }
-
 
 impl Business {
     /// Whether a piece of gear that plans cover is more than a week behind

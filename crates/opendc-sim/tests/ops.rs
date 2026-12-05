@@ -143,25 +143,48 @@ fn the_desk_teaches_support_and_a_level_makes_the_desk_quicker() {
     let (mut room, first) = pinned_desk();
     let world = &mut room.world;
     let speed = |world: &World| {
-        let e = world.game().business().staff().iter().find(|e| e.number == first);
+        let e = world
+            .game()
+            .business()
+            .staff()
+            .iter()
+            .find(|e| e.number == first);
         e.unwrap().desk_speed(&world.registry)
     };
     assert_eq!(speed(world), 100);
     for _ in 0..90 {
-        let e = world.game().business().staff().iter().find(|e| e.number == first);
+        let e = world
+            .game()
+            .business()
+            .staff()
+            .iter()
+            .find(|e| e.number == first);
         if e.unwrap().xp[Trade::Support.index()] > 0 {
             break;
         }
         world.run(DAY);
     }
-    let e = world.game().business().staff().iter().find(|e| e.number == first);
-    assert!(e.unwrap().xp[Trade::Support.index()] > 0, "never at the desk");
+    let e = world
+        .game()
+        .business()
+        .staff()
+        .iter()
+        .find(|e| e.number == first);
+    assert!(
+        e.unwrap().xp[Trade::Support.index()] > 0,
+        "never at the desk"
+    );
     world.apply(Command::SendOnCourse {
         number: first,
         trade: Trade::Support,
     });
     world.run(6 * DAY);
-    let e = world.game().business().staff().iter().find(|e| e.number == first);
+    let e = world
+        .game()
+        .business()
+        .staff()
+        .iter()
+        .find(|e| e.number == first);
     assert_eq!(e.unwrap().level(&world.registry, Trade::Support), 2);
     assert_eq!(speed(world), 125);
 }
@@ -181,7 +204,7 @@ fn delivery_waits_vary_within_the_spread_and_rush_halves_them() {
     );
     let mut waits = Vec::new();
     for _ in 0..20 {
-        // Two orders on one day wait as long as each other.
+        // Two orders on one day have the same luck.
         for _ in 0..2 {
             world.apply(Command::OrderParts {
                 part: part.clone(),
@@ -257,7 +280,14 @@ fn a_plan_takes_over_from_the_equipments_own_schedule() {
         gear: pdu,
         every: Every::Monthly,
     });
-    let first = world.game().plant().item(pdu).unwrap().care.serviced.unwrap();
+    let first = world
+        .game()
+        .plant()
+        .item(pdu)
+        .unwrap()
+        .care
+        .serviced
+        .unwrap();
     // A plan for a year leaves it be for forty days,
     let plan = save(&mut world, batteries(Job::Service, 365));
     let game = world.game();
@@ -323,7 +353,12 @@ fn work_given_to_a_team_waits_for_it_then_anyone_takes_it() {
         gear: pdu,
         job: Job::Check,
     };
-    let waiting = |game: &GameState| game.plant().jobs().flat_map(|w| &w.tasks).any(|(t, _)| *t == task);
+    let waiting = |game: &GameState| {
+        game.plant()
+            .jobs()
+            .flat_map(|w| &w.tasks)
+            .any(|(t, _)| *t == task)
+    };
     run(&world, &mut game, PLAN_WAIT_MINUTES - 10);
     assert!(waiting(&game), "taken before its time");
     for _ in 0..DAY {
@@ -345,7 +380,10 @@ fn plans_are_for_the_engineer_level_and_can_be_made_from_schedules() {
         rule: batteries(Job::Service, 91),
     };
     assert_eq!(world.refused(ask.clone()), E::NothingToDo);
-    assert_eq!(world.refused(Command::ImportUpkeepSchedules), E::NothingToDo);
+    assert_eq!(
+        world.refused(Command::ImportUpkeepSchedules),
+        E::NothingToDo
+    );
     world.apply(Command::SetComplexity {
         complexity: Complexity::Engineer,
     });
@@ -372,7 +410,10 @@ fn plans_are_for_the_engineer_level_and_can_be_made_from_schedules() {
     assert_eq!(plans.len(), 2);
     assert!(plans.iter().any(|p| p.rule == batteries(Job::Service, 91)));
     assert!(plans.iter().any(|p| p.rule == batteries(Job::Check, 30)));
-    assert_eq!(world.refused(Command::ImportUpkeepSchedules), E::NothingToDo);
+    assert_eq!(
+        world.refused(Command::ImportUpkeepSchedules),
+        E::NothingToDo
+    );
     world.apply(Command::DeleteMaintenancePlan {
         number: plans[0].number,
     });
@@ -396,7 +437,11 @@ fn some_systems_wait_for_the_lab() {
     // Every system the lab opens is wanted by some kind of client.
     for (os, entry) in &world.registry.os {
         if entry.spec.research.is_some() {
-            let wanted = world.registry.segment.values().any(|s| s.spec.systems.contains(os));
+            let wanted = world
+                .registry
+                .segment
+                .values()
+                .any(|s| s.spec.systems.contains(os));
             assert!(wanted, "nobody wants {os}");
         }
     }
@@ -429,7 +474,13 @@ fn posted(world: &mut World, template: &str, research: bool, days: u64) -> bool 
         spec.research = None;
     }
     for _ in 0..days * 24 {
-        if world.game().business().offers().iter().any(|o| o.job.template == wanted) {
+        if world
+            .game()
+            .business()
+            .offers()
+            .iter()
+            .any(|o| o.job.template == wanted)
+        {
             return true;
         }
         world.run(60);
@@ -455,11 +506,19 @@ fn ai_jobs_come_on_the_board_once_researched_and_only_cards_train() {
     assert!(posted(world, "ai_finetune", false, 30));
     let wanted = id("contract/ai_finetune");
     let offers = world.game().business().offers();
-    let offer = offers.iter().find(|o| o.job.template == wanted).unwrap().clone();
+    let offer = offers
+        .iter()
+        .find(|o| o.job.template == wanted)
+        .unwrap()
+        .clone();
     let network = world.game().network(&world.registry);
     let game = world.game();
-    let ai = game.business().idle_power(&world.registry, game.plant(), &network, (cards, 0, true));
-    let cpu = game.business().idle_power(&world.registry, game.plant(), &network, (cards, 0, false));
+    let ai = game
+        .business()
+        .idle_power(&world.registry, game.plant(), &network, (cards, 0, true));
+    let cpu =
+        game.business()
+            .idle_power(&world.registry, game.plant(), &network, (cards, 0, false));
     assert!(ai > 0 && ai != cpu, "{ai} {cpu}");
     world.apply(Command::AcceptOffer {
         offer: offer.number,
@@ -485,7 +544,9 @@ fn ai_jobs_come_on_the_board_once_researched_and_only_cards_train() {
     world.run(DAY / 4);
     let network = world.game().network(&world.registry);
     let game = world.game();
-    let ai = game.business().idle_power(&world.registry, game.plant(), &network, (pool, 0, true));
+    let ai = game
+        .business()
+        .idle_power(&world.registry, game.plant(), &network, (pool, 0, true));
     assert_eq!(ai, 0);
 }
 

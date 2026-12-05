@@ -63,7 +63,10 @@ fn opens(registry: &Registry, project: &Id) -> Vec<String> {
     names.extend(systems.map(|o| o.name.clone()));
     let clients = registry.segment.values().filter(|s| ours(&s.spec.research));
     names.extend(clients.map(|s| s.name.clone()));
-    let jobs = registry.contract.values().filter(|c| ours(&c.spec.research));
+    let jobs = registry
+        .contract
+        .values()
+        .filter(|c| ours(&c.spec.research));
     names.extend(jobs.map(|c| c.name.clone()));
     names
 }
@@ -106,7 +109,13 @@ impl Hud {
         } else {
             "ui.ops.log_show"
         });
-        if pass.button(WidgetId("business.research_log", 0), toggle, &label, state.log, "") {
+        if pass.button(
+            WidgetId("business.research_log", 0),
+            toggle,
+            &label,
+            state.log,
+            "",
+        ) {
             state.log = !state.log;
         }
         let clicked = pass.list(

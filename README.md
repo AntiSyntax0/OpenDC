@@ -222,8 +222,8 @@ recruiter makes it eight instead of three), some of them better and dearer. At
 the Engineer level of chores and above, the inventory has **Rush delivery**
 (half the wait for half as much again) and a **Keep at least** control on each
 spare part that orders more by itself. Your own technician still comes by truck.
-Suppliers' delivery times vary by chance, from 80 to 140 percent of what they
-quote. On the **Tickets** tab each kind of ticket can be **pinned** to a person
+Delivery times vary by chance from day to day, from 80 to 140 percent of what
+suppliers quote. On the **Tickets** tab each kind of ticket can be **pinned** to a person
 or a team (everyone on one shift): it waits up to an hour for them before
 anyone else takes it. Support staff learn from the tickets they answer, and
 each level makes their desk a quarter quicker and their clients happier.

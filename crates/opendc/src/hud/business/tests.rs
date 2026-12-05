@@ -220,7 +220,10 @@ fn pins_and_maintenance_plans_have_all_of_their_text() {
     Screen::Maintenance.open(&mut h.ui);
     h.pass(Event::Idle, 0);
     for (target, assignee) in [
-        (Target::Kind(Equipment::Batteries), Assignee::Team(Shift::Night)),
+        (
+            Target::Kind(Equipment::Batteries),
+            Assignee::Team(Shift::Night),
+        ),
         (Target::Room((25, 35)), Assignee::Person(number)),
     ] {
         let rule = Rule {

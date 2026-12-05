@@ -200,7 +200,7 @@ impl Business {
             .filter(|(_, s)| s.spec.job == StaffJob::Researcher)
             .map(|(n, s)| (n, u32::from(s.spec.power)))
             .collect();
-        powers.sort_by(|a, b| b.1.cmp(&a.1));
+        powers.sort_by_key(|a| std::cmp::Reverse(a.1));
         powers.truncate(lab.seats as usize);
         powers
     }
@@ -218,9 +218,10 @@ impl Business {
         for &researcher in people {
             for project in projects {
                 let done = finished.contains(project);
-                let going = log.iter_mut().rev().find(|e| {
-                    e.researcher == researcher && e.project == *project && !e.finished
-                });
+                let going = log
+                    .iter_mut()
+                    .rev()
+                    .find(|e| e.researcher == researcher && e.project == *project && !e.finished);
                 match going {
                     Some(entry) if entry.day + 1 == day => {
                         entry.last = date;
@@ -391,7 +392,11 @@ impl Business {
         }
         let each = points / working.len() as u32;
         let mut extra = points % working.len() as u32;
-        let people: Vec<u32> = self.seated(registry, &lab).iter().map(|&(n, _)| n).collect();
+        let people: Vec<u32> = self
+            .seated(registry, &lab)
+            .iter()
+            .map(|&(n, _)| n)
+            .collect();
         let mut finished = Vec::new();
         for project in working.clone() {
             let share = each + u32::from(extra > 0);

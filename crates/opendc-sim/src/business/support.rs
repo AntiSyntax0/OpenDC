@@ -513,9 +513,7 @@ impl Business {
             // has waited long enough.
             let mine = |t: &Ticket| match pinned.iter().find(|(k, _)| *k == t.kind) {
                 None => Some(false),
-                Some((_, people)) if seat.number.is_some_and(|n| people.contains(&n)) => {
-                    Some(true)
-                }
+                Some((_, people)) if seat.number.is_some_and(|n| people.contains(&n)) => Some(true),
                 Some(_) if now >= t.opened + PIN_WAIT_MINUTES => Some(false),
                 Some(_) => None,
             };

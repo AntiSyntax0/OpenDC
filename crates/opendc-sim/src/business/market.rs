@@ -183,7 +183,11 @@ impl Business {
                 continue;
             }
             // Some kinds of client come only once the lab has opened them.
-            if segment.research.as_ref().is_some_and(|r| !self.researched(r)) {
+            if segment
+                .research
+                .as_ref()
+                .is_some_and(|r| !self.researched(r))
+            {
                 continue;
             }
             for want in &segment.wants {
@@ -243,7 +247,11 @@ impl Business {
             }
         }
         // And some will not do without certain add-ons.
-        if segment.requires_addons.iter().any(|a| terms.addon(a).is_none()) {
+        if segment
+            .requires_addons
+            .iter()
+            .any(|a| terms.addon(a).is_none())
+        {
             return None;
         }
         let mut price = sold.price.cents();

@@ -95,6 +95,26 @@ video_score = 180
 aux_power = true
 
 [[accelerator]]
+id = "blaze_m8"
+research = "base:research/gpu_training"
+name = "Nimbra Blaze M8 module"
+description = "The D8's chip on a module for eight-way training servers. It takes the place of one slot, and the heat of a small heater."
+price = 10500
+reputation = 2000
+lead_hours = 96
+pcie_lanes = 16
+pcie_gen = 5
+slots = 1
+low_profile = false
+length_mm = 267
+memory_gb = 80
+idle_w = 40
+tdp_w = 400
+ai_score = 1150
+video_score = 160
+aux_power = true
+
+[[accelerator]]
 id = "nova_x9"
 research = "base:research/gpu_cluster"
 name = "Nimbra Nova X9"

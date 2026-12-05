@@ -261,7 +261,10 @@ impl Business {
 
     /// The speed of each desk a job opens, in percent of the usual.
     pub(super) fn desks(&self, registry: &Registry, job: StaffJob) -> Vec<u16> {
-        self.seats(registry, job).into_iter().map(|s| s.speed).collect()
+        self.seats(registry, job)
+            .into_iter()
+            .map(|s| s.speed)
+            .collect()
     }
 
     /// The desks a job opens, with whose each is. Nobody on a course is at a
@@ -270,7 +273,12 @@ impl Business {
         self.staff
             .iter()
             .filter(|e| e.course.is_none())
-            .filter(|e| registry.staff.get(&e.role).is_some_and(|s| s.spec.job == job))
+            .filter(|e| {
+                registry
+                    .staff
+                    .get(&e.role)
+                    .is_some_and(|s| s.spec.job == job)
+            })
             .map(|e| Seat {
                 number: Some(e.number),
                 speed: e.desk_speed(registry),
@@ -284,7 +292,12 @@ impl Business {
     }
 
     /// Pins a kind of ticket to a person or a team, or to anyone.
-    pub(crate) fn set_pin(&mut self, registry: &Registry, kind: &Id, to: Assignee) -> Result<(), E> {
+    pub(crate) fn set_pin(
+        &mut self,
+        registry: &Registry,
+        kind: &Id,
+        to: Assignee,
+    ) -> Result<(), E> {
         if !registry.ticket.contains_key(kind) {
             return Err(E::UnknownItem);
         }
