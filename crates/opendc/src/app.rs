@@ -51,6 +51,8 @@ use opendc_data::ModScripts;
 const ANIMATION_STEP: Duration = Duration::from_millis(100);
 /// The same while crews are moving about.
 const CREW_STEP: Duration = Duration::from_millis(33);
+/// How long a paused game is left alone before it draws fewer frames.
+const REST_AFTER: Duration = Duration::from_secs(2);
 /// Keyboard panning speed in logical pixels per second.
 const PAN_SPEED: f32 = 600.0;
 /// How long the reason for a refusal stays on show.
@@ -320,7 +322,8 @@ struct App {
     frames: u32,
     /// When the last frame was drawn, and whether one is owed to the limit.
     last_draw: Instant,
-    owed_frame: bool,
+    /// When the player last moved the pointer, clicked, scrolled or typed.
+    last_input: Instant,
     /// Frames drawn in the second so far, and the count of the last.
     fps_frames: u16,
     fps_since: Instant,
@@ -1140,8 +1143,9 @@ impl App {
         if self.options.exit_after.is_some() {
             return None;
         }
-        let paused = self.clock.speed() == Speed::Paused;
-        let limit = self.prefs.kept.graphics.limit(self.focused, paused);
+        let resting =
+            self.clock.speed() == Speed::Paused && self.last_input.elapsed() >= REST_AFTER;
+        let limit = self.prefs.kept.graphics.limit(self.focused, resting);
         (limit > 0).then(|| Duration::from_micros(1_000_000 / u64::from(limit)))
     }
 
@@ -2010,6 +2014,15 @@ impl ApplicationHandler<Opened> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if matches!(
+            event,
+            WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseInput { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        ) {
+            self.last_input = Instant::now();
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => {
@@ -2187,11 +2200,9 @@ impl ApplicationHandler<Opened> for App {
                 if let Some(gap) = self.frame_gap()
                     && self.last_draw.elapsed() < gap
                 {
-                    // Too soon: the frame is drawn when the limit allows.
-                    self.owed_frame = true;
+                    // Too soon: the next frame comes when the limit allows.
                     return;
                 }
-                self.owed_frame = false;
                 self.last_draw = Instant::now();
                 self.count_frame();
                 let frame = self.compose(viewport);
@@ -2270,24 +2281,21 @@ impl ApplicationHandler<Opened> for App {
             self.next_animation = now + step;
             self.redraw_soon();
         }
-        // A frame held back by the limit is drawn when it is due.
+        // Frames are drawn all the time, as fast as the limit allows, so that
+        // the view moves smoothly; with no limit, vsync or the card sets the pace.
         let mut wake = self.next_animation;
-        if self.owed_frame
-            && let Some(gap) = self.frame_gap()
-        {
-            let due = self.last_draw + gap;
-            if now >= due {
-                self.redraw_soon();
-            } else {
-                wake = wake.min(due);
+        match self.frame_gap() {
+            Some(gap) => {
+                let due = self.last_draw + gap;
+                if now >= due {
+                    self.redraw_soon();
+                } else {
+                    wake = wake.min(due);
+                }
             }
+            None => self.redraw_soon(),
         }
-        // Sleep until the lights next change, unless a key is moving the view.
-        event_loop.set_control_flow(if self.last_pan.is_some() && !self.owed_frame {
-            ControlFlow::Poll
-        } else {
-            ControlFlow::WaitUntil(wake)
-        });
+        event_loop.set_control_flow(ControlFlow::WaitUntil(wake));
     }
 }
 
@@ -2402,7 +2410,7 @@ pub fn run(mut options: Options) -> Result<()> {
         next_animation: Instant::now(),
         crews_moving: false,
         last_draw: Instant::now(),
-        owed_frame: false,
+        last_input: Instant::now(),
         fps_frames: 0,
         fps_since: Instant::now(),
         fps_shown: 0,

@@ -5,9 +5,9 @@
 /// Frame rate limits, in frames a second. Zero is no limit.
 pub const FPS_CAPS: [u16; 7] = [30, 60, 90, 120, 144, 240, 0];
 /// The frame rate while the window is not the one in use, if that is asked
-/// for.
-pub const IDLE_FPS: u16 = 15;
-/// And while the game is paused.
+/// for. The game never draws fewer frames than this.
+pub const IDLE_FPS: u16 = 30;
+/// And while the game is paused and the player is not touching anything.
 pub const PAUSED_FPS: u16 = 30;
 /// Window sizes offered when there is no list from the display.
 pub const SIZES: [(u32, u32); 5] = [
@@ -151,8 +151,10 @@ impl Graphics {
     }
 
     /// The frames a second to hold to, given what the player is doing.
-    pub fn limit(&self, focused: bool, paused: bool) -> u16 {
-        let idle = match (focused, paused) {
+    /// `resting` is a paused game that the player has left alone for a moment:
+    /// while they pan or point, frames come at the full rate.
+    pub fn limit(&self, focused: bool, resting: bool) -> u16 {
+        let idle = match (focused, resting) {
             (false, _) if self.background_saving => IDLE_FPS,
             (true, true) if self.idle_saving => PAUSED_FPS,
             _ => 0,

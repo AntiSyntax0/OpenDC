@@ -717,8 +717,10 @@ Press `O` or the gear button at the left of the toolbar. Its tabs:
   **Pause on Join**, which starts a new game paused.
 - **Customization:** company and data center name, building colors, cable
   colors, and whether room names are Shown, Outlined or Hidden.
-- **Graphics:** FPS limit, V-Sync, Show FPS, Reduce FPS When Idle, Reduce FPS in
-  Background (15 frames a second while the window is not in use), Resolution
+- **Graphics:** FPS limit (the game draws at that rate all the time, so panning
+  is smooth), V-Sync, Show FPS, Reduce FPS When Idle (30 frames a second once a
+  paused game has been left alone for two seconds), Reduce FPS in Background
+  (30 frames a second while the window is not in use), Resolution
   and **UI Scale**. UI Scale follows your display, or type any size from 50% to
   500% in steps of 10 and press `Enter`. A size that may be hard to use goes
   back after ten seconds unless you keep it.

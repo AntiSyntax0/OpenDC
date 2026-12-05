@@ -2782,3 +2782,9 @@ asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
 - **Quarrie Value 104** cost the same as the Value 208 (210). It should not: it
   has half the bays, one supply bay and two slots, and its own description says
   "for less". It is now 145 (my choice of number; the balance pass may move it).
+- **Frame rate (asked for during this update):** the game draws frames all the
+  time at the FPS limit (with no limit, vsync or the card sets the pace), rather
+  than only when something changed, which showed as 10 frames a second and made
+  panning uneven. The lowest rate it ever drops to is 30: in the background, and
+  when paused and left untouched for two seconds (my choice of delay; the full
+  rate comes back at the first touch).
