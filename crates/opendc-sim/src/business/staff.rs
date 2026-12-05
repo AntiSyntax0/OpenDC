@@ -26,8 +26,12 @@ const QUIT_AFTER_UNPAID: u8 = 3;
 /// Overtime pays this many percent of the usual.
 const OVERTIME_PERCENT: u128 = 150;
 
+/// How long work kept for a person or a team waits for them before anyone
+/// else may take it: a pinned ticket,
+pub const PIN_WAIT_MINUTES: u64 = 60;
+
 /// When someone works.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Shift {
     /// 08:00 to 16:00.
     #[default]
@@ -50,6 +54,26 @@ impl Shift {
             Self::Night => hour < 8,
         }
     }
+}
+
+/// Who a kind of ticket, or a maintenance plan, is given to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Assignee {
+    #[default]
+    Anyone,
+    /// One person, by number.
+    Person(u32),
+    /// A team: everyone whose shift it is. Night support count as the night
+    /// team, whatever their shift says.
+    Team(Shift),
+}
+
+/// A desk at the support desk this minute: whose it is, if anyone's, and its
+/// speed in percent of the usual.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Seat {
+    pub number: Option<u32>,
+    pub speed: u16,
 }
 
 /// A course that someone is on.
@@ -173,6 +197,36 @@ impl Employee {
     pub fn at_work(&self, minute_of_day: u32) -> bool {
         self.shift.covers(minute_of_day) || self.on_call
     }
+
+    /// The team they are on.
+    pub fn team(&self, registry: &Registry) -> Shift {
+        let night = registry
+            .staff
+            .get(&self.role)
+            .is_some_and(|s| s.spec.job == StaffJob::NightSupport);
+        if night { Shift::Night } else { self.shift }
+    }
+
+    /// Whether work given to someone is theirs.
+    pub fn is_assigned(&self, registry: &Registry, to: Assignee) -> bool {
+        match to {
+            Assignee::Anyone => true,
+            Assignee::Person(n) => n == self.number,
+            Assignee::Team(shift) => self.team(registry) == shift,
+        }
+    }
+
+    /// How fast their desk is, in percent of the usual: what the role gives,
+    /// and a quarter more for each level of support above where it starts.
+    pub fn desk_speed(&self, registry: &Registry) -> u16 {
+        let Some(entry) = registry.staff.get(&self.role) else {
+            return 0;
+        };
+        let start = Self::start_level(&entry.spec, Trade::Support);
+        let above = self.level(registry, Trade::Support).saturating_sub(start);
+        let speed = u32::from(entry.spec.power) * (100 + 25 * u32::from(above)) / 100;
+        speed.min(u32::from(u16::MAX)) as u16
+    }
 }
 
 /// The most that people in one job can add between them. The desks have no
@@ -207,12 +261,83 @@ impl Business {
 
     /// The speed of each desk a job opens, in percent of the usual.
     pub(super) fn desks(&self, registry: &Registry, job: StaffJob) -> Vec<u16> {
+        self.seats(registry, job)
+            .into_iter()
+            .map(|s| s.speed)
+            .collect()
+    }
+
+    /// The desks a job opens, with whose each is. Nobody on a course is at a
+    /// desk.
+    pub(super) fn seats(&self, registry: &Registry, job: StaffJob) -> Vec<Seat> {
         self.staff
             .iter()
-            .filter_map(|e| registry.staff.get(&e.role))
-            .filter(|s| s.spec.job == job)
-            .map(|s| s.spec.power)
+            .filter(|e| e.course.is_none())
+            .filter(|e| {
+                registry
+                    .staff
+                    .get(&e.role)
+                    .is_some_and(|s| s.spec.job == job)
+            })
+            .map(|e| Seat {
+                number: Some(e.number),
+                speed: e.desk_speed(registry),
+            })
             .collect()
+    }
+
+    /// Who a kind of ticket is pinned to.
+    pub fn pin(&self, kind: &Id) -> Assignee {
+        self.pins.get(kind).copied().unwrap_or_default()
+    }
+
+    /// Pins a kind of ticket to a person or a team, or to anyone.
+    pub(crate) fn set_pin(
+        &mut self,
+        registry: &Registry,
+        kind: &Id,
+        to: Assignee,
+    ) -> Result<(), E> {
+        if !registry.ticket.contains_key(kind) {
+            return Err(E::UnknownItem);
+        }
+        if let Assignee::Person(n) = to
+            && self.staff.iter().all(|e| e.number != n)
+        {
+            return Err(E::NothingToDo);
+        }
+        if self.pin(kind) == to {
+            return Err(E::NothingToDo);
+        }
+        if to == Assignee::Anyone {
+            self.pins.remove(kind);
+        } else {
+            self.pins.insert(kind.clone(), to);
+        }
+        Ok(())
+    }
+
+    /// The numbers of the people that work given to someone is theirs.
+    pub fn assigned(&self, registry: &Registry, to: Assignee) -> Vec<u32> {
+        self.staff
+            .iter()
+            .filter(|e| e.is_assigned(registry, to))
+            .map(|e| e.number)
+            .collect()
+    }
+
+    /// Someone at a desk answered tickets for a minute, and learns from it.
+    pub(super) fn desk_worked(&mut self, registry: &Registry, date: Date, number: u32) {
+        let Some(e) = self.staff.iter_mut().find(|e| e.number == number) else {
+            return;
+        };
+        let i = Trade::Support.index();
+        e.xp[i] = e.xp[i].saturating_add(1);
+        let level = e.level(registry, Trade::Support);
+        if level < MAX_LEVEL && e.xp[i] >= xp_for_next(level) {
+            e.levels[i] = level + 1;
+            self.tell(date, &number.to_string(), "", Event::Learned);
+        }
     }
 
     /// Wages for a month, as things stand.
@@ -543,6 +668,9 @@ impl Business {
     pub(crate) fn dismiss(&mut self, ground: &mut Ground<'_>, number: u32) -> Result<(), E> {
         let at = self.staff.iter().position(|e| e.number == number);
         self.staff.remove(at.ok_or(E::NothingToDo)?);
+        // What was given to them goes back to anyone.
+        self.pins.retain(|_, to| *to != Assignee::Person(number));
+        self.maintenance.forget_person(number);
         self.hurry_deliveries(ground);
         Ok(())
     }

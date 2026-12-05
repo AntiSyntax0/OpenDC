@@ -254,11 +254,11 @@ fn a_heat_wave_makes_it_hotter_outside() {
     let usual = game.outside_temperature(&built.world.registry);
     let today = game.day_number();
     game.weather_mut().bring_now(today, 5, 9_000);
-    // The first day of one is two thirds of its height.
-    assert_eq!(
-        game.outside_temperature(&built.world.registry),
-        usual + 6_000
-    );
+    // The first day of one is two thirds of its height, and more on what
+    // would have been a cold day, as no day of a heat wave is a cold one.
+    let hot = game.outside_temperature(&built.world.registry);
+    assert!(hot >= usual + 6_000, "{usual} {hot}");
+    assert!(hot <= usual + 6_000 + 4_000, "{usual} {hot}");
     // Nothing is forecast where nothing goes wrong.
     assert!(
         !built

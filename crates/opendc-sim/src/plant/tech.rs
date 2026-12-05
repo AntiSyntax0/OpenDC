@@ -425,10 +425,35 @@ impl Plant {
 
     /// The first task that can be done now, that no hired technician has.
     fn next_task(&self, campus: &Campus) -> Option<Task> {
-        self.next_where(campus, |_| true)
+        self.next_where(campus, None, |_| true)
     }
 
-    fn next_where(&self, campus: &Campus, fits: impl Fn(Task) -> bool) -> Option<Task> {
+    /// Keeps tasks for some of the hired people, by employee number, until
+    /// [`Plant::release_work`]. Nobody else takes them, the owner's own
+    /// technician included.
+    pub(crate) fn hold_work(&mut self, held: Vec<(Task, Vec<u32>)>) {
+        self.held = held;
+    }
+
+    pub(crate) fn release_work(&mut self) {
+        self.held.clear();
+    }
+
+    /// Whether someone may take a task: anyone, unless it is held for others.
+    /// `None` is the owner's technician.
+    fn may_take(&self, task: Task, who: Option<u32>) -> bool {
+        self.held
+            .iter()
+            .find(|(t, _)| *t == task)
+            .is_none_or(|(_, people)| who.is_some_and(|n| people.contains(&n)))
+    }
+
+    fn next_where(
+        &self,
+        campus: &Campus,
+        who: Option<u32>,
+        fits: impl Fn(Task) -> bool,
+    ) -> Option<Task> {
         let ready = || {
             self.jobs
                 .iter()
@@ -436,6 +461,7 @@ impl Plant {
                 .map(|&(task, _)| task)
                 .filter(|&task| {
                     fits(task)
+                        && self.may_take(task, who)
                         && !self.helpers.values().any(|h| h.task == task)
                         && self.waits_for(campus, task).is_none()
                 })
@@ -550,7 +576,7 @@ impl Plant {
                         let (trade, least) = demand(t);
                         hand.levels[trade.index()] >= least
                     };
-                    let Some(task) = self.next_where(campus, fits) else {
+                    let Some(task) = self.next_where(campus, Some(hand.number), fits) else {
                         continue;
                     };
                     let Some(tile) = self.task_tile(campus, task) else {

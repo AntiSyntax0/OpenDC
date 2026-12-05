@@ -22,12 +22,19 @@ const OPENS_SHOWN: usize = 5;
 #[derive(Default)]
 pub struct ResearchState {
     project: Option<Id>,
+    /// Whether the researchers' log shows in place of the project.
+    log: bool,
 }
 
 #[cfg(test)]
 impl ResearchState {
     pub fn show(&mut self, project: &Id) {
         self.project = Some(project.clone());
+        self.log = false;
+    }
+
+    pub fn show_log(&mut self) {
+        self.log = true;
     }
 }
 
@@ -37,10 +44,12 @@ fn field_key(field: ResearchField) -> &'static str {
         ResearchField::Networking => "networking",
         ResearchField::Power => "power",
         ResearchField::Software => "software",
+        ResearchField::Clients => "clients",
     }
 }
 
-/// The names of what a project makes buyable.
+/// The names of what a project makes buyable: parts, then systems, kinds of
+/// client and jobs on the board.
 fn opens(registry: &Registry, project: &Id) -> Vec<String> {
     let mut names: Vec<String> = Registry::PART_KINDS
         .iter()
@@ -49,6 +58,16 @@ fn opens(registry: &Registry, project: &Id) -> Vec<String> {
         .map(|part| part.name.to_owned())
         .collect();
     names.sort();
+    let ours = |r: &Option<Id>| r.as_ref() == Some(project);
+    let systems = registry.os.values().filter(|o| ours(&o.spec.research));
+    names.extend(systems.map(|o| o.name.clone()));
+    let clients = registry.segment.values().filter(|s| ours(&s.spec.research));
+    names.extend(clients.map(|s| s.name.clone()));
+    let jobs = registry
+        .contract
+        .values()
+        .filter(|c| ours(&c.spec.research));
+    names.extend(jobs.map(|c| c.name.clone()));
     names
 }
 
@@ -83,7 +102,22 @@ impl Hud {
         let selected = projects
             .iter()
             .position(|&p| Some(p) == state.project.as_ref());
-        let rect = Rect::new(area.x, area.y, PROJECTS, area.h);
+        let rect = Rect::new(area.x, area.y, PROJECTS, area.h - BUTTON - 2);
+        let toggle = Rect::new(area.x, area.bottom() - BUTTON, PROJECTS, BUTTON);
+        let label = strings.get(if state.log {
+            "ui.ops.log_hide"
+        } else {
+            "ui.ops.log_show"
+        });
+        if pass.button(
+            WidgetId("business.research_log", 0),
+            toggle,
+            &label,
+            state.log,
+            "",
+        ) {
+            state.log = !state.log;
+        }
         let clicked = pass.list(
             PROJECT_LIST,
             rect,
@@ -107,10 +141,15 @@ impl Hud {
         );
         if let Some(i) = clicked {
             state.project = Some(projects[i].clone());
+            state.log = false;
         }
 
         let x = area.x + PROJECTS + 4;
         let side = Rect::new(x, area.y, area.right() - x, area.h);
+        if state.log {
+            log_panel(pass, strings, world, side);
+            return;
+        }
         let mut column = Column::new(side);
         if let Some(id) = &state.project
             && let Some(entry) = registry.research.get(id)
@@ -337,4 +376,61 @@ fn status_words(
                 )
             }),
     }
+}
+
+/// What each researcher worked on and finished, newest first.
+fn log_panel(
+    pass: &mut Pass<'_>,
+    strings: &crate::strings::Strings,
+    world: &World<'_>,
+    side: Rect,
+) {
+    let (registry, business) = (world.registry, world.game.business());
+    let mut column = Column::new(side);
+    column.text(pass, &strings.get("ui.ops.log_heading"), theme::HEADING);
+    let entries: Vec<_> = business.research_log().iter().rev().collect();
+    if entries.is_empty() {
+        column.text(pass, &strings.get("ui.ops.log_empty"), theme::TEXT_SOFT);
+        return;
+    }
+    let list = column.rest(0);
+    pass.list(
+        WidgetId("business.research_log_list", 0),
+        list,
+        TALL_ROW,
+        entries.len(),
+        None,
+        |pass, i, row, _| {
+            let entry = entries[i];
+            let who = business
+                .staff()
+                .iter()
+                .find(|e| e.number == entry.researcher)
+                .map_or_else(
+                    || strings.with("ui.ops.log_gone", &entry.researcher.to_string()),
+                    |e| {
+                        let role = name_of(registry, &e.role);
+                        fill(strings, "ui.ops.person", &[role, &e.number.to_string()])
+                    },
+                );
+            let key = if entry.finished {
+                "ui.ops.log_finished"
+            } else {
+                "ui.ops.log_worked"
+            };
+            let under = fill(
+                strings,
+                key,
+                &[
+                    &who,
+                    &entry.began.to_string(),
+                    &entry.last.to_string(),
+                    &entry.days.to_string(),
+                ],
+            );
+            let name = name_of(registry, &entry.project);
+            let colors = row_colors(false);
+            tall_row(pass, row, colors, [name, ""], &under);
+        },
+    );
 }

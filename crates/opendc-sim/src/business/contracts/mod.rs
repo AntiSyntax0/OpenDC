@@ -327,6 +327,18 @@ impl Business {
         pool: u32,
         memory_gb: u32,
     ) -> u64 {
+        self.idle_power(registry, plant, network, (pool, memory_gb, false))
+    }
+
+    /// The same, for training: the AI score hours an hour that the pool's
+    /// cards could put to work, or with `ai` false, the compute score.
+    pub fn idle_power(
+        &self,
+        registry: &Registry,
+        plant: &Plant,
+        network: &Network,
+        (pool, memory_gb, ai): (u32, u32, bool),
+    ) -> u64 {
         self.members
             .iter()
             .filter(|&(&gear, m)| {
@@ -337,7 +349,7 @@ impl Business {
                     && !self.broken(gear)
             })
             .map(|(&gear, _)| {
-                let (compute, free_gb) = self.spare_compute(registry, gear);
+                let (compute, free_gb) = self.spare_power(registry, gear, ai);
                 if free_gb >= memory_gb { compute } else { 0 }
             })
             .sum()

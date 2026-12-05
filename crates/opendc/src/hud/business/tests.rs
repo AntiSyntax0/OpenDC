@@ -189,6 +189,55 @@ fn the_research_tab_shows_a_lab_at_work() {
         h.hud.business.show_project(project);
         h.pass(Event::Idle, 0);
     }
+    // The researchers' log, with a day or two in it.
+    assert!(!h.clock.game().business().research_log().is_empty());
+    h.hud.business.research.show_log();
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn pins_and_maintenance_plans_have_all_of_their_text() {
+    use opendc_sim::Command;
+    use opendc_sim::business::{Assignee, Equipment, Rule, Shift, Target};
+    use opendc_sim::plant::Job;
+    let mut h = Harness::new();
+    trading(&mut h);
+    let hire = Command::Hire {
+        role: "base:staff/technician".parse().unwrap(),
+    };
+    h.clock.apply(&h.registry, &hire).unwrap();
+    let number = h.clock.game().business().staff()[0].number;
+    let kind = h.registry.ticket.keys().next().unwrap().clone();
+    let pin = Command::PinTickets {
+        kind,
+        to: Assignee::Person(number),
+    };
+    h.clock.apply(&h.registry, &pin).unwrap();
+    Screen::Business.open(&mut h.ui);
+    h.hud.business.tab = Tab::Tickets;
+    h.pass(Event::Idle, 0);
+    Screen::Maintenance.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
+    for (target, assignee) in [
+        (
+            Target::Kind(Equipment::Batteries),
+            Assignee::Team(Shift::Night),
+        ),
+        (Target::Room((25, 35)), Assignee::Person(number)),
+    ] {
+        let rule = Rule {
+            target,
+            job: Job::Check,
+            every_days: 30,
+            shift: Some(Shift::Evening),
+            assignee,
+        };
+        let save = Command::SaveMaintenancePlan { number: None, rule };
+        h.clock.apply(&h.registry, &save).unwrap();
+        h.pass(Event::Idle, 0);
+    }
+    assert_eq!(h.clock.game().business().maintenance_plans().len(), 2);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 

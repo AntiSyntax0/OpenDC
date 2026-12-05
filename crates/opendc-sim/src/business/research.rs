@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use opendc_data::defs::StaffJob;
 use opendc_data::geom::Tile;
-use opendc_data::{Id, Registry};
+use opendc_data::{Date, Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::{Business, Event, Ground};
@@ -37,6 +37,30 @@ pub(super) struct Projects {
     active: Vec<Id>,
     /// The points of work done in the last day.
     last_points: u32,
+    /// What each researcher worked on, oldest first.
+    #[serde(default)]
+    log: Vec<LogEntry>,
+}
+
+/// Entries kept in the researchers' log, oldest dropped first.
+pub const LOG_KEPT: usize = 80;
+
+/// A spell of one researcher's work on one project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogEntry {
+    /// The researcher, by employee number.
+    pub researcher: u32,
+    pub project: Id,
+    /// The first and last day of the spell.
+    pub began: Date,
+    pub last: Date,
+    /// Days worked in it.
+    pub days: u32,
+    /// Whether the project was finished at the end of it.
+    pub finished: bool,
+    /// The day of the game the spell last went on, to tell whether the next
+    /// day carries it on.
+    day: u32,
 }
 
 /// The room that serves as the lab, and what it has.
@@ -161,17 +185,66 @@ impl Business {
         if !lab.is_lab() {
             return 0;
         }
-        let mut powers: Vec<u32> = self
-            .staff
-            .iter()
-            .filter_map(|e| registry.staff.get(&e.role))
-            .filter(|s| s.spec.job == StaffJob::Researcher)
-            .map(|s| u32::from(s.spec.power))
-            .collect();
-        powers.sort_unstable_by(|a, b| b.cmp(a));
-        let seated: u32 = powers.iter().take(lab.seats as usize).sum();
+        let seated: u32 = self.seated(registry, lab).iter().map(|&(_, p)| p).sum();
         let faster = (lab.servers * SERVER_PERCENT).min(MOST_SERVER_PERCENT);
         seated * (100 + faster) / 100
+    }
+
+    /// The researchers at the lab's desks, the best first, by employee
+    /// number with their power. Of equals, those hired first.
+    fn seated(&self, registry: &Registry, lab: &Lab) -> Vec<(u32, u32)> {
+        let mut powers: Vec<(u32, u32)> = self
+            .staff
+            .iter()
+            .filter_map(|e| Some((e.number, registry.staff.get(&e.role)?)))
+            .filter(|(_, s)| s.spec.job == StaffJob::Researcher)
+            .map(|(n, s)| (n, u32::from(s.spec.power)))
+            .collect();
+        powers.sort_by_key(|a| std::cmp::Reverse(a.1));
+        powers.truncate(lab.seats as usize);
+        powers
+    }
+
+    /// What the researchers worked on, oldest first.
+    pub fn research_log(&self) -> &[LogEntry] {
+        &self.research.log
+    }
+
+    /// Notes a day's work by each seated researcher on each project, and
+    /// which of them were finished.
+    fn log_research(&mut self, date: Date, people: &[u32], projects: &[Id], finished: &[Id]) {
+        let day = self.day;
+        let log = &mut self.research.log;
+        for &researcher in people {
+            for project in projects {
+                let done = finished.contains(project);
+                let going = log
+                    .iter_mut()
+                    .rev()
+                    .find(|e| e.researcher == researcher && e.project == *project && !e.finished);
+                match going {
+                    Some(entry) if entry.day + 1 == day => {
+                        entry.last = date;
+                        entry.days += 1;
+                        entry.day = day;
+                        entry.finished = done;
+                    }
+                    _ => log.push(LogEntry {
+                        researcher,
+                        project: project.clone(),
+                        began: date,
+                        last: date,
+                        days: 1,
+                        finished: done,
+                        day,
+                    }),
+                }
+            }
+        }
+        if log.len() > LOG_KEPT {
+            let extra = log.len() - LOG_KEPT;
+            log.drain(..extra);
+        }
     }
 
     /// Looks over the rooms with desks and benches, and the servers in them.
@@ -319,7 +392,13 @@ impl Business {
         }
         let each = points / working.len() as u32;
         let mut extra = points % working.len() as u32;
-        for project in working {
+        let people: Vec<u32> = self
+            .seated(registry, &lab)
+            .iter()
+            .map(|&(n, _)| n)
+            .collect();
+        let mut finished = Vec::new();
+        for project in working.clone() {
             let share = each + u32::from(extra > 0);
             extra = extra.saturating_sub(1);
             let Some(entry) = registry.research.get(&project) else {
@@ -334,7 +413,9 @@ impl Business {
                 self.research.done.insert(project.clone());
                 let name = registry.name_of(&project).unwrap_or_default().to_owned();
                 self.tell(ground.date, "", &name, Event::ResearchDone);
+                finished.push(project);
             }
         }
+        self.log_research(ground.date, &people, &working, &finished);
     }
 }

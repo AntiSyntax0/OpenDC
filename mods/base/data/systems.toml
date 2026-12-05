@@ -214,3 +214,61 @@ ticket_percent = 60
 install_minutes = 40
 memory_gb = 4
 software_raid = ["raid0", "raid1", "raid10"]
+
+# Systems that the lab opens. A pool cannot run one until its project is done.
+
+[[os]]
+id = "bastion"
+name = "Bastion Hardened Linux"
+description = "A locked-down server system, audited and patched on a schedule. Banks, clinics and public bodies rent nothing else."
+role = "bare_metal"
+fee_cents = 300
+licence = "core"
+licence_min = 8
+supported = true
+ticket_percent = 70
+install_minutes = 60
+memory_gb = 2
+software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+research = "base:research/hardened_os"
+
+[[os]]
+id = "bastion_ve"
+name = "Bastion VE"
+description = "The hardened hypervisor: guests kept apart as an auditor likes. Licensed by the core."
+role = "hypervisor"
+fee_cents = 450
+licence = "core"
+licence_min = 16
+supported = true
+ticket_percent = 75
+install_minutes = 50
+memory_gb = 6
+software_raid = ["raid0", "raid1", "raid5", "raid6", "raid10"]
+research = "base:research/hardened_os"
+
+[[os]]
+id = "flotilla"
+name = "Flotilla Containers"
+description = "Runs clients' programs in containers across a pool, sold as container hosting. A flat fee for each server."
+role = "cloud"
+fee_cents = 9000
+supported = true
+ticket_percent = 90
+install_minutes = 40
+memory_gb = 8
+software_raid = ["raid0", "raid1", "raid10"]
+research = "base:research/containers"
+
+[[os]]
+id = "lattice"
+name = "Lattice AI Stack"
+description = "Drivers, schedulers and libraries for servers full of accelerator cards. AI research labs rent nothing else. A flat fee for each server."
+role = "bare_metal"
+fee_cents = 15000
+supported = true
+ticket_percent = 80
+install_minutes = 45
+memory_gb = 8
+software_raid = ["raid0", "raid1", "raid10"]
+research = "base:research/ai_stack"

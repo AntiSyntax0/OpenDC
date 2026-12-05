@@ -8,7 +8,9 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use crate::blueprint::BlueprintPlacement;
-use crate::business::{Business, DriveCare, Oversell, PlanTerms, Priority, Shift};
+use crate::business::{
+    Assignee, Business, DriveCare, Oversell, PlanTerms, Priority, Rule as MaintenanceRule, Shift,
+};
 use crate::campus::Campus;
 use crate::moves::MoveRequest;
 use crate::plant::{
@@ -699,6 +701,23 @@ pub enum Command {
         gear: u32,
         address: Option<u32>,
     },
+    /// Gives a kind of ticket to a person or a team first, or to anyone.
+    PinTickets {
+        kind: Id,
+        to: Assignee,
+    },
+    /// Makes a maintenance plan, or changes one, from the Engineer level of
+    /// chores.
+    SaveMaintenancePlan {
+        number: Option<u32>,
+        rule: MaintenanceRule,
+    },
+    DeleteMaintenancePlan {
+        number: u32,
+    },
+    /// Makes maintenance plans out of the schedules that equipment has of its
+    /// own.
+    ImportUpkeepSchedules,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1793,6 +1812,10 @@ impl GameState {
             | Command::SetShift { .. }
             | Command::SetSpareFloor { .. }
             | Command::SetRush { .. }
+            | Command::PinTickets { .. }
+            | Command::SaveMaintenancePlan { .. }
+            | Command::DeleteMaintenancePlan { .. }
+            | Command::ImportUpkeepSchedules
             | Command::SetOnCall { .. }
             | Command::SendOnCourse { .. }
             | Command::HireCandidate { .. }
@@ -1918,6 +1941,10 @@ impl GameState {
                 | Command::SetShift { .. }
                 | Command::SetSpareFloor { .. }
                 | Command::SetRush { .. }
+                | Command::PinTickets { .. }
+                | Command::SaveMaintenancePlan { .. }
+                | Command::DeleteMaintenancePlan { .. }
+                | Command::ImportUpkeepSchedules
                 | Command::SetOnCall { .. }
                 | Command::SendOnCourse { .. }
                 | Command::HireCandidate { .. }
@@ -2018,6 +2045,16 @@ impl GameState {
                 business.set_spare_floor(registry, part, *least)?;
             }
             &Command::SetRush { rush } => business.set_rush(&mut ground, rush)?,
+            Command::PinTickets { kind, to } => business.set_pin(registry, kind, *to)?,
+            &Command::SaveMaintenancePlan { number, rule } => {
+                business.save_maintenance_plan(number, rule)?;
+            }
+            &Command::DeleteMaintenancePlan { number } => {
+                business.delete_maintenance_plan(number)?;
+            }
+            Command::ImportUpkeepSchedules => {
+                business.import_schedules(registry, ground.plant, ground.campus)?;
+            }
             &Command::SetShift { number, shift } => business.set_shift(number, shift)?,
             &Command::SetOnCall { number, on_call } => business.set_on_call(number, on_call)?,
             &Command::SendOnCourse { number, trade } => {

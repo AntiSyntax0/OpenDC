@@ -17,6 +17,7 @@ pub mod inventory;
 mod keybinds;
 mod levels;
 mod log;
+mod maintenance;
 mod map;
 mod menu;
 mod mods;
@@ -168,10 +169,12 @@ pub enum Screen {
     Palette,
     /// The rule list of a router or firewall.
     Rules,
+    /// Maintenance plans.
+    Maintenance,
 }
 
 impl Screen {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -203,6 +206,7 @@ impl Screen {
         Self::Log,
         Self::Palette,
         Self::Rules,
+        Self::Maintenance,
     ];
 
     pub fn id(self) -> WindowId {
@@ -244,6 +248,7 @@ impl Screen {
             Self::Log => (420, 250),
             Self::Palette => (300, 200),
             Self::Rules => (470, 270),
+            Self::Maintenance => (632, 322),
         }
     }
 
@@ -280,6 +285,7 @@ impl Screen {
             Self::Log => "log",
             Self::Palette => "palette",
             Self::Rules => "rules",
+            Self::Maintenance => "maintenance",
         }
     }
 
@@ -555,6 +561,7 @@ pub struct Hud {
     log: log::LogState,
     rules: rules::RulesState,
     palette: palette::PaletteState,
+    maintenance: maintenance::MaintenanceState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -671,6 +678,7 @@ impl Hud {
             log: log::LogState::default(),
             rules: rules::RulesState::default(),
             palette: palette::PaletteState::default(),
+            maintenance: maintenance::MaintenanceState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -785,6 +793,9 @@ impl Hud {
                 Screen::Company => self.company_window(pass, &world.built(), &mut actions),
                 Screen::Palette => self.palette_window(pass, &mut actions),
                 Screen::Rules => self.rules_window(pass, world, &mut actions),
+                Screen::Maintenance => {
+                    self.maintenance_window(pass, &world.built(), &mut actions);
+                }
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());

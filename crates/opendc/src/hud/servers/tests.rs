@@ -75,7 +75,18 @@ fn every_ready_made_design_can_be_ordered_as_it_is() {
     };
     for (id, design) in found {
         let stop = blocked(&world, &h.hud.strings, "x", &design, 1);
-        assert_eq!(stop, None, "{id}");
+        // A design of parts that the lab opens is complete, but has to wait.
+        let researched = parts_list(&h.registry, &design).iter().any(|(part, _)| {
+            h.registry
+                .listing(part)
+                .is_some_and(|l| l.research.is_some())
+        });
+        if researched {
+            assert!(report(&h.registry, &design).complete(), "{id}");
+            assert!(stop.is_some(), "{id}");
+        } else {
+            assert_eq!(stop, None, "{id}");
+        }
     }
 }
 

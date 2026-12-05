@@ -235,8 +235,17 @@ recruiter makes it eight instead of three), some of them better and more expensi
 the Engineer level of chores and above, the inventory has **Rush delivery**
 (half the wait for half as much again) and a **Keep at least** control on each
 spare part that orders more by itself. Your own technician still comes by truck.
-Not yet built: pinning a kind of ticket to a person, and delivery times that
-vary by chance.
+Delivery times vary by chance from day to day, from 80 to 140 percent of what
+suppliers quote. On the **Tickets** tab each kind of ticket can be **pinned** to a person
+or a team (everyone on one shift): it waits up to an hour for them before
+anyone else takes it. Support staff learn from the tickets they answer, and
+each level makes their desk a quarter quicker and their clients happier.
+**Maintenance Plans** (a window of its own, opened from the Staff tab or Ctrl+K)
+hold rules from the Engineer level of chores: service or check a kind of
+equipment, or everything in a room, so many days apart, in a shift and by a
+person, a team or anyone, with what is next due, what is overdue and the cost a
+month. Equipment no plan covers keeps its own schedule, and one button makes
+plans out of those schedules. At the Technician level upkeep stays automatic.
 
 **Research** *(new in 0.6.0 test builds)*: build a lab. Lab desks and lab benches
 in one room make it a lab (they are in the build menu, with shelving), and hired
@@ -245,6 +254,14 @@ of the business window. A project costs money to start and days of work, and
 each bench lets the lab run one at a time. The research list opens the fastest
 networking (25, 100 and 400 gigabit) and the cards and racks for dense,
 GPU-heavy servers; suppliers will not sell what it opens until it is done.
+Software projects open systems for pools (a hardened server and hypervisor
+system, a container platform sold as container hosting, and an AI software
+stack), and client projects bring stricter kinds of client who pay more:
+hospitals, banks and insurers, public bodies and AI research labs, who insist
+on those systems, on backups or live replication, and mind outages and
+slowness more. The **Researchers' log** button shows who worked on what, and
+when, and who finished it. The **Eight-card training server** design and AI
+training and inference jobs on the board come with the GPU projects.
 Servers running in the lab room that serve no clients make the work go faster.
 Desks and benches cost upkeep every day.
 
@@ -252,7 +269,10 @@ Desks and benches cost upkeep every day.
 and sofas (all in the build menu) and mark it on the **Ads** tab with "Mark a
 room as the lobby", then click a tile of the room. The tab shows the tour score
 out of 100 and how many points more likely big clients touring the site are to
-sign. The room is tinted on the map while the tab is open.
+sign. Tidiness counts too: dusty servers, failed cables left in, equipment
+behind with its upkeep, an overflowing store and lobby furniture still being
+built bring it down, and an untidy site counts the amenities for as little as
+half. The room is tinted on the map while the tab is open.
 
 **Rivals, loans, ads and sales** *(new in 0.6.0 test builds)*: four rival companies
 compete for your clients at renewal and make news with price cuts, outages and

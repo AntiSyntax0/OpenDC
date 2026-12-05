@@ -101,3 +101,13 @@ thread_milli = 600
 memory_mb = 4096
 base_cents = 2500
 per_100gb_cents = 4000
+
+[[service_type]]
+id = "containers"
+name = "Container hosting"
+description = "Clients' programs in containers, on a pool that runs a container platform."
+role = "cloud"
+thread_milli = 500
+memory_mb = 2048
+base_cents = 1800
+per_100gb_cents = 2500

@@ -2883,3 +2883,101 @@ asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
   variants at the ends. The layout number is left for the integrator.
 - **Not tried:** how it feels to play, on real hardware. Balance of the new
   chances and upsets is a first guess.
+
+### Staff and career leftovers, as built (Claude's choices)
+
+All numbers are placeholders for the balance pass.
+
+- **Pinning tickets.** A kind of ticket is given to anyone, one person or a
+  **team**, and a team is everyone on one shift (night support count as the
+  night team whatever their shift says). The Tickets tab has a button on each
+  kind that steps through anyone, the three teams and each support person and
+  technician. A pinned ticket at the desk goes to its people first; other desks
+  (the company's own among them) take it only once it has waited an hour
+  (`PIN_WAIT_MINUTES`), whatever the reason the pinned people did not. A pinned
+  ticket that needs hands on a machine is kept the same way from the hired
+  technicians and from the owner's own technician. Letting someone go unpins
+  what was theirs. Command `PinTickets`.
+- **Delivery times** vary by `security::dice`: a wait is 80 to 140 percent of
+  the supplier's (in steps of 5, each as likely), drawn from the day of the
+  order. One day's luck holds for every supplier (traffic, weather, a busy
+  week), so what is ordered together still arrives in the order it was quoted,
+  and the example scripts that name equipment by number keep working. Then
+  logistics take their share off and rush halves it as before. What a
+  colocation client ships is not varied. No saved field: the dice need only
+  the day.
+- **The support trade** learns from tickets: each minute at a desk with a
+  ticket is a minute of support experience (the same 600, 1800, 3600, 6000
+  minutes per level as the other trades). A desk is the role's speed plus a
+  quarter for each level above where the role starts, and a ticket answered on
+  time by a person pleases the client 2 points more for each level above the
+  first. Someone on a course is not at a desk.
+- **Maintenance plans** (a window of their own, `Screen::Maintenance`, opened
+  from the Staff tab and the Ctrl+K list). A plan is a target (a kind of
+  equipment: generators, UPS and batteries, transformers and switches, tanks,
+  room cooling, chillers and towers, pumps; or the walled room a tile is in),
+  a job (service or check), an interval (7 to 730 days; the window steps
+  through 7, 14, 30, 61, 91, 182, 273, 365 and 730), a shift in which the work
+  is given out (or any time) and an assignee (anyone, a person or a team).
+  Work given to a person or team waits for them up to eight hours
+  (`PLAN_WAIT_MINUTES`), then anyone takes it. The window shows what each plan
+  covers, when it is next due, how many are more than a day overdue and the
+  materials a month. Plans work from the Engineer level of chores; at the
+  Technician level upkeep stays automatic (monthly checks, quarterly service,
+  repairs) and plans are kept but unused. **The 0.4.0 schedules** stay on each
+  piece: a plan takes over the jobs it covers, and what no plan covers keeps
+  its own schedule, so old saves behave as before. "Make plans from the
+  equipment's own schedules" makes one plan per kind and job at the shortest
+  interval among the pieces. Overdue warnings (Problems, the upkeep panel) go by
+  the plans where they cover a piece. Commands `SaveMaintenancePlan`,
+  `DeleteMaintenancePlan`, `ImportUpkeepSchedules`.
+- **Research that opens software:** a system (`os`) can name a project.
+  `hardened_os` opens Bastion Hardened Linux and Bastion VE, `containers` opens
+  Flotilla Containers (role cloud) and a new service, container hosting, and
+  `ai_stack` opens the Lattice AI Stack. A pool cannot be made on such a system
+  before its project is done.
+- **Research that opens kinds of client:** a new research field, kinds of
+  client, and four projects: `clients_health`, `clients_finance`,
+  `clients_government` and `clients_ai_lab`. A kind of client (`segment`) can
+  name a project and does not shop before it is done; it can insist on
+  `systems` (they buy only from pools that run one) and `requires_addons`
+  (a plan that does not offer them will not do, and they always take them), and
+  `pay_percent` raises what what they buy is worth to them. Hospitals (backups,
+  135 percent), banks and insurers (replication, 150), public bodies
+  (replication and backups, 170) want the hardened systems; AI research labs
+  (backups, 140) want the AI stack and whole servers of 6,000 to 8,000 AI
+  score; software start-ups (115) buy container hosting on Flotilla. Their
+  stricter demands are also higher outage and slowness tastes. Firewall
+  requirements are another agent's work and were not used here.
+- **The researchers' log** keeps, for each researcher seated in the lab, a
+  spell per project: first and last day, days worked and whether it was
+  finished then. A day that follows the last carries the spell on. The newest
+  80 spells are kept. The Research tab has a button that shows it in place of
+  the project.
+- **Eight-GPU server and AI contracts:** a double-width card covers the slot
+  after it, so no board of the game takes eight Blaze D8 cards. New: the
+  **Nimbra Blaze M8 module** (the D8's chip on a single-slot module, 400 W,
+  1,150 AI score, from `gpu_training`), the Halvard G860 chassis (6U, eight
+  openings, six supply bays, from `gpu_training`) and the ready-made
+  **Eight-card training server** (Varga C2-Accel board, two 48-core
+  processors, 1.5 TB of memory, eight M8 modules, four 7.68 TB U.2 drives,
+  four 2,000 W supplies). Contracts can name a project
+  and can be `ai`: batch work counted in AI score hours, which only servers with
+  cards get through, at their AI score for the idle share of the hour. Three
+  jobs: fine-tuning (from `gpu_cards`), a training run (from `gpu_training`)
+  and inference servers (hosting of whole servers with 500 AI score, from
+  `gpu_cards`). Card work and processor work on one server are counted apart.
+- **Tidiness** is a score out of 100 that loses 3 points for each server
+  clogged with dust, 4 for each failed cable still in place, 5 for each piece
+  of equipment more than a week behind with its upkeep, a point for each
+  percent the store is fuller than 80 (20 at most) and 10 for each piece of
+  lobby furniture still being built. The tour score is the amenities (100 at
+  most) times (100 + tidiness) / 200: in full on a spotless site and half on
+  the untidiest. The Ads tab shows both, and what makes the site untidy.
+- **Saved state** (all defaulted, for the layout bump): `Business.pins`,
+  `Business.maintenance` (plans and the jobs they gave out) and
+  `Projects.log`. `Plant.held` is not saved. Data fields: `Os.research`,
+  `Segment.research`, `systems`, `requires_addons`, `pay_percent`,
+  `Contract.research`, `ai`, and the research field `clients`.
+- **Not tried:** nobody has played with these on real hardware, and no balance
+  pass was done. Sound was not touched.

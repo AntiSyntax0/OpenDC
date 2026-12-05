@@ -165,7 +165,7 @@ fn upkeep(list: &mut List<'_>) {
             continue;
         }
         let faulty = gear.care.faulty && gear.care.known;
-        if !faulty && !plant.upkeep_overdue(world.registry, id, world.game.tick()) {
+        if !faulty && !world.game.upkeep_behind(world.registry, id) {
             continue;
         }
         let (text, _) = care_state(strings, world, id);

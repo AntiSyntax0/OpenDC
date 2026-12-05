@@ -82,7 +82,7 @@ pub fn care_state(strings: &Strings, world: &World<'_>, id: u32) -> (String, boo
     if !gear.installed {
         return (strings.get("ui.upkeep.state.not_in"), false);
     }
-    if plant.upkeep_overdue(world.registry, id, world.game.tick()) {
+    if world.game.upkeep_behind(world.registry, id) {
         return (strings.get("ui.upkeep.state.overdue"), true);
     }
     let key = if care.contract {

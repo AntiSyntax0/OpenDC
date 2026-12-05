@@ -5,8 +5,9 @@ use opendc_data::{Id, Registry};
 use serde::{Deserialize, Serialize};
 
 use super::clients::UNPATCHED_MINUTES;
+use super::staff::{PIN_WAIT_MINUTES, Seat};
 use super::{Business, ClientState, Ground};
-use crate::plant::{Kind, Plant};
+use crate::plant::{Kind, Plant, Trade};
 use crate::{CommandError as E, Money};
 use crate::{Complexity, Levels, Skill};
 
@@ -20,6 +21,9 @@ const AUTOMATED_MINUTES: u16 = 5;
 /// lost by one given a wrong answer.
 const THANKS: i64 = 10;
 const MISSTEP: i64 = 20;
+/// Satisfaction, of 1000, added to the usual thanks for a ticket answered on
+/// time, for each level of support the person at the desk has above the first.
+const DESK_LEVEL_THANKS: i64 = 2;
 /// Routine tickets a client may have open at once.
 const OPEN_PER_CLIENT: usize = 2;
 /// Chances of a routine ticket are in this many parts for each hour.
@@ -479,38 +483,80 @@ impl Business {
         // The desk that comes with the company keeps the day's hours. People
         // hired for the desk add to it, or watch through the night.
         let hour = minute / 60;
-        let desks = if (SUPPORT_HOURS.0..SUPPORT_HOURS.1).contains(&hour) {
-            let mut desks = Vec::new();
+        let registry = ground.registry;
+        let seats = if (SUPPORT_HOURS.0..SUPPORT_HOURS.1).contains(&hour) {
+            let mut seats = Vec::new();
             if !self.desk_by_hand {
-                desks.push(100);
+                seats.push(Seat {
+                    number: None,
+                    speed: 100,
+                });
             }
-            desks.extend(self.desks(ground.registry, StaffJob::Support));
-            desks
+            seats.extend(self.seats(registry, StaffJob::Support));
+            seats
         } else {
-            self.desks(ground.registry, StaffJob::NightSupport)
+            self.seats(registry, StaffJob::NightSupport)
         };
+        // Who each kind of ticket is pinned to, by employee number.
+        let pinned: Vec<(Id, Vec<u32>)> = self
+            .pins
+            .iter()
+            .map(|(kind, &to)| (kind.clone(), self.assigned(registry, to)))
+            .collect();
         let mut taken = Vec::new();
-        for speed in desks {
+        let mut worked = Vec::new();
+        let mut finished = Vec::new();
+        for seat in seats {
             let priorities = &self.priorities;
+            let now = ground.now;
+            // A pinned ticket is for its people first, and for anyone once it
+            // has waited long enough.
+            let mine = |t: &Ticket| match pinned.iter().find(|(k, _)| *k == t.kind) {
+                None => Some(false),
+                Some((_, people)) if seat.number.is_some_and(|n| people.contains(&n)) => Some(true),
+                Some(_) if now >= t.opened + PIN_WAIT_MINUTES => Some(false),
+                Some(_) => None,
+            };
             let next = self
                 .tickets
                 .iter_mut()
                 .filter(|t| !t.hands_on && !tooled.contains(&t.number))
                 .filter(|t| !taken.contains(&t.number))
-                .min_by_key(|t| {
+                .filter_map(|t| mine(t).map(|m| (m, t)))
+                .min_by_key(|(mine, t)| {
                     let priority = priorities.get(&t.kind).copied().unwrap_or_default();
-                    (priority, t.due, t.number)
+                    (!mine, priority, t.due, t.number)
                 });
-            let Some(ticket) = next else {
-                break;
+            let Some((_, ticket)) = next else {
+                continue;
             };
             taken.push(ticket.number);
-            ticket.left = ticket.left.saturating_sub(share(ground.now, speed));
+            ticket.left = ticket.left.saturating_sub(share(ground.now, seat.speed));
+            worked.extend(seat.number);
             if ticket.left == 0 {
-                done.push(ticket.number);
+                finished.push((ticket.number, seat.number));
             }
         }
+        for number in worked {
+            self.desk_worked(registry, ground.date, number);
+        }
         for number in done {
+            self.resolve(ground, number);
+        }
+        for (number, by) in finished {
+            // Someone good at the desk leaves the client happier.
+            let level = by
+                .and_then(|n| self.staff.iter().find(|e| e.number == n))
+                .map_or(1, |e| e.level(registry, Trade::Support));
+            let on_time = self
+                .tickets
+                .iter()
+                .find(|t| t.number == number)
+                .filter(|t| !t.late)
+                .map(|t| t.client);
+            if let Some(client) = on_time.and_then(|c| self.clients.get_mut(&c)) {
+                client.please(DESK_LEVEL_THANKS * i64::from(level.saturating_sub(1)));
+            }
             self.resolve(ground, number);
         }
     }

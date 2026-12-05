@@ -82,3 +82,89 @@ work_days = 30
 benches = 2
 servers = 1
 min_reputation = 500
+
+# Software. A system names its project (`research = "..."`) and no pool can
+# run it until the project is done. Kinds of client that insist on such a
+# system come with it, or with a project of their own below.
+
+[[research]]
+id = "hardened_os"
+name = "Hardened systems"
+description = "Locked-down server and hypervisor systems, audited and patched on a schedule, which careful clients insist on."
+field = "software"
+cost = 15000
+work_days = 30
+benches = 1
+servers = 1
+min_reputation = 500
+
+[[research]]
+id = "containers"
+name = "Container platform"
+description = "A system that runs clients' programs in containers on shared servers, and the know-how to sell it as a service."
+field = "software"
+cost = 18000
+work_days = 35
+benches = 1
+servers = 2
+min_reputation = 500
+
+[[research]]
+id = "ai_stack"
+name = "AI software stack"
+description = "Drivers, schedulers and libraries tuned for accelerator cards, which AI research labs rent servers on."
+field = "software"
+cost = 25000
+work_days = 40
+requires = ["base:research/gpu_cards"]
+benches = 2
+servers = 2
+min_reputation = 1000
+
+# Kinds of client. A kind of client names its project, and does not come
+# shopping until it is done.
+
+[[research]]
+id = "clients_health"
+name = "Health care clients"
+description = "What clinics and hospitals need to trust you with their records: hardened systems and nightly backups."
+field = "clients"
+cost = 12000
+work_days = 25
+requires = ["base:research/hardened_os"]
+benches = 1
+min_reputation = 1500
+
+[[research]]
+id = "clients_finance"
+name = "Financial clients"
+description = "The audits that banks and insurers ask for. They pay well, and want hardened systems and live replication."
+field = "clients"
+cost = 20000
+work_days = 35
+requires = ["base:research/hardened_os"]
+benches = 1
+min_reputation = 2000
+
+[[research]]
+id = "clients_government"
+name = "Government clients"
+description = "Accreditation for public bodies: hardened systems, replication and backups, and the strictest outages clause."
+field = "clients"
+cost = 40000
+work_days = 50
+requires = ["base:research/clients_finance"]
+benches = 2
+min_reputation = 3000
+
+[[research]]
+id = "clients_ai_lab"
+name = "AI research labs"
+description = "Labs that rent whole servers full of cards, on the AI stack, and complain the moment one runs slow."
+field = "clients"
+cost = 30000
+work_days = 40
+requires = ["base:research/ai_stack", "base:research/gpu_training"]
+benches = 2
+servers = 2
+min_reputation = 2500

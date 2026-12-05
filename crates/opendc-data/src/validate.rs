@@ -1012,6 +1012,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             o.install_minutes <= MAX_BUILD_MINUTES && o.memory_gb <= 1024,
             "'install_minutes' or 'memory_gb' is out of range",
         );
+        if let Some(wanted) = &o.research {
+            let found = registry.research.contains_key(wanted);
+            check.reference(wanted, "research", found);
+        }
     });
     plain!(service_type, |check, s| {
         check.rate(&[s.base_cents, s.per_100gb_cents]);
@@ -1108,6 +1112,22 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.reference(&wish.addon, "addon", exists);
             check.require(wish.percent <= 100, "an add-on wish is above 100 percent");
         }
+        if let Some(wanted) = &s.research {
+            let found = registry.research.contains_key(wanted);
+            check.reference(wanted, "research", found);
+        }
+        for system in &s.systems {
+            let found = registry.os.contains_key(system);
+            check.reference(system, "os", found);
+        }
+        for addon in &s.requires_addons {
+            let found = registry.addon.contains_key(addon);
+            check.reference(addon, "addon", found);
+        }
+        check.require(
+            (50..=500).contains(&s.pay_percent),
+            "'pay_percent' is out of range",
+        );
     });
     plain!(research, |check, r| {
         check.money(&[r.cost]);
@@ -1257,6 +1277,14 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
     });
     plain!(contract, |check, c| {
         check.require(!c.clients.is_empty(), "has no client names");
+        if let Some(wanted) = &c.research {
+            let found = registry.research.contains_key(wanted);
+            check.reference(wanted, "research", found);
+        }
+        check.require(
+            !c.ai || c.kind == ContractKind::Batch,
+            "only batch work can be 'ai'",
+        );
         check.positive(&[("weight", c.weight.into())]);
         check.money(&[c.base_cents]);
         check.rate(&[c.work_cents]);

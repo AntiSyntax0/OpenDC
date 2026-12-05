@@ -524,6 +524,15 @@ impl GameState {
     }
 
     /// What a job of upkeep on a piece of gear costs in materials.
+    /// Whether a piece of gear is more than a week behind with its upkeep:
+    /// by the maintenance plans that cover it, or else by its own schedule.
+    pub fn upkeep_behind(&self, registry: &Registry, gear: u32) -> bool {
+        let at = (gear, self.tick);
+        self.business
+            .plans_behind(registry, &self.plant, &self.campus, at)
+            .unwrap_or_else(|| self.plant.upkeep_overdue(registry, gear, self.tick))
+    }
+
     pub fn upkeep_cost(&self, registry: &Registry, gear: u32, job: Job) -> Money {
         let item = self.plant.item(gear);
         let sort = item.and_then(|g| Plant::care_sort(registry, g));
@@ -644,11 +653,27 @@ impl GameState {
     /// for those that have failed.
     fn order_upkeep_due(&mut self, registry: &Registry) {
         let chores = self.level_of(Skill::Chores);
-        for (gear, job) in self.plant.upkeep_due(registry, self.tick, chores) {
+        let planned = self
+            .business
+            .planned_jobs(registry, &self.plant, &self.campus);
+        let mut due: Vec<(u32, Job, Option<u32>)> = self
+            .plant
+            .upkeep_due_but(registry, self.tick, chores, &planned)
+            .into_iter()
+            .map(|(gear, job)| (gear, job, None))
+            .collect();
+        let by_plans =
+            self.business
+                .maintenance_due(registry, &self.plant, &self.campus, self.tick);
+        due.extend(by_plans.into_iter().map(|(g, j, p)| (g, j, Some(p))));
+        for (gear, job, plan) in due {
             let cost = self.upkeep_cost(registry, gear, job);
             if self.company.can_pay(cost) && self.plant.order_upkeep(registry, gear, job).is_ok() {
                 self.company.cash = self.company.cash.minus(cost);
                 self.business.record_upkeep(cost);
+                if let Some(plan) = plan {
+                    self.business.note_given(gear, job, plan, self.tick);
+                }
             }
         }
         if self.level_of(Skill::Cabling) != Complexity::Technician {
@@ -757,6 +782,9 @@ impl GameState {
         self.step_disasters(registry);
         self.campus.call_trucks(now, &mut self.street);
         self.shop.call_trucks(now, &mut self.street);
+        // Work kept for some of the staff, for this minute.
+        let held = self.business.work_holds(registry, &self.plant, now);
+        self.plant.hold_work(held);
         self.plant.call_truck(&self.campus, now, &mut self.street);
         self.street.step(now);
         self.campus.step(now, &mut self.street);
@@ -790,6 +818,7 @@ impl GameState {
         let (mut finished, worked) =
             self.plant
                 .step_tech(registry, &self.campus, (now, &hands), &mut self.street);
+        self.plant.release_work();
         let rest_bonus = self.style.rest_bonus(registry, &self.campus);
         self.business
             .after_minute(registry, self.date, &worked, minute, rest_bonus);

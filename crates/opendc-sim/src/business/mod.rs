@@ -15,6 +15,7 @@ mod hardware;
 mod hours;
 mod loans;
 mod lobby;
+mod maintenance;
 mod market;
 mod money;
 mod plans;
@@ -62,7 +63,11 @@ pub use firewalls::{FirewallTrouble, NO_FIREWALL_UPSET, UNPROTECTED_UPSET};
 use hours::Hours;
 pub use hours::{HOURS_SHOWN, HourSummary};
 pub use loans::{BankLoan, DEFAULT_DAYS, LOCK_DAYS, open_offers};
-pub use lobby::{FULL_SCORE, MOST_TOUR_POINTS};
+pub use lobby::{FULL_SCORE, MOST_TOUR_POINTS, Tidiness};
+pub use maintenance::{
+    Equipment, MAX_MAINTENANCE_PLANS, MaintenancePlan, PLAN_DAYS, PLAN_WAIT_MINUTES, PlanReading,
+    Rule, Target, last_done,
+};
 pub use market::{Lost, Unmet, buy_chance};
 pub use money::{DEBT_DAYS, Ledger, MonthSummary, RECONNECT_FEE};
 pub use plans::{
@@ -70,14 +75,18 @@ pub use plans::{
     rate_of, terms_from_template,
 };
 pub use pools::{MAX_OVERSELL, MAX_POOLS, Member, Oversell, Pool, Resources};
-pub use research::{Lab, MOST_SERVER_PERCENT, POINTS_A_DAY, SERVER_PERCENT, Standing};
+pub use research::{
+    LOG_KEPT, Lab, LogEntry, MOST_SERVER_PERCENT, POINTS_A_DAY, SERVER_PERCENT, Standing,
+};
 pub use rivals::{Departed, MOST_DISCOUNT, RivalNow, WIN_BACK_DAYS};
 pub use security::{
     ABUSE_DAYS, Attack, FILTER_FEE_CENTS_A_DAY, HOLE_DAYS, INTRUSION_MINUTES, Reach,
     SERVER_PATCH_MINUTES,
 };
+pub(crate) use security::dice;
 pub use staff::{
-    COURSE_DAYS, Candidate, Course, Employee, MAX_STAFF, POOL_LARGE, POOL_SMALL, Shift, xp_for_next,
+    Assignee, COURSE_DAYS, Candidate, Course, Employee, MAX_STAFF, PIN_WAIT_MINUTES, POOL_LARGE,
+    POOL_SMALL, Shift, xp_for_next,
 };
 pub use standing::LEVEL_POINTS;
 pub use storage::{DriveFault, Group, check_arrays, drive_kind, fewest, holds, layout};
@@ -426,6 +435,12 @@ pub struct Business {
     /// The least of each part to keep in the store, by ordering more.
     #[serde(default)]
     spare_floor: BTreeMap<Id, u16>,
+    /// Who each kind of ticket is pinned to.
+    #[serde(default)]
+    pins: BTreeMap<Id, Assignee>,
+    /// The maintenance plans, and the jobs they gave out.
+    #[serde(default)]
+    maintenance: maintenance::Maintenance,
     /// Whether the company desk leaves tickets to be answered by hand.
     desk_by_hand: bool,
     /// The job board and the contracts.
@@ -547,6 +562,8 @@ impl Business {
             failure_percent: 100,
             staff: Vec::new(),
             spare_floor: BTreeMap::new(),
+            pins: BTreeMap::new(),
+            maintenance: maintenance::Maintenance::default(),
             desk_by_hand: false,
             jobs: contracts::Jobs::new(seed),
             late_percent: 100,

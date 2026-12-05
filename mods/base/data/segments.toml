@@ -979,3 +979,185 @@ sizes = [
     { cores = 32, memory_gb = 512, nvme_gb = 4000, hdd_gb = 32000, port_mbps = 25000, traffic_gb = 50000, ai_score = 4000 },
     { cores = 48, memory_gb = 1024, nvme_gb = 8000, hdd_gb = 64000, port_mbps = 25000, traffic_gb = 100000, ai_score = 8000 },
 ]
+
+# Kinds of client that the lab opens (`research`). They are stricter than most:
+# they buy only from pools that run one of `systems`, insist on the add-ons in
+# `requires_addons`, mind outages and slowness more, and pay more for it
+# (`pay_percent` of the going rate is what it is worth to them).
+
+[[segment]]
+id = "hospitals"
+name = "Hospitals and health trusts"
+description = "Patient records on hardened systems, backed up every night, and no excuses."
+research = "base:research/clients_health"
+systems = ["base:os/bastion", "base:os/bastion_ve"]
+requires_addons = ["base:addon/backups"]
+pay_percent = 135
+tours = true
+price_percent = 60
+uptime_percent = 260
+speed_percent = 130
+patience = 620
+tickets_milli = 320
+late_milli = 10
+cpu_percent = 35
+memory_percent = 60
+disk_percent = 60
+peak_hour = 10
+term_weights = [5, 25, 70]
+supported_os = true
+min_reputation = 1500
+addons = [{ addon = "base:addon/managed", percent = 50 }, { addon = "base:addon/priority", percent = 40 }]
+names = ["Ardent Health Trust", "St Brigid's Hospital", "Riverside Infirmary", "Northvale Health", "Kestrel Children's Hospital", "Harborview Clinics Group", "Mercy Lane Hospital", "Westfield Health Board"]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 700
+sizes = [
+    { cores = 4, memory_gb = 16, ssd_gb = 200, port_mbps = 1000, traffic_gb = 5000 },
+    { cores = 8, memory_gb = 32, ssd_gb = 500, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+management_percent = 100
+leads_milli = 250
+sizes = [{ cores = 16, memory_gb = 64, ssd_gb = 1920, port_mbps = 1000, traffic_gb = 10000 }]
+
+[[segment]]
+id = "finance"
+name = "Banks and insurers"
+description = "Money moves on hardened systems with live copies kept elsewhere. They pay handsomely and remember every outage."
+research = "base:research/clients_finance"
+systems = ["base:os/bastion", "base:os/bastion_ve"]
+requires_addons = ["base:addon/replication"]
+pay_percent = 150
+tours = true
+price_percent = 45
+uptime_percent = 320
+speed_percent = 180
+patience = 680
+tickets_milli = 380
+late_milli = 5
+cpu_percent = 45
+memory_percent = 60
+disk_percent = 50
+peak_hour = 9
+term_weights = [0, 20, 80]
+supported_os = true
+min_reputation = 2000
+addons = [{ addon = "base:addon/backups", percent = 80 }, { addon = "base:addon/ddos", percent = 60 }, { addon = "base:addon/managed", percent = 40 }]
+names = ["Meridia Bank", "Sterling Mutual", "Evermont Bank", "Galena Mutual", "Aldergrove Insurance", "Thornbury Savings", "Copperfield Assurance", "Lindqvist Capital", "Halberd Trust", "Ravensworth Clearing"]
+
+[[segment.wants]]
+product = "dedicated"
+management_percent = 100
+leads_milli = 350
+sizes = [
+    { cores = 16, memory_gb = 128, ssd_gb = 1920, port_mbps = 10000, traffic_gb = 20000 },
+    { cores = 32, memory_gb = 256, nvme_gb = 3840, port_mbps = 10000, traffic_gb = 20000 },
+]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 500
+sizes = [{ cores = 8, memory_gb = 32, ssd_gb = 400, port_mbps = 1000, traffic_gb = 10000 }]
+
+[[segment]]
+id = "government"
+name = "Public bodies"
+description = "Councils and agencies with accreditation to keep: hardened systems, live copies and nightly backups, on the longest terms."
+research = "base:research/clients_government"
+systems = ["base:os/bastion", "base:os/bastion_ve"]
+requires_addons = ["base:addon/replication", "base:addon/backups"]
+pay_percent = 170
+tours = true
+price_percent = 40
+uptime_percent = 350
+speed_percent = 140
+patience = 700
+tickets_milli = 420
+late_milli = 25
+cpu_percent = 35
+memory_percent = 55
+disk_percent = 60
+peak_hour = 11
+term_weights = [0, 0, 100]
+supported_os = true
+min_reputation = 3000
+addons = [{ addon = "base:addon/managed", percent = 60 }, { addon = "base:addon/priority", percent = 50 }]
+names = ["Westmere Council", "Northfield County", "Harbor Port Authority", "Department of Records", "Lowmoor District", "Office of Statistics", "Kingsreach Borough", "Coastal Water Board"]
+
+[[segment.wants]]
+product = "vps"
+leads_milli = 450
+sizes = [
+    { cores = 4, memory_gb = 16, ssd_gb = 300, port_mbps = 1000, traffic_gb = 5000 },
+    { cores = 8, memory_gb = 32, ssd_gb = 600, port_mbps = 1000, traffic_gb = 5000 },
+]
+
+[[segment.wants]]
+product = "dedicated"
+management_percent = 100
+leads_milli = 200
+sizes = [{ cores = 32, memory_gb = 128, ssd_gb = 3840, port_mbps = 10000, traffic_gb = 20000 }]
+
+[[segment]]
+id = "ai_research"
+name = "AI research labs"
+description = "Whole servers of training cards on the AI stack, a fast port and backups. The slowest card in the rack is the one they notice."
+research = "base:research/clients_ai_lab"
+systems = ["base:os/lattice"]
+requires_addons = ["base:addon/backups"]
+pay_percent = 140
+price_percent = 55
+uptime_percent = 180
+speed_percent = 320
+patience = 560
+tickets_milli = 220
+late_milli = 20
+cpu_percent = 70
+memory_percent = 80
+disk_percent = 70
+peak_hour = 3
+term_weights = [5, 25, 70]
+min_reputation = 2500
+addons = [{ addon = "base:addon/managed", percent = 30 }]
+names = ["Fathom Research", "Hexmoor Labs", "Northlight Foundation Models", "Deepwell Research", "Cairn Intelligence", "Orrery Machine Learning", "Tessellate AI", "Quarry Labs"]
+
+[[segment.wants]]
+product = "dedicated"
+management_percent = 100
+leads_milli = 200
+sizes = [
+    { cores = 48, memory_gb = 512, nvme_gb = 15000, port_mbps = 25000, traffic_gb = 100000, ai_score = 6000 },
+    { cores = 64, memory_gb = 1024, nvme_gb = 30000, port_mbps = 25000, traffic_gb = 100000, ai_score = 8000 },
+]
+
+[[segment]]
+id = "software_startups"
+name = "Software start-ups"
+description = "Small teams who ship their programs in containers and would rather not look after servers."
+research = "base:research/containers"
+systems = ["base:os/flotilla"]
+pay_percent = 115
+price_percent = 110
+uptime_percent = 150
+speed_percent = 150
+patience = 450
+tickets_milli = 260
+late_milli = 40
+cpu_percent = 45
+memory_percent = 60
+disk_percent = 40
+peak_hour = 15
+term_weights = [70, 15, 15]
+min_reputation = 500
+addons = [{ addon = "base:addon/backups", percent = 40 }, { addon = "base:addon/ddos", percent = 25 }]
+names = ["Quillstack", "Parsewell", "Otterbyte", "Tandem Forge", "Zephyr Apps", "Lintwork", "Hashbrown Labs", "Shipyard Software", "Mapleleaf Dev", "Tidepool Apps", "Cobbler Code", "Kitebase"]
+
+[[segment.wants]]
+product = "service"
+service = "base:service_type/containers"
+leads_milli = 2500
+sizes = [{ ssd_gb = 20, port_mbps = 100 }, { ssd_gb = 50, port_mbps = 1000 }]
