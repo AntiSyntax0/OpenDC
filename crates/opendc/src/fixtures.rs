@@ -234,15 +234,12 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
     }
 
     for (tile, shelf) in campus.shelves() {
-        // A row of shelving runs the way its neighbors are.
-        let beside = |dx, dy| campus.shelf((tile.0 + dx, tile.1 + dy)).is_some();
-        let along_y = (beside(0, -1) || beside(0, 1)) && !(beside(-1, 0) || beside(1, 0));
         found.shelves.insert(
             tile,
             Shelving {
                 kind: shelf.kind.clone(),
                 done: shelf.todo == 0,
-                along_x: !along_y,
+                along_x: !shelf.along_y,
             },
         );
     }
