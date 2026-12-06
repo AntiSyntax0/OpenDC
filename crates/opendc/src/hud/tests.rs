@@ -2856,7 +2856,7 @@ fn the_main_menu_has_mods_credits_and_the_version() {
             }
         }
     }
-    for choice in [MenuChoice::Mods, MenuChoice::Credits] {
+    for choice in [MenuChoice::Mods, MenuChoice::Feedback, MenuChoice::Credits] {
         assert!(found.contains(&Action::Menu(choice)), "{found:?}");
     }
     assert!(
@@ -2866,5 +2866,34 @@ fn the_main_menu_has_mods_credits_and_the_version() {
     );
     Screen::Credits.open(&mut h.ui);
     h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn feedback_opens_a_filled_in_issue() {
+    let mut h = Harness::new();
+    Screen::Feedback.open(&mut h.ui);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    h.hud.feedback.kind = crate::feedback::Kind::Idea;
+    h.hud.feedback.title = "More fans".into();
+    h.hud.feedback.text = "Bigger & louder".into();
+    let window = h.ui.window_rect(Screen::Feedback.id()).unwrap();
+    let mut sent = None;
+    for y in (window.bottom() - 30..window.bottom()).rev() {
+        for action in h.click((window.right() - 40, y)) {
+            if let Action::OpenLink(url) = action {
+                sent = Some(url);
+            }
+        }
+        if sent.is_some() {
+            break;
+        }
+    }
+    let url = sent.expect("Send opens a link");
+    assert!(url.starts_with("https://github.com/AntiSyntax0/OpenDC/issues/new?template=feedback.md&title=%5BIdea%5D%20More%20fans&body=Bigger%20%26%20louder"), "{url}");
+    for part in ["Version", "System", "Difficulty", "Sites"] {
+        assert!(url.contains(part), "{part} in {url}");
+    }
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }

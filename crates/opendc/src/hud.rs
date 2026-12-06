@@ -12,6 +12,7 @@ pub mod cooling;
 mod credits;
 mod customize;
 mod drives;
+mod feedback;
 mod finder;
 mod glossary;
 mod health;
@@ -184,10 +185,12 @@ pub enum Screen {
     Glossary,
     /// Who made the game and under which licenses.
     Credits,
+    /// A bug or an idea, sent as a GitHub issue.
+    Feedback,
 }
 
 impl Screen {
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 38] = [
         Self::Build,
         Self::Utilities,
         Self::Servers,
@@ -225,6 +228,7 @@ impl Screen {
         Self::Research,
         Self::Glossary,
         Self::Credits,
+        Self::Feedback,
     ];
 
     pub fn id(self) -> WindowId {
@@ -270,6 +274,7 @@ impl Screen {
             Self::Staff | Self::Finance | Self::Research => (632, 322),
             Self::Glossary => (520, 300),
             Self::Credits => (460, 322),
+            Self::Feedback => (420, 262),
         }
     }
 
@@ -312,6 +317,7 @@ impl Screen {
             Self::Research => "research",
             Self::Glossary => "glossary",
             Self::Credits => "credits",
+            Self::Feedback => "feedback",
         }
     }
 
@@ -385,6 +391,8 @@ pub enum Action {
     LookAt((i32, i32)),
     /// Something for the simulation to do.
     Issue(Command),
+    /// Opens a web address in the browser.
+    OpenLink(String),
     /// Something to do with the library of blueprints or the workbench.
     Blueprint(BlueprintAction),
     /// Puts a blueprint down, with the command that does it.
@@ -589,6 +597,7 @@ pub struct Hud {
     palette: palette::PaletteState,
     maintenance: maintenance::MaintenanceState,
     glossary: glossary::GlossaryState,
+    pub(crate) feedback: feedback::FeedbackState,
     plans: plans::PlansState,
     blueprints: blueprints::BlueprintsState,
     tutorial: tutorial::TutorialState,
@@ -707,6 +716,7 @@ impl Hud {
             palette: palette::PaletteState::default(),
             maintenance: maintenance::MaintenanceState::default(),
             glossary: glossary::GlossaryState::default(),
+            feedback: feedback::FeedbackState::default(),
             plans: Default::default(),
             blueprints: Default::default(),
             updates: updates::UpdatesState::default(),
@@ -828,6 +838,7 @@ impl Hud {
                 }
                 Screen::Glossary => self.glossary_window(pass),
                 Screen::Credits => self.credits_window(pass),
+                Screen::Feedback => self.feedback_window(pass, info, world, &mut actions),
             }
         }
         let open = pass.windows().contains(&Screen::Notes.id());

@@ -204,7 +204,10 @@ A searchable **Glossary** (`Shift`+`F1`, or the book on the toolbar) explains ab
 40 words of the trade, from PUE and RAID to spanning tree and null routes;
 highlighted words in tooltips and Why? panels lead to it. The main menu shows
 the version and has **Mods** and **Credits** (the game, music, fonts, map data,
-libraries and licenses). Keybinds take `Ctrl`, `Shift` and `Alt`.
+libraries and licenses). Keybinds take `Ctrl`, `Shift` and `Alt`. **Feedback**
+(main menu, pause menu or `Ctrl`+`K`) turns a bug report or an idea into a new
+GitHub issue that opens in your browser, filled in with the version, your system
+and a short summary of the game; you send it from your own GitHub account.
 
 **Polish, part one** *(new in 0.10.0 test builds)*: the game opens to a **main
 menu** (Continue Game, New Game, Load Game, Settings, Exit to Desktop) over a
@@ -816,8 +819,8 @@ speeds; building (Build, Planning, Utilities, Power, Cooling, Servers, Racks,
 Blueprints, Inventory); the company (Business, Staff, Finance, Research,
 Company, World map); keeping watch and help (Monitor, Problems, Messages, Parts
 catalog, Notes, Tutorial, Glossary); and the view. New Game, saving and loading,
-Mods and Credits are on the main menu, and saving, loading and Mods on the pause
-menu (`Esc`). Drag a window by its title bar.
+Mods, Feedback and Credits are on the main menu, and saving, loading, Mods and
+Feedback on the pause menu (`Esc`). Drag a window by its title bar.
 
 Every key below can be changed in the **Keybinds** tab of Settings, to any key
 alone or with `Ctrl`, `Shift` or `Alt` held, two keys for each action. A key with

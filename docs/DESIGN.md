@@ -2793,8 +2793,8 @@ asked for a polishing pass. Test builds read "OpenDC 1.0.0, test build N"; the
   "feedback" issue template. It carries the game's version, build, commit and
   system, and a short summary of the game (date, difficulty, complexity, mods,
   number of sites), never anything the player typed elsewhere. The player needs a
-  GitHub account. The game cannot file the issue itself: that would need a token
-  inside a public game.
+  GitHub account. The game cannot file the issue itself: that would need a GitHub
+  login built into a public game.
 
 ### Security leftovers as built (Claude's choices)
 
@@ -3040,3 +3040,17 @@ All numbers are placeholders for the balance pass.
   top of Credits.
 - Not tried: real hardware, a Mac's Cmd key, and play by a person; checked by
   tests and headless screenshots only.
+
+### Feedback window: as built (Claude's choices)
+
+- **Where:** the main menu, the pause menu and Ctrl+K open the Feedback window:
+  Bug, Idea or Other, a title (80 characters) and the text (2500, so that the
+  link stays short enough for GitHub).
+- **Send** opens `github.com/AntiSyntax0/OpenDC/issues/new` in the browser,
+  with the `feedback.md` template (which adds the label "feedback"), the title
+  as "[Kind] title", and the body: the player's text, then the version and
+  build, the system and graphics card, and the game in play (date, difficulty,
+  levels, mods, number of sites), or "none" from the main menu. Nothing is filed
+  until the player submits it there. If no browser opens, the window says so.
+- **Not tried:** the browser opening on Windows and macOS (it uses `explorer`
+  and `open`, as Show Folder does). Linux uses `xdg-open`.

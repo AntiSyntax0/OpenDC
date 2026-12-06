@@ -16,6 +16,7 @@ mod catalog;
 mod cli;
 mod clock;
 mod daylight;
+mod feedback;
 mod fixtures;
 mod gear;
 mod history;

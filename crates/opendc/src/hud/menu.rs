@@ -29,6 +29,7 @@ pub enum MenuChoice {
     Settings,
     Mods,
     Credits,
+    Feedback,
 }
 
 const BUTTON_WIDTH: i32 = 168;
@@ -50,6 +51,7 @@ impl MenuChoice {
             Self::Settings => "settings",
             Self::Mods => "mods",
             Self::Credits => "credits",
+            Self::Feedback => "feedback",
         }
     }
 }
@@ -66,8 +68,10 @@ impl Hud {
     ) {
         use MenuChoice::*;
         let choices: &[MenuChoice] = match menu {
-            Menu::Main => &[Continue, New, LoadGame, Settings, Mods, Credits, ToDesktop],
-            Menu::Pause => &[Resume, Save, Load, Mods, ToMain, ToDesktop],
+            Menu::Main => &[
+                Continue, New, LoadGame, Settings, Mods, Feedback, Credits, ToDesktop,
+            ],
+            Menu::Pause => &[Resume, Save, Load, Mods, Feedback, ToMain, ToDesktop],
         };
         let (width, height) = pass.screen();
         pass.panel(0, Rect::new(0, 0, width, height));

@@ -97,6 +97,8 @@ struct Graphics {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: SpriteRenderer,
+    /// The graphics card, as it names itself.
+    adapter: String,
 }
 
 impl Graphics {
@@ -152,6 +154,7 @@ impl Graphics {
             device,
             queue,
             renderer,
+            adapter: info.name.clone(),
         })
     }
 
@@ -1056,6 +1059,7 @@ impl App {
             Settings => Screen::Settings.open(&mut self.ui),
             hud::MenuChoice::Mods => Screen::Mods.open(&mut self.ui),
             Credits => Screen::Credits.open(&mut self.ui),
+            hud::MenuChoice::Feedback => Screen::Feedback.open(&mut self.ui),
             ToMain => {
                 self.autosave_on_exit();
                 self.playing = false;
@@ -1553,6 +1557,12 @@ impl App {
             Action::Issue(command) => {
                 self.order(&command);
             }
+            Action::OpenLink(url) => {
+                if let Err(error) = crate::feedback::open_link(&url) {
+                    log::warn!("could not open the browser: {error}");
+                    self.hud.feedback.failed = true;
+                }
+            }
             Action::Blueprint(action) => self.blueprint_action(action),
             Action::PlaceBlueprint(command) => self.place_blueprint(&command),
             Action::MoveArea(command) => self.move_area(&command),
@@ -1935,6 +1945,7 @@ impl App {
         // The size may have changed while the graphics were being opened.
         graphics.resize(graphics.window.inner_size());
         graphics.window.request_redraw();
+        self.hud.feedback.adapter.clone_from(&graphics.adapter);
         self.graphics = Some(graphics);
         self.starting = true;
         self.apply_window();
