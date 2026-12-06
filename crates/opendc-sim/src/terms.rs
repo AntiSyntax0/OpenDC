@@ -22,9 +22,9 @@ impl Difficulty {
     /// everything free and unlocked.
     pub const fn terms(self) -> Terms {
         let (market, parts) = match self {
-            Self::Easy => (115, 85),
+            Self::Easy => (140, 60),
             Self::Normal | Self::Sandbox => (100, 100),
-            Self::Hard => (87, 115),
+            Self::Hard => (80, 125),
         };
         let sandbox = matches!(self, Self::Sandbox);
         Terms {

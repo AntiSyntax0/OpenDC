@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 
 use common::{id, preset_design, registry, run_of};
+use opendc_data::defs::RaidLevel;
 use opendc_data::geom::{Axis, Edge, Rect, Tile};
 use opendc_data::{Id, Registry};
 use opendc_sim::business::{Event, Oversell, terms_from_template};
@@ -213,11 +214,6 @@ struct Report {
 }
 
 impl Report {
-    /// The first month that made a profit, counted from 1.
-    fn first_profit(&self) -> Option<usize> {
-        self.months.iter().position(|m| m.net > 0).map(|i| i + 1)
-    }
-
     /// The first month from which every month made a profit.
     fn steady_profit(&self) -> Option<usize> {
         let last_loss = self.months.iter().rposition(|m| m.net <= 0);
@@ -237,9 +233,32 @@ impl Report {
             .map(|i| i + 1)
     }
 
+    /// The lowest the company's worth fell, and the month it began to rise
+    /// from there, if it did.
+    fn low_point(&self) -> (i64, Option<usize>) {
+        let Some((i, low)) = self
+            .months
+            .iter()
+            .enumerate()
+            .min_by_key(|(i, m)| (m.equity, *i))
+            .map(|(i, m)| (i, m.equity))
+        else {
+            return (self.start_equity, None);
+        };
+        let low = low.min(self.start_equity);
+        let rose = self.months.last().is_some_and(|m| m.equity > low);
+        (low, rose.then_some(i + 2))
+    }
+
     fn sunk(&self) -> bool {
         self.cutoffs > 0 || self.most_days_in_debt >= opendc_sim::business::DEBT_DAYS.0
     }
+}
+
+/// Rounds a positive sum up to whole thousands.
+fn whole_thousands(n: i64) -> i64 {
+    let thousands = n / 1000 + i64::from(n % 1000 > 0);
+    thousands * 1000
 }
 
 fn units(m: Money) -> i64 {
@@ -342,7 +361,7 @@ impl<'a> Bot<'a> {
         if short <= 0 || room < short {
             return false;
         }
-        let take = (short + 999) / 1000 * 1000;
+        let take = whole_thousands(short);
         let take = take.min(room);
         let ok = self.try_do(
             game,
@@ -560,6 +579,27 @@ impl<'a> Bot<'a> {
                 },
             );
             self.pools[i] = game.business().pools().last().map_or(0, |p| p.number);
+            // Drives are kept in arrays, so that one dying loses nothing.
+            let raid = [RaidLevel::Raid5, RaidLevel::Raid1, RaidLevel::Raid1][i];
+            self.try_do(
+                game,
+                Command::SetPoolStorage {
+                    pool: self.pools[i],
+                    raid: Some(raid),
+                    hot_spare: false,
+                },
+            );
+        }
+        // And spares are kept of every drive in use.
+        let least = if self.strategy == Strategy::Cautious { 1 } else { 2 };
+        for part in ["drive/m2_480", "drive/hdd_ent_4t_used", "drive/m2_ent_480"] {
+            self.try_do(
+                game,
+                Command::SetSpareFloor {
+                    part: id(part),
+                    least,
+                },
+            );
         }
         self.try_do(
             game,
@@ -979,6 +1019,20 @@ impl<'a> Bot<'a> {
                 self.report.bank_loans.push(offer.name().to_owned());
             }
         }
+        // Anyone careful draws on the credit line rather than run into debt
+        // and have the power cut off.
+        let cash = Self::cash(game);
+        let room = units(game.company().loan_limit) - units(game.company().loan);
+        if cash < 0 && room > 0 {
+            let take = whole_thousands(-cash).min(room);
+            self.try_do(
+                game,
+                Command::TakeLoan {
+                    amount: Money::from_units(take),
+                },
+            );
+            self.report.credit_drawn = self.report.credit_drawn.max(units(game.company().loan));
+        }
         // Pays the credit line back once well ahead.
         let loan = units(game.company().loan);
         let spare = Self::cash(game) - 4 * self.strategy.reserve().max(5_000);
@@ -1284,23 +1338,24 @@ fn table(reports: &[Report]) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "| run | first profit | steady profit | payback | cash m3 | cash m6 | cash end | equity end | clients end | servers | credit | bank loans | outages | hot | debt days | cut off |"
+        "| run | profit from | worth rising from | payback | lowest worth | worth m3 | worth m6 | worth m12 | clients | servers | credit used | bank loans | outages | overheated | debt days | cut off |"
     );
     let _ = writeln!(out, "|{}", "---|".repeat(16));
     for r in reports {
-        let at = |i: usize| r.months.get(i - 1).map_or(0, |m| m.cash);
+        let at = |i: usize| r.months.get(i - 1).map_or(0, |m| m.equity);
         let last = r.months.last().cloned().unwrap_or_default();
+        let (low, rising) = r.low_point();
         let _ = writeln!(
             out,
             "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             r.name,
-            month_text(r.first_profit()),
             month_text(r.steady_profit()),
+            month_text(rising),
             month_text(r.payback()),
+            low,
             at(3),
             at(6),
-            last.cash,
-            last.equity,
+            at(12),
             last.clients,
             last.servers,
             r.credit_drawn,

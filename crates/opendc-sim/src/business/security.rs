@@ -18,14 +18,17 @@ use crate::plant::{Hole, Network, Plant};
 use crate::{CommandError as E, Complexity, Money};
 
 /// What switching filtering on for a client costs a day, in hundredths.
-pub const FILTER_FEE_CENTS_A_DAY: i64 = 500;
+pub const FILTER_FEE_CENTS_A_DAY: i64 = 30;
 /// The chance in a thousand each day that an attack begins, besides one more
-/// for each ten points of reputation, up to [`MOST_ATTACK_CHANCE`].
+/// for each [`ATTACK_POINTS`] points of reputation, up to
+/// [`MOST_ATTACK_CHANCE`].
 const ATTACK_CHANCE: u32 = 3;
+const ATTACK_POINTS: u32 = 100;
 const MOST_ATTACK_CHANCE: u32 = 30;
 /// How big an attack is, in Mb/s: this, and this for each point of reputation.
+/// A first router filters what comes at a company of the first level or two.
 const ATTACK_BASE_MBPS: u32 = 200;
-const ATTACK_MBPS_A_POINT: u32 = 10;
+const ATTACK_MBPS_A_POINT: u32 = 1;
 /// The chance in a thousand each day that a hole is found.
 const HOLE_CHANCE: u32 = 12;
 /// How many days there are to patch a hole before it is used.
@@ -327,7 +330,7 @@ impl Business {
             return;
         }
         let points = self.reputation();
-        let chance = (ATTACK_CHANCE + points / 10).min(MOST_ATTACK_CHANCE);
+        let chance = (ATTACK_CHANCE + points / ATTACK_POINTS).min(MOST_ATTACK_CHANCE);
         let targets: Vec<u32> = self
             .clients
             .values()

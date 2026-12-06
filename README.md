@@ -15,8 +15,9 @@ is meant to be moddable.
 > released as 0.3.0, and the third (M3: cooling) as 0.4.0. The fourth (M4:
 > networking and software) is in 0.5.0 test builds, the fifth (M5: career) is
 > in 0.6.0 test builds, and the sixth (M6: staff and operations) has begun in
-> 0.7.0 test builds. All prices are
-> placeholders and the economy is not balanced. See the
+> 0.7.0 test builds. Prices and the
+> difficulties were set by a balance pass for 1.0, played by scripted
+> companies (see the design notes). See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),

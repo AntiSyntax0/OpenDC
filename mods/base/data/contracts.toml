@@ -3,7 +3,7 @@
 # going rate, plus what the agreement adds. Batch work is `work` compute score
 # hours: a server gets through its compute score each hour that it is wholly
 # idle. Its pay is `base_cents` plus `work_cents` for each 100 of work. Money is
-# in hundredths. These numbers are placeholders until the balance pass.
+# in hundredths. Pay was set by the 1.0 balance pass (see DESIGN.md).
 #
 # The strictest tier realistically needs a UPS and a generator, and is offered
 # only to a company with a name.
@@ -220,8 +220,8 @@ standing = 2
 work = [1500, 4000]
 hours = [72, 120]
 memory_gb = 4
-base_cents = 4000
-work_cents = 60
+base_cents = 5600
+work_cents = 84
 clients = ["Larch Studio", "Moth and Lamp Films", "Paper Kite Animation", "Owlet Pictures"]
 
 [[contract]]
@@ -236,8 +236,8 @@ standing = 3
 work = [800, 2200]
 hours = [20, 30]
 memory_gb = 8
-base_cents = 9000
-work_cents = 90
+base_cents = 12600
+work_cents = 130
 clients = ["Brightline Dental", "Tide Table Analytics", "Cobb Freight", "Mill Lane Vets"]
 
 [[contract]]
@@ -252,8 +252,8 @@ standing = 3
 work = [3000, 9000]
 hours = [96, 168]
 memory_gb = 8
-base_cents = 4000
-work_cents = 60
+base_cents = 5600
+work_cents = 84
 clients = ["Quillstack", "Parsewell", "Otterbyte", "Tandem Forge", "Zephyr Apps"]
 
 [[contract]]
@@ -269,8 +269,8 @@ bid = true
 work = [10000, 30000]
 hours = [120, 216]
 memory_gb = 16
-base_cents = 6000
-work_cents = 55
+base_cents = 8400
+work_cents = 77
 clients = ["Orrery Aerospace", "Fathom Research", "Kiteline", "Hexmoor Labs"]
 
 [[contract]]
@@ -286,8 +286,8 @@ bid = true
 work = [60000, 180000]
 hours = [168, 336]
 memory_gb = 16
-base_cents = 10000
-work_cents = 50
+base_cents = 14000
+work_cents = 70
 clients = ["Fathom Research", "Hexmoor Labs", "Northfield University", "Calder Pharma"]
 
 [[contract]]
@@ -486,8 +486,8 @@ standing = 2
 work = [600, 1800]
 hours = [48, 72]
 memory_gb = 4
-base_cents = 3500
-work_cents = 65
+base_cents = 4900
+work_cents = 91
 clients = ["Copperfield Tax", "Stonebridge Accountants", "Hollis and Webb", "Cobb Freight"]
 
 [[contract]]
@@ -502,8 +502,8 @@ standing = 4
 work = [4000, 12000]
 hours = [96, 144]
 memory_gb = 16
-base_cents = 5000
-work_cents = 60
+base_cents = 7000
+work_cents = 84
 clients = ["Holt Surveying", "Windrow Farms", "Westmere Council", "Glacier Survey Team"]
 
 [[contract]]
@@ -519,8 +519,8 @@ bid = true
 work = [20000, 60000]
 hours = [168, 264]
 memory_gb = 32
-base_cents = 9000
-work_cents = 58
+base_cents = 12600
+work_cents = 81
 clients = ["Pollinator Genome Group", "Calder Pharma", "Northfield University", "Soil Microbe Group"]
 
 [[contract]]
@@ -536,8 +536,8 @@ bid = true
 work = [150000, 400000]
 hours = [336, 504]
 memory_gb = 16
-base_cents = 15000
-work_cents = 48
+base_cents = 21000
+work_cents = 67
 clients = ["River Model Consortium", "Urban Heat Study", "Northfield University", "Meridia Bank"]
 
 # AI work. Training is batch work counted in AI score hours (`ai = true`): only
@@ -559,8 +559,8 @@ standing = 4
 work = [8000, 30000]
 hours = [72, 168]
 memory_gb = 32
-base_cents = 15000
-work_cents = 160
+base_cents = 21000
+work_cents = 220
 clients = ["Axiom Compute", "Stratum AI", "Bluefin Labs", "Tessellate AI", "Zenith Brain Works"]
 
 [[contract]]
@@ -578,8 +578,8 @@ bid = true
 work = [80000, 400000]
 hours = [120, 336]
 memory_gb = 128
-base_cents = 40000
-work_cents = 150
+base_cents = 56000
+work_cents = 210
 clients = ["Deepwell Research", "Northlight Foundation Models", "Obsidian Cognition", "Halcyon Training Co", "Meridian Neural"]
 
 [[contract]]

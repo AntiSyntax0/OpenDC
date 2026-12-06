@@ -38,8 +38,8 @@ fn difficulty_changes_what_parts_cost_and_clients_think_things_are_worth() {
     let [easy, normal, hard] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard]
         .map(|d| World::with(with(d, Complexity::Engineer)));
     let list = switch_price(&normal);
-    assert_eq!(switch_price(&easy).cents(), list.cents() * 85 / 100);
-    assert_eq!(switch_price(&hard).cents(), list.cents() * 115 / 100);
+    assert_eq!(switch_price(&easy).cents(), list.cents() * 60 / 100);
+    assert_eq!(switch_price(&hard).cents(), list.cents() * 125 / 100);
     let worth = |w: &World| {
         w.game()
             .business()
@@ -48,7 +48,7 @@ fn difficulty_changes_what_parts_cost_and_clients_think_things_are_worth() {
     };
     assert_eq!(
         [worth(&easy), worth(&normal), worth(&hard)],
-        [11_500, 10_000, 8_700]
+        [14_000, 10_000, 8_000]
     );
     assert_eq!(hard.game().difficulty(), Difficulty::Hard);
     assert_eq!(hard.game().business().failure_percent(), 200);
