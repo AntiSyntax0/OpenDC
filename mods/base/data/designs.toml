@@ -169,3 +169,31 @@ parts = [
     { slot = "psu", part = "base:psu/crps_1300", count = 2 },
 ]
 
+
+[[server_design]]
+id = "tower"
+name = "Tower server"
+description = "Refurbished parts in a cheap ATX tower, lying on a rack shelf: one supply and room to grow. Order a rack shelf for it to stand on."
+chassis = "base:chassis/tower_mid"
+board = "base:motherboard/tern_m20a"
+parts = [
+    { slot = "cpu", part = "base:cpu/bedrock_2420" },
+    { slot = "cooler", part = "base:cooler/m20_1u" },
+    { slot = "memory", part = "base:memory/ddr3r_16", count = 4 },
+    { slot = "m2_slot", part = "base:drive/m2_480", count = 2 },
+    { slot = "psu", part = "base:psu/atx_450" },
+]
+
+[[server_design]]
+id = "workstation"
+name = "Workstation tower"
+description = "The same parts in a workstation tower with two supplies, for a heavy-duty rack shelf."
+chassis = "base:chassis/tower_w6"
+board = "base:motherboard/tern_m20a"
+parts = [
+    { slot = "cpu", part = "base:cpu/bedrock_2420" },
+    { slot = "cooler", part = "base:cooler/m20_1u" },
+    { slot = "memory", part = "base:memory/ddr3r_16", count = 4 },
+    { slot = "m2_slot", part = "base:drive/m2_480", count = 2 },
+    { slot = "psu", part = "base:psu/crps_550", count = 2 },
+]

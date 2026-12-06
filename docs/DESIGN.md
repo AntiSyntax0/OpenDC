@@ -457,7 +457,8 @@ Asked for and answered on 2026-11-28:
   clients walk away at 1.5% a day; served ones only after 60 days late, at 3% a
   day. A client who leaves owing takes the debt with them, at no cost to
   reputation. These numbers wait for the balance pass.
-- A suspended colocation client's machines stay powered on, for now.
+- A suspended colocation client's machines stay powered on, for now. (1.0: they are
+  now switched off; see "Small gaps: as built".)
 
 ## 0.1.1: prices, inventory, placing and moving
 
@@ -3156,3 +3157,54 @@ All numbers are placeholders for the balance pass.
 - **Not tried:** how the new starts feel to play, their balance (left to the
   balance pass), audio, real hardware. Checked by tests at every difficulty and
   level on both mains, and by headless screenshots.
+
+### Small gaps: as built (Claude's choices)
+
+- **Tower cases on rack shelves.** There was no rack shelf in the game, so one is
+  new: a **rack shelf** is a part kind of its own (`rack_shelf`, with
+  `most_units`, the tallest tower it holds), bought under Parts and kept in the
+  store like breakers. A chassis with `tower = true` goes in a rack only on a
+  shelf: when it is installed the technician fits the cheapest shelf in the store
+  that holds it, and when it leaves the rack the shelf goes back to the store.
+  Moving it to another place in a rack keeps its shelf. Without a shelf that
+  holds it, installing is refused with `NeedsRackShelf`, and the rack window
+  names the towers that are waiting for one. A tower lies on its side; its
+  `rack_units` count the shelf (mini 4U, midi 5U, workstation 6U). Two shelves:
+  a 1U fixed shelf (35, towers up to 5U) and a heavy-duty one (70, up to 8U).
+  Three cases: Brisk Mini Tower (70), Brisk Midi Tower (95), both with one ATX
+  supply, and the Halvard W6 Workstation (380) with two hot-swap supplies. Two
+  ready-made designs use them, *Tower server* and *Workstation tower*. Plans and
+  blueprints with towers count a shelf for each among what they order. My
+  choice: one tower to a shelf, and no shelf bought by itself at Technician; the
+  error says what to order.
+- **Blueprints and area copies keep** cable groups (a number on each cable of a
+  group), spanning tree turned off and the chosen root (on each switch), pairs
+  (each of the two names the other's place) and the backup hour (when the
+  network is at Expert). Putting one down sets them up after the cables are
+  run, as new plan changes (*group*, *tree off*, *root*, *pair*, *backup hour*)
+  that are carried out once what they need is there. What the game's level does
+  not allow is left as it was. The workbench takes the game's network level so
+  that these survive being redrawn there. Old blueprint files load: every new
+  field has a default. My choices: the backup hour is the company's, so placing a
+  blueprint whose hour differs sets it (it shows as a plan change you can see
+  before carrying it out); a copy's root joined to the original's leaves one
+  root, as setting a root always did; the area box "Pools and rented space" does
+  not govern these, which go with racks and cables.
+- **Suspended colocation is switched off.** When a colocation client is
+  suspended, their own machines are switched off (a new device state, *Switched
+  off*, which draws nothing and lights nothing), with a news line; when they pay
+  or are resumed the machines start up again, with another. Every few minutes
+  the game also makes sure that exactly the suspended clients' machines are off,
+  so older saves with a client already suspended follow the rule too. The
+  Why? panel says why it is off; the problems list leaves it out, as it is not a
+  fault.
+- **Two power supplies.** A test now shows a server with two supplies on two
+  sides, running flat out, staying up when one side's circuit is pulled and
+  when that power strip is taken out, with one supply carrying it all. The
+  simulation needed no change.
+- A new screenshot option, `--unit N` with `--rack`, picks an empty unit, so
+  that the rack window's note about a tower without a shelf can be pictured.
+  On the workbench a cable that leaves the racks loses its group, as groups
+  are numbered afresh there.
+- **Not tried:** feel on real hardware; the sprites of the tower cases were only
+  looked at in headless screenshots.

@@ -360,6 +360,14 @@ pub struct Gear {
     /// takes one from its VLAN's pool.
     #[serde(default)]
     pub static_address: Option<u32>,
+    /// Switched off because its owner's colocation service is suspended. It
+    /// comes back on, and starts up, when the service does.
+    #[serde(default)]
+    pub switched_off: bool,
+    /// The rack shelf a tower case stands on, once it has been fitted. It goes
+    /// back to the spares when the case leaves the rack.
+    #[serde(default)]
+    pub shelf: Option<Id>,
 }
 
 /// One end of a cable.
@@ -605,7 +613,7 @@ fn bulk_of(registry: &Registry, goods: &Goods) -> Bulk {
                 units(rack.spec.item.store_units.into())
             } else if let Some(switch) = registry.switch.get(part) {
                 units(u32::from(switch.spec.item.rack_units) + 1)
-            } else if registry.pdu.contains_key(part) {
+            } else if registry.pdu.contains_key(part) || registry.rack_shelf.contains_key(part) {
                 units(1)
             } else if let Some(panel) = registry.panel.get(part) {
                 units(panel.spec.item.store_units.into())
@@ -934,6 +942,8 @@ impl Plant {
                 restart: 0,
                 rules: None,
                 static_address: None,
+                switched_off: false,
+                shelf: None,
             },
         );
     }
@@ -969,6 +979,30 @@ impl Plant {
     pub fn client_gear(&self, client: u32) -> impl Iterator<Item = (u32, &Gear)> {
         self.gear()
             .filter(move |(_, g)| matches!(g.kind, Kind::Client(c) if c.client == client))
+    }
+
+    /// Switches a colocation client's own hardware off, or back on. Returns
+    /// whether any of it changed.
+    pub(crate) fn switch_client(&mut self, client: u32, off: bool) -> bool {
+        let mut changed = false;
+        for gear in self.gear.values_mut() {
+            if matches!(gear.kind, Kind::Client(c) if c.client == client)
+                && gear.switched_off != off
+            {
+                gear.switched_off = off;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Has the hardware of exactly these colocation clients switched off.
+    pub(crate) fn switch_clients(&mut self, off: &BTreeSet<u32>) {
+        for gear in self.gear.values_mut() {
+            if let Kind::Client(c) = gear.kind {
+                gear.switched_off = off.contains(&c.client);
+            }
+        }
     }
 
     /// Takes a departing client's hardware out, and they take it with them.
@@ -1197,6 +1231,8 @@ impl Plant {
                         patched: Default::default(),
                         rules: None,
                         static_address: None,
+                        switched_off: false,
+                        shelf: None,
                     },
                 );
             }

@@ -97,12 +97,19 @@ Open **Servers** (`V`).
   **Compare** holds a part so you can see it beside another. **Fill free** puts
   it in every empty slot that takes it. The tabs under the picture list problems
   and warnings, and the server's figures.
-- **Parts:** racks, switches, power gear, panels, breakers, cables and modules.
+- **Parts:** racks, rack shelves, switches, power gear, panels, breakers, cables
+  and modules.
 - **Names:** click the name field in the builder to call a design what you like.
   Pools and plans can be renamed too.
 - **Dense cases** hold two, four or eight servers that share power supplies. You
   design one, and every node is built the same. Each node needs its own network
   cable.
+- **Tower cases** are cheap desktop and workstation cases (the ready-made *Tower
+  server* and *Workstation tower* use them). They go in a rack only lying on a
+  **rack shelf**, which you buy under Parts and keep in the store: the technician
+  fits one under each tower and it comes back to the store with the tower. Its
+  unit counts in the tower's height. The rack window says when a tower has no
+  shelf to stand on; a workstation needs the heavy-duty shelf.
 - **Orders:** designs cost nothing; ordering one pays for its parts. A truck
   brings the goods after hours or days, depending on the slowest part, and they
   wait in the store. You can cancel until they arrive.
@@ -420,7 +427,8 @@ opendc --start base:start/starter_room --commands docs/examples/racks.toml \
 
 **Blueprints:** the blueprint button on the toolbar opens your library. A
 blueprint holds one rack, or several with the cables between them: equipment,
-cabling, pools, drive arrays and space for rent. **Save from the site** picks
+cabling, pools, drive arrays and space for rent, and at the expert network level
+cable groups, spanning tree settings and roots, pairs and the backup hour. **Save from the site** picks
 racks on the map (click them, or drag a box over a row), and **Blueprint** in the
 rack window saves that one. The library has search, tags, filters and sorting,
 and shows a picture of each blueprint, its parts, what is in the store, its
@@ -443,6 +451,8 @@ racks for both mains come with the game.
 **Areas:** **Select an area** in the blueprint window and drag a box over part of
 the site (`Ctrl` or `Cmd` and a drag adds a box or takes one away), then tick
 what to take: floor, walls, trays, shelving, racks, cables, panels, backup power.
+How the network is set up (cable groups, spanning tree, pairs and the backup
+hour) goes with the racks and cables.
 **Copy** places it again, turned, mirrored or several in a row, and **Save to
 library** keeps it as a blueprint. **Move** takes the equipment itself somewhere
 else. The new place is built first, then your technician moves one rack, panel or
@@ -700,7 +710,9 @@ yet.
 For **colocation**, open a rack, switch on *Rent out free space* and sell a
 colocation plan. The client's equipment comes by truck, and the technician racks
 and cables it if a free power outlet, a free switch port, trays and cable money
-allow. Their equipment is new, so it needs a router to get online. For a private cage, close in floor with the cage fence and its door, put
+allow. Their equipment is new, so it needs a router to get online. A client you
+suspend for not paying has their machines switched off until they pay or you
+resume them; then they start up again. For a private cage, close in floor with the cage fence and its door, put
 empty racks inside and rent them out.
 
 ### Finding things

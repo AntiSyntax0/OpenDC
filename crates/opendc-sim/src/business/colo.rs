@@ -63,6 +63,19 @@ impl Business {
         })
     }
 
+    /// Keeps the machines of colocation clients whose service is suspended
+    /// switched off, and those of everyone else on, as in a game saved before
+    /// that was done.
+    pub(crate) fn sync_colo_power(&self, plant: &mut Plant) {
+        let suspended: BTreeSet<u32> = self
+            .clients
+            .values()
+            .filter(|c| c.state == super::ClientState::Suspended)
+            .map(|c| c.number)
+            .collect();
+        plant.switch_clients(&suspended);
+    }
+
     pub(crate) fn set_colo_rack(&mut self, plant: &Plant, rack: u32, on: bool) -> Result<(), E> {
         let gear = plant.item(rack).ok_or(E::NoSuchGear)?;
         if !matches!(gear.kind, Kind::Rack(_)) || !matches!(gear.place, Place::Floor { .. }) {

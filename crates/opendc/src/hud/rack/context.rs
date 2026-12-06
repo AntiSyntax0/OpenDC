@@ -420,18 +420,31 @@ impl Hud {
         let (registry, plant) = (world.registry, world.game.plant());
         column.text(pass, heading, theme::HEADING);
         let mut fits: Vec<(String, Placement)> = Vec::new();
+        // Tower cases that would fit but for a rack shelf to stand on.
+        let mut no_shelf: Vec<String> = Vec::new();
         for (gear, item) in plant.stored() {
+            let mut shelf_short = false;
             for &place in places {
                 let placement = Placement { gear, place };
-                if plant
-                    .check_place(registry, world.game.campus(), placement)
-                    .is_ok()
-                {
-                    let text = format!("{}: {}", label(strings, item), model(registry, item));
-                    fits.push((text, placement));
-                    break;
+                match plant.check_place(registry, world.game.campus(), placement) {
+                    Ok(()) => {
+                        let text = format!("{}: {}", label(strings, item), model(registry, item));
+                        fits.push((text, placement));
+                        shelf_short = false;
+                        break;
+                    }
+                    Err(CommandError::NeedsRackShelf) => shelf_short = true,
+                    Err(_) => {}
                 }
             }
+            if shelf_short {
+                no_shelf.push(label(strings, item));
+            }
+        }
+        if !no_shelf.is_empty() {
+            no_shelf.dedup();
+            let text = strings.with("ui.rack.tower_needs_shelf", &no_shelf.join(", "));
+            column.text(pass, &text, theme::WARNING);
         }
         if fits.is_empty() {
             column.text(pass, &strings.get("ui.rack.nothing_fits"), theme::TEXT_SOFT);
@@ -479,6 +492,7 @@ impl Hud {
                 DeviceState::SupplyOverload => "ui.state.supply_overload",
                 DeviceState::Shed => "ui.state.shed",
                 DeviceState::Overheated => "ui.state.overheated",
+                DeviceState::SwitchedOff => "ui.state.switched_off",
             });
         }
         if let Some(circuit) = live.power.circuits.get(&id) {

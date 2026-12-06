@@ -1,4 +1,4 @@
-# Rackmount server cases.
+# Server cases: rackmount, and at the end tower cases for rack shelves.
 
 [[chassis]]
 id = "pizzabox_s"
@@ -532,3 +532,71 @@ max_cooler_height_mm = 66
 airflow = "high"
 fan_power_w = 150
 reputation = 1000
+
+# Tower and desktop cases. They go in a rack only standing on a rack shelf, lying
+# on their side, and their rack units count the shelf.
+
+[[chassis]]
+id = "tower_mini"
+tower = true
+name = "Brisk Mini Tower"
+description = "A small desktop case on a rack shelf. Cheap and quiet, and not made for this."
+price = 70
+lead_hours = 8
+rack_units = 4
+board_form_factors = ["base:form_factor/matx"]
+psu_form_factor = "base:form_factor/atx_psu"
+psu_bays = 1
+lff_bays = 2
+sff_bays = 2
+u2_bays = 0
+expansion_slots = 4
+full_height_cards = true
+max_card_length_mm = 300
+max_cooler_height_mm = 155
+airflow = "low"
+fan_power_w = 8
+
+[[chassis]]
+id = "tower_mid"
+tower = true
+name = "Brisk Midi Tower"
+description = "An everyday ATX tower: room for big cards and big coolers, if not for many drives."
+price = 95
+lead_hours = 8
+rack_units = 5
+board_form_factors = ["base:form_factor/matx", "base:form_factor/atx"]
+psu_form_factor = "base:form_factor/atx_psu"
+psu_bays = 1
+lff_bays = 4
+sff_bays = 2
+u2_bays = 0
+expansion_slots = 7
+full_height_cards = true
+max_card_length_mm = 360
+max_cooler_height_mm = 165
+airflow = "low"
+fan_power_w = 12
+
+[[chassis]]
+id = "tower_w6"
+tower = true
+hot_swap_drives = true
+hot_swap_psus = true
+name = "Halvard W6 Workstation"
+description = "A workstation tower with two supplies and hot-swap bays. It still needs a heavy shelf."
+price = 380
+lead_hours = 24
+rack_units = 6
+board_form_factors = ["base:form_factor/atx", "base:form_factor/eeb"]
+psu_form_factor = "base:form_factor/crps"
+psu_bays = 2
+lff_bays = 8
+sff_bays = 4
+u2_bays = 0
+expansion_slots = 7
+full_height_cards = true
+max_card_length_mm = 340
+max_cooler_height_mm = 170
+airflow = "low"
+fan_power_w = 20

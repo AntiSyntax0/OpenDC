@@ -793,7 +793,7 @@ fn led_color(live: &Live, id: u32, gear: &Gear) -> opendc_render::Rgba {
             DeviceState::Running => LED_GOOD,
             DeviceState::Booting => LED_WAIT,
             DeviceState::SupplyOverload | DeviceState::Overheated => LED_BAD,
-            DeviceState::NoPower | DeviceState::Shed => LED_OFF,
+            DeviceState::NoPower | DeviceState::Shed | DeviceState::SwitchedOff => LED_OFF,
         };
     }
     match live.power.circuits.get(&id) {

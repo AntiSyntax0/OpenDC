@@ -99,6 +99,8 @@ pub(super) struct Drawn {
     pub(super) made: BTreeMap<(usize, Spot), u32>,
     /// What each panel and piece of backup power became.
     pub(super) fixtures: BTreeMap<usize, u32>,
+    /// What each of the blueprint's cables became, by its place among them.
+    cables: BTreeMap<usize, u32>,
     /// The numbers given to the racks and what is in them.
     gear: Vec<u32>,
     /// The commands that did it.
@@ -368,6 +370,7 @@ impl GameState {
         }
         drawn.preview.outside.sort_by_key(|o| o.number);
         drawn.made.clone_from(&made);
+        self.draw_settings(registry, blueprint, &made, &mut drawn);
 
         for (number, rack) in blueprint.racks.iter().enumerate() {
             if let Some(into) = racks[number].filter(|_| rack.rented) {
@@ -972,10 +975,64 @@ impl GameState {
                 }
             }
         };
+        let end = spec.a;
         let command = Command::Connect { links: vec![spec] };
         self.draw_exactly(registry, &command).map_err(Some)?;
         drawn.edits.push(command);
+        if let Some((link, _)) = self.plant().link_at(end) {
+            drawn.cables.insert(number, link);
+        }
         Ok(())
+    }
+
+    /// Sets the drawn network up as the blueprint has it: cables that work as
+    /// one, spanning tree, pairs and the hour backups start. What cannot be
+    /// done here, as below the expert level, is left as it is.
+    fn draw_settings(
+        &mut self,
+        registry: &Registry,
+        blueprint: &Blueprint,
+        made: &BTreeMap<(usize, Spot), u32>,
+        drawn: &mut Drawn,
+    ) {
+        let mut edits = Vec::new();
+        let mut groups: BTreeMap<u16, Vec<u32>> = BTreeMap::new();
+        for (number, cable) in blueprint.cables.iter().enumerate() {
+            if let (Some(group), Some(&link)) = (cable.group, drawn.cables.get(&number)) {
+                groups.entry(group).or_default().push(link);
+            }
+        }
+        for (rack, held) in blueprint.racks.iter().enumerate() {
+            for unit in &held.units {
+                let Some(&gear) = made.get(&(rack, unit.spot)) else {
+                    continue;
+                };
+                if unit.tree_off {
+                    edits.push(Command::SetSpanningTree { gear, on: false });
+                }
+                if unit.tree_root {
+                    edits.push(Command::SetRootSwitch { gear, root: true });
+                }
+                let partner = unit
+                    .paired
+                    .and_then(|p| made.get(&(usize::from(p.rack), p.spot)));
+                if let Some(&other) = partner.filter(|&&other| gear < other) {
+                    edits.push(Command::PairDevices { a: gear, b: other });
+                }
+            }
+        }
+        // After the pairs, as a group may go to both of a pair.
+        for links in groups.into_values().filter(|l| l.len() >= 2) {
+            edits.push(Command::GroupCables { links });
+        }
+        if let Some(hour) = blueprint.backup_hour {
+            edits.push(Command::SetBackupHour { hour });
+        }
+        for command in edits {
+            if self.draw_exactly(registry, &command).is_ok() {
+                drawn.edits.push(command);
+            }
+        }
     }
 
     /// The parts of a blueprint that are to be left out. A plan can hold what

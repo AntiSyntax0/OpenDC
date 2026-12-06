@@ -172,3 +172,22 @@ units = 42
 side_slots = 1
 store_units = 14
 sprite = "base:sprite/rack"
+
+# Rack shelves, for tower cases to stand on. The shelf's own unit counts in the
+# height of the tower on it.
+
+[[rack_shelf]]
+id = "fixed_1u"
+name = "Halvard 1U fixed shelf"
+description = "A plain cantilever shelf. It holds a desktop tower lying on its side."
+price = 35
+lead_hours = 8
+most_units = 5
+
+[[rack_shelf]]
+id = "heavy_1u"
+name = "Halvard 1U heavy-duty shelf"
+description = "Four posts and vented, for workstation towers and their weight."
+price = 70
+lead_hours = 12
+most_units = 8

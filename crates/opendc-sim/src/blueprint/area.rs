@@ -25,7 +25,9 @@ pub struct AreaParts {
     /// Racks, with what is in them.
     pub racks: bool,
     pub cables: bool,
-    /// Pools and space offered for rent.
+    /// Pools and space offered for rent. How the network is set up (cable
+    /// groups, spanning tree, pairs and the backup hour) goes with the racks
+    /// and cables whatever this says.
     pub settings: bool,
     pub panels: bool,
     /// Backup power.
@@ -211,10 +213,18 @@ impl Blueprint {
                     all.walls.push(wall);
                 }
             }
+            // Each copy's groups have numbers of their own.
+            let groups = all.cables.iter().filter_map(|c| c.group).max();
+            let groups = groups.map_or(0, |g| g + 1);
             for rack in &self.racks {
                 let mut rack = rack.clone();
                 rack.x += dx;
                 rack.y += dy;
+                for unit in &mut rack.units {
+                    if let Some(partner) = &mut unit.paired {
+                        partner.rack = partner.rack.checked_add(racks)?;
+                    }
+                }
                 all.racks.push(rack);
             }
             for fixture in &self.fixtures {
@@ -233,6 +243,9 @@ impl Blueprint {
                         }
                         _ => {}
                     }
+                }
+                if let Some(group) = &mut cable.group {
+                    *group = group.checked_add(groups)?;
                 }
                 all.cables.push(cable);
             }
@@ -272,6 +285,7 @@ impl GameState {
         let mut taken = CapturedArea::default();
         if let Some((blueprint, racks, spots)) = self.capture_with_spots(&standing) {
             taken.blueprint.racks = blueprint.racks;
+            taken.blueprint.backup_hour = blueprint.backup_hour;
             taken.racks = racks;
             taken.spots = spots;
         }
@@ -374,6 +388,7 @@ impl GameState {
             }
         }
         if parts.cables {
+            let mut groups = super::Groups::default();
             for (_, link) in plant.links() {
                 let ends = [link.a, link.b].map(|end| self.area_end(&taken, end));
                 let [Some(a), Some(b)] = ends else {
@@ -388,8 +403,10 @@ impl GameState {
                     cable: link.cable.clone(),
                     modules: link.modules.clone(),
                     breaker: link.breaker.clone(),
+                    group: groups.number(link.group),
                 });
             }
+            groups.drop_lone(&mut taken.blueprint.cables);
         }
         Some(taken)
     }

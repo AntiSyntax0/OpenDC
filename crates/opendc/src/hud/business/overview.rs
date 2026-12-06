@@ -101,6 +101,8 @@ pub(in crate::hud) fn news_line(strings: &Strings, news: &News) -> (String, Rgba
         Event::IntrusionBlocked => ("intrusion_blocked", theme::TEXT),
         Event::Intrusion => ("intrusion", theme::WARNING),
         Event::Sold => ("sold", theme::MONEY),
+        Event::MachinesOff => ("machines_off", theme::WARNING),
+        Event::MachinesOn => ("machines_on", theme::TEXT),
         Event::Quit => ("quit", theme::WARNING),
         Event::Learned => ("learned", theme::MONEY),
         Event::SoldForLess => ("sold_for_less", theme::WARNING),

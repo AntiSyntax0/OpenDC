@@ -629,6 +629,15 @@ fn describe(strings: &Strings, world: &World<'_>, shown: &GameState, change: &Pl
             words::fill(strings, "ui.plans.item.join", &[&gear(*id), pool])
         }
         Planned::Rent { rack } => strings.with("ui.plans.item.rent", &gear(*rack)),
+        Planned::Group { cables } => strings.with("ui.plans.item.group", &cables.len().to_string()),
+        Planned::TreeOff { gear: id } => strings.with("ui.plans.item.tree_off", &gear(*id)),
+        Planned::Root { gear: id } => strings.with("ui.plans.item.root", &gear(*id)),
+        Planned::Pair { a, b } => {
+            words::fill(strings, "ui.plans.item.pair", &[&gear(*a), &gear(*b)])
+        }
+        Planned::BackupHour { hour } => {
+            strings.with("ui.plans.item.backup_hour", &format!("{hour:02}"))
+        }
     }
 }
 

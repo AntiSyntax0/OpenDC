@@ -42,6 +42,15 @@ impl Blueprint {
             return;
         };
         held.units.retain(|u| u.spot != spot);
+        let gone = super::UnitAt {
+            rack: u16::try_from(rack).unwrap_or(u16::MAX),
+            spot,
+        };
+        for unit in self.racks.iter_mut().flat_map(|r| &mut r.units) {
+            if unit.paired == Some(gone) {
+                unit.paired = None;
+            }
+        }
         let on = |end: &BlueprintEnd| {
             matches!(end, BlueprintEnd::Here { rack: r, spot: s, .. }
                 if usize::from(*r) == rack && *s == spot)
@@ -60,6 +69,13 @@ impl Blueprint {
             self.remove_unit(rack, spot);
         }
         self.racks.remove(rack);
+        for unit in self.racks.iter_mut().flat_map(|r| &mut r.units) {
+            if let Some(partner) = &mut unit.paired
+                && usize::from(partner.rack) > rack
+            {
+                partner.rack -= 1;
+            }
+        }
         for cable in &mut self.cables {
             for end in [&mut cable.a, &mut cable.b] {
                 if let BlueprintEnd::Here { rack: r, .. } = end

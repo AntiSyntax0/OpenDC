@@ -66,6 +66,17 @@ fn renumber(plan: &mut SitePlan, from: u32, to: u32, line: bool) {
             }
             Planned::Join { gear, .. } if !line => change(gear),
             Planned::Rent { rack } if !line => change(rack),
+            Planned::Group { cables } => {
+                for (a, b) in cables {
+                    end(a);
+                    end(b);
+                }
+            }
+            Planned::TreeOff { gear } | Planned::Root { gear } if !line => change(gear),
+            Planned::Pair { a, b } if !line => {
+                change(a);
+                change(b);
+            }
             Planned::New { place, .. } | Planned::Place { place, .. } if !line => {
                 if let Place::Rack { rack, .. } | Place::Side { rack, .. } = place {
                     change(rack);
@@ -618,6 +629,33 @@ impl GameState {
                 }
                 Command::SetColoRack { rack, on: true }
             }
+            Planned::Group { cables } => {
+                let planned = cables
+                    .iter()
+                    .flat_map(|(a, b)| [a.gear(), b.gear()])
+                    .flatten()
+                    .any(is_planned);
+                let links: Option<Vec<u32>> = cables
+                    .iter()
+                    .map(|&c| super::link_between(&self.plant, c))
+                    .collect();
+                match links {
+                    Some(links) if !planned => Command::GroupCables { links },
+                    _ => return Err(E::UnknownLink),
+                }
+            }
+            &Planned::TreeOff { gear } | &Planned::Root { gear } if is_planned(gear) => {
+                return Err(E::NoSuchGear);
+            }
+            &Planned::TreeOff { gear } => Command::SetSpanningTree { gear, on: false },
+            &Planned::Root { gear } => Command::SetRootSwitch { gear, root: true },
+            &Planned::Pair { a, b } => {
+                if is_planned(a) || is_planned(b) {
+                    return Err(E::NoSuchGear);
+                }
+                Command::PairDevices { a, b }
+            }
+            &Planned::BackupHour { hour } => Command::SetBackupHour { hour },
         };
         match self.carry(registry, &command) {
             Err(error) if !already(&change, error) => Err(error),

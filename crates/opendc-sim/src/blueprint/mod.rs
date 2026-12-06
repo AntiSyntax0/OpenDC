@@ -82,12 +82,42 @@ pub struct BlueprintPool {
     pub system: Id,
 }
 
+/// A piece of equipment in a blueprint, by its rack and its place there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct UnitAt {
+    pub rack: u16,
+    pub spot: Spot,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlueprintUnit {
     pub spot: Spot,
     pub gear: BlueprintGear,
     #[serde(default)]
     pub pool: Option<BlueprintPool>,
+    /// A switch whose spanning tree has been turned off.
+    #[serde(default)]
+    pub tree_off: bool,
+    /// A switch chosen as the root of its spanning tree.
+    #[serde(default)]
+    pub tree_root: bool,
+    /// The other switch or router of its pair.
+    #[serde(default)]
+    pub paired: Option<UnitAt>,
+}
+
+impl BlueprintUnit {
+    /// Equipment with nothing set up about it.
+    pub fn new(spot: Spot, gear: BlueprintGear) -> Self {
+        Self {
+            spot,
+            gear,
+            pool: None,
+            tree_off: false,
+            tree_root: false,
+            paired: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +193,9 @@ pub struct BlueprintCable {
     pub modules: Vec<Id>,
     #[serde(default)]
     pub breaker: Option<Id>,
+    /// The cables with the same number here work as one group.
+    #[serde(default)]
+    pub group: Option<u16>,
 }
 
 impl BlueprintCable {
@@ -230,6 +263,9 @@ pub struct Blueprint {
     pub shelves: Vec<BlueprintTile>,
     #[serde(default, rename = "fixture")]
     pub fixtures: Vec<BlueprintFixture>,
+    /// The hour the nightly backup jobs start, where it was set.
+    #[serde(default)]
+    pub backup_hour: Option<u8>,
 }
 
 /// Where a blueprint is put down.
@@ -456,9 +492,10 @@ impl GameState {
                 });
                 spots.insert(id, (number, spot));
                 units.push(BlueprintUnit {
-                    spot,
-                    gear: held,
                     pool,
+                    tree_off: gear.tree_off,
+                    tree_root: gear.tree_root,
+                    ..BlueprintUnit::new(spot, held)
                 });
             }
             units.sort_unstable_by_key(|u| u.spot);
@@ -471,6 +508,7 @@ impl GameState {
                 units,
             });
         }
+        let mut groups = Groups::default();
         for (_, link) in plant.links() {
             let ends = [link.a, link.b].map(|end| self.blueprint_end(&spots, end));
             let [Some(a), Some(b)] = ends else {
@@ -485,10 +523,34 @@ impl GameState {
                 cable: link.cable.clone(),
                 modules: link.modules.clone(),
                 breaker: link.breaker.clone(),
+                group: groups.number(link.group),
             });
         }
+        groups.drop_lone(&mut blueprint.cables);
+        self.capture_settings(&mut blueprint, &spots);
         let racks = standing.iter().map(|r| r.2).collect();
         Some((blueprint, racks, spots))
+    }
+
+    /// Reads off which equipment is paired, and when backups are made.
+    pub(crate) fn capture_settings(
+        &self,
+        blueprint: &mut Blueprint,
+        spots: &BTreeMap<u32, (u16, Spot)>,
+    ) {
+        for (&id, &(rack, spot)) in spots {
+            let partner = self.plant().item(id).and_then(|g| g.paired);
+            let at = partner.and_then(|p| spots.get(&p));
+            let unit = blueprint
+                .racks
+                .get_mut(usize::from(rack))
+                .and_then(|r| r.units.iter_mut().find(|u| u.spot == spot));
+            if let Some(unit) = unit {
+                unit.paired = at.map(|&(rack, spot)| UnitAt { rack, spot });
+            }
+        }
+        let expert = self.business().levels().network == crate::Complexity::Expert;
+        blueprint.backup_hour = expert.then(|| self.business().backup_hour());
     }
 
     /// What a cable's end is, so that something else like it could be looked
@@ -547,6 +609,31 @@ impl GameState {
             | End::Coil { .. }
             | End::Condenser { .. }
             | End::Pipe { .. } => None,
+        }
+    }
+}
+
+/// The numbers that a blueprint gives the aggregation groups of a site, in the
+/// order they are met.
+#[derive(Default)]
+pub(crate) struct Groups(BTreeMap<u32, u16>);
+
+impl Groups {
+    pub(crate) fn number(&mut self, group: Option<u32>) -> Option<u16> {
+        let next = u16::try_from(self.0.len()).ok()?;
+        Some(*self.0.entry(group?).or_insert(next))
+    }
+
+    /// A group left with one cable in it is no group.
+    pub(crate) fn drop_lone(&self, cables: &mut [BlueprintCable]) {
+        let mut counts: BTreeMap<u16, usize> = BTreeMap::new();
+        for group in cables.iter().filter_map(|c| c.group) {
+            *counts.entry(group).or_default() += 1;
+        }
+        for cable in cables {
+            if cable.group.is_some_and(|g| counts.get(&g) == Some(&1)) {
+                cable.group = None;
+            }
         }
     }
 }

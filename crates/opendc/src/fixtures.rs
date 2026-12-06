@@ -135,6 +135,14 @@ pub fn drawn_height(units: u8) -> u8 {
     }
 }
 
+/// Tower cases are drawn as tall as they are, on their shelf.
+pub fn tower_drawn(units: u8) -> u8 {
+    units.clamp(TOWER_HEIGHTS.0, TOWER_HEIGHTS.1)
+}
+
+/// The least and most units that tower cases are drawn at.
+pub const TOWER_HEIGHTS: (u8, u8) = (2, 8);
+
 pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
     let (plant, campus) = (game.plant(), game.campus());
     let mut found = Fixtures::default();
@@ -149,7 +157,16 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                             return None;
                         };
                         let height = drawn_height(plant.height_of(registry, g));
+                        let tower = Plant::tower_units(registry, &g.kind);
                         let (front, rear) = match &g.kind {
+                            // Lying on its shelf, as tall as it is.
+                            Kind::Server { .. } if tower.is_some() => {
+                                let units = tower_drawn(tower.unwrap_or(4));
+                                (
+                                    format!("front_tower_{units}u"),
+                                    format!("rear_tower_{units}u"),
+                                )
+                            }
                             Kind::Server { design, .. } => (
                                 format!("{}_{height}u", server_front(registry, design)),
                                 format!("rear_server_{height}u"),
@@ -172,7 +189,9 @@ pub fn observe(registry: &Registry, game: &GameState) -> Fixtures {
                                 Some(Light::Bad)
                             }
                             DeviceState::Booting => Some(Light::Waiting),
-                            DeviceState::NoPower | DeviceState::Shed => None,
+                            DeviceState::NoPower | DeviceState::Shed | DeviceState::SwitchedOff => {
+                                None
+                            }
                         });
                         Some(Device {
                             unit,

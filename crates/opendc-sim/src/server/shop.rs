@@ -360,6 +360,8 @@ pub(crate) fn check_stock(
         registry.pdu.contains_key(part),
         registry.panel.contains_key(part),
         registry.breaker.contains_key(part),
+        // Kept for tower cases to stand on.
+        registry.rack_shelf.contains_key(part),
         registry.power_unit.contains_key(part),
         // What is fitted to a rack is bought as it is fitted.
         registry
