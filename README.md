@@ -211,7 +211,7 @@ names. Letters the
 game's own font lacks are drawn with open pixel fonts, credited in
 [docs/FONTS.md](docs/FONTS.md).
 
-**Interface and help** *(new in 1.0.0 test builds)*: the business window is
+**Interface and help** *(new in 1.0.0)*: the business window is
 split in four: **Business** (overview, pools, plans, clients, tickets and
 contracts), **Staff**, **Finance** (the bank, ads and rivals) and **Research**,
 each with its own toolbar button and key. The toolbar gains **Power** and

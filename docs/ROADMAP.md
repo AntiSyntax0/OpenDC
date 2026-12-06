@@ -20,8 +20,7 @@ the finished M2 and 0.4.0 the finished M3, both released as stable on
 2026-11-30. 0.10.1, the first part of M9 and everything since 0.4.0 (M4 to M8),
 went out as stable on 2026-12-04 by the owner's choice, although patch versions
 are normally test builds only. 1.0.0 (M9 finished and every gap left from M4 to
-M8) is in test builds from 2026-12-06; the owner decides when it goes out as
-stable.
+M8) went out as stable on 2026-12-06.
 
 ## M1: Playable vertical slice
 
