@@ -19,7 +19,9 @@ released as stable on 2026-11-28. 0.2.1 came out as test builds only. 0.3.0 is
 the finished M2 and 0.4.0 the finished M3, both released as stable on
 2026-11-30. 0.10.1, the first part of M9 and everything since 0.4.0 (M4 to M8),
 went out as stable on 2026-12-04 by the owner's choice, although patch versions
-are normally test builds only.
+are normally test builds only. 1.0.0 (M9 finished and every gap left from M4 to
+M8) is in test builds from 2026-12-06; the owner decides when it goes out as
+stable.
 
 ## M1: Playable vertical slice
 
@@ -131,22 +133,20 @@ Small additions, as test builds.
   capacity and modular core equipment; link aggregation, redundant uplinks, loops
   and spanning tree; VLANs and trunks; firewalls, addresses, attacks and
   vulnerabilities; replication; RAID build status and more hardware faults.
-  The first stage, network equipment, is built. The second, redundancy and
-  traffic, is built: spanning tree, loops, link aggregation, switch and router
-  pairs, several internet lines on a router and nightly backup jobs. The third,
-  VLANs and trunks, is built: client and management VLANs, port tags and
-  trunks. The fourth, security, is built in part: firewalls, attacks with
-  filtering and null routing, holes in software, abuse and address blocks. The
-  fifth is built too: live replication as an add-on, RAID rebuild progress,
-  slowdown and strain, drive wear warnings, and dust, memory and processor
-  errors and sagging power supplies in servers. See
+  All five stages are built: network equipment; redundancy and traffic
+  (spanning tree, loops, link aggregation, pairs, several internet lines,
+  nightly backups); VLANs and trunks; security (firewalls with rule lists per
+  VLAN and service, managed firewalls, attacks with filtering and null routing,
+  holes in network gear and server systems, break-ins, abuse, address blocks and
+  DHCP at Expert); and replication, RAID rebuilds and more hardware faults. See
   [the design notes](DESIGN.md#m4-networking-050).
-- **M5:** Career: research tree, reputation tiers, much more hardware, market
-  rivals, placement rules, difficulty settings, balance pass. Research is
-  built first: a lab of desks and benches with researchers, and projects that
-  open faster networking and, with the GPU work, accelerators.
-- **M6 (0.7.0):** Staff and operations: technicians, shifts, skills, tickets, spares,
-  shipping lead times, maintenance.
+- **M5 (0.6.0):** Career: research tree (hardware, networking, software and new
+  kinds of client, with a researchers' log), reputation tiers, much more
+  hardware with GPUs and AI contracts, market rivals, loans, advertising and
+  lobby tours, difficulty settings. The balance pass came with 1.0.
+- **M6 (0.7.0):** Staff and operations: technicians, shifts, skills, tickets
+  (pinned to people or teams), spares, shipping lead times that vary, and
+  maintenance plans.
 - **M7 (0.8.0):** Quality of life: graphics, audio and keybind
   menus, rooms with names and types, decorations, cable colors, notepad, client
   approval, undo, search and more. See [the design notes](DESIGN.md#m7-quality-of-life-080).
@@ -155,15 +155,21 @@ Small additions, as test builds.
   home and redundancy contracts, WAN links, natural disasters with insurance and
   safeguards, a company window. The build window gained pages. See
   [the design notes](DESIGN.md#m8-globalization-090).
-- **M9 (0.10.0, in progress):** Polish before release, part one: Settings in tabs
+- **M9 (0.10.0):** Polish before release, part one: Settings in tabs
   (General, Customization, Graphics, Locale, Accessibility, Sound, Saving,
-  Keybinds, Updates), a main menu, and a pause menu. More polish follows.
+  Keybinds, Updates), a main menu, and a pause menu.
   See [the design notes](DESIGN.md#m9-polish-0100-part-one).
+- **1.0 (1.0.0):** Polish and every gap left open: the Business window split in
+  four, a tidier toolbar, keys with Ctrl, Shift and Alt, credits, a glossary,
+  a feedback window, a better tutorial, a New Game with company name, seed and
+  four more starts, tower cases, translated game data, a balance pass, smaller
+  and faster builds, and a crash log. See
+  [the design notes](DESIGN.md#10-polish-100).
 - **Mod repositories (idea):** players add repositories of mods and browse and
   install from them in the game, like a workshop anyone can host. See
   [the design notes](DESIGN.md#mod-repositories-idea-not-built).
-- **Toward 1.0 and after:** polish, translations, more music, signed packages;
-  then historical and future eras, multiplayer and a mod browser.
+- **After 1.0:** more music, signed packages, human translations; then
+  historical and future eras, multiplayer and a mod browser.
 - **Ideas for after 1.0, most likely:** several regions with different
   countries, each able to have its own power standard, for redundancy between
   sites and for different clients.

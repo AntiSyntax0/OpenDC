@@ -7,16 +7,14 @@ Design servers part by part, build a campus, rack and cable your hardware, keep
 it powered and cooled, sell hosting and take on client contracts. The whole game
 is meant to be moddable.
 
-> **Status: early development.** You can build a campus, design servers, rack,
-> power and cable your equipment, sell dedicated servers, virtual servers,
-> services and colocation to clients, deal with drive failures and support
-> tickets, take and bid for contracts, hire staff, save your game and add mods.
-> The second milestone (M2: backup power, sound, blueprints and more) is
-> released as 0.3.0, and the third (M3: cooling) as 0.4.0. The fourth (M4:
-> networking and software) is in 0.5.0 test builds, the fifth (M5: career) is
-> in 0.6.0 test builds, and the sixth (M6: staff and operations) has begun in
-> 0.7.0 test builds. All prices are
-> placeholders and the economy is not balanced. See the
+> **Version 1.0.** Build a campus, design servers part by part, rack, power,
+> cool and cable your equipment, run your own network, and sell dedicated and
+> virtual servers, services and colocation to clients. Deal with failures,
+> break-ins and support tickets, hire and train staff, research new technology,
+> borrow from the bank and compete with rivals, on as many sites around the world
+> as you like. There is no goal and no game over: play as long as you like.
+> Three difficulties and three levels of complexity, a tutorial and a glossary,
+> mods, and twelve languages (all but English machine translated). See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),
@@ -876,12 +874,12 @@ alone or with `Ctrl`, `Shift` or `Alt` held, two keys for each action. A key wit
 
 Get the newest build from the
 [Releases page](https://github.com/AntiSyntax0/OpenDC/releases). No sign-in is
-needed. Builds marked **Pre-release** (such as `OpenDC 0.1.1, test build N`) are
+needed. Builds marked **Pre-release** (such as `OpenDC 1.0.0, test build N`) are
 made from every change that passes its checks, so expect rough edges. Only the
 ten newest are kept. For something steadier, take the
 [latest stable release](https://github.com/AntiSyntax0/OpenDC/releases/latest).
-Stable releases are versions ending in `.0`, such as 0.3.0. The versions in
-between, such as 0.2.1, come out as test builds only.
+Stable releases are versions ending in `.0`, such as 1.0.0. The versions in
+between, such as 1.0.1, come out as test builds only.
 
 ### Windows (x86-64)
 
@@ -928,11 +926,14 @@ repository.
 
 The game updates itself. Open **Settings → Updates**.
 
-- **Check:** at start and ask first (the default), install by itself, or only
-  when you press **Check now**. A check asks GitHub for the list of releases.
-- **Channel:** *Testing* (the default) offers the newest build, whether a test
-  build or a stable release. *Stable* offers only stable releases.
-- **From GitHub:** to follow a fork, enter its `owner/name`. Updates are programs
+- **Auto Check:** *On Launch* (the default) looks when the game starts and asks
+  first; *Automatic* also looks every 15 minutes while you play; *Manual* looks
+  only when you press **Check for Updates**. A check asks GitHub for the list of
+  releases.
+- **Version:** *Stable* (the default) offers only stable releases. *Testing*
+  offers the newest build, whether a test build or a stable release.
+- **Update URL (Git):** to follow a fork, enter its address, such as
+  `https://github.com/owner/name.git`, and press **Apply**. Updates are programs
   that run with your access, so **only use a repository you trust**. Downloads
   are checked against the release's SHA-256, but releases have no signature of
   their own.
@@ -940,7 +941,7 @@ The game updates itself. Open **Settings → Updates**.
   load your saves, the game says so first and copies them to `save-backups`
   beside the `saves` folder. It never installs such a build without asking.
 - The build you replace is kept (`previous-version`, or `OpenDC previous.app`
-  beside the app), and **Go back** returns to it.
+  beside the app), and **Revert Update** returns to it.
 
 Downloads made by the game itself are not marked as coming from the internet, so
 macOS and Windows should not ask you to allow each update. Antivirus tools or

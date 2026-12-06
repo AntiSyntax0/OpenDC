@@ -24,7 +24,7 @@ either.
 | Audio | Original 8-bit effects and 16-bit style music, made by the game's code |
 | Servers | Real parts in sockets with compatibility rules; fictional, realistic hardware |
 | Cabling | The player picks ports and cable type; routes follow trays; length limits and cost |
-| Networking | Routers, firewalls, switching capacity, link aggregation, redundancy, loops and spanning tree, VLANs and trunks, bandwidth; IP ranges set by the player at Engineer and Expert (planned for M4; until then addressing is automatic) |
+| Networking | Routers, firewalls, switching capacity, link aggregation, redundancy, loops and spanning tree, VLANs and trunks, bandwidth; IP ranges set by the player at Engineer and Expert, with DHCP pools and static addresses at Expert; firewall rule lists by VLAN and service |
 | Software | OS and hypervisor roles, RAID, replication, VM and job placement; no in-game terminal. Deeper hypervisor features were left out of M4 |
 | World | The player builds a campus: land, walls, rooms, floors, buildings, yard |
 | Power regions | North American and European; units and currency are player settings |
@@ -94,8 +94,8 @@ Equipment art and status lights share one rack geometry
 
 Hardware makers are fictional, with plausible names and a little dry wit in the
 descriptions. A new game lets the player choose between a small starter room with
-savings and empty land with a large loan. Prices and economy numbers are
-placeholders until the balance work in M1 step 7 and M5.
+savings and empty land with a large loan (more starts came with 1.0). Prices and
+economy numbers were set by the balance pass of 1.0.
 
 ## Campus
 
@@ -1730,10 +1730,8 @@ colder, and the forecast matches what then happens.
 
 ## M4: networking (0.5.0)
 
-In progress: stage 1, network equipment, is built: routers and switching
-capacity, then modular chassis and network operating systems. Stage 2, redundancy
-and traffic, is built in two parts: spare cables, then pairs, lines and backups.
-It waits for a push (not yet in a test build).
+Built in five stages, all released (0.5.0); the leftovers below were finished
+for 1.0 (see "Security leftovers as built" under 1.0).
 
 Asked for: routers and firewalls; VLANs, trunks and link aggregation; core,
 distribution, access and edge equipment; replication and more hardware faults;
@@ -2215,6 +2213,8 @@ many drives are short. Added:
 - **Saves:** only added fields with defaults, so the layout stays at 30.
 
 ### Left for later in Milestone 4 (Claude's choices, 2026-12-03)
+
+*Both of the first two were built for 1.0.*
 
 - **Firewall rule list:** not built for 0.5.0. Firewalls work through their
   filtering capacity, the protection they give and the holes they shield. Rules

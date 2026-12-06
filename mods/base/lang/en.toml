@@ -1490,7 +1490,7 @@
 "ui.settings.keep" = "Keep"
 "ui.settings.revert" = "Go back"
 "ui.updates.own_build" = "Version {}"
-"ui.updates.build" = "v {}-{} ({})"
+"ui.updates.build" = "Version {}, test build {} ({})"
 "ui.updates.check" = "Auto Check"
 "ui.updates.check_help" = "When the game looks for a newer version. Looking contacts GitHub."
 "ui.updates.mode.launch" = "On Launch"
