@@ -37,8 +37,15 @@ turn graphics acceleration off.
 
 ## Building
 
-When the game opens, pick how to begin: a small room with savings, or empty land
-with a large loan. The game starts paused; you can build while paused.
+When the game opens, name your company and its first site (or keep the names
+suggested, or roll others) and pick how to begin: a small room with savings,
+empty land with a large loan, a cold-climate site far north where outside air
+cools for free but deliveries are slow and few people apply for jobs, a cramped
+city rooftop with expensive power and customers nearby, a bought-out rival with
+worn servers already running, clients who came with it and faults on their way,
+or a colocation building already split into suites with tenants in them. The
+**seed** shown there decides the game's luck; the same seed, start and choices
+give the same game again. The game starts paused; you can build while paused.
 There you also choose a difficulty (Easy, Normal, Hard or Sandbox), which sets
 the market, the price of parts and how often things go wrong, and a complexity
 (Technician, Engineer or Expert), which sets how much you do by hand. You can set

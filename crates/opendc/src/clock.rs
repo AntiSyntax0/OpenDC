@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result};
 use opendc_data::{Id, Registry};
+use opendc_sim::style::StyleChange;
 use opendc_sim::{
     Command, CommandError, GameState, Money, NewGame, TICKS_PER_DAY, TICKS_PER_SECOND,
 };
@@ -68,20 +69,42 @@ impl Clock {
         setup: Setup,
         minute_of_day: u32,
     ) -> Result<Self> {
+        let names = (String::new(), String::new());
+        Self::named(registry, start, region, place, setup, minute_of_day, &names)
+    }
+
+    /// The same, for a company and a first site of these names. An empty
+    /// name is the usual one.
+    pub fn named(
+        registry: &Registry,
+        start: &Id,
+        region: &Id,
+        place: Option<Id>,
+        setup: Setup,
+        minute_of_day: u32,
+        (company, site): &(String, String),
+    ) -> Result<Self> {
         let (failure_percent, late_percent, terms) = setup.rates();
+        let company = company.trim();
         let options = NewGame {
             start: start.clone(),
             region: region.clone(),
             place,
-            company_name: "OpenDC".into(),
+            company_name: if company.is_empty() { "OpenDC" } else { company }.into(),
             failure_percent,
             late_percent,
             terms,
             complexity: setup.complexity,
             levels: setup.levels,
-            seed: 1,
+            seed: setup.seed,
         };
         let mut game = GameState::new(registry, &options).context("could not start a game")?;
+        let site = site.trim();
+        if !site.is_empty() {
+            let name = Command::Style(StyleChange::SiteName(site.to_owned()));
+            game.apply(registry, &name)
+                .map_err(|e| anyhow::anyhow!("the site cannot be called {site}: {e:?}"))?;
+        }
         while game.minute_of_day() != minute_of_day % TICKS_PER_DAY {
             game.step(registry);
         }

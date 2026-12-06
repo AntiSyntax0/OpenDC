@@ -12,6 +12,7 @@ pub mod business;
 pub mod campus;
 mod command;
 pub mod disaster;
+mod furnish;
 pub mod geo;
 pub mod grid;
 mod money;

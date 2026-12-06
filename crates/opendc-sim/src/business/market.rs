@@ -196,6 +196,7 @@ impl Business {
                 let chance = chance * selling / 100;
                 let budget = self.ad_budget(id);
                 let chance = chance * (100 + super::ads::extra_percent(budget)) / 100;
+                let chance = chance * u64::from(self.leads_percent) / 100;
                 let mut count = chance / MILLION;
                 if u64::from(ground.rng.below(MILLION as u32)) < chance % MILLION {
                     count += 1;
@@ -382,6 +383,48 @@ impl Business {
             }
         }
         self.turn_away(shopper, why);
+    }
+
+    /// Signs a client of a kind to a plan, as a way of beginning has them,
+    /// in the smallest size of theirs the plan holds. Returns their number,
+    /// or nothing if the plan will not do for them or there is no room.
+    pub(crate) fn sign_at_start(
+        &mut self,
+        ground: &mut Ground<'_>,
+        segment_id: &Id,
+        plan: u32,
+    ) -> Option<u32> {
+        let registry = ground.registry;
+        let segment = &registry.segment.get(segment_id)?.spec;
+        let found = self.plans.iter().find(|p| p.number == plan)?.clone();
+        let terms = &found.terms;
+        let want = segment
+            .wants
+            .iter()
+            .find(|w| w.product == terms.product && w.service == terms.service)?;
+        let mut one = shopper(ground, segment_id, segment, want);
+        one.management = false;
+        one.need = *want
+            .sizes
+            .iter()
+            .find(|need| fit(registry, terms, need).is_some())?;
+        let offer = self.weigh(registry, ground.plant, segment, &one, &found)?;
+        let signing = Signing {
+            segment: one.segment,
+            plan: offer.plan,
+            terms: offer.terms,
+            need: one.need,
+            addons: offer.addons,
+            months: one.months,
+        };
+        if !self.sign(ground, signing) {
+            return None;
+        }
+        let number = self.numbered;
+        if self.client(number)?.state == super::ClientState::Requested {
+            self.answer_request(ground, number, true).ok()?;
+        }
+        Some(number)
     }
 
     /// What a client pays a month for add-ons, at the going rate, to judge

@@ -123,6 +123,8 @@ pub enum NewGameError {
     UnknownRegion(Id),
     UnknownPlace(Id),
     InvalidName,
+    /// What the start has in place could not be put in.
+    Setup(String),
 }
 
 impl fmt::Display for NewGameError {
@@ -133,6 +135,7 @@ impl fmt::Display for NewGameError {
             Self::UnknownRegion(id) => write!(f, "there is no region called {id}"),
             Self::UnknownPlace(id) => write!(f, "there is no place called {id}"),
             Self::InvalidName => f.write_str("that company name cannot be used"),
+            Self::Setup(why) => write!(f, "the start cannot be set up: {why}"),
         }
     }
 }
@@ -197,8 +200,21 @@ impl GameState {
         if !registry.region.contains_key(&options.region) {
             return Err(NewGameError::UnknownRegion(options.region.clone()));
         }
+        // A start in a city of its own is there, on the mains the player
+        // chose if it can be.
+        let start_place = start
+            .places
+            .iter()
+            .find(|p| {
+                registry
+                    .place
+                    .get(*p)
+                    .is_some_and(|e| e.spec.standard == options.region)
+            })
+            .or_else(|| start.places.first());
+        let place = start_place.cloned().or_else(|| options.place.clone());
         // A city on the map decides whose mains the site is on.
-        let region = match &options.place {
+        let region = match &place {
             Some(place) => registry
                 .place
                 .get(place)
@@ -210,7 +226,12 @@ impl GameState {
         };
         // The countryside has its own stream, so planting it cannot shift
         // anything that happens during play.
-        let campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
+        let mut campus = Campus::new(registry, site, &mut Rng::new(options.seed, 1));
+        // A start's own city sets its prices.
+        if let Some(spot) = start_place.and_then(|p| registry.place.get(p)) {
+            let spot = &spot.spec;
+            campus.set_prices((spot.land_percent, spot.power_percent, spot.network_percent));
+        }
         let terms = options.terms;
         let mut business = Business::new(options.seed);
         business.set_terms(&terms);
@@ -218,8 +239,10 @@ impl GameState {
         business.set_late_percent(options.late_percent);
         let levels = options.starting_levels();
         business.set_starting_levels(levels);
+        business.set_start_percents(start.candidate_percent, start.leads_percent);
         let mut shop = Shop::default();
         shop.set_parts_percent(terms.parts_percent);
+        shop.set_delivery_percent(start.delivery_percent);
         let mut game = Self {
             tick: 0,
             date: start.date,
@@ -241,7 +264,7 @@ impl GameState {
             shop,
             plant: {
                 let mut plant = Plant::new(region, start.free_store_units);
-                plant.set_place(options.place.clone());
+                plant.set_place(place.clone());
                 plant.feeders_on_trays = levels.power == Complexity::Expert;
                 plant.lines_on_trays = levels.cooling != Complexity::Technician;
                 plant.no_router_rule = !terms.router_rule;
@@ -261,7 +284,7 @@ impl GameState {
                 next: 1,
                 list: vec![SiteInfo {
                     id: 0,
-                    place: options.place.clone(),
+                    place: place.clone(),
                     since: start.date,
                 }],
                 stored: BTreeMap::new(),
@@ -291,6 +314,7 @@ impl GameState {
             game.plant
                 .gift_at_start(registry, &mut rng, &gift.part, gift.length_m, gift.count);
         }
+        game.furnish(registry, start, options.seed)?;
         Ok(game)
     }
 

@@ -342,21 +342,138 @@ fn a_utility_box_leads_to_its_connection_which_can_be_moved() {
     }
 }
 
+/// Where the list of starts begins in the new game window: under the boxes
+/// for the names and the seed.
+const STARTS_TOP: i32 = 16 + 49;
+
 #[test]
 fn choosing_a_start_asks_for_a_new_game() {
     let mut h = Harness::new();
+    h.hud.naming = super::new_game::Naming::fixed(7);
     Screen::NewGame.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
     let window = h.ui.window_rect(Screen::NewGame.id()).unwrap();
     let second = starts(&h.registry)[1].clone();
+    let naming = h.hud.naming.clone();
+    let names = (naming.company_name(), naming.site_name());
+    assert!(!names.0.is_empty() && !names.1.is_empty(), "{names:?}");
     assert_eq!(
-        h.click((window.x + 100, window.y + 16 + 52 + 20)),
+        h.click((window.x + 100, window.y + STARTS_TOP + 52 + 20)),
         [Action::NewGame {
             start: second,
             region: usual_region(),
             place: None,
-            setup: Default::default(),
+            setup: Setup {
+                seed: naming.seed(),
+                ..Default::default()
+            },
+            names,
         }]
     );
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_new_game_names_and_seed_are_typed_or_rolled() {
+    let mut h = Harness::new();
+    h.hud.naming = super::new_game::Naming::fixed(3);
+    Screen::NewGame.open(&mut h.ui);
+    h.pass(Event::Idle, TOOLTIP_DELAY_MS);
+    let window = h.ui.window_rect(Screen::NewGame.id()).unwrap();
+    let field = |row: i32| (window.x + 120, window.y + 16 + 2 + row * 15 + 6);
+    let roll = |row: i32| (window.right() - 20, window.y + 16 + 2 + row * 15 + 6);
+    // Each name is suggested in two words from the language file.
+    let first = h.hud.naming.company_name();
+    assert_eq!(first.split(' ').count(), 2, "{first}");
+    let seed = h.hud.naming.seed();
+    assert!(seed >= 100_000_000, "{seed}");
+    // Rolling gives another suggestion, sooner or later.
+    let mut rolled = first.clone();
+    for _ in 0..8 {
+        h.click(roll(0));
+        rolled = h.hud.naming.company_name();
+        if rolled != first {
+            break;
+        }
+    }
+    assert_ne!(rolled, first);
+    h.click(roll(2));
+    assert_ne!(h.hud.naming.seed(), seed);
+    // A typed name and seed are what the game gets.
+    h.click(field(0));
+    for c in "Acme Racks".chars() {
+        h.pass(Event::Type(c), 0);
+    }
+    h.click(field(1));
+    for c in "Dock 9".chars() {
+        h.pass(Event::Type(c), 0);
+    }
+    h.click(field(2));
+    for _ in 0..20 {
+        h.pass(Event::Backspace, 0);
+    }
+    // Only digits go in the seed's box.
+    for c in "12x345".chars() {
+        h.pass(Event::Type(c), 0);
+    }
+    h.pass(Event::Done, 0);
+    assert_eq!(h.hud.naming.seed(), 12345);
+    let actions = h.click((window.x + 100, window.y + STARTS_TOP + 20));
+    let [Action::NewGame { setup, names, .. }] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(setup.seed, 12345);
+    assert_eq!(names, &("Acme Racks".to_owned(), "Dock 9".to_owned()));
+    // An empty box goes back to the seed rolled.
+    h.click(field(2));
+    for _ in 0..20 {
+        h.pass(Event::Backspace, 0);
+    }
+    h.pass(Event::Done, 0);
+    assert!(h.hud.naming.seed() >= 100_000_000);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn a_new_game_takes_the_seed_and_names_it_is_given() {
+    let h = Harness::new();
+    let start = starts(&h.registry)[0].clone();
+    let names = ("Acme Racks".to_owned(), "Dock 9".to_owned());
+    let begin = |seed: u64| {
+        let setup = Setup {
+            seed,
+            ..Default::default()
+        };
+        let region = usual_region();
+        Clock::named(&h.registry, &start, &region, None, setup, 8 * 60, &names).unwrap()
+    };
+    let (a, b, c) = (begin(41), begin(41), begin(42));
+    assert_eq!(a.game().hash(), b.game().hash());
+    assert_ne!(a.game().hash(), c.game().hash());
+    let game = a.game();
+    assert_eq!(game.company().name, "Acme Racks");
+    assert_eq!(game.site_name(&h.registry, 0), "Dock 9");
+    // Empty names are the usual ones.
+    let plain = (String::new(), String::new());
+    let setup = Setup::default();
+    let region = usual_region();
+    let clock = Clock::named(&h.registry, &start, &region, None, setup, 8 * 60, &plain).unwrap();
+    assert_eq!(clock.game().company().name, "OpenDC");
+}
+
+#[test]
+fn every_start_is_shown_with_its_city_and_text() {
+    let mut h = Harness::new();
+    Screen::NewGame.open(&mut h.ui);
+    let window = h.ui.window_rect(Screen::NewGame.id()).unwrap();
+    // Scrolling the list through every start.
+    for _ in 0..6 {
+        h.ui.pointer_moved(Some((window.x + 100, window.y + STARTS_TOP + 20)));
+        h.pass(Event::Scroll(-1), 0);
+    }
+    h.hud.region = "base:region/eu".parse().unwrap();
+    h.pass(Event::Idle, 0);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
 #[test]

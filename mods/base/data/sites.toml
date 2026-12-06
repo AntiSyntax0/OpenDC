@@ -48,3 +48,106 @@ tree_percent = 9
 roads = [{ x = 0, y = 57, width = 64, height = 2 }]
 pull_overs = [{ x = 0, y = 56, width = 64, height = 1 }]
 plot = { x = 24, y = 36, width = 12, height = 12 }
+
+# A colocation hall: three suites behind one corridor. The company's own
+# network rack and the panel are in the corridor.
+[[site]]
+id = "colo_hall"
+name = "Colocation hall"
+width = 56
+height = 56
+land_price = 150
+tree_percent = 5
+roads = [{ x = 0, y = 50, width = 56, height = 2 }]
+pull_overs = [{ x = 0, y = 49, width = 56, height = 1 }]
+plot = { x = 14, y = 20, width = 28, height = 29 }
+
+[site.building]
+area = { x = 16, y = 24, width = 20, height = 14 }
+floor = "base:flooring/concrete"
+wall = "base:wall/block"
+door = "base:wall/door"
+rooms = [
+    { x = 16, y = 24, width = 7, height = 7 },
+    { x = 23, y = 24, width = 7, height = 7 },
+    { x = 30, y = 24, width = 6, height = 7 },
+]
+doors = [
+    { x = 25, y = 38, axis = "x" },
+    { x = 19, y = 31, axis = "x" },
+    { x = 26, y = 31, axis = "x" },
+    { x = 32, y = 31, axis = "x" },
+]
+hookups = [
+    { plan = "base:utility_plan/brightwater_60", x = 17, y = 38, axis = "x" },
+    { plan = "base:utility_plan/hedgerow_1g", x = 34, y = 38, axis = "x" },
+]
+
+# A rival's old building, bought with all that is in it.
+[[site]]
+id = "rival_site"
+name = "Old hosting shop"
+width = 48
+height = 48
+land_price = 140
+tree_percent = 8
+roads = [{ x = 0, y = 43, width = 48, height = 2 }]
+pull_overs = [{ x = 0, y = 42, width = 48, height = 1 }]
+plot = { x = 14, y = 24, width = 20, height = 18 }
+
+[site.building]
+area = { x = 17, y = 28, width = 13, height = 9 }
+floor = "base:flooring/concrete"
+wall = "base:wall/block"
+door = "base:wall/door"
+doors = [{ x = 23, y = 37, axis = "x" }]
+hookups = [
+    { plan = "base:utility_plan/brightwater_60", x = 18, y = 37, axis = "x" },
+    { plan = "base:utility_plan/hedgerow_1g", x = 28, y = 37, axis = "x" },
+]
+
+# A shed in the cold north, with room around it to grow.
+[[site]]
+id = "north_shed"
+name = "Industrial estate, far north"
+width = 56
+height = 56
+land_price = 60
+tree_percent = 12
+roads = [{ x = 0, y = 50, width = 56, height = 2 }]
+pull_overs = [{ x = 0, y = 49, width = 56, height = 1 }]
+plot = { x = 18, y = 28, width = 20, height = 21 }
+
+[site.building]
+area = { x = 21, y = 32, width = 12, height = 9 }
+floor = "base:flooring/concrete"
+wall = "base:wall/block"
+door = "base:wall/door"
+doors = [{ x = 26, y = 41, axis = "x" }]
+hookups = [
+    { plan = "base:utility_plan/brightwater_17", x = 22, y = 41, axis = "x" },
+    { plan = "base:utility_plan/hedgerow_1g", x = 30, y = 41, axis = "x" },
+]
+
+# The top floor of a city building: the plot is the room and no more.
+[[site]]
+id = "rooftop"
+name = "Top floor in the city"
+width = 24
+height = 24
+land_price = 900
+tree_percent = 0
+roads = [{ x = 0, y = 18, width = 24, height = 2 }]
+pull_overs = [{ x = 0, y = 17, width = 24, height = 1 }]
+plot = { x = 8, y = 10, width = 8, height = 7 }
+
+[site.building]
+area = { x = 8, y = 10, width = 8, height = 7 }
+floor = "base:flooring/concrete"
+wall = "base:wall/block"
+door = "base:wall/door"
+doors = [{ x = 11, y = 17, axis = "x" }]
+hookups = [
+    { plan = "base:utility_plan/brightwater_17", x = 9, y = 17, axis = "x" },
+    { plan = "base:utility_plan/hedgerow_1g", x = 14, y = 17, axis = "x" },
+]

@@ -2,6 +2,7 @@
 //! store, what stands where, the technician who installs it, and how power and
 //! network traffic flow through it.
 
+mod aged;
 mod auto;
 mod bulk;
 mod care;
@@ -1048,6 +1049,43 @@ impl Plant {
         self.numbered = FIRST_GIFT + u32::try_from(given).unwrap_or(0);
         self.gift(registry, rng, part, length_m, count);
         self.numbered = ordered;
+    }
+
+    /// Equipment that a way of beginning has in place, put in the store for
+    /// now and numbered apart like its gifts. Returns what was added.
+    pub(crate) fn fit_at_start(
+        &mut self,
+        registry: &Registry,
+        rng: &mut Rng,
+        goods: Goods,
+        (name, count): (&str, u16),
+    ) -> Vec<u32> {
+        let before: BTreeSet<u32> = self.gear.keys().copied().collect();
+        let ordered = self.numbered;
+        let given = self.gear.range(FIRST_GIFT..).count();
+        self.numbered = FIRST_GIFT + u32::try_from(given).unwrap_or(0);
+        let order = Order {
+            number: 0,
+            name: name.to_owned(),
+            lines: vec![crate::server::Line {
+                goods,
+                count,
+                paid_each: crate::Money::ZERO,
+            }],
+            ordered_tick: 0,
+            arrives_tick: 0,
+            supplies: false,
+            before_trees: false,
+            exempt: false,
+        };
+        self.receive(registry, rng, &order);
+        self.claim();
+        self.numbered = ordered;
+        self.gear
+            .keys()
+            .filter(|id| !before.contains(id))
+            .copied()
+            .collect()
     }
 
     /// Takes in a delivery: equipment goes to the store, and small things

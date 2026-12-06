@@ -424,6 +424,8 @@ impl Business {
         } else {
             POOL_SMALL
         };
+        // Some places have fewer people to hire, but never none.
+        let size = (u32::from(size) * u32::from(self.candidate_percent) / 100).clamp(1, 16) as u8;
         let week = self.day / 7;
         (0..size)
             .filter_map(|slot| {

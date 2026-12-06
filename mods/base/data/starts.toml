@@ -28,3 +28,136 @@ cash = 25000
 loan = 150000
 loan_limit = 400000
 loan_rate_bps = 700
+
+[[start]]
+id = "north_shed"
+name = "Cold-climate site"
+description = "A shed far north, where outside air cools for free most of the year. Deliveries are slow and few people answer job adverts."
+site = "base:site/north_shed"
+places = ["base:place/ca_mb", "base:place/eu_is"]
+date = "2027-01-01"
+cash = 40000
+loan = 0
+loan_limit = 100000
+loan_rate_bps = 800
+delivery_percent = 160
+candidate_percent = 50
+technician_cooling = [{ part = "base:cooling_unit/fan_large" }]
+engineer_cooling = [{ part = "base:cooling_unit/fan_large" }]
+
+[[start]]
+id = "rooftop"
+name = "Urban rooftop"
+description = "A cramped top floor in the middle of a big city: little room, expensive power, and customers just down the street."
+site = "base:site/rooftop"
+places = ["base:place/us_ny", "base:place/eu_gb"]
+date = "2027-01-01"
+cash = 55000
+loan = 0
+loan_limit = 100000
+loan_rate_bps = 800
+leads_percent = 130
+free_store_units = 12
+technician_cooling = [{ part = "base:cooling_unit/wall_unit_5" }]
+engineer_cooling = [
+    { part = "base:cooling_unit/indoor_7" },
+    { part = "base:cooling_unit/roof_condenser_18" },
+    { part = "base:cable/line_set", length_m = 10 },
+]
+
+# A rival's business, bought with a loan: two racks of old servers already
+# selling, clients who came with it, and trouble on the way.
+[[start]]
+id = "rival"
+name = "Bought-out rival"
+description = "A rival's old hosting shop, bought with a loan: worn servers already running, clients who came with it, and faults on their way."
+site = "base:site/rival_site"
+date = "2027-01-01"
+cash = 15000
+loan = 60000
+loan_limit = 160000
+loan_rate_bps = 800
+age_days = 1100
+trays = [
+    { kind = "base:tray/power_overhead", from = [17, 30], to = [22, 30] },
+    { kind = "base:tray/power_overhead", from = [22, 30], to = [25, 28] },
+    { kind = "base:tray/power_overhead", from = [24, 30], to = [24, 28] },
+    { kind = "base:tray/data_overhead", from = [28, 36], to = [20, 30] },
+    { kind = "base:tray/data_overhead", from = [20, 30], to = [22, 30] },
+]
+fitted = [
+    { parts = ["base:panel/na_100", "base:panel/eu_63"], at = [17, 30], facing = "neg_x", wall = true },
+    { parts = ["base:rack/cabinet_42"], at = [20, 30], facing = "pos_y" },
+    { parts = ["base:rack/cabinet_42"], at = [22, 30], facing = "pos_y" },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], count = 2, rack = 0 },
+    { parts = ["base:switch/gig_24"], rack = 0 },
+    { parts = ["base:switch/wren_r4"], rack = 0 },
+    { design = "base:server_design/used_host", name = "Host", count = 5, rack = 0 },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], count = 2, rack = 1 },
+    { parts = ["base:switch/gig_24"], rack = 1 },
+    { design = "base:server_design/web", name = "Web", count = 2, rack = 1 },
+    { design = "base:server_design/used_host", name = "Host", count = 1, rack = 1 },
+    { parts = ["base:cooling_unit/wall_unit_5"], count = 2, at = [24, 28], facing = "neg_y", wall = true },
+]
+pools = [
+    { name = "Virtual", system = "base:os/trestle", servers = "Host", plans = ["base:plan_template/vps_small", "base:plan_template/vps_medium"] },
+    { name = "Web", system = "base:os/porchlight", servers = "Web", plans = ["base:plan_template/web_10"] },
+]
+clients = [
+    { plan = "base:plan_template/vps_small", segment = "base:segment/hobbyists", count = 4 },
+    { plan = "base:plan_template/vps_medium", segment = "base:segment/small_business", count = 2 },
+    { plan = "base:plan_template/web_10", segment = "base:segment/site_owners", count = 5 },
+]
+faults = [
+    { kind = "failing_supply", index = 0 },
+    { kind = "flapping_cable", index = 2 },
+    { kind = "failing_drive", index = 3 },
+    { kind = "memory_errors", index = 5 },
+    { kind = "worn_cooling", index = 0 },
+]
+
+# A building already split into colocation suites, with tenants in two of
+# them and the third empty, bought with a large loan.
+[[start]]
+id = "colo"
+name = "Colocation building"
+description = "A building split into suites of racks for rent. Tenants fill two suites with their own servers; the third waits for more."
+site = "base:site/colo_hall"
+date = "2027-01-01"
+cash = 30000
+loan = 120000
+loan_limit = 320000
+loan_rate_bps = 750
+trays = [
+    { kind = "base:tray/power_overhead", from = [16, 34], to = [28, 34] },
+    { kind = "base:tray/power_overhead", from = [21, 34], to = [21, 26] },
+    { kind = "base:tray/power_overhead", from = [21, 26], to = [17, 24] },
+    { kind = "base:tray/power_overhead", from = [27, 34], to = [27, 26] },
+    { kind = "base:tray/power_overhead", from = [27, 26], to = [24, 24] },
+    { kind = "base:tray/data_overhead", from = [34, 37], to = [24, 34] },
+    { kind = "base:tray/data_overhead", from = [24, 34], to = [19, 26] },
+    { kind = "base:tray/data_overhead", from = [19, 26], to = [21, 26] },
+    { kind = "base:tray/data_overhead", from = [24, 34], to = [27, 26] },
+    { kind = "base:tray/data_overhead", from = [27, 26], to = [26, 26] },
+]
+fitted = [
+    { parts = ["base:panel/na_100", "base:panel/eu_63"], at = [16, 34], facing = "neg_x", wall = true },
+    { parts = ["base:rack/open_42"], at = [24, 34], facing = "pos_y" },
+    { parts = ["base:rack/cabinet_42"], count = 3, at = [21, 26], facing = "pos_y", colo = true },
+    { parts = ["base:rack/cabinet_42"], count = 2, at = [27, 26], facing = "pos_y", colo = true },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], rack = 0 },
+    { parts = ["base:switch/gig_48"], rack = 0 },
+    { parts = ["base:switch/wren_r4"], rack = 0 },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], count = 2, rack = 1 },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], count = 2, rack = 2 },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], count = 2, rack = 3 },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], count = 2, rack = 4 },
+    { parts = ["base:pdu/na_120v_20a", "base:pdu/eu_1u_16a"], count = 2, rack = 5 },
+    { parts = ["base:cooling_unit/wall_unit_5"], at = [17, 24], facing = "neg_y", wall = true },
+    { parts = ["base:cooling_unit/wall_unit_5"], at = [24, 24], facing = "neg_y", wall = true },
+]
+colo_plans = ["base:plan_template/colo_1u", "base:plan_template/colo_2u", "base:plan_template/colo_quarter"]
+clients = [
+    { plan = "base:plan_template/colo_1u", segment = "base:segment/colo_regulars", count = 6 },
+    { plan = "base:plan_template/colo_quarter", segment = "base:segment/it_firms", count = 2 },
+]

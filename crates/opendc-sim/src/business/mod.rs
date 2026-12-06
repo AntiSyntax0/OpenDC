@@ -481,6 +481,12 @@ pub struct Business {
     /// Whether the site is serving anyone, or has no one to serve.
     #[serde(default = "yes")]
     pub(crate) serving: bool,
+    /// How many people answer for a job each week, in percent of usual.
+    #[serde(default = "usual")]
+    candidate_percent: u16,
+    /// How many would-be clients come by, in percent of usual.
+    #[serde(default = "usual")]
+    leads_percent: u16,
 }
 
 const fn yes() -> bool {
@@ -574,7 +580,31 @@ impl Business {
             market_percent: 100,
             all_unlocked: false,
             serving: true,
+            candidate_percent: 100,
+            leads_percent: 100,
         }
+    }
+}
+
+impl Business {
+    /// How many people answer for a job each week, in percent of usual.
+    pub fn candidate_percent(&self) -> u16 {
+        self.candidate_percent
+    }
+
+    /// How many would-be clients come by, in percent of usual.
+    pub fn leads_percent(&self) -> u16 {
+        self.leads_percent
+    }
+
+    /// Forgets the news, as of a business that was taken over.
+    pub(crate) fn forget_news(&mut self) {
+        self.news.clear();
+    }
+
+    /// What a way of beginning says about the first site's people and trade.
+    pub(crate) fn set_start_percents(&mut self, candidates: u16, leads: u16) {
+        (self.candidate_percent, self.leads_percent) = (candidates, leads);
     }
 }
 

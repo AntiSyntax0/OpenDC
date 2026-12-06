@@ -339,8 +339,19 @@ impl Checker<'_> {
         self.wall(&building.door, true);
         let outside: Vec<Edge> = area.perimeter().collect();
         self.require(
-            building.doors.iter().all(|d| outside.contains(d)),
-            "a door is not on the building's outside walls",
+            building
+                .rooms
+                .iter()
+                .all(|r| r.tiles().all(|t| area.contains(t))),
+            "a room is not inside the building",
+        );
+        let inside: Vec<Edge> = building.rooms.iter().flat_map(|r| r.perimeter()).collect();
+        self.require(
+            building
+                .doors
+                .iter()
+                .all(|d| outside.contains(d) || inside.contains(d)),
+            "a door is not on the building's or a room's walls",
         );
         let mut taken = Vec::new();
         for hookup in &building.hookups {
@@ -1367,6 +1378,7 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             s.loan_rate_bps <= MAX_LOAN_RATE_BPS,
             "'loan_rate_bps' is out of range",
         );
+        check_start_setup(&mut check, s);
         for gift in s.technician_cooling.iter().chain(&s.engineer_cooling) {
             let cooling = registry.cooling_unit.contains_key(&gift.part);
             let cable = registry.cable.contains_key(&gift.part);
@@ -1378,4 +1390,96 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         }
     }
     problems
+}
+
+/// What a start has in place, running and signed.
+fn check_start_setup(check: &mut Checker<'_>, s: &crate::defs::Start) {
+    let registry = check.registry;
+    for place in &s.places {
+        check.reference(place, "place", registry.place.contains_key(place));
+    }
+    for percent in [s.delivery_percent, s.candidate_percent, s.leads_percent] {
+        check.require(
+            (10..=1000).contains(&percent),
+            "a percent of usual is out of range (10 to 1000)",
+        );
+    }
+    for run in &s.trays {
+        check.reference(&run.kind, "tray", registry.tray.contains_key(&run.kind));
+    }
+    let mut racks = 0;
+    let mut names = Vec::new();
+    for fitted in &s.fitted {
+        for part in &fitted.parts {
+            check.reference(part, "part", registry.listing(part).is_some());
+        }
+        if let Some(design) = &fitted.design {
+            let found = registry.server_design.contains_key(design);
+            check.reference(design, "server_design", found);
+            names.push(fitted.name.as_str());
+        }
+        check.require(
+            fitted.parts.is_empty() != fitted.design.is_none(),
+            "fitted equipment needs either 'parts' or a 'design'",
+        );
+        check.require(
+            (1..=64).contains(&fitted.count),
+            "'count' of fitted equipment is 1 to 64",
+        );
+        let rack = fitted.parts.iter().any(|p| registry.rack.contains_key(p));
+        match fitted.rack {
+            Some(index) => check.require(
+                index < racks && fitted.at.is_none(),
+                "fitted equipment goes in a rack fitted before it, and has no 'at'",
+            ),
+            None => check.require(
+                fitted.at.is_some() && fitted.facing.is_some(),
+                "fitted equipment outside a rack needs 'at' and 'facing'",
+            ),
+        }
+        if rack {
+            racks += fitted.count;
+        }
+    }
+    for pool in &s.pools {
+        check.reference(&pool.system, "os", registry.os.contains_key(&pool.system));
+        check.require(
+            names.contains(&pool.servers.as_str()),
+            "a pool's 'servers' names no fitted servers",
+        );
+        for plan in &pool.plans {
+            let found = registry.plan_template.contains_key(plan);
+            check.reference(plan, "plan_template", found);
+        }
+    }
+    for plan in &s.colo_plans {
+        let found = registry.plan_template.contains_key(plan);
+        check.reference(plan, "plan_template", found);
+    }
+    let servers: u16 = s
+        .fitted
+        .iter()
+        .filter(|f| f.design.is_some())
+        .map(|f| f.count)
+        .sum();
+    let coolers: u16 = s
+        .fitted
+        .iter()
+        .filter(|f| f.parts.iter().any(|p| registry.cooling_unit.contains_key(p)))
+        .map(|f| f.count)
+        .sum();
+    for fault in &s.faults {
+        let of = match fault.kind {
+            crate::defs::FaultKind::WornCooling => coolers,
+            _ => servers,
+        };
+        check.require(fault.index < of, "a fault's 'index' is beyond what is fitted");
+    }
+    for client in &s.clients {
+        let offered = s.pools.iter().any(|p| p.plans.contains(&client.plan))
+            || s.colo_plans.contains(&client.plan);
+        check.require(offered, "a client's plan is not one the start offers");
+        let found = registry.segment.contains_key(&client.segment);
+        check.reference(&client.segment, "segment", found);
+    }
 }

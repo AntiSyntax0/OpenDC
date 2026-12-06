@@ -202,7 +202,7 @@ basis points (hundredths of a percent).
 | `cooler` | `sockets`, `max_tdp_w`, `height_mm`, `passive`, `power_mw?`, `liquid?` (a cold plate), `runs_warm_mk?` (the server runs as if its air were warmer, in thousandths of a degree) |
 | `server_design` | `chassis`, `board`, `parts` (each a `slot`, a `part` and a `count?`) |
 | `region` | `phase_volts`, `line_volts`, `hertz`, `continuous_percent`, `hold_percent`, `diesel_cents?` (a litre; 100 if left out), `climate?` (`month_tenths`: twelve monthly means in tenths of a degree Celsius, January first; `swing_tenths`: how far the afternoon is above the mean and dawn below it; `wet_bulb_below_tenths?`: how far the wet bulb is below the air at 25 °C, 55 if left out; `month_humidity?`: twelve monthly relative humidities in percent, 45 if left out) |
-| `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?`, `technician_cooling?` and `engineer_cooling?` (cooling waiting in the store at those cooling levels: each a `part`, a `length_m?` and a `count?`) |
+| `start` | `site`, `date`, `cash`, `loan?`, `loan_limit`, `loan_rate_bps`, `free_store_units?`, `technician_cooling?` and `engineer_cooling?` (cooling waiting in the store at those cooling levels: each a `part`, a `length_m?` and a `count?`), and what it already has, described under [Starts](#starts) below |
 | `site` | `width`, `height` (16 to 128 tiles), `land_price`, `tree_percent`, `roads` (rectangles), `pull_overs?` (one-tile-wide rectangles beside a road, where trucks stop), `plot` (a rectangle), `building?` |
 | `flooring` | `price`, `raised`, `perforated?` (a raised floor tile that lets the air of a CRAC unit up), `build_minutes`, `sprite` |
 | `wall` | `price`, `door`, `cage?` (a fence: floor closed in with one can be rented as a private cage), `containment?` (closes off an aisle without making a new room), `passes_air?` (a grille, which the air of a CRAC or CRAH gets through), `air_w_per_k?` (how much heat passes it; walls and doors have their usual figures), `build_minutes`, `sprite` (a name prefix) |
@@ -307,9 +307,31 @@ tiles. A tile edge is `{ x, y, axis }`. With axis `x` the line runs along x, so
 `{ x = 23, y = 37, axis = "x" }` lies between tiles (23, 36) and (23, 37). With
 axis `y` it runs along y, between tiles (x - 1, y) and (x, y).
 
-A site's optional `building` has `area`, `floor`, `wall`, `door`, `doors?` (edges
-on its outline) and `hookups?` (each a `plan` and an edge on a plain outside
-wall). See [`sites.toml`](../mods/base/data/sites.toml).
+A site's optional `building` has `area`, `floor`, `wall`, `door`, `rooms?`
+(rectangles inside it, each walled all round), `doors?` (edges on its outline or
+a room's) and `hookups?` (each a `plan` and an edge on a plain outside wall). See
+[`sites.toml`](../mods/base/data/sites.toml).
+
+### Starts
+
+Besides money and cooling gifts, a start may say where it is and what it already
+has. Everything it has is put in place free, cabled as the technician level
+would cable it, and running from the first minute, at every level.
+
+| Field | Meaning |
+|---|---|
+| `places?` | cities the site is in, one for each kind of mains: the one on the mains chosen is used, whatever city was picked on the map, and its prices apply |
+| `delivery_percent?`, `candidate_percent?`, `leads_percent?` | how long deliveries take, how many people answer for a job each week and how many would-be clients come by, in percent of usual (10 to 1000) |
+| `age_days?` | how long what it has has been running: drives have the hours, servers dust and cooling units wear |
+| `trays?` | cable tray already up: each a `kind` and a run `from` one tile `to` another, along x and then along y |
+| `fitted?` | equipment in place, in order: `parts` (the first the game's mains can use) or a server `design` with a `name`, `count?`; a rack or floor unit stands at `at` facing `facing` (`pos_x`, `pos_y`, `neg_x`, `neg_y`; more than one stand in a row), a panel or wall unit has `wall = true` and hangs on that side of `at`, and anything else goes in the `rack`-th rack fitted, from zero. `colo = true` rents a rack's space to clients for their own hardware |
+| `pools?` | each a `name`, `system`, `servers` (the name of fitted servers) and `plans` (ready-made plans it sells) |
+| `colo_plans?` | ready-made colocation plans on sale |
+| `clients?` | clients already signed and in service: each a ready-made `plan` the start sells, a `segment` and a `count?` |
+| `faults?` | each a `kind` (`failing_supply`, `failing_fan`, `failing_drive`, `memory_errors`, `flapping_cable` in the `index`-th server fitted, or `worn_cooling` in the `index`-th cooling unit) |
+
+A start that cannot be set up (a server that is not online, a client with no
+room) does not begin, and says why in the log.
 
 Racks, switches, power gear, cables and modules are parts for sale, so they also
 take the fields for parts above. A cable's `price` is paid per cable, plus

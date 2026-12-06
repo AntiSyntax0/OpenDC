@@ -245,7 +245,7 @@ impl Screen {
             Self::Power => (632, 322),
             Self::Business => (632, 322),
             Self::Monitor => (632, 322),
-            Self::NewGame => (330, 296),
+            Self::NewGame => (330, 344),
             Self::Saves => (520, 270),
             Self::Tutorial => (250, 236),
             Self::Catalog => (580, 270),
@@ -406,12 +406,15 @@ pub enum Action {
         /// Where on the map, if the player picked a city.
         place: Option<Id>,
         setup: new_game::Setup,
+        /// The company's name and the first site's.
+        names: (String, String),
     },
     /// Begins a new game in the first of the ways to begin, with the tutorial.
     StartTutorial {
         start: Id,
         region: Id,
         place: Option<Id>,
+        names: (String, String),
     },
     /// Writes the game to the slot of this name.
     Save(String),
@@ -612,6 +615,8 @@ pub struct Hud {
     pub region: Id,
     /// How it is to be played.
     pub(crate) setup: new_game::Setup,
+    /// What the company and its first site are to be called, and the seed.
+    pub(crate) naming: new_game::Naming,
     /// What the catalog says about each part.
     parts: BTreeMap<Id, catalog::Item>,
     /// Every currency's ID and name, cheapest unit last.
@@ -725,6 +730,7 @@ impl Hud {
             shown_link: None,
             region: usual_region(),
             setup: new_game::Setup::default(),
+            naming: new_game::Naming::default(),
             parts: catalog::by_id(registry, &strings),
             currencies: currencies(registry),
             demo: false,

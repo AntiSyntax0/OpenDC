@@ -768,10 +768,17 @@ impl App {
         }
     }
 
-    fn new_game(&mut self, start: &Id, region: &Id, place: Option<Id>, setup: Setup) -> bool {
+    fn new_game(
+        &mut self,
+        (start, region, place): (&Id, &Id, Option<Id>),
+        setup: Setup,
+        names: &(String, String),
+    ) -> bool {
         let minute = self.options.time.unwrap_or(8 * 60);
-        match Clock::at(&self.registry, start, region, place, setup, minute) {
+        match Clock::named(&self.registry, start, region, place, setup, minute, names) {
             Ok(clock) => {
+                // The next new game gets new suggestions and a new seed.
+                self.hud.naming = Default::default();
                 self.close_bench();
                 self.clock = clock;
                 self.last_news = None;
@@ -1449,10 +1456,15 @@ impl App {
                 start,
                 region,
                 place,
+                names,
             } => {
                 // Drives that fail as often as real ones: none is likely to
-                // while the player is learning.
-                if self.new_game(&start, &region, place, Setup::default()) {
+                // while the player is learning. The seed is the one shown.
+                let setup = Setup {
+                    seed: self.hud.naming.seed(),
+                    ..Setup::default()
+                };
+                if self.new_game((&start, &region, place), setup, &names) {
                     self.hud.begin_tutorial();
                     Screen::Tutorial.open(&mut self.ui);
                 }
@@ -1571,8 +1583,9 @@ impl App {
                 region,
                 place,
                 setup,
+                names,
             } => {
-                self.new_game(&start, &region, place, setup);
+                self.new_game((&start, &region, place), setup, &names);
             }
             Action::RotateLeft => {
                 self.camera.rotation = self.camera.rotation.counter_clockwise();

@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::geom::{Axis, Edge, Rect};
+use crate::geom::{Axis, Edge, Rect, Tile};
 use crate::{Date, Id};
 
 macro_rules! spec {
@@ -1263,6 +1263,9 @@ spec! {
         pub doors: Vec<Edge>,
         #[serde(default)]
         pub hookups: Vec<SiteHookup>,
+        /// Rooms inside, walled all round. Their doors are in `doors` too.
+        #[serde(default)]
+        pub rooms: Vec<Rect>,
     }
 }
 
@@ -1311,6 +1314,136 @@ spec! {
         /// and at the engineer level.
         #[serde(default)]
         pub engineer_cooling: Vec<Gift>,
+        /// Cities the first site may be in, one for each kind of mains. The
+        /// one on the game's mains is used, whatever city was picked on the
+        /// map. Without any, the site is where the player picks.
+        #[serde(default)]
+        pub places: Vec<Id>,
+        /// How long deliveries take, in percent of the usual wait.
+        #[serde(default = "a_hundred")]
+        pub delivery_percent: u16,
+        /// How many people answer for a job each week, in percent of usual.
+        #[serde(default = "a_hundred")]
+        pub candidate_percent: u16,
+        /// How many would-be clients come by, in percent of usual.
+        #[serde(default = "a_hundred")]
+        pub leads_percent: u16,
+        /// How many days what the start puts in place has been running.
+        #[serde(default)]
+        pub age_days: u16,
+        /// Cable trays already up, each a run from one tile to another.
+        #[serde(default)]
+        pub trays: Vec<StartTrays>,
+        /// Equipment already in place and running, in the order it is put
+        /// in.
+        #[serde(default)]
+        pub fitted: Vec<Fitted>,
+        /// Pools already selling, each with its plans.
+        #[serde(default)]
+        pub pools: Vec<StartPool>,
+        /// Plans of rack space on the racks kept for clients' own hardware,
+        /// by ready-made plan.
+        #[serde(default)]
+        pub colo_plans: Vec<Id>,
+        /// Clients already signed and in service.
+        #[serde(default)]
+        pub clients: Vec<StartClient>,
+        /// What is already going wrong.
+        #[serde(default)]
+        pub faults: Vec<StartFault>,
+    }
+}
+
+spec! {
+    /// A run of cable tray that a start has up: along x from `from`, then
+    /// along y to `to`.
+    pub struct StartTrays {
+        pub kind: Id,
+        pub from: Tile,
+        pub to: Tile,
+    }
+}
+
+choice! {
+    /// The way something faces, or the side of a tile a wall is on.
+    pub enum Side { PosX, PosY, NegX, NegY, }
+}
+
+spec! {
+    /// Equipment that a start has in place. A rack or floor unit stands at
+    /// `at`, facing `facing`; a panel or wall unit hangs on the wall on the
+    /// `facing` side of `at`; anything else goes in the `rack`-th rack
+    /// fitted before it, counted from zero.
+    pub struct Fitted {
+        /// The part, or one for each kind of mains: the first the game's mains
+        /// can use.
+        #[serde(default)]
+        pub parts: Vec<Id>,
+        /// A ready-made server design, in place of a part.
+        #[serde(default)]
+        pub design: Option<Id>,
+        /// What servers are called.
+        #[serde(default)]
+        pub name: String,
+        #[serde(default = "one_gift")]
+        pub count: u16,
+        #[serde(default)]
+        pub at: Option<Tile>,
+        #[serde(default)]
+        pub facing: Option<Side>,
+        #[serde(default)]
+        pub wall: bool,
+        #[serde(default)]
+        pub rack: Option<u16>,
+        /// A rack whose space is rented to clients for their own hardware.
+        #[serde(default)]
+        pub colo: bool,
+    }
+}
+
+spec! {
+    /// A pool that a start has selling: the servers fitted under a name, and
+    /// plans made from ready-made ones.
+    pub struct StartPool {
+        pub name: String,
+        pub system: Id,
+        pub servers: String,
+        pub plans: Vec<Id>,
+    }
+}
+
+spec! {
+    /// Clients of a kind already signed to a plan, by the ready-made plan it
+    /// was made from.
+    pub struct StartClient {
+        pub plan: Id,
+        pub segment: Id,
+        #[serde(default = "one_gift")]
+        pub count: u16,
+    }
+}
+
+choice! {
+    /// Something already going wrong at the start: a power supply or a case
+    /// fan that will soon die, a drive with bad sectors, memory giving errors
+    /// nobody has seen, a network cable whose link comes and goes, or a
+    /// cooling unit overdue for a service.
+    pub enum FaultKind {
+        FailingSupply,
+        FailingFan,
+        FailingDrive,
+        MemoryErrors,
+        FlappingCable,
+        WornCooling,
+    }
+}
+
+spec! {
+    /// A fault, in the `index`-th server fitted (or for cooling, the
+    /// `index`-th cooling unit), counted from zero.
+    pub struct StartFault {
+        pub kind: FaultKind,
+        pub index: u16,
     }
 }
 
