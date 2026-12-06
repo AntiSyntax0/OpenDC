@@ -667,6 +667,22 @@ file: the keys are in English or name an entry, each text has as many `{}` as
 English, no key is there twice, and every `[[term]]` link names a glossary
 entry. In a glossary link `[[term|words]]`, translate only the words.
 
+### Glossary entries
+
+The Glossary window lists every pair of keys `glossary.<term>.title` and
+`glossary.<term>.body`, sorted by title, so a mod adds an entry by adding the two
+keys to its `lang/` files:
+
+```toml
+"glossary.busbar.title" = "Busbar"
+"glossary.busbar.body" = "A bar of copper that carries power along a row of racks. See also [[pdu|power strips]]."
+```
+
+Any text can link to an entry with `[[term]]`, which shows the entry's title,
+or `[[term|words]]`. Links are drawn in a link color; in Why? panels and in the
+glossary they can be clicked. A link to a term that has no entry shows as plain
+words.
+
 ## Blueprints
 
 Each `.toml` file in `blueprints/` is a blueprint of racks, or of a whole area
