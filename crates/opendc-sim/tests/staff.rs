@@ -22,9 +22,9 @@ fn hiring_costs_a_fee_and_then_wages_by_the_day() {
         .fold(Money::ZERO, |sum, d| sum.plus(d.ledger.wages));
     // The fee, and twelve three hundred and sixty-fifths of a year's pay for
     // each of thirty days.
-    let days = Money::from_cents(45_000 * 12 * 30 / 365);
+    let days = Money::from_cents(68_000 * 12 * 30 / 365);
     let all = paid.cents() - 30_000;
-    assert!((all - days.cents()).abs() <= 45_000 / 30, "{all}");
+    assert!((all - days.cents()).abs() <= 68_000 / 30, "{all}");
 
     let number = business.staff()[0].number;
     world.apply(Command::Dismiss { number });

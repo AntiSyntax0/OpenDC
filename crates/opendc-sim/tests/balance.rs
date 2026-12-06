@@ -539,7 +539,11 @@ impl<'a> Bot<'a> {
                     self.order_parts(game, "cooling_unit/wall_unit_5", 1);
                 }
                 self.coolers_ordered = 1;
-                let racks = if self.strategy == Strategy::Reckless { 2 } else { 1 };
+                let racks = if self.strategy == Strategy::Reckless {
+                    2
+                } else {
+                    1
+                };
                 for _ in 0..racks {
                     self.order_rack(game);
                 }
@@ -591,7 +595,11 @@ impl<'a> Bot<'a> {
             );
         }
         // And spares are kept of every drive in use.
-        let least = if self.strategy == Strategy::Cautious { 1 } else { 2 };
+        let least = if self.strategy == Strategy::Cautious {
+            1
+        } else {
+            2
+        };
         for part in ["drive/m2_480", "drive/hdd_ent_4t_used", "drive/m2_ent_480"] {
             self.try_do(
                 game,
@@ -753,7 +761,9 @@ impl<'a> Bot<'a> {
         // router into the first, servers where there is room.
         for (gear, kind) in items {
             let rack = match &kind {
-                Kind::Pdu(_) => self.rack_lacking(game, |k| matches!(k, Kind::Pdu(_)), STRIPS_A_RACK),
+                Kind::Pdu(_) => {
+                    self.rack_lacking(game, |k| matches!(k, Kind::Pdu(_)), STRIPS_A_RACK)
+                }
                 Kind::Switch(part) if part.name() == "wren_r4" => self.racks.first().copied(),
                 Kind::Switch(_) => self.rack_lacking(
                     game,
@@ -763,23 +773,15 @@ impl<'a> Bot<'a> {
                 // Servers wait for the rack's switch, so that they never take
                 // the router's few ports.
                 Kind::Server { .. } => self
-                    .rack_lacking(
-                        game,
-                        |k| matches!(k, Kind::Server { .. }),
-                        SERVERS_A_RACK,
-                    )
+                    .rack_lacking(game, |k| matches!(k, Kind::Server { .. }), SERVERS_A_RACK)
                     .filter(|&rack| self.switched(game, rack)),
                 _ => None,
             };
             // Keep the colocation rack's space for clients.
             let Some(rack) = rack else { continue };
-            let placements = game.plant().plan_mount(
-                self.registry,
-                game.campus(),
-                rack,
-                &[gear],
-                &[],
-            );
+            let placements =
+                game.plant()
+                    .plan_mount(self.registry, game.campus(), rack, &[gear], &[]);
             if !placements.is_empty() {
                 self.try_do(game, Command::Install { items: placements });
             }
@@ -789,11 +791,27 @@ impl<'a> Bot<'a> {
     /// Whether a rack's switch is in and cabled, and the router too.
     fn switched(&self, game: &GameState, rack: u32) -> bool {
         let plant = game.plant();
-        let cabled = |n: u32| plant.links().any(|(_, l)| l.installed && (l.a.gear() == Some(n) || l.b.gear() == Some(n)) && matches!((l.a, l.b), (opendc_sim::plant::End::Net { .. } | opendc_sim::plant::End::Uplink { .. }, opendc_sim::plant::End::Net { .. } | opendc_sim::plant::End::Uplink { .. })));
+        let cabled = |n: u32| {
+            plant.links().any(|(_, l)| {
+                l.installed
+                    && (l.a.gear() == Some(n) || l.b.gear() == Some(n))
+                    && matches!(
+                        (l.a, l.b),
+                        (
+                            opendc_sim::plant::End::Net { .. }
+                                | opendc_sim::plant::End::Uplink { .. },
+                            opendc_sim::plant::End::Net { .. }
+                                | opendc_sim::plant::End::Uplink { .. }
+                        )
+                    )
+            })
+        };
         let mut switch = false;
         let mut router = false;
         for (n, g) in plant.gear() {
-            let Kind::Switch(part) = &g.kind else { continue };
+            let Kind::Switch(part) = &g.kind else {
+                continue;
+            };
             if !g.installed || !cabled(n) {
                 continue;
             }
@@ -861,7 +879,7 @@ impl<'a> Bot<'a> {
         let mut out = [0; 3];
         for (i, &pool) in self.pools.iter().enumerate().take(2) {
             let (room, taken) = business.pool_figures(self.registry, game.plant(), pool);
-            let share = |t: u64, r: u64| if r == 0 { 100 } else { t * 100 / r };
+            let share = |t: u64, r: u64| (t * 100).checked_div(r).unwrap_or(100);
             out[i] = share(taken.memory_mb, room.memory_mb)
                 .max(share(taken.cpu_milli, room.cpu_milli))
                 .max(share(taken.ssd_gb, room.ssd_gb))
@@ -900,7 +918,10 @@ impl<'a> Bot<'a> {
         }
         let full = self.fullness(game);
         let servers = Self::servers(game);
-        let room = self.racks.len().saturating_sub(usize::from(self.colo_rack.is_some()))
+        let room = self
+            .racks
+            .len()
+            .saturating_sub(usize::from(self.colo_rack.is_some()))
             * SERVERS_A_RACK;
         let wanted: Vec<usize> = (0..3)
             .filter(|&i| self.strategy != Strategy::Cautious || i < 2)
@@ -922,8 +943,7 @@ impl<'a> Bot<'a> {
         }
         // A bigger power line once the small one fills.
         let power = game.power_flow(self.registry);
-        let capacity_w =
-            game.campus().capacity(opendc_data::defs::Service::Power) * 1000;
+        let capacity_w = game.campus().capacity(opendc_data::defs::Service::Power) * 1000;
         if !self.upgraded_power && u64::from(power.utility_watts) * 100 > capacity_w * 70 {
             let hookup = game
                 .campus()
@@ -948,7 +968,11 @@ impl<'a> Bot<'a> {
             }
         }
         for which in wanted {
-            let count = if self.strategy == Strategy::Reckless { 3 } else { 2 };
+            let count = if self.strategy == Strategy::Reckless {
+                3
+            } else {
+                2
+            };
             self.order_servers(game, which, count);
         }
     }
@@ -993,7 +1017,12 @@ impl<'a> Bot<'a> {
                 .collect();
             for offer in offers {
                 if game.business().loans_locked_days() == 0
-                    && self.try_do(game, Command::TakeBankLoan { offer: offer.clone() })
+                    && self.try_do(
+                        game,
+                        Command::TakeBankLoan {
+                            offer: offer.clone(),
+                        },
+                    )
                 {
                     self.report.bank_loans.push(offer.name().to_owned());
                 }
@@ -1014,7 +1043,12 @@ impl<'a> Bot<'a> {
                 .next()
                 .cloned();
             if let Some(offer) = offer
-                && self.try_do(game, Command::TakeBankLoan { offer: offer.clone() })
+                && self.try_do(
+                    game,
+                    Command::TakeBankLoan {
+                        offer: offer.clone(),
+                    },
+                )
             {
                 self.report.bank_loans.push(offer.name().to_owned());
             }
@@ -1053,7 +1087,7 @@ impl<'a> Bot<'a> {
             self.set_up(game);
             return;
         }
-        if !self.offered && self.racks.len() > 0 {
+        if !self.offered && !self.racks.is_empty() {
             self.offer(game);
         }
         self.grow(game);
@@ -1139,7 +1173,9 @@ fn play(
                 let gap = game
                     .business()
                     .clients()
-                    .filter(|c| c.state == opendc_sim::business::ClientState::Active && c.gap_minutes > 0)
+                    .filter(|c| {
+                        c.state == opendc_sim::business::ClientState::Active && c.gap_minutes > 0
+                    })
                     .count();
                 if gap > worst_gap.0 {
                     worst_gap = (gap, game.minute_of_day() / 60);
@@ -1151,10 +1187,7 @@ fn play(
             // News since yesterday.
             let news: Vec<_> = game.business().news().cloned().collect();
             let new_from = match &last_news {
-                Some(last) => news
-                    .iter()
-                    .rposition(|n| n == last)
-                    .map_or(0, |i| i + 1),
+                Some(last) => news.iter().rposition(|n| n == last).map_or(0, |i| i + 1),
                 None => 0,
             };
             for n in &news[new_from..] {
@@ -1167,8 +1200,13 @@ fn play(
                     Event::LoanDefault => bot.report.defaults += 1,
                     _ => {}
                 }
-                if std::env::var("BALANCE_TRACE").is_ok() && !matches!(n.event, Event::Signed | Event::Started) {
-                    println!("{} {} {:?} {} {}", bot.report.name, n.date, n.event, n.client, n.plan);
+                if std::env::var("BALANCE_TRACE").is_ok()
+                    && !matches!(n.event, Event::Signed | Event::Started)
+                {
+                    println!(
+                        "{} {} {:?} {} {}",
+                        bot.report.name, n.date, n.event, n.client, n.plan
+                    );
                 }
                 let key = format!("{:?}", n.event);
                 *bot.report.events.entry(key).or_default() += 1;
@@ -1182,7 +1220,10 @@ fn play(
                     .collect();
                 let down = active.iter().filter(|c| c.month_down > 0).count();
                 let slow = active.iter().filter(|c| c.slow_now).count();
-                let mood = active.iter().map(|c| u32::from(c.satisfaction)).sum::<u32>()
+                let mood = active
+                    .iter()
+                    .map(|c| u32::from(c.satisfaction))
+                    .sum::<u32>()
                     / (active.len() as u32).max(1);
                 let hottest = game
                     .plant()
@@ -1197,7 +1238,9 @@ fn play(
                 let online = game
                     .plant()
                     .gear()
-                    .filter(|(n, g)| matches!(g.kind, Kind::Server { .. }) && net.online.contains_key(n))
+                    .filter(|(n, g)| {
+                        matches!(g.kind, Kind::Server { .. }) && net.online.contains_key(n)
+                    })
                     .count();
                 let hung = game
                     .plant()
@@ -1206,9 +1249,19 @@ fn play(
                     .count();
                 let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
                 for t in business.tickets() {
-                    *kinds.entry(format!("{}{}", t.kind.name(), if t.late { "!" } else { "" })).or_default() += 1;
+                    *kinds
+                        .entry(format!(
+                            "{}{}",
+                            t.kind.name(),
+                            if t.late { "!" } else { "" }
+                        ))
+                        .or_default() += 1;
                 }
-                println!("{} {} gap {gap} worst-gap {worst_gap:?} online {online} not-running {hung} {kinds:?}", bot.report.name, game.date());
+                println!(
+                    "{} {} gap {gap} worst-gap {worst_gap:?} online {online} not-running {hung} {kinds:?}",
+                    bot.report.name,
+                    game.date()
+                );
                 worst_gap = (0, 0);
                 println!(
                     "{} {} day: active {} down-this-month {} slow {} mood {} rep {} hottest {} watts {} tickets {}",
@@ -1231,7 +1284,10 @@ fn play(
             let business = game.business();
             let count = business.months().count();
             if count == filed {
-                lost_before = business.lost().map(|(w, n)| (format!("{w:?}"), n)).collect();
+                lost_before = business
+                    .lost()
+                    .map(|(w, n)| (format!("{w:?}"), n))
+                    .collect();
             }
             if count > filed {
                 let m = business.months().last().unwrap();
@@ -1283,7 +1339,11 @@ fn play(
         let member = game.business().member(n);
         servers.push(format!(
             "{n}:{}{}{}{}",
-            if network.online.contains_key(&n) { "" } else { " offline" },
+            if network.online.contains_key(&n) {
+                ""
+            } else {
+                " offline"
+            },
             if power.running(n) { "" } else { " off" },
             match member {
                 None => " unpooled".to_owned(),
@@ -1297,7 +1357,14 @@ fn play(
                 .plant()
                 .links()
                 .filter(|(_, l)| l.a.gear() == Some(n) || l.b.gear() == Some(n))
-                .map(|(_, l)| format!("{:?}-{:?}{}", l.a, l.b, if l.installed { "" } else { "(pending)" }))
+                .map(|(_, l)| {
+                    format!(
+                        "{:?}-{:?}{}",
+                        l.a,
+                        l.b,
+                        if l.installed { "" } else { "(pending)" }
+                    )
+                })
                 .collect();
             servers.push(format!("{:?} links {links:?}", g.place));
         }
@@ -1383,7 +1450,18 @@ fn details(r: &Report) -> String {
         let _ = writeln!(
             out,
             "  {} net {:>7} in {:>7} out {:>7} cash {:>8} equity {:>8} clients {:>4} servers {:>3} rep {:>5} full {:?} tickets {} mood {}",
-            m.label, m.net, m.income, m.costs, m.cash, m.equity, m.clients, m.servers, m.reputation, m.full, m.tickets, m.mood
+            m.label,
+            m.net,
+            m.income,
+            m.costs,
+            m.cash,
+            m.equity,
+            m.clients,
+            m.servers,
+            m.reputation,
+            m.full,
+            m.tickets,
+            m.mood
         );
     }
     let _ = writeln!(out, "  lost shoppers: {:?}", r.lost);

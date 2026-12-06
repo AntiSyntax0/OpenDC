@@ -154,7 +154,7 @@ fn a_course_costs_a_months_wage_and_raises_a_level() {
         trade: Trade::Network,
     });
     let paid = before.minus(room.world.game().company().cash);
-    assert_eq!(paid.cents(), 700 * 100);
+    assert_eq!(paid.cents(), 1050 * 100);
     assert_eq!(
         room.world.refused(Command::SendOnCourse {
             number,
