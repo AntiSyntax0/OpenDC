@@ -59,7 +59,7 @@ impl App {
             kept.units,
             &self.countries,
         ));
-        self.hud.show_afresh(&self.registry);
+        self.hud.show_afresh(&self.shown);
     }
 
     /// Writes the settings down.

@@ -189,7 +189,10 @@ English, French, Italian, German, European and Latin American Spanish,
 Portuguese, Polish, Russian, Simplified Chinese, Japanese and Korean (Settings,
 Locale tab; the computer's language is used until you pick one). The
 translations are machine-made first drafts that no native speaker has reviewed
-yet, so wording may be off; fixes are welcome in `mods/base/lang`. Letters the
+yet, so wording may be off, and the picker marks them "machine translated";
+fixes are welcome in `mods/base/lang`. From 1.0.0 the names and descriptions of
+parts, places, clients and the rest are translated too, except brand and model
+names. Letters the
 game's own font lacks are drawn with open pixel fonts, credited in
 [docs/FONTS.md](docs/FONTS.md).
 

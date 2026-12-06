@@ -697,7 +697,7 @@ impl Hud {
         let details = Rect::new(x, list.y, half, list.h);
         let mut rows = Vec::new();
         if let Some(order) = picked {
-            for line in inventory::order_lines(world.registry, order) {
+            for line in inventory::order_lines(&self.strings, world.registry, order) {
                 wrapped(pass, details, &line, theme::TEXT, &mut rows);
             }
         }

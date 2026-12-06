@@ -8,6 +8,7 @@ use super::{Action, Hud, Info, Screen, World, levels, new_game};
 use crate::locale::{LANGUAGES, Units};
 use crate::options::{AUTOSAVE_KEEP, AUTOSAVE_MINUTES, Autosave, FPS_CAPS, Graphics};
 use crate::settings::{SCALE_STEP, nearest_scale};
+use crate::strings::Strings;
 
 pub const BUTTON: i32 = 16;
 /// The height of a row of choices.
@@ -445,7 +446,9 @@ impl Hud {
         let auto = strings.get("ui.settings.auto");
         let auto_help = strings.get("ui.settings.auto.help");
 
-        // The language: the computer's, or one of those with a file.
+        // The language: the computer's, or one of those with a file. Every
+        // language but English is marked as machine translated, so the
+        // choices take the whole width, under their heading.
         pass.text(
             area.x + 3,
             area.y + 4,
@@ -453,23 +456,17 @@ impl Hud {
             theme::TEXT,
         );
         let following = info.language.is_none();
-        let choices: Vec<(Option<&str>, String)> = std::iter::once((None, auto.clone()))
-            .chain(
-                LANGUAGES
-                    .iter()
-                    .map(|(code, name)| (Some(*code), strings.get(&format!("ui.language.{name}")))),
-            )
-            .collect();
-        let across = 4;
-        let width = (area.right() - left) / across;
-        for (i, (code, text)) in choices.iter().enumerate() {
+        let choices = language_choices(strings);
+        let mark = strings.get("ui.settings.machine_translated");
+        let mark_width = pass.font().width(&mark) + 6;
+        let across = 2;
+        let top = area.y + BUTTON + 4;
+        let width = (area.w - 6) / across;
+        for (i, (code, text, marked)) in choices.iter().enumerate() {
             let (column, line) = (i as i32 % across, i as i32 / across);
-            let rect = Rect::new(
-                left + column * width,
-                area.y + line * (BUTTON + 2),
-                width - 1,
-                BUTTON,
-            );
+            let x = area.x + 3 + column * width;
+            let y = top + line * (BUTTON + 2);
+            let rect = Rect::new(x, y, width - mark_width - 4, BUTTON);
             let on = match code {
                 None => following,
                 Some(code) => info.language.as_deref() == Some(*code),
@@ -482,10 +479,13 @@ impl Hud {
             if pass.button(WidgetId("settings.language", i as u32), rect, text, on, tip) && !on {
                 actions.push(Action::SetLanguage(code.map(str::to_owned)));
             }
+            if *marked {
+                pass.text(rect.right() + 4, y + 4, &mark, theme::TEXT_SOFT);
+            }
         }
         let lines = (choices.len() as i32 + across - 1) / across;
 
-        let y = area.y + lines * (BUTTON + 2) + 8;
+        let y = top + lines * (BUTTON + 2) + 8;
         pass.text(
             area.x + 3,
             y + 4,
@@ -689,4 +689,16 @@ impl Hud {
         pass.fill(rect, theme::TOOLTIP);
         pass.text(rect.x + 4, rect.y + 3, &text, theme::TEXT);
     }
+}
+
+/// The languages to choose from: the computer's ("Auto") first, then those
+/// with a file, each by its name and with whether it is marked as machine
+/// translated, which all but English are.
+pub fn language_choices(strings: &Strings) -> Vec<(Option<&'static str>, String, bool)> {
+    std::iter::once((None, strings.get("ui.settings.auto"), false))
+        .chain(LANGUAGES.iter().map(|(code, name)| {
+            let text = strings.get(&format!("ui.language.{name}"));
+            (Some(*code), text, *code != "en")
+        }))
+        .collect()
 }

@@ -8,6 +8,9 @@ failed=0
 
 cargo fmt --all || { echo "FAILED: cargo fmt"; failed=1; }
 
+# The language files: keys, placeholders, data keys and glossary links.
+python3 tools/dev/check_lang.py || { echo "FAILED: check_lang.py"; failed=1; }
+
 out=$(timeout 500 cargo clippy -q --workspace --all-targets -- -D warnings 2>&1)
 status=$?
 if [ "$status" -ne 0 ]; then
