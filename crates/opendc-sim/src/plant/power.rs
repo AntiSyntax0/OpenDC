@@ -50,6 +50,8 @@ pub enum DeviceState {
     Shed,
     /// Switched off because the air it takes in is too hot.
     Overheated,
+    /// Switched off because its owner's colocation service is suspended.
+    SwitchedOff,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -344,7 +346,9 @@ impl Plant {
                 live_inlets: live.len() as u8,
             };
             let stage = gear.climate.stage;
-            if !live.is_empty() && gear.shed {
+            if !live.is_empty() && gear.switched_off {
+                load.state = DeviceState::SwitchedOff;
+            } else if !live.is_empty() && gear.shed {
                 load.state = DeviceState::Shed;
             } else if !live.is_empty() && stage == HeatStage::Off {
                 load.state = DeviceState::Overheated;
@@ -639,7 +643,7 @@ impl Plant {
             match load.state {
                 DeviceState::Running => energy.up = true,
                 DeviceState::Booting => energy.boot = energy.boot.saturating_sub(1),
-                DeviceState::NoPower | DeviceState::Overheated => {
+                DeviceState::NoPower | DeviceState::Overheated | DeviceState::SwitchedOff => {
                     if std::mem::take(&mut energy.up) || energy.boot > 0 {
                         energy.boot = BOOT_MINUTES;
                     }

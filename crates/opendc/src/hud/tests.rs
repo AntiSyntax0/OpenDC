@@ -652,6 +652,73 @@ fn racks_and_the_panel_have_all_of_their_text() {
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 
+/// A tower case on a rack shelf, and another waiting in the store for one.
+#[test]
+fn a_rack_with_a_tower_on_a_shelf_has_all_of_its_text() {
+    use super::rack::Selection;
+
+    let racks = include_str!("../../../../docs/examples/racks.toml");
+    let towers = r#"
+[[command]]
+order = "base:server_design/tower"
+count = 2
+name = "Tower"
+
+[[command]]
+OrderParts = { part = "base:rack_shelf/fixed_1u", length_m = 0, count = 1 }
+
+[[command]]
+wait = 10080
+"#;
+    let mut h = built(racks, 0);
+    let steps = crate::script::parse(towers).unwrap();
+    crate::script::apply(&h.registry, &mut h.clock, &steps).unwrap();
+    let towers: Vec<u32> = h
+        .clock
+        .game()
+        .plant()
+        .stored()
+        .filter(|(_, g)| matches!(g.kind, opendc_sim::plant::Kind::Server { .. }))
+        .map(|(id, _)| id)
+        .collect();
+    let (on_shelf, waiting) = (towers[0], towers[1]);
+    let install = opendc_sim::Command::Install {
+        items: vec![opendc_sim::plant::Placement {
+            gear: on_shelf,
+            place: opendc_sim::plant::Place::Rack { rack: 6, unit: 20 },
+        }],
+    };
+    h.clock.apply(&h.registry, &install).unwrap();
+    let plant = h.clock.game().plant();
+    assert!(plant.item(on_shelf).unwrap().shelf.is_some());
+    Screen::Rack.open(&mut h.ui);
+    h.hud.show_rack(6);
+    for front in [true, false] {
+        h.hud.racks.front = front;
+        for selection in [
+            Selection::Unit(30),
+            Selection::Gear(on_shelf),
+            Selection::Rack,
+        ] {
+            h.hud.racks.selection = selection;
+            h.pass(Event::Idle, 0);
+        }
+    }
+    // The tower left in the store, which the window names as waiting for a
+    // shelf, is refused for the want of one.
+    let game = h.clock.game();
+    let placement = opendc_sim::plant::Placement {
+        gear: waiting,
+        place: opendc_sim::plant::Place::Rack { rack: 6, unit: 30 },
+    };
+    assert_eq!(
+        game.plant()
+            .check_place(&h.registry, game.campus(), placement),
+        Err(opendc_sim::CommandError::NeedsRackShelf)
+    );
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
 /// The chain view, with each of its parts chosen and each input being fed.
 #[test]
 fn the_power_chain_has_all_of_its_text() {
@@ -1211,7 +1278,7 @@ fn a_rack_shows_what_is_planned_for_it() {
     let mut h = with_a_plan();
     Screen::Rack.open(&mut h.ui);
     for rack in [6, 11] {
-        h.hud.preset_rack(rack, true, &[]);
+        h.hud.preset_rack(rack, true, None, &[]);
         h.pass(Event::Idle, 0);
     }
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());

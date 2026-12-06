@@ -144,6 +144,9 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         if let Some(key) = swaps {
             text = format!("{text}, {}", strings.get(key));
         }
+        if c.tower {
+            text = format!("{} {text}", strings.get("ui.spec.chassis_tower"));
+        }
         return (text, u64::from(c.rack_units) * 1000 + bays);
     }
     if let Some(e) = registry.motherboard.get(id) {
@@ -477,6 +480,11 @@ pub fn summary(registry: &Registry, strings: &Strings, id: &Id) -> (String, u64)
         let text = fill(strings, key, &values);
         let order = u64::from(u.kw) + u64::from(u.battery_wh) + u64::from(u.tank_litres);
         return (text, order);
+    }
+    if let Some(e) = registry.rack_shelf.get(id) {
+        let most = e.spec.item.most_units;
+        let text = strings.with("ui.spec.rack_shelf", &number(most.into()));
+        return (text, u64::from(most));
     }
     if let Some(e) = registry.breaker.get(id) {
         let b = &e.spec.item;

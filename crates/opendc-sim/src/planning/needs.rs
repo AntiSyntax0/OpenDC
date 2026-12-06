@@ -265,6 +265,44 @@ impl GameState {
                         }
                     }
                 }
+                Planned::Group { cables } => {
+                    for &(a, b) in cables {
+                        for gear in [a.gear(), b.gear()].into_iter().flatten() {
+                            needs.push(adds(Subject::Gear(gear)));
+                            // A group to both of a pair waits for the pair.
+                            for (other, there) in &plan.items {
+                                if matches!(there.change, Planned::Pair { a, b } if a == gear || b == gear)
+                                {
+                                    needs.push(Some(*other));
+                                }
+                            }
+                        }
+                        for (other, there) in &plan.items {
+                            if let Planned::Cable { spec, .. } = &there.change
+                                && ((spec.a, spec.b) == (a, b) || (spec.a, spec.b) == (b, a))
+                            {
+                                needs.push(Some(*other));
+                            }
+                        }
+                    }
+                }
+                &Planned::TreeOff { gear } | &Planned::Root { gear } => {
+                    needs.push(adds(Subject::Gear(gear)));
+                }
+                &Planned::Pair { a, b } => {
+                    needs.push(adds(Subject::Gear(a)));
+                    needs.push(adds(Subject::Gear(b)));
+                    // Two switches are paired over a cable between them.
+                    for (other, there) in &plan.items {
+                        if let Planned::Cable { spec, .. } = &there.change {
+                            let (x, y) = (spec.a.gear(), spec.b.gear());
+                            if (x, y) == (Some(a), Some(b)) || (x, y) == (Some(b), Some(a)) {
+                                needs.push(Some(*other));
+                            }
+                        }
+                    }
+                }
+                Planned::BackupHour { .. } => {}
             }
             let needs: BTreeSet<u32> = needs.into_iter().flatten().filter(|&n| n != id).collect();
             all.insert(id, needs);
@@ -508,7 +546,7 @@ impl GameState {
     }
 
     /// The cables, modules and breakers that changes waiting to be carried out
-    /// will use.
+    /// will use, and the rack shelves their tower cases will stand on.
     pub(super) fn cable_goods(
         &self,
         plan: &SitePlan,
@@ -524,6 +562,16 @@ impl GameState {
                 for stock in link_goods(link) {
                     *goods.entry(stock).or_default() += 1;
                 }
+            }
+            let gear = match item.change {
+                Planned::New { made, .. } => made,
+                Planned::Place { gear, .. } => gear,
+                _ => continue,
+            };
+            let shelf = world.game.plant.item(gear).and_then(|g| g.shelf.clone());
+            let has_one = self.plant.item(gear).is_some_and(|g| g.shelf.is_some());
+            if let Some(part) = shelf.filter(|_| of(id) && !has_one) {
+                *goods.entry(Stock { part, length_m: 0 }).or_default() += 1;
             }
         }
         goods

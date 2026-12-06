@@ -11,8 +11,9 @@ use crate::catalog::money;
 use crate::hud::{Action, Hud, World, finder, shelf, text_area, wrapped};
 
 /// The kinds that can be ordered here, in the order a rack gets filled.
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 11] = [
     "rack",
+    "rack_shelf",
     "switch",
     "net_module",
     "pdu",

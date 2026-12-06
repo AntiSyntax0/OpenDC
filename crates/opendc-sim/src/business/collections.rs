@@ -101,7 +101,7 @@ impl Business {
             if client.state != ClientState::Suspended {
                 return Err(E::NothingToDo);
             }
-            self.bring_back(ground.date, number);
+            self.bring_back(ground, number);
             if let Some(arrears) = self
                 .clients
                 .get_mut(&number)
@@ -128,9 +128,14 @@ impl Business {
         }
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
         self.tell(ground.date, &who, &plan, Event::Suspended);
+        // Colocation clients' own machines are switched off until they pay.
+        if ground.plant.switch_client(number, true) {
+            self.tell(ground.date, &who, &plan, Event::MachinesOff);
+        }
     }
 
-    fn bring_back(&mut self, date: opendc_data::Date, number: u32) {
+    fn bring_back(&mut self, ground: &mut Ground<'_>, number: u32) {
+        let date = ground.date;
         let day = self.day;
         let Some(client) = self.clients.get_mut(&number) else {
             return;
@@ -142,6 +147,9 @@ impl Business {
         }
         let (who, plan) = (client.name.clone(), client.terms.name.clone());
         self.tell(date, &who, &plan, Event::Resumed);
+        if ground.plant.switch_client(number, false) {
+            self.tell(date, &who, &plan, Event::MachinesOn);
+        }
     }
 
     /// They settle everything, and get their service back if it was off.
@@ -160,7 +168,7 @@ impl Business {
         ground.company.cash = ground.company.cash.plus(arrears.owed);
         self.tell(ground.date, &who, &plan, Event::PaidUp);
         if cut_off {
-            self.bring_back(ground.date, number);
+            self.bring_back(ground, number);
         }
     }
 

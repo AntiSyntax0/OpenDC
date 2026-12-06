@@ -422,6 +422,10 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
             check.form_factor(f, FormFactorUse::Board);
         }
         check.form_factor(&c.psu_form_factor, FormFactorUse::Psu);
+        check.require(
+            !c.tower || (c.nodes == 1 && (2..=8).contains(&c.rack_units)),
+            "a tower holds one server and takes 2 to 8 units with its shelf",
+        );
     });
     each!(motherboard, |check, m| {
         check.positive(&[
@@ -759,6 +763,12 @@ pub(crate) fn validate(registry: &Registry) -> Vec<Problem> {
         ]);
         check.require(p.slots <= 84, "'slots' is above 84");
         check.regions(&p.regions);
+    });
+    each!(rack_shelf, |check, s| {
+        check.require(
+            (2..=8).contains(&s.most_units),
+            "'most_units' must be 2 to 8",
+        );
     });
     each!(breaker, |check, b| {
         check.positive(&[("amps", b.amps.into())]);

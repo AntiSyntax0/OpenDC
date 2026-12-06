@@ -3,12 +3,17 @@
 
 mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use common::*;
-use opendc_data::geom::Edge;
+use opendc_data::geom::{Edge, Rect, Tile};
 use opendc_sim::TICKS_PER_DAY;
+use opendc_sim::blueprint::{
+    AreaParts, Blueprint, BlueprintFile, BlueprintPlacement, BlueprintTarget,
+};
 use opendc_sim::plant::{
-    End, Fault, LinkSpec, MANAGEMENT_VLAN, Place, SETTLE_MINUTES, SHARED_VLAN, Single, Subnet,
-    Trunk, VlanFault, VlanPurpose,
+    End, Facing, Fault, Kind, LinkSpec, MANAGEMENT_VLAN, Place, SETTLE_MINUTES, SHARED_VLAN,
+    Single, Subnet, Trunk, VlanFault, VlanPurpose,
 };
 use opendc_sim::{Command, CommandError as E, Complexity, Skill, Terms, decode};
 
@@ -915,4 +920,160 @@ fn older_saves_keep_their_spare_cables_and_loops() {
 fn set_level_to(room: &mut Room, level: Complexity) -> bool {
     set_level(room, level);
     room.world.game().level_of(Skill::Network) == level
+}
+
+/// The pair, with a server cabled to both of it as a group, their two cables
+/// to the router grouped too, the first of the pair as the root, the room's
+/// own switch without spanning tree, and backups at three.
+fn set_up_network() -> (Room, u32, u32) {
+    let (mut room, _, a, b) = two_switches(Complexity::Expert);
+    room.world.apply(pair(a, b));
+    let server = room.servers[0];
+    unplug(&mut room, server, 0);
+    join(
+        &mut room,
+        vec![((server, 0), port(a, 0)), ((server, 1), port(b, 0))],
+    );
+    for links in [
+        vec![cable_at(&room, a, 0), cable_at(&room, b, 0)],
+        vec![cable_at(&room, a, 41), cable_at(&room, b, 41)],
+    ] {
+        room.world.apply(Command::GroupCables { links });
+    }
+    room.world.apply(Command::SetRootSwitch {
+        gear: a,
+        root: true,
+    });
+    room.world.apply(Command::SetSpanningTree {
+        gear: room.switch,
+        on: false,
+    });
+    room.world.apply(Command::SetBackupHour { hour: 3 });
+    (room, a, b)
+}
+
+/// The groups of a blueprint, each as the ends of its cables.
+fn groups_of(blueprint: &Blueprint) -> BTreeSet<Vec<String>> {
+    let mut groups: BTreeMap<u16, Vec<String>> = BTreeMap::new();
+    for cable in &blueprint.cables {
+        if let Some(group) = cable.group {
+            groups
+                .entry(group)
+                .or_default()
+                .push(format!("{:?} {:?}", cable.a, cable.b));
+        }
+    }
+    groups
+        .into_values()
+        .map(|mut ends| {
+            ends.sort();
+            ends
+        })
+        .collect()
+}
+
+/// Puts a blueprint down as a plan carried out at once, and waits for it.
+fn build(room: &mut Room, blueprint: Blueprint, tile: Tile) {
+    let placement = BlueprintPlacement {
+        name: "Copy".into(),
+        blueprint,
+        target: BlueprintTarget::Floor {
+            tile,
+            facing: Facing::PosY,
+        },
+        pools: Default::default(),
+        outside: Default::default(),
+    };
+    room.world.apply_any(Command::PlaceBlueprint {
+        placement: Box::new(placement),
+        plan: None,
+        carry: Some(false),
+    });
+    room.world.settle();
+    room.world.run(TICKS_PER_DAY.into());
+    // Nothing of it is left waiting.
+    assert_eq!(room.world.game().plans().count(), 0);
+}
+
+#[test]
+fn a_blueprint_keeps_groups_spanning_tree_pairs_and_the_backup_hour() {
+    let (mut room, a, b) = set_up_network();
+    let blueprint = room.world.game().capture_blueprint(&[room.rack]).unwrap();
+    assert_eq!(groups_of(&blueprint).len(), 2);
+    assert_eq!(blueprint.backup_hour, Some(3));
+    let units: Vec<_> = blueprint.racks[0].units.iter().collect();
+    assert_eq!(units.iter().filter(|u| u.tree_root).count(), 1);
+    assert_eq!(units.iter().filter(|u| u.tree_off).count(), 1);
+    assert_eq!(units.iter().filter(|u| u.paired.is_some()).count(), 2);
+    // And through its file.
+    let file = BlueprintFile::new("Paired", blueprint.clone());
+    let read = BlueprintFile::parse(&file.to_text().unwrap()).unwrap();
+    assert_eq!(read.blueprint, blueprint);
+    // And through the workbench.
+    let bench = room
+        .world
+        .game()
+        .workbench(&room.world.registry, &blueprint)
+        .unwrap();
+    let back = bench.read().unwrap();
+    assert_eq!(back.racks[0].units, blueprint.racks[0].units);
+    assert_eq!(groups_of(&back), groups_of(&blueprint));
+    assert_eq!(back.backup_hour, Some(3));
+
+    // Built again elsewhere, after the hour has been changed here.
+    room.world.apply(Command::SetBackupHour { hour: 5 });
+    room.world.lay("data_overhead", &run_of((21, 31), RACK_B));
+    room.world.lay("power_overhead", &run_of((21, 31), RACK_B));
+    room.world.settle();
+    build(&mut room, blueprint.clone(), RACK_B);
+    let game = room.world.game();
+    let rack = game
+        .plant()
+        .standing_at(RACK_B)
+        .find(|(_, g)| matches!(g.kind, Kind::Rack(_)))
+        .unwrap()
+        .0;
+    let copy = game.capture_blueprint(&[rack]).unwrap();
+    assert_eq!(copy.racks[0].units, blueprint.racks[0].units);
+    assert_eq!(groups_of(&copy), groups_of(&blueprint));
+    assert_eq!(game.business().backup_hour(), 3);
+    // The copy's pair is a pair of its own, and the originals are untouched.
+    let plant = game.plant();
+    assert_eq!(plant.item(a).unwrap().paired, Some(b));
+    let copies: Vec<u32> = plant
+        .mounted(rack)
+        .filter(|(_, g)| g.paired.is_some())
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(copies.len(), 2);
+    assert_eq!(plant.item(copies[0]).unwrap().paired, Some(copies[1]));
+    // Of two roots joined to each other, one stays.
+    assert!(plant.item(a).unwrap().tree_root || plant.mounted(rack).any(|(_, g)| g.tree_root));
+}
+
+#[test]
+fn an_area_copy_keeps_groups_spanning_tree_and_pairs() {
+    let (mut room, ..) = set_up_network();
+    room.world.apply(Command::BuyLand {
+        area: Rect::new(16, 16, 16, 10),
+    });
+    let indoors: BTreeSet<Tile> = Rect::new(19, 29, 10, 8).tiles().collect();
+    let area = room
+        .world
+        .game()
+        .capture_area(&indoors, AreaParts::default())
+        .unwrap();
+    assert_eq!(groups_of(&area).len(), 2);
+    assert_eq!(area.backup_hour, Some(3));
+    let corner = (17, 17);
+    build(&mut room, area.clone(), corner);
+    let (w, d) = area.extent();
+    let tiles = Rect::new(corner.0, corner.1, w, d).tiles().collect();
+    let copy = room
+        .world
+        .game()
+        .capture_area(&tiles, AreaParts::default())
+        .unwrap();
+    assert_eq!(copy.racks[0].units, area.racks[0].units);
+    assert_eq!(groups_of(&copy), groups_of(&area));
 }

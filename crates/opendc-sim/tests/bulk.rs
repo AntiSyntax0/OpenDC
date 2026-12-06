@@ -186,6 +186,63 @@ fn a_server_on_both_sides_outlives_the_loss_of_either() {
 }
 
 #[test]
+fn a_server_with_two_supplies_rides_out_a_lost_feed_or_strip_flat_out() {
+    let sides = cabled_on_two_sides();
+    let servers = sides.room.servers.clone();
+    let mut world = sides.room.world;
+    // Flat out, so that the supply that is left has to carry it all.
+    for &gear in &servers {
+        world.apply(Command::SetLoadTest { gear, on: true });
+    }
+    world.run(30);
+    let states = |world: &World| {
+        let flow = world.game().power_flow(&world.registry);
+        servers
+            .iter()
+            .map(|s| (flow.devices[s].state, flow.devices[s].live_inlets))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(states(&world), [(DeviceState::Running, 2); 2]);
+    let drawn = |world: &World| {
+        let flow = world.game().power_flow(&world.registry);
+        servers.iter().map(|s| flow.devices[s].watts).sum::<u32>()
+    };
+    let both = drawn(&world);
+    // The B side's circuit is pulled out.
+    let (feed_b, _) = world
+        .game()
+        .plant()
+        .link_at(End::Input { pdu: sides.pdu_b })
+        .unwrap();
+    world.apply(Command::Disconnect {
+        links: vec![feed_b],
+    });
+    assert_eq!(states(&world), [(DeviceState::Running, 1); 2]);
+    world.run(60);
+    assert_eq!(states(&world), [(DeviceState::Running, 1); 2]);
+    // One supply carries what two did, give or take what it wastes.
+    assert!(drawn(&world).abs_diff(both) * 20 <= both, "{both}");
+    // Then the whole strip is taken out, cords and all.
+    world.apply(Command::Remove {
+        gear: vec![sides.pdu_b],
+    });
+    world.run(60);
+    assert_eq!(states(&world), [(DeviceState::Running, 1); 2]);
+    // The A side going too stops them.
+    let (feed_a, _) = world
+        .game()
+        .plant()
+        .link_at(End::Input {
+            pdu: sides.room.pdu,
+        })
+        .unwrap();
+    world.apply(Command::Disconnect {
+        links: vec![feed_a],
+    });
+    assert_eq!(states(&world), [(DeviceState::NoPower, 0); 2]);
+}
+
+#[test]
 fn what_the_player_chooses_stays_and_the_rest_goes_around_it() {
     let mut sides = sides();
     unplug_cords(&mut sides.room.world);

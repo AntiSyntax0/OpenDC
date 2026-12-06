@@ -331,7 +331,12 @@ pub fn overlay(registry: &Registry, game: &GameState, plan: &SitePlan) -> Overla
             | Planned::Slot { .. }
             // Whatever they are for is marked already.
             | Planned::Join { .. }
-            | Planned::Rent { .. } => {}
+            | Planned::Rent { .. }
+            | Planned::Group { .. }
+            | Planned::TreeOff { .. }
+            | Planned::Root { .. }
+            | Planned::Pair { .. }
+            | Planned::BackupHour { .. } => {}
         }
         found.ghosts.extend(shapes.into_iter().map(ghost));
         found

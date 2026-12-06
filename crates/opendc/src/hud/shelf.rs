@@ -32,6 +32,7 @@ fn filters_of(kind: &str) -> &'static [&'static str] {
         "psu" => &["supply"],
         "cooler" => &["socket"],
         "rack" => &["height", "sides"],
+        "rack_shelf" => &["height"],
         "switch" => &["device", "speed", "port", "ports"],
         "net_module" => &["module"],
         "pdu" => &["strip", "amps", "mains"],
@@ -57,7 +58,7 @@ fn figure_of(kind: &str) -> Option<&'static str> {
         "accelerator" => "ai",
         "psu" => "watts",
         "cooler" => "cooling",
-        "rack" => "height",
+        "rack" | "rack_shelf" => "height",
         "pdu" => "outlets",
         "panel" | "breaker" => "amps",
         "power_unit" => "rating",
@@ -261,6 +262,10 @@ fn figures(
                 vec![rack_units(r.units), plain(r.side_slots.into(), sides)],
                 r.units.into(),
             )
+        }),
+        "rack_shelf" => registry.rack_shelf.get(id).map(|e| {
+            let most = e.spec.item.most_units;
+            (vec![rack_units(most)], most.into())
         }),
         "switch" => registry.switch.get(id).map(|e| {
             let s = &e.spec.item;

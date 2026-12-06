@@ -92,6 +92,10 @@ pub enum Unit {
     ServerRear,
     SwitchRear,
     PatchRear,
+    /// A tower case lying on its side on a rack shelf, the shelf in the
+    /// lowest row.
+    TowerFront,
+    TowerRear,
 }
 
 impl Unit {
@@ -108,6 +112,8 @@ impl Unit {
             Self::ServerRear => "rear_server",
             Self::SwitchRear => "rear_switch",
             Self::PatchRear => "rear_patch",
+            Self::TowerFront => "front_tower",
+            Self::TowerRear => "rear_tower",
         }
     }
 
@@ -118,6 +124,7 @@ impl Unit {
             | Self::ServerNvme
             | Self::ServerGpu
             | Self::ServerRear => &[1, 2, 4],
+            Self::TowerFront | Self::TowerRear => &[2, 3, 4, 5, 6, 7, 8],
             _ => &[1],
         }
     }
@@ -210,11 +217,82 @@ impl Unit {
                 4 => rgb(0xe04838),
                 _ => rgb(0x20242c),
             },
+            Self::TowerFront | Self::TowerRear => tower(self, column, row, width, height),
         }
     }
 }
 
-pub const UNITS: [Unit; 10] = [
+/// A tower case on its shelf. The case lies on its side and leaves a gap at
+/// one end of the shelf; its front shows a dark mesh, drive bays and a button,
+/// and its back the supply, the ports and the card covers.
+fn tower(kind: Unit, column: usize, row: i32, width: usize, height: i32) -> Rgba {
+    let steel = rgb(0x6a717c);
+    if row == 0 {
+        // The shelf, its ends where it is bolted on a little darker.
+        return if column == 0 || column + 1 == width {
+            shade(steel, 70)
+        } else {
+            steel
+        };
+    }
+    // What is behind, beside the case.
+    let case_width = width * 7 / 8;
+    if column >= case_width {
+        return rgb(0x181b20);
+    }
+    let top = row == height - 1;
+    let body = rgb(0x24272d);
+    if top || column == 0 || column + 1 == case_width {
+        return shade(body, 140);
+    }
+    let middle = row == (height + 1) / 2;
+    match kind {
+        Unit::TowerFront => {
+            if column < 4 {
+                // Plain, for the status light, with the power button.
+                if column == 2 && middle {
+                    rgb(0x9aa2ae)
+                } else {
+                    body
+                }
+            } else if column < 10 {
+                // Drive bays, as stripes now that the case lies down.
+                if row % 2 == 1 {
+                    rgb(0x3a3e46)
+                } else {
+                    rgb(0x101215)
+                }
+            } else if (column + row as usize).is_multiple_of(2) {
+                rgb(0x15171a)
+            } else {
+                rgb(0x2c3036)
+            }
+        }
+        _ => {
+            if column + 9 >= case_width {
+                // The supply, with its fan.
+                if column + 5 >= case_width && column + 3 < case_width && middle {
+                    rgb(0x101215)
+                } else {
+                    rgb(0x9aa0a8)
+                }
+            } else if column < 6 {
+                // Ports.
+                if row % 2 == 0 && column % 2 == 1 {
+                    rgb(0x2860c0)
+                } else {
+                    rgb(0x5c6470)
+                }
+            } else if column.is_multiple_of(3) {
+                rgb(0x101215)
+            } else {
+                rgb(0x50565f)
+            }
+        }
+    }
+}
+
+pub const UNITS: [Unit; 12] = [
     Unit::ServerLff,
     Unit::ServerSff,
     Unit::ServerNvme,
@@ -225,6 +303,8 @@ pub const UNITS: [Unit; 10] = [
     Unit::ServerRear,
     Unit::SwitchRear,
     Unit::PatchRear,
+    Unit::TowerFront,
+    Unit::TowerRear,
 ];
 
 /// The front of a router or firewall model: its maker's colors and its

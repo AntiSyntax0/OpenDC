@@ -53,6 +53,9 @@ impl GameState {
         let mut plant = Plant::new(self.plant.region().clone(), u16::MAX);
         plant.feeders_on_trays = self.plant.feeders_on_trays;
         plant.allow_any_amount();
+        // The network as the game has it, so that what only an expert sets
+        // up stays on the bench.
+        plant.net_level = self.plant.net_level;
         room.plant = plant;
         room.shop.take_orders_but(&BTreeSet::new());
         let pools: Vec<(String, Id)> = room
@@ -61,7 +64,11 @@ impl GameState {
             .iter()
             .map(|p| (p.name.clone(), p.system.clone()))
             .collect();
+        let network = room.business.levels().network;
         room.business = crate::business::Business::new(0);
+        let mut levels = room.business.levels();
+        levels.network = network;
+        room.business.set_starting_levels(levels);
         room.business.unlock_all();
         for (name, system) in pools {
             room.business.create_pool(registry, &name, &system)?;
@@ -224,7 +231,13 @@ impl Workbench {
                 .filter(|e| !e.is_outside())
                 .all(|e| !used(&blueprint, e));
             if free {
-                blueprint.cables.push(BlueprintCable { a, b, ..cable });
+                // Its group was numbered in the blueprint brought in, not this one.
+                blueprint.cables.push(BlueprintCable {
+                    a,
+                    b,
+                    group: None,
+                    ..cable
+                });
             }
         }
         Some(blueprint)

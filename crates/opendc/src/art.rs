@@ -189,7 +189,7 @@ const STANDING_COOLERS: [(CoolingRole, bool, &str); 19] = [
 ];
 
 /// The names of the pictures of equipment in a rack, without the side.
-const UNIT_SPRITES: [&str; 20] = [
+const UNIT_SPRITES: [&str; 34] = [
     "front_lff_1u",
     "front_lff_2u",
     "front_lff_4u",
@@ -210,6 +210,20 @@ const UNIT_SPRITES: [&str; 20] = [
     "rear_server_4u",
     "rear_switch_1u",
     "rear_patch_1u",
+    "front_tower_2u",
+    "front_tower_3u",
+    "front_tower_4u",
+    "front_tower_5u",
+    "front_tower_6u",
+    "front_tower_7u",
+    "front_tower_8u",
+    "rear_tower_2u",
+    "rear_tower_3u",
+    "rear_tower_4u",
+    "rear_tower_5u",
+    "rear_tower_6u",
+    "rear_tower_7u",
+    "rear_tower_8u",
 ];
 
 /// The name the fixtures give the front of a switch model of some height, so

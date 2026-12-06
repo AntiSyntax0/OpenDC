@@ -120,6 +120,27 @@ pub enum Planned {
     Rent {
         rack: u32,
     },
+    /// Cables, by their ends, that are to work as one group.
+    Group {
+        cables: Vec<(End, End)>,
+    },
+    /// A switch whose spanning tree is to be turned off.
+    TreeOff {
+        gear: u32,
+    },
+    /// A switch to be the root of its spanning tree.
+    Root {
+        gear: u32,
+    },
+    /// Two switches or routers to be paired.
+    Pair {
+        a: u32,
+        b: u32,
+    },
+    /// The hour the nightly backup jobs are to start.
+    BackupHour {
+        hour: u8,
+    },
 }
 
 /// What a change is about. A plan has one change for each.
@@ -136,6 +157,11 @@ pub(crate) enum Subject {
     Link(u32),
     Pool(u32),
     Rent(u32),
+    /// A group, by the ends of its first cable.
+    Group(End, End),
+    Tree(u32),
+    Pair(u32),
+    BackupHour,
 }
 
 impl Planned {
@@ -156,6 +182,14 @@ impl Planned {
             Self::Pull { link } | Self::Slot { link, .. } => Subject::Link(link),
             Self::Join { gear, .. } => Subject::Pool(gear),
             Self::Rent { rack } => Subject::Rent(rack),
+            Self::Group { ref cables } => {
+                let first = cables.iter().min().copied();
+                let (a, b) = first.unwrap_or((End::Input { pdu: 0 }, End::Input { pdu: 0 }));
+                Subject::Group(a, b)
+            }
+            Self::TreeOff { gear } | Self::Root { gear } => Subject::Tree(gear),
+            Self::Pair { a, b } => Subject::Pair(a.min(b)),
+            Self::BackupHour { .. } => Subject::BackupHour,
         }
     }
 
@@ -211,7 +245,14 @@ impl Planned {
                 (_, End::Inlet { .. }) => 16,
                 _ => 17,
             },
-            Self::Join { .. } | Self::Rent { .. } => 18,
+            Self::Join { .. }
+            | Self::Rent { .. }
+            | Self::TreeOff { .. }
+            | Self::Root { .. }
+            | Self::Pair { .. }
+            | Self::BackupHour { .. } => 18,
+            // A group may go to both of a pair, so pairs come first.
+            Self::Group { .. } => 19,
         }
     }
 }
@@ -294,6 +335,8 @@ fn already(change: &Planned, error: E) -> bool {
         Planned::DropLine { .. } => matches!(error, E::UnknownHookup),
         Planned::Place { .. } => matches!(error, E::NothingToDo | E::NoSuchGear),
         Planned::New { .. } | Planned::Cable { .. } => false,
+        Planned::Group { .. } => matches!(error, E::NothingToDo | E::AlreadyGrouped),
+        Planned::Pair { .. } => matches!(error, E::NothingToDo | E::AlreadyPaired),
         _ => error == E::NothingToDo,
     }
 }
@@ -430,7 +473,62 @@ fn changes_between(before: &GameState, after: &GameState) -> Vec<Planned> {
             found.push(Planned::Rent { rack });
         }
     }
+    if new.backup_hour() != old.backup_hour() {
+        found.push(Planned::BackupHour {
+            hour: new.backup_hour(),
+        });
+    }
+    found.extend(network_changes(&before.plant, &after.plant));
     found
+}
+
+/// How the network is set up differently: groups, spanning tree and pairs.
+fn network_changes(old: &Plant, new: &Plant) -> Vec<Planned> {
+    let mut found = Vec::new();
+    let groups = |plant: &Plant| {
+        let mut groups: BTreeMap<u32, Vec<(End, End)>> = BTreeMap::new();
+        for (_, link) in plant.links() {
+            if let Some(group) = link.group {
+                groups.entry(group).or_default().push((link.a, link.b));
+            }
+        }
+        groups
+            .into_values()
+            .map(|mut cables| {
+                cables.sort_unstable();
+                cables
+            })
+            .collect::<BTreeSet<_>>()
+    };
+    let had = groups(old);
+    for cables in groups(new) {
+        if !had.contains(&cables) {
+            found.push(Planned::Group { cables });
+        }
+    }
+    for (id, gear) in new.gear() {
+        let was = old.item(id);
+        if gear.tree_root && !was.is_some_and(|g| g.tree_root) {
+            found.push(Planned::Root { gear: id });
+        }
+        if gear.tree_off && !was.is_some_and(|g| g.tree_off) {
+            found.push(Planned::TreeOff { gear: id });
+        }
+        if let Some(other) = gear.paired.filter(|&other| id < other)
+            && was.and_then(|g| g.paired) != Some(other)
+        {
+            found.push(Planned::Pair { a: id, b: other });
+        }
+    }
+    found
+}
+
+/// The cable that joins two ends, either way round.
+fn link_between(plant: &Plant, (a, b): (End, End)) -> Option<u32> {
+    plant
+        .link_at(a)
+        .filter(|(_, l)| (l.a, l.b) == (a, b) || (l.a, l.b) == (b, a))
+        .map(|(id, _)| id)
 }
 
 /// What an edit says that cannot be read off the site afterwards: whether a
@@ -653,6 +751,15 @@ impl GameState {
             &Planned::Slot { link, slot } => plant.move_circuit(registry, link, slot)?,
             &Planned::Join { gear, pool } => business.assign(registry, &plant, gear, Some(pool))?,
             &Planned::Rent { rack } => business.set_colo_rack(&plant, rack, true)?,
+            Planned::Group { cables } => {
+                let links: Option<Vec<u32>> =
+                    cables.iter().map(|&c| link_between(&plant, c)).collect();
+                plant.group_cables(registry, &campus, &links.ok_or(E::UnknownLink)?)?;
+            }
+            &Planned::TreeOff { gear } => plant.set_spanning_tree(registry, gear, false)?,
+            &Planned::Root { gear } => plant.set_root_switch(registry, gear, true)?,
+            &Planned::Pair { a, b } => plant.pair_devices(registry, a, b)?,
+            &Planned::BackupHour { hour } => business.set_backup_hour(hour)?,
         }
         plant.check_campus(&campus)?;
         campus.finish_all();

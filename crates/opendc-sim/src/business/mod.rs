@@ -290,6 +290,10 @@ pub enum Event {
     /// got in. The plan's name is the equipment's.
     IntrusionBlocked,
     Intrusion,
+    /// A suspended colocation client's own machines were switched off, or
+    /// back on once their service was.
+    MachinesOff,
+    MachinesOn,
 }
 
 fn at_percent(money: Money, percent: u16) -> Money {
@@ -678,6 +682,7 @@ impl Business {
         let minute = (ground.now % u64::from(TICKS_PER_DAY)) as u32;
         if minute.is_multiple_of(SAMPLE_MINUTES) {
             self.sync_tenants(ground.plant);
+            self.sync_colo_power(ground.plant);
             self.sync_services(ground.registry, ground.plant);
             let power = ground.plant.power_flow(ground.registry, ground.campus);
             let network = ground.plant.network(ground.registry, ground.campus, &power);

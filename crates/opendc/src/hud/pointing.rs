@@ -117,9 +117,12 @@ impl Hud {
     }
 
     /// Sets the rack window up as the command line asks.
-    pub fn preset_rack(&mut self, rack: u32, front: bool, ports: &[End]) {
+    pub fn preset_rack(&mut self, rack: u32, front: bool, unit: Option<u8>, ports: &[End]) {
         self.show_rack(rack);
         self.racks.front = front;
+        if let Some(unit) = unit {
+            self.racks.selection = super::rack::Selection::Unit(unit);
+        }
         self.racks.first = ports.first().copied();
         self.racks.second = ports.get(1).copied();
     }

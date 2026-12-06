@@ -3821,3 +3821,22 @@
 "ui.feedback.body.levels" = "Levels"
 "ui.feedback.body.mods" = "Mods"
 "ui.feedback.body.sites" = "Sites"
+
+# 1.0 small gaps: tower cases on rack shelves, suspended colocation switched
+# off, and what blueprints and plans keep of the network.
+"ui.state.switched_off" = "Switched off: its owner's service is suspended"
+"ui.why.colo_suspended" = "Switched off, because its owner's colocation service is suspended. It comes back on when they pay or you resume their service."
+"ui.business.news.machines_off" = "{}'s machines were switched off while their {} is suspended."
+"ui.business.news.machines_on" = "{}'s machines were switched back on with their {}."
+"error.needs_rack_shelf" = "A tower case stands on a rack shelf, and the store has none that holds it. Order a rack shelf under Parts, Rack shelves."
+"ui.kind.rack_shelf" = "Rack shelves"
+"ui.spec.rack_shelf" = "Holds a tower case of up to {}U, shelf included"
+"ui.spec.chassis_tower" = "Tower case, on a rack shelf only:"
+"ui.rack.tower_needs_shelf" = "Needs a rack shelf to stand on, and the store has none that holds it: {}"
+"ui.plans.item.group" = "Make {} cables work as one group"
+"ui.plans.item.tree_off" = "Turn spanning tree off on {}"
+"ui.plans.item.root" = "Make {} the root of its spanning tree"
+"ui.plans.item.pair" = "Pair {} with {}"
+"ui.plans.item.backup_hour" = "Start backup jobs at {}:00"
+"ui.field.tower" = "Tower case, on a rack shelf"
+"ui.field.most_units" = "Tallest tower it holds (units)"

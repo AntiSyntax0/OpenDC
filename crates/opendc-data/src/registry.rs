@@ -305,6 +305,7 @@ registry! {
         pdu: Pdu,
         panel: Panel,
         breaker: Breaker,
+        rack_shelf: RackShelf,
         power_unit: PowerUnit,
         cooling_unit: CoolingUnit,
         cable: Cable,

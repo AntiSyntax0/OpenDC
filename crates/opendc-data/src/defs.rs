@@ -135,6 +135,10 @@ spec! {
         /// A fan can be changed while the server runs.
         #[serde(default)]
         pub hot_swap_fans: bool,
+        /// A tower or desktop case. It goes in a rack only standing on a rack
+        /// shelf, and its `rack_units` count the shelf under it.
+        #[serde(default)]
+        pub tower: bool,
     }
 }
 
@@ -646,6 +650,15 @@ spec! {
         /// Places for breaker poles.
         pub slots: u8,
         pub store_units: u16,
+    }
+}
+
+spec! {
+    /// A shelf fitted in a rack for a tower case to stand on. It is kept in
+    /// the store until a tower is put in a rack, and goes back with it.
+    pub struct RackShelf {
+        /// The tallest tower it holds, in rack units with the shelf.
+        pub most_units: u8,
     }
 }
 

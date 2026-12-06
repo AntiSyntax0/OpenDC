@@ -934,6 +934,9 @@ pub enum CommandError {
     NoRange,
     /// The address is not one a machine can have there.
     BadAddress,
+    /// A tower case stands on a rack shelf, and the store has none that
+    /// holds it.
+    NeedsRackShelf,
 }
 
 impl CommandError {
@@ -1111,6 +1114,7 @@ impl CommandError {
             Self::NoRange => "error.no_range",
             Self::BadAddress => "error.bad_address",
             Self::UpkeepWaiting => "error.upkeep_waiting",
+            Self::NeedsRackShelf => "error.needs_rack_shelf",
         }
     }
 }

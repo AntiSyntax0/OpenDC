@@ -9,7 +9,9 @@ use opendc_sim::business::{
     ClientState, Event, Oversell, PlanTerms, Priority, buy_chance, commit_for, fit, going_rate,
     terms_from_template,
 };
-use opendc_sim::plant::{End, Kind, LinkSpec, MANAGEMENT_VLAN, Place, VlanFault, VlanPurpose};
+use opendc_sim::plant::{
+    DeviceState, End, Kind, LinkSpec, MANAGEMENT_VLAN, Place, VlanFault, VlanPurpose,
+};
 use opendc_sim::{Command, CommandError as E, Complexity, Money, Skill};
 
 fn template(world: &World, name: &str, pool: Option<u32>) -> PlanTerms {
@@ -982,6 +984,77 @@ fn a_restored_client_is_left_alone() {
     let client = world.game().business().client(number).unwrap();
     assert_eq!(client.state, ClientState::Active);
     assert!(client.arrears.unwrap().spared);
+}
+
+#[test]
+fn a_suspended_colocation_clients_machines_are_switched_off_until_they_are_back() {
+    let mut options = options("na");
+    options.late_percent = u16::MAX;
+    let mut room = room_with(options);
+    let rack = room.rack;
+    let world = &mut room.world;
+    // The technician cables their machines up, so that they stay.
+    world.apply(Command::SetLevel {
+        skill: Skill::Network,
+        level: Complexity::Technician,
+    });
+    world.apply(Command::SetColoRack { rack, on: true });
+    let mut terms = template(world, "colo_1u", None);
+    terms.price = Money::from_cents(terms.price.cents() * 7 / 10);
+    sell(world, terms);
+    // A colocation client with their machines racked, who falls behind.
+    let mut found = None;
+    for _ in 0..200 {
+        world.run(DAY);
+        let business = world.game().business();
+        found = business
+            .clients()
+            .filter(|c| c.state == ClientState::Active && c.arrears.is_some())
+            .map(|c| c.number)
+            .find(|&n| {
+                let plant = world.game().plant();
+                let mut theirs = plant.client_gear(n).peekable();
+                theirs.peek().is_some() && theirs.all(|(_, g)| g.installed)
+            });
+        if found.is_some() {
+            break;
+        }
+    }
+    let client = found.expect("a colocation client behind on payment");
+    let theirs: Vec<u32> = world
+        .game()
+        .plant()
+        .client_gear(client)
+        .map(|(id, _)| id)
+        .collect();
+    let states = |world: &World| {
+        let flow = world.game().power_flow(&world.registry);
+        theirs
+            .iter()
+            .map(|g| flow.devices[g].state)
+            .collect::<Vec<_>>()
+    };
+    assert!(states(world).iter().all(|&s| s == DeviceState::Running));
+    world.apply(Command::SuspendClient {
+        client,
+        suspend: true,
+    });
+    assert!(happened(world, Event::MachinesOff));
+    assert!(states(world).iter().all(|&s| s == DeviceState::SwitchedOff));
+    world.run(60);
+    assert!(states(world).iter().all(|&s| s == DeviceState::SwitchedOff));
+    let flow = world.game().power_flow(&world.registry);
+    assert!(theirs.iter().all(|g| flow.devices[g].watts == 0));
+    // Back on, they start up again.
+    world.apply(Command::SuspendClient {
+        client,
+        suspend: false,
+    });
+    assert!(happened(world, Event::MachinesOn));
+    world.run(1);
+    assert!(states(world).iter().all(|&s| s == DeviceState::Booting));
+    world.run(60);
+    assert!(states(world).iter().all(|&s| s == DeviceState::Running));
 }
 
 #[test]

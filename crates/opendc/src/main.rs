@@ -260,7 +260,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         if cabling {
             hud.cable_rack(&world, rack);
         } else {
-            hud.preset_rack(rack, options.front, &options.ports);
+            hud.preset_rack(rack, options.front, options.unit, &options.ports);
         }
     }
     let mut marks = preview.as_ref().map_or_else(Vec::new, |p| p.marks.clone());

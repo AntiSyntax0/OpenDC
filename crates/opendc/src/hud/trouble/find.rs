@@ -482,6 +482,8 @@ pub fn find(world: &World<'_>, strings: &Strings) -> Vec<Problem> {
             DeviceState::SupplyOverload => "ui.state.supply_overload",
             DeviceState::Shed => "ui.state.shed",
             DeviceState::Booting => "ui.state.booting",
+            // Switched off on purpose, while its owner's service is suspended.
+            DeviceState::SwitchedOff => continue,
             // The heat is told of below, with the temperature.
             DeviceState::Overheated => continue,
         };

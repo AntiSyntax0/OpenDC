@@ -167,6 +167,7 @@ impl Plant {
                 if let Some(gear) = trial.gear.get_mut(&id) {
                     gear.place = placement.place;
                 }
+                trial.fit_shelf(registry, id);
                 placements.push(placement);
             }
         }

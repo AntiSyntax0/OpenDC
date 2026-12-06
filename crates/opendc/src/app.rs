@@ -2351,7 +2351,7 @@ pub fn run(mut options: Options) -> Result<()> {
         }
     }
     if let Some(rack) = options.rack {
-        hud.preset_rack(rack, options.front, &options.ports);
+        hud.preset_rack(rack, options.front, options.unit, &options.ports);
         if !options.open.contains(&Screen::Rack) {
             options.open.push(Screen::Rack);
         }

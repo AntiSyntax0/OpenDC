@@ -196,8 +196,78 @@ impl Plant {
             (
                 Kind::Server { .. } | Kind::Switch(_) | Kind::Client(_) | Kind::Chassis(_),
                 Place::Rack { rack, unit },
-            ) => self.check_units(registry, (id, gear), rack, unit),
+            ) => {
+                // A tower case stands on a shelf, fitted from the store.
+                if let Some(units) = Self::tower_units(registry, &gear.kind) {
+                    let shelf = gear.shelf.is_some() || self.shelf_for(registry, units).is_some();
+                    require(shelf, E::NeedsRackShelf)?;
+                }
+                self.check_units(registry, (id, gear), rack, unit)
+            }
             _ => Err(E::DoesNotFit),
+        }
+    }
+
+    /// How many rack units a tower case takes with its shelf, if it is one.
+    pub fn tower_units(registry: &Registry, kind: &Kind) -> Option<u8> {
+        let Kind::Server { design, .. } = kind else {
+            return None;
+        };
+        let chassis = &registry.chassis.get(&design.chassis)?.spec.item;
+        chassis.tower.then_some(chassis.rack_units)
+    }
+
+    /// The rack shelf that a tower case of some height would stand on: the
+    /// cheapest in the store that holds it. On a plan, where anything can be
+    /// had, the cheapest there is.
+    pub fn shelf_for(&self, registry: &Registry, units: u8) -> Option<Id> {
+        let holds = |id: &Id| {
+            registry
+                .rack_shelf
+                .get(id)
+                .is_some_and(|s| s.spec.item.most_units >= units)
+        };
+        let price = |id: &&Id| (registry.listing(id).map_or(0, |l| l.price), (*id).clone());
+        let spare = self
+            .spares
+            .iter()
+            .filter(|(s, n)| **n > 0 && s.length_m == 0 && holds(&s.part))
+            .map(|(s, _)| &s.part)
+            .min_by_key(price);
+        match spare {
+            Some(found) => Some(found.clone()),
+            None if self.roomy => registry
+                .rack_shelf
+                .keys()
+                .filter(|id| holds(id))
+                .min_by_key(price)
+                .cloned(),
+            None => None,
+        }
+    }
+
+    /// Stands a tower case that is going into a rack on a shelf from the
+    /// store, unless it has one.
+    pub(super) fn fit_shelf(&mut self, registry: &Registry, id: u32) {
+        let Some(gear) = self.gear.get(&id) else {
+            return;
+        };
+        if gear.shelf.is_some() || !matches!(gear.place, Place::Rack { .. }) {
+            return;
+        }
+        let Some(units) = Self::tower_units(registry, &gear.kind) else {
+            return;
+        };
+        let Some(shelf) = self.shelf_for(registry, units) else {
+            return;
+        };
+        // On a plan there need be none in the store.
+        self.take_spare(&Stock {
+            part: shelf.clone(),
+            length_m: 0,
+        });
+        if let Some(gear) = self.gear.get_mut(&id) {
+            gear.shelf = Some(shelf);
         }
     }
 
@@ -250,6 +320,7 @@ impl Plant {
                 gear.place = item.place;
                 gear.installed = false;
             }
+            self.fit_shelf(registry, item.gear);
             tasks.push(Task::Install(item.gear));
         }
         self.add_work(registry, tasks);
@@ -294,6 +365,11 @@ impl Plant {
         self.part_pair(id);
         self.drop_task(Task::Install(id));
         self.drop_task(Task::Restart(id));
+        // A tower's shelf comes out with it, back to the spares.
+        let shelf = self.gear.get_mut(&id).and_then(|g| g.shelf.take());
+        if let Some(part) = shelf {
+            *self.spares.entry(Stock { part, length_m: 0 }).or_default() += 1;
+        }
         if let Some(gear) = self.gear.get_mut(&id) {
             // Taking it out switches it off, and a dead part stays dead.
             (gear.health.hung, gear.health.managed) = (false, false);

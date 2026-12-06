@@ -52,6 +52,7 @@ Usage: opendc [OPTIONS]
   --why <NUMBER>          open the Why? window on a piece of equipment
   --rack <NUMBER>         open the rack window on this rack, seen from the rear
   --front                 with --rack, see the front instead
+  --unit <NUMBER>         with --rack, pick this empty unit
   --port <KIND:GEAR:N>    pick a port to cable: net, inlet or outlet (give two
                           to see the choice of cables)
   --show-cable <NUMBER>   light up the way a cable runs
@@ -130,6 +131,8 @@ pub struct Options {
     /// Equipment to open the "Why?" window about.
     pub why: Option<u32>,
     pub front: bool,
+    /// An empty unit to pick in the rack window.
+    pub unit: Option<u8>,
     /// Ports picked for a new cable.
     pub ports: Vec<End>,
     pub show_cable: Option<u32>,
@@ -216,6 +219,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
         rack: None,
         why: None,
         front: false,
+        unit: None,
         ports: Vec::new(),
         show_cable: None,
         pointer: None,
@@ -351,6 +355,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options> {
                 options.why = Some(value()?.parse().context("--why expects a number")?);
             }
             "--front" => options.front = true,
+            "--unit" => {
+                options.unit = Some(value()?.parse().context("--unit expects a number")?);
+            }
             "--port" => {
                 let port = port(&value()?).context("--port expects KIND:GEAR:N")?;
                 if options.ports.len() == 2 {

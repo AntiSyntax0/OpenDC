@@ -661,6 +661,7 @@ impl GameState {
                 cable: link.cable.clone(),
                 modules: link.modules.clone(),
                 breaker: link.breaker.clone(),
+                group: None,
             };
             let same = spec_of(link);
             // Something that another device can stand in for is matched as a

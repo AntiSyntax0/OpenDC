@@ -329,6 +329,7 @@ impl Chain<'_> {
                 DeviceState::Shed => self.said(Mark::Bad, "ui.state.shed"),
                 DeviceState::Overheated => self.said(Mark::Bad, "ui.state.overheated"),
                 DeviceState::Booting => self.said(Mark::Note, "ui.state.booting"),
+                DeviceState::SwitchedOff => self.said(Mark::Note, "ui.why.colo_suspended"),
             }
         }
     }
