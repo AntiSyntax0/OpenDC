@@ -5199,3 +5199,10 @@
 "ui.plans.item.backup_hour" = "在{}:00开始备份任务"
 "ui.field.tower" = "塔式机箱，放在机架托板上"
 "ui.field.most_units" = "可承载的最高塔式机（U）"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "硬盘健康：服务器和仓库中每块硬盘的磨损情况"
+"ui.drives.order_new" = "订购全新备件：{}"
+"ui.drives.order_used" = "订购二手备件：{}"
+"ui.drives.more" = "其他硬盘..."
+"ui.drives.more_tip" = "在“服务器”窗口的“部件”标签页订购任意硬盘，新的或二手的"

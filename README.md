@@ -692,8 +692,15 @@ each drive's figures. **Change for a spare** replaces one before it dies: if
 other drives have its data (a mirror, parity or an idle hot spare) the server
 stays up while it is copied; if not, the server is off while the drive is
 cloned, longer for a bigger drive. The old drive returns to the store with its
-wear, to use again or throw away. How much you are told depends on the
-complexity level:
+wear, to use again or throw away. **Drive health** has a toolbar button of its
+own (a hard disk). A spare of the same kind of drive (medium, connection, size,
+capacity and grade) stands in for another, new or used: a used spare replaces a
+new drive and the other way round, and the one with the least wear goes in
+first. The server keeps the speed and failure rate of the drive it was designed
+with. For a dead drive with no spare, Drive health offers a new and a used one;
+the **Drives** and **Power supplies** lists on the Parts tab of the Servers
+window sell any drive or power supply as a spare, new or used (the *New or used*
+filter). How much you are told depends on the complexity level:
 
 | | Technician | Engineer | Expert |
 |---|---|---|---|

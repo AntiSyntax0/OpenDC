@@ -71,6 +71,7 @@ pub struct Icons {
     pub research: SpriteId,
     pub messages: SpriteId,
     pub glossary: SpriteId,
+    pub drives: SpriteId,
 }
 
 /// The letters of the fallback font, made by `tools/dev/make_fallback_font.py`
@@ -108,7 +109,7 @@ fn fallback_glyphs() -> Vec<(char, i32, i32, Image)> {
     out
 }
 
-const ICON_NAMES: [&str; 37] = [
+const ICON_NAMES: [&str; 38] = [
     "pause",
     "speed_1",
     "speed_2",
@@ -146,6 +147,7 @@ const ICON_NAMES: [&str; 37] = [
     "research",
     "messages",
     "glossary",
+    "drives",
 ];
 
 /// The roles of the power chain, in the order they are numbered.
@@ -617,7 +619,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         })
         .collect();
 
-    let icons: [usize; 37] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
+    let icons: [usize; 38] = ICON_NAMES.map(|name| loader.get(&format!("icon_{name}")));
     // Every character of ASCII, and whatever else mods provide glyphs for.
     let mut glyph_ids = glyph_sprites(registry);
     for c in ' '..='~' {
@@ -783,6 +785,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
         research,
         messages,
         glossary,
+        drives,
     ] = rest;
     let mut glyphs: BTreeMap<char, Glyph> = glyphs
         .into_iter()
@@ -847,6 +850,7 @@ pub fn build(registry: &Registry) -> Result<Art> {
             research,
             messages,
             glossary,
+            drives,
         },
     };
     Ok(Art {

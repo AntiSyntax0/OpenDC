@@ -11,7 +11,7 @@ use crate::catalog::money;
 use crate::hud::{Action, Hud, World, finder, shelf, text_area, wrapped};
 
 /// The kinds that can be ordered here, in the order a rack gets filled.
-pub const KINDS: [&str; 11] = [
+pub const KINDS: [&str; 13] = [
     "rack",
     "rack_shelf",
     "switch",
@@ -23,6 +23,9 @@ pub const KINDS: [&str; 11] = [
     "cable",
     "transceiver",
     "cooling_unit",
+    // Spares, for when one dies, new or used.
+    "drive",
+    "psu",
 ];
 const BUTTON: i32 = 16;
 const KIND_WIDTH: i32 = 86;

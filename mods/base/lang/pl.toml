@@ -5016,3 +5016,10 @@
 "ui.plans.item.backup_hour" = "Uruchamiaj kopie zapasowe o {}:00"
 "ui.field.tower" = "Obudowa typu wieża, na półce do szafy"
 "ui.field.most_units" = "Najwyższa wieża, jaką utrzyma (jednostki)"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "Stan dysków: zużycie każdego dysku, w serwerach i w magazynie"
+"ui.drives.order_new" = "Zamów nowy dysk zapasowy: {}"
+"ui.drives.order_used" = "Zamów używany dysk zapasowy: {}"
+"ui.drives.more" = "Inne dyski..."
+"ui.drives.more_tip" = "Zamów dowolny dysk, nowy lub używany, na karcie Części w oknie Serwery"

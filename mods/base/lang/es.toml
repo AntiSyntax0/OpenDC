@@ -5072,3 +5072,10 @@
 "ui.plans.item.backup_hour" = "Empezar las copias a las {}:00"
 "ui.field.tower" = "Caja de torre, sobre bandeja de rack"
 "ui.field.most_units" = "Torre más alta que sostiene (unidades)"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "Estado de los discos: el desgaste de cada disco, en servidores y en el almacén"
+"ui.drives.order_new" = "Pedir un repuesto nuevo: {}"
+"ui.drives.order_used" = "Pedir un repuesto usado: {}"
+"ui.drives.more" = "Otros discos..."
+"ui.drives.more_tip" = "Pide cualquier disco, nuevo o usado, en la pestaña Piezas de la ventana Servidores"

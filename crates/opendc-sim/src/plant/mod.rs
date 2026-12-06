@@ -67,7 +67,7 @@ pub use cooling::{
     WARM_FROM, WARMEST_MINUTE, outside_temperature, room_of, rooms, temperature_in,
 };
 pub(crate) use drives::delivered as delivered_drive;
-pub use drives::{DriveWear, WORN_OUT_PPM};
+pub use drives::{DriveWear, WORN_OUT_PPM, stand_ins};
 pub use ducts::{ONE_SIDED_PERCENT, Vents, is_room_unit};
 pub use edit::{LinkSpec, Placement, link_goods};
 pub use fuel::{FUEL_LEAD_MINUTES, FUEL_RUSH_MINUTES, Fuel, FuelOrder, MIN_FUEL_LITRES};

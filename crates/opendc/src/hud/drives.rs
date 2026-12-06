@@ -153,6 +153,17 @@ impl Hud {
         }
     }
 
+    /// Turns requests to order parts of a kind into the Servers window, open
+    /// on them.
+    pub(super) fn show_parts(&mut self, actions: &mut [Action]) {
+        for action in actions {
+            if let Action::ShowParts(kind) = *action {
+                self.servers.show_parts(kind);
+                *action = Action::Open(Screen::Servers);
+            }
+        }
+    }
+
     pub(super) fn drives_window(
         &mut self,
         pass: &mut Pass<'_>,
@@ -376,7 +387,7 @@ fn about(
         &At::Server(gear, slot) => {
             if dead {
                 column.text(pass, &strings.get("ui.drives.dead"), theme::WARNING);
-                order_button(pass, strings, world, column, &entry.part, actions);
+                order_drive(pass, strings, world, column, &entry.part, actions);
             } else if let Some(change) = world.game.business().replacement(gear, slot) {
                 column.text(pass, &progress(strings, change), theme::TEXT);
             } else {
@@ -398,8 +409,8 @@ fn offer_change(
     let (registry, plant) = (world.registry, world.game.plant());
     let business = world.game.business();
     let best = plant
-        .best_spare(&entry.part)
-        .map(|at| plant.spare_drives(&entry.part)[at]);
+        .best_stand_in(registry, &entry.part)
+        .map(|(kind, at)| plant.spare_drives(&kind)[at]);
     let command = Command::ReplaceDrive { gear, slot };
     let error = refusal(world, &command);
     let tip = error.map_or_else(String::new, |e| strings.get(e.key()));
@@ -422,7 +433,7 @@ fn offer_change(
         }
         None => {
             column.text(pass, &strings.get("ui.drives.no_spare"), theme::TEXT);
-            order_button(pass, strings, world, column, &entry.part, actions);
+            order_drive(pass, strings, world, column, &entry.part, actions);
         }
     }
     column.gap();
@@ -451,6 +462,64 @@ pub(super) fn order_button(
     part: &Id,
     actions: &mut Vec<Action>,
 ) {
+    order_spare(
+        pass,
+        strings,
+        world,
+        column,
+        (part, "ui.drives.order", 0),
+        actions,
+    );
+}
+
+/// Buttons that order a spare for a drive, new and used, whichever of them
+/// are on sale: either stands in for it. Another button goes to the Parts
+/// tab, where every drive is sold.
+fn order_drive(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    part: &Id,
+    actions: &mut Vec<Action>,
+) {
+    let registry = world.registry;
+    let (date, trust) = (world.game.date(), world.game.business().trust(registry));
+    let on_sale = |id: &Id| {
+        opendc_sim::server::unavailable(registry, id, date).is_none()
+            && opendc_sim::server::trusted_with(registry, id, trust)
+    };
+    let kinds = opendc_sim::plant::stand_ins(registry, part);
+    for (n, (used, key)) in [
+        (false, "ui.drives.order_new"),
+        (true, "ui.drives.order_used"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let cheapest = kinds
+            .iter()
+            .filter(|id| registry.listing(id).is_some_and(|l| l.used == used) && on_sale(id))
+            .min_by_key(|id| registry.listing(id).map(|l| l.price));
+        if let Some(id) = cheapest {
+            order_spare(pass, strings, world, column, (id, key, n as u32), actions);
+        }
+    }
+    let text = strings.get("ui.drives.more");
+    let tip = strings.get("ui.drives.more_tip");
+    if column.button(pass, WidgetId("drives.more_parts", 0), &text, true, &tip) {
+        actions.push(Action::ShowParts("drive"));
+    }
+}
+
+fn order_spare(
+    pass: &mut Pass<'_>,
+    strings: &Strings,
+    world: &World<'_>,
+    column: &mut Column,
+    (part, text, n): (&Id, &str, u32),
+    actions: &mut Vec<Action>,
+) {
     let coming = world
         .game
         .shop()
@@ -474,9 +543,9 @@ pub(super) fn order_button(
         count: 1,
     };
     let error = refusal(world, &command);
-    let label = strings.with("ui.drives.order", &money(price));
+    let label = strings.with(text, &money(price));
     let tip = error.map_or_else(String::new, |e| strings.get(e.key()));
-    let id = WidgetId("drives.order", 0);
+    let id = WidgetId("drives.order", n);
     if column.button(pass, id, &label, error.is_none(), &tip) {
         actions.push(Action::Issue(command));
     }

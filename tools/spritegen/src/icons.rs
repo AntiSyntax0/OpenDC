@@ -174,6 +174,10 @@ const ICONS: &[(&str, [&str; 12])] = &[
         "............", ".kkkkkkkkkk.", ".knkwwwwwwk.", ".knkwwkkwwk.",
         ".knkwkwwkwk.", ".knkwkkkkwk.", ".knkwkwwkwk.", ".knkwkwwkwk.",
         ".knkwwwwwwk.", ".knkkkkkkkk.", ".knnnnnnnnk.", ".kkkkkkkkkk."]),
+    ("drives", [
+        "............", ".kkkkkkkkkk.", ".kSSSSSSSSk.", ".kSSkkkkSSk.",
+        ".kSksSSskSk.", ".kSksSSskSk.", ".kSSkkkkSSk.", ".kSSSSSSSSk.",
+        ".kSSSSSSSSk.", ".kSSSSSSGGk.", ".kkkkkkkkkk.", "............"]),
 ];
 
 pub fn drawings() -> Vec<(String, Drawing)> {

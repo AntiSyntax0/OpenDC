@@ -64,6 +64,30 @@ impl DriveWear {
     }
 }
 
+/// The drive parts whose spares can stand in for a drive of `part`, itself
+/// first: the same media, connection, size and capacity, and the same grade,
+/// whether they are sold new or used. The server keeps the figures of the part
+/// it was designed with; the spare brings its own wear.
+pub fn stand_ins(registry: &Registry, part: &Id) -> Vec<Id> {
+    let Some(wanted) = registry.drive.get(part).map(|d| &d.spec.item) else {
+        return Vec::new();
+    };
+    let mut found = vec![part.clone()];
+    for (id, entry) in &registry.drive {
+        let drive = &entry.spec.item;
+        if id != part
+            && drive.media == wanted.media
+            && drive.interface == wanted.interface
+            && drive.form == wanted.form
+            && drive.capacity_gb == wanted.capacity_gb
+            && drive.grade == wanted.grade
+        {
+            found.push(id.clone());
+        }
+    }
+    found
+}
+
 /// A drive as a supplier sends it, or nothing if the part is no drive.
 pub(crate) fn delivered(registry: &Registry, rng: &mut Rng, part: &Id) -> Option<DriveWear> {
     let media = registry.drive.get(part)?.spec.item.media;
@@ -108,6 +132,20 @@ impl Plant {
     pub fn best_spare(&self, part: &Id) -> Option<usize> {
         let all = self.spare_drives(part).iter().enumerate();
         all.min_by_key(|(_, wear)| wear.rank()).map(|(i, _)| i)
+    }
+
+    /// The best spare that can stand in for a drive of `part`, new or used:
+    /// which kind it is, and its place among that kind. A spare of the very
+    /// same part wins a tie.
+    pub fn best_stand_in(&self, registry: &Registry, part: &Id) -> Option<(Id, usize)> {
+        stand_ins(registry, part)
+            .into_iter()
+            .filter_map(|kind| {
+                let at = self.best_spare(&kind)?;
+                Some((self.spare_drives(&kind)[at].rank(), kind, at))
+            })
+            .min_by_key(|(rank, ..)| *rank)
+            .map(|(_, kind, at)| (kind, at))
     }
 
     /// Puts a drive in the store.

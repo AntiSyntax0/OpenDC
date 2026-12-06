@@ -3310,3 +3310,31 @@ Sandbox untouched, and the game still open-ended.
 - **Not tried:** real players, feel on real hardware, audio, more than one seed
   in the tables above, and runs longer than a year. The bots are simple: a
   person who prices plans or picks hardware well will do better.
+
+### Spare drives and the Drive health button (1.0): as built (Claude's choices)
+Asked for by the owner just before the 1.0 release: buy new or used parts from
+the Parts tab, buy spare drives without a Drive health entry to start from, buy
+a new drive when you only ever bought used ones, and a toolbar button for Drive
+health with a hard-disk icon.
+- **Parts tab:** two more kinds, *Drives* and *Power supplies* (the two spares
+  the repair rules use), with the same finder, filters (including *New or used*)
+  and sorts as the other kinds. Ordering already worked for any part; a drive
+  arrives on the drive shelf with its own wear.
+- **Stand-ins:** drives of the same media, connection, size, capacity and grade
+  stand in for one another (`plant::stand_ins`), so the used drive and the new
+  drive of a kind can replace each other. Every used drive in the base data has
+  exactly one new twin under that rule. `Plant::best_stand_in` picks the spare
+  with the least wear across the kinds (a tie goes to the very same part); it
+  is used by "Change for a spare", by the technician's changing of worn drives
+  and by the fitting of a spare to a dead drive. The old drive goes to the store
+  under its own part. My choice: the server keeps the speed and failure rate of
+  the part it was designed with, and the spare brings only its wear; changing
+  the part in the design would need more saved state. Nothing is saved
+  differently, and the golden hash is unchanged.
+- **Drive health:** a dead drive or one with no spare shows an order button for
+  the cheapest new and the cheapest used drive of its kind that are on sale, and
+  *Other drives...*, which opens the Parts tab on drives. Power supplies keep
+  their one button.
+- **Toolbar:** a Drive health button after Problems. It has no default key.
+- **Not tried:** the order buttons with both a new and a used drive were looked
+  at on the bought-out rival start only; feel on real hardware.

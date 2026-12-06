@@ -381,6 +381,8 @@ pub enum Action {
     ShowArrays(Option<u32>),
     /// Shows how worn the drives of a server are, or all of them.
     ShowDrives(Option<u32>),
+    /// Shows the Parts tab of the Servers window, on one kind of part.
+    ShowParts(&'static str),
     /// Shows the folders inside one, to choose where saves go.
     Browse(std::path::PathBuf),
     /// A folder for saves, or none for the usual one.
@@ -859,6 +861,7 @@ impl Hud {
         self.keep_notes(open, info, &mut actions);
         self.show_arrays(&mut actions);
         self.show_drives(&mut actions);
+        self.show_parts(&mut actions);
         self.cost_label(pass, info);
         self.heat_label(pass, info, world);
         actions
@@ -1002,6 +1005,7 @@ impl Hud {
             &[
                 (icons.monitor, "ui.tool.monitor", open(Screen::Monitor)),
                 (icons.problems, "ui.tool.problems", open(Screen::Problems)),
+                (icons.drives, "ui.tool.drives", open(Screen::Drives)),
                 (icons.messages, "ui.tool.messages", open(Screen::Log)),
                 (icons.catalog, "ui.tool.catalog", open(Screen::Catalog)),
                 (icons.notes, "ui.tool.notes", open(Screen::Notes)),

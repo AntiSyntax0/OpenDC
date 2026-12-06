@@ -160,6 +160,7 @@ fn toolbar_buttons_ask_for_their_actions() {
         open(Screen::Map),
         open(Screen::Monitor),
         open(Screen::Problems),
+        open(Screen::Drives),
         open(Screen::Log),
         open(Screen::Catalog),
         open(Screen::Notes),
@@ -181,6 +182,18 @@ fn toolbar_buttons_ask_for_their_actions() {
             assert!(!found.contains(&open(gone)), "{gone:?}");
         }
     }
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn the_drive_window_can_send_you_to_the_drives_for_sale() {
+    let mut h = Harness::new();
+    let mut actions = vec![Action::ShowParts("drive")];
+    h.hud.show_parts(&mut actions);
+    assert_eq!(actions, vec![Action::Open(Screen::Servers)]);
+    assert_eq!(h.hud.servers.tab, super::servers::Tab::Parts);
+    Screen::Servers.open(&mut h.ui);
+    h.pass(Event::Idle, 0);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
 

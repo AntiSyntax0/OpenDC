@@ -840,8 +840,8 @@ impl Business {
             if fault.queued || fault.swapped || !self.members.contains_key(&gear) {
                 continue;
             }
-            let best = ground.plant.best_spare(&fault.part);
-            if let Some(wear) = best.and_then(|at| ground.plant.unshelve_drive(&fault.part, at)) {
+            let best = ground.plant.best_stand_in(ground.registry, &fault.part);
+            if let Some(wear) = best.and_then(|(kind, at)| ground.plant.unshelve_drive(&kind, at)) {
                 fault.fitted = Some(wear);
                 fault.queued = true;
                 ground.plant.add_swap_work(ground.registry, gear, slot);

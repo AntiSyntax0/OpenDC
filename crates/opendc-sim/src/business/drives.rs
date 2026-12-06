@@ -237,9 +237,9 @@ impl Business {
         if self.replacing.contains_key(&(gear, slot)) {
             return Err(E::AlreadyReplacing);
         }
-        let best = ground.plant.best_spare(&part);
+        let best = ground.plant.best_stand_in(ground.registry, &part);
         let spare = best
-            .and_then(|at| ground.plant.unshelve_drive(&part, at))
+            .and_then(|(kind, at)| ground.plant.unshelve_drive(&kind, at))
             .ok_or(E::NoSpareDrive)?;
         self.replacing.insert(
             (gear, slot),
@@ -369,8 +369,9 @@ impl Business {
                 else {
                     continue;
                 };
-                let sound = ground.plant.best_spare(&part).is_some_and(|at| {
-                    let spare = ground.plant.spare_drives(&part)[at];
+                let best = ground.plant.best_stand_in(ground.registry, &part);
+                let sound = best.is_some_and(|(kind, at)| {
+                    let spare = ground.plant.spare_drives(&kind)[at];
                     self.drive_alert(media, &spare).is_none()
                 });
                 if sound && self.replace_drive(ground, gear, slot).is_ok() {

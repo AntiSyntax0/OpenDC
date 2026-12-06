@@ -5199,3 +5199,10 @@
 "ui.plans.item.backup_hour" = "バックアップ作業を{}:00に開始"
 "ui.field.tower" = "タワーケース、ラック棚の上"
 "ui.field.most_units" = "載せられる最も高いタワー（ユニット）"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "ドライブの状態：サーバーと倉庫にある各ドライブの消耗度"
+"ui.drives.order_new" = "新品の予備を注文：{}"
+"ui.drives.order_used" = "中古の予備を注文：{}"
+"ui.drives.more" = "ほかのドライブ..."
+"ui.drives.more_tip" = "サーバー画面の「パーツ」タブから、新品でも中古でも好きなドライブを注文できます"

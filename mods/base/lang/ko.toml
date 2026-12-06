@@ -5199,3 +5199,10 @@
 "ui.plans.item.backup_hour" = "{}:00에 백업 작업 시작"
 "ui.field.tower" = "타워 케이스, 랙 선반 위"
 "ui.field.most_units" = "올릴 수 있는 가장 높은 타워(유닛)"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "드라이브 상태: 서버와 창고에 있는 각 드라이브의 마모도"
+"ui.drives.order_new" = "새 예비품 주문: {}"
+"ui.drives.order_used" = "중고 예비품 주문: {}"
+"ui.drives.more" = "다른 드라이브..."
+"ui.drives.more_tip" = "서버 창의 부품 탭에서 새것이든 중고든 원하는 드라이브를 주문합니다"

@@ -585,6 +585,59 @@ fn used_drives_arrive_worn_and_new_ones_do_not() {
     assert_eq!(world.refused(gone), E::NoSuchDrive);
 }
 
+#[test]
+fn the_new_and_used_drive_of_a_kind_stand_in_for_each_other() {
+    use opendc_sim::plant::stand_ins;
+    let mut world = World::new("eu");
+    let (used, new) = (id("drive/hdd_ent_4t_used"), id("drive/hdd_sata_ent_4t"));
+    assert_eq!(
+        stand_ins(&world.registry, &used),
+        vec![used.clone(), new.clone()]
+    );
+    assert_eq!(
+        stand_ins(&world.registry, &new),
+        vec![new.clone(), used.clone()]
+    );
+    // A drive with no used twin stands in only for itself.
+    let plain = id("drive/hdd_sata_4t");
+    assert_eq!(stand_ins(&world.registry, &plain), vec![plain.clone()]);
+    order(&mut world, &used, 2);
+    order(&mut world, &new, 1);
+    let plant = world.game().plant();
+    // The new one is the best of them all, whichever the drive wanted.
+    assert_eq!(
+        plant.best_stand_in(&world.registry, &used),
+        Some((new.clone(), 0))
+    );
+    assert_eq!(plant.best_stand_in(&world.registry, &new), Some((new, 0)));
+    assert_eq!(plant.best_stand_in(&world.registry, &plain), None);
+}
+
+#[test]
+fn a_spare_of_the_other_condition_replaces_a_drive() {
+    use opendc_sim::plant::stand_ins;
+    let (mut room, gear, slot, part) = steady(Some(RaidLevel::Raid1));
+    let world = &mut room.world;
+    // A used drive of the same kind as the one in the slot.
+    let twin = id("drive/the_same_but_used");
+    let mut entry = world.registry.drive[&part].clone();
+    entry.spec.listing.used = true;
+    world.registry.drive.insert(twin.clone(), entry);
+    assert_eq!(
+        stand_ins(&world.registry, &part),
+        vec![part.clone(), twin.clone()]
+    );
+    let replace = Command::ReplaceDrive { gear, slot };
+    assert_eq!(world.refused(replace.clone()), E::NoSpareDrive);
+    order(world, &twin, 1);
+    world.apply(replace);
+    assert!(world.game().plant().spare_drives(&twin).is_empty());
+    assert!(!replaced(world, gear, slot));
+    // The old drive is kept as a spare of its own part.
+    assert_eq!(world.game().plant().spare_drives(&part).len(), 1);
+    assert!(events(world).contains(&Event::DriveReplaced));
+}
+
 /// A room selling from a pool whose drives never die, and the first server
 /// with the first of its drives, some days old.
 fn steady(raid: Option<RaidLevel>) -> (Room, u32, Slot, Id) {

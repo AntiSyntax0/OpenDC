@@ -5252,3 +5252,12 @@ y = 0
 width = 12
 height = 12
 anchor = [0, 0]
+
+[[sprite]]
+id = "icon_drives"
+image = "base:image/icons"
+x = 481
+y = 0
+width = 12
+height = 12
+anchor = [0, 0]

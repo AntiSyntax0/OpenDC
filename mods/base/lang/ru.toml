@@ -5204,3 +5204,10 @@
 "ui.plans.item.backup_hour" = "Запускать бэкапы в {}:00"
 "ui.field.tower" = "Корпус «башня», на полке для стойки"
 "ui.field.most_units" = "Самая высокая башня, что она держит (юниты)"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "Состояние дисков: износ каждого диска, в серверах и на складе"
+"ui.drives.order_new" = "Заказать новый запасной: {}"
+"ui.drives.order_used" = "Заказать б/у запасной: {}"
+"ui.drives.more" = "Другие диски..."
+"ui.drives.more_tip" = "Закажите любой диск, новый или б/у, на вкладке «Детали» окна «Серверы»"

@@ -4901,3 +4901,10 @@
 "ui.plans.item.backup_hour" = "Lancer les sauvegardes à {}:00"
 "ui.field.tower" = "Boîtier tour, sur tablette de baie"
 "ui.field.most_units" = "Plus haute tour portée (unités)"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "Santé des disques : usure de chaque disque, dans les serveurs et en réserve"
+"ui.drives.order_new" = "Commander une rechange neuve : {}"
+"ui.drives.order_used" = "Commander une rechange d'occasion : {}"
+"ui.drives.more" = "Autres disques..."
+"ui.drives.more_tip" = "Commandez n'importe quel disque, neuf ou d'occasion, dans l'onglet Pièces de la fenêtre Serveurs"

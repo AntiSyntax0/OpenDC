@@ -4983,3 +4983,10 @@
 "ui.plans.item.backup_hour" = "Avvia i backup alle {}:00"
 "ui.field.tower" = "Case tower, su ripiano da rack"
 "ui.field.most_units" = "Tower più alta che regge (unità)"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "Stato dei dischi: l'usura di ogni disco, nei server e in magazzino"
+"ui.drives.order_new" = "Ordina un ricambio nuovo: {}"
+"ui.drives.order_used" = "Ordina un ricambio usato: {}"
+"ui.drives.more" = "Altri dischi..."
+"ui.drives.more_tip" = "Ordina qualsiasi disco, nuovo o usato, dalla scheda Parti della finestra Server"

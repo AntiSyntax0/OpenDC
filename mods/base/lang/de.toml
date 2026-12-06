@@ -5021,3 +5021,10 @@
 "ui.plans.item.backup_hour" = "Backup-Jobs um {}:00 starten"
 "ui.field.tower" = "Tower-Gehäuse, auf einem Rackboden"
 "ui.field.most_units" = "Höchster Tower, den er trägt (Einheiten)"
+
+# # Spare drives and the drive health button (1.0)
+"ui.tool.drives" = "Laufwerkszustand: Verschleiß jedes Laufwerks, in Servern und im Lager"
+"ui.drives.order_new" = "Neues Ersatzlaufwerk bestellen: {}"
+"ui.drives.order_used" = "Gebrauchtes Ersatzlaufwerk bestellen: {}"
+"ui.drives.more" = "Andere Laufwerke..."
+"ui.drives.more_tip" = "Beliebige Laufwerke, neu oder gebraucht, im Reiter Teile des Serverfensters bestellen"
