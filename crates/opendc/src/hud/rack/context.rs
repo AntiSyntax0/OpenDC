@@ -228,13 +228,12 @@ impl Hud {
         // A color to tell the rack by, on its frame in the room.
         let tag = world.game.style().tag(rack).cloned().unwrap_or_default();
         let at = column.y;
-        pass.text(
-            column.area.x,
-            at + 2,
-            &strings.get("ui.rack.tag"),
-            theme::TEXT_SOFT,
-        );
-        let left = column.area.x + 34;
+        let label = strings.get("ui.rack.tag");
+        pass.text(column.area.x, at + 2, &label, theme::TEXT_SOFT);
+        let left = column.area.x + (pass.font().width(&label) + 6).max(34);
+        // The swatches shrink to fit a narrow panel or a long label.
+        let colors = i32::from(opendc_sim::style::PALETTE_SIZE);
+        let step = ((column.area.right() - left - 13) / colors).clamp(6, 11);
         let usual = Rect::new(left, at, 10, 10);
         let (over, clicked) = pass.region(
             WidgetId("rack.tag", 99),
@@ -260,7 +259,7 @@ impl Hud {
             )));
         }
         for c in 0..opendc_sim::style::PALETTE_SIZE {
-            let rect = Rect::new(left + 13 + i32::from(c) * 11, at, 10, 10);
+            let rect = Rect::new(left + 13 + i32::from(c) * step, at, step - 1, 10);
             let (over, clicked) = pass.region(WidgetId("rack.tag", u32::from(c)), rect, "");
             if tag.color == Some(c) || over {
                 pass.fill(rect.inset(-1), theme::TEXT);

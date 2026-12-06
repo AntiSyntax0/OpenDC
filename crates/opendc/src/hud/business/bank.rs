@@ -46,7 +46,10 @@ impl Hud {
         }
         column.gap();
 
-        for (n, (id, entry)) in registry.loan.iter().enumerate() {
+        // Smallest first, as a company climbs from one to the next.
+        let mut offers: Vec<_> = registry.loan.iter().collect();
+        offers.sort_by_key(|(_, entry)| (entry.spec.min_level, entry.spec.amount));
+        for (n, (id, entry)) in offers.into_iter().enumerate() {
             if column.room() < 3 * ROW {
                 break;
             }
@@ -56,7 +59,7 @@ impl Hud {
                 "ui.business.bank.offer",
                 &[
                     &entry.name,
-                    &opendc_sim::Money::from_units(spec.amount).to_string(),
+                    &crate::locale::money(opendc_sim::Money::from_units(spec.amount)),
                     &format!("{}", f64::from(spec.rate_bps) / 100.0),
                     &spec.days.to_string(),
                 ],
@@ -71,8 +74,8 @@ impl Hud {
                     strings,
                     "ui.business.bank.repaying",
                     &[
-                        &loan.owed.to_string(),
-                        &loan.per_day.to_string(),
+                        &crate::locale::money(loan.owed),
+                        &crate::locale::money(loan.per_day),
                         &loan.days_left.to_string(),
                     ],
                 );
