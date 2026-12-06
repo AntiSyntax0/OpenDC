@@ -59,7 +59,12 @@ fn on_mains(registry: &Registry, part: &Id, region: &Id) -> bool {
         .map(|p| &p.spec.item.regions)
         .or_else(|| registry.panel.get(part).map(|p| &p.spec.item.regions))
         .or_else(|| registry.power_unit.get(part).map(|p| &p.spec.item.regions))
-        .or_else(|| registry.cooling_unit.get(part).map(|p| &p.spec.item.regions))
+        .or_else(|| {
+            registry
+                .cooling_unit
+                .get(part)
+                .map(|p| &p.spec.item.regions)
+        })
         .or_else(|| registry.breaker.get(part).map(|p| &p.spec.item.regions));
     regions.is_none_or(|r| r.contains(region))
 }
@@ -95,10 +100,13 @@ impl GameState {
     fn furnish_all(&mut self, registry: &Registry, start: &Start) -> Result<(), NewGameError> {
         for run in &start.trays {
             let tiles = run_of(run.from, run.to);
-            self.do_command(registry, Command::LayTrays {
-                tiles,
-                kind: run.kind.clone(),
-            })?;
+            self.do_command(
+                registry,
+                Command::LayTrays {
+                    tiles,
+                    kind: run.kind.clone(),
+                },
+            )?;
         }
         self.campus.finish_all();
         let mut fitting = Fitting::default();
@@ -230,20 +238,26 @@ impl GameState {
             let mut terms =
                 terms_from_template(registry, template).ok_or_else(|| trouble("no such plan"))?;
             terms.pool = pool;
-            game.do_command(registry, Command::SavePlan {
-                number: None,
-                terms: Box::new(terms),
-                keep_old_prices: false,
-            })?;
+            game.do_command(
+                registry,
+                Command::SavePlan {
+                    number: None,
+                    terms: Box::new(terms),
+                    keep_old_prices: false,
+                },
+            )?;
             let made = game.business.plans().last().map(|p| p.number);
             plans.insert(template.clone(), made.unwrap_or(0));
             Ok::<(), NewGameError>(())
         };
         for pool in &start.pools {
-            self.do_command(registry, Command::CreatePool {
-                name: pool.name.clone(),
-                system: pool.system.clone(),
-            })?;
+            self.do_command(
+                registry,
+                Command::CreatePool {
+                    name: pool.name.clone(),
+                    system: pool.system.clone(),
+                },
+            )?;
             let number = self.business.pools().last().map(|p| p.number);
             let servers: Vec<u32> = fitting
                 .servers

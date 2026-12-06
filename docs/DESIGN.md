@@ -3111,6 +3111,10 @@ All numbers are placeholders for the balance pass.
   a start; the start's row in the window names its city.
 - **Saved fields** (for the layout bump): `Shop.delivery_percent`,
   `Business.candidate_percent`, `Business.leads_percent`, each defaulting to 100.
+  They change the golden hash (the state's layout, not its rules).
+- **Window:** the three boxes sit above the list of starts; the window stays
+  within the smallest screen, and the "Click a way to begin" line is left out
+  when a sandbox's switches take its room.
 - **Not tried:** how the new starts feel to play, their balance (left to the
   balance pass), audio, real hardware. Checked by tests at every difficulty and
   level on both mains, and by headless screenshots.

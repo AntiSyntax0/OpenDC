@@ -134,7 +134,11 @@ fn the_colocation_building_has_suites_and_tenants() {
     let online = game.network(&registry).online;
     for client in business.clients() {
         assert!(!client.spans.is_empty());
-        let theirs: Vec<u32> = game.plant().client_gear(client.number).map(|(g, _)| g).collect();
+        let theirs: Vec<u32> = game
+            .plant()
+            .client_gear(client.number)
+            .map(|(g, _)| g)
+            .collect();
         assert_eq!(theirs.len(), usize::from(client.boxes));
         for gear in theirs {
             assert!(online.contains_key(&gear));

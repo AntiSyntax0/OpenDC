@@ -32,7 +32,7 @@ loan_rate_bps = 700
 [[start]]
 id = "north_shed"
 name = "Cold-climate site"
-description = "A shed far north, where outside air cools for free most of the year. Deliveries are slow and few people answer job adverts."
+description = "Far north: outside air cools for free most of the year, but deliveries are slow and few apply for jobs."
 site = "base:site/north_shed"
 places = ["base:place/ca_mb", "base:place/eu_is"]
 date = "2027-01-01"
@@ -48,7 +48,7 @@ engineer_cooling = [{ part = "base:cooling_unit/fan_large" }]
 [[start]]
 id = "rooftop"
 name = "Urban rooftop"
-description = "A cramped top floor in the middle of a big city: little room, expensive power, and customers just down the street."
+description = "A cramped city top floor: little room and expensive power, but customers just down the street."
 site = "base:site/rooftop"
 places = ["base:place/us_ny", "base:place/eu_gb"]
 date = "2027-01-01"
@@ -70,7 +70,7 @@ engineer_cooling = [
 [[start]]
 id = "rival"
 name = "Bought-out rival"
-description = "A rival's old hosting shop, bought with a loan: worn servers already running, clients who came with it, and faults on their way."
+description = "A rival's old shop, bought on a loan: worn servers running, clients who came with it, faults on the way."
 site = "base:site/rival_site"
 date = "2027-01-01"
 cash = 15000
@@ -121,7 +121,7 @@ faults = [
 [[start]]
 id = "colo"
 name = "Colocation building"
-description = "A building split into suites of racks for rent. Tenants fill two suites with their own servers; the third waits for more."
+description = "A building split into suites of racks for rent: two full of tenants' servers, the third still empty."
 site = "base:site/colo_hall"
 date = "2027-01-01"
 cash = 30000

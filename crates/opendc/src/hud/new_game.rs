@@ -89,6 +89,7 @@ pub struct Naming {
 
 impl Naming {
     /// Names and a seed that always come out the same, for tests.
+    #[cfg(test)]
     pub fn fixed(salt: u64) -> Self {
         Self {
             salt: salt.max(1),
@@ -127,13 +128,23 @@ impl Naming {
     fn suggest(&mut self, strings: &Strings, what: &str) -> String {
         let roll = self.next();
         let pick = |list: String, at: u64| -> String {
-            let words: Vec<&str> = list.split(',').map(str::trim).filter(|w| !w.is_empty()).collect();
+            let words: Vec<&str> = list
+                .split(',')
+                .map(str::trim)
+                .filter(|w| !w.is_empty())
+                .collect();
             words
                 .get((at % words.len().max(1) as u64) as usize)
                 .map_or_else(String::new, |w| (*w).to_owned())
         };
-        let first = pick(strings.get(&format!("ui.new_game.words.{what}_first")), roll);
-        let second = pick(strings.get(&format!("ui.new_game.words.{what}_second")), roll >> 32);
+        let first = pick(
+            strings.get(&format!("ui.new_game.words.{what}_first")),
+            roll,
+        );
+        let second = pick(
+            strings.get(&format!("ui.new_game.words.{what}_second")),
+            roll >> 32,
+        );
         strings
             .get("ui.new_game.name_pattern")
             .replacen("{}", &first, 1)
@@ -149,13 +160,21 @@ impl Naming {
     /// The company's name as it will be.
     pub fn company_name(&self) -> String {
         let typed = self.company.trim();
-        if typed.is_empty() { self.company_hint.clone() } else { typed.to_owned() }
+        if typed.is_empty() {
+            self.company_hint.clone()
+        } else {
+            typed.to_owned()
+        }
     }
 
     /// The first site's name as it will be.
     pub fn site_name(&self) -> String {
         let typed = self.site.trim();
-        if typed.is_empty() { self.site_hint.clone() } else { typed.to_owned() }
+        if typed.is_empty() {
+            self.site_hint.clone()
+        } else {
+            typed.to_owned()
+        }
     }
 
     /// The seed the game will use: what is typed, or else the one rolled.
@@ -188,11 +207,17 @@ pub fn usual_region() -> Id {
 
 /// The city a start puts the first site in, on these mains if it can, by
 /// name.
-fn start_city(registry: &Registry, start: &opendc_data::defs::Start, region: &Id) -> Option<String> {
-    let on_mains = start
-        .places
-        .iter()
-        .find(|p| registry.place.get(*p).is_some_and(|e| e.spec.standard == *region));
+fn start_city(
+    registry: &Registry,
+    start: &opendc_data::defs::Start,
+    region: &Id,
+) -> Option<String> {
+    let on_mains = start.places.iter().find(|p| {
+        registry
+            .place
+            .get(*p)
+            .is_some_and(|e| e.spec.standard == *region)
+    });
     let place = on_mains.or_else(|| start.places.first())?;
     registry.place.get(place).map(|e| e.name.clone())
 }
@@ -233,6 +258,7 @@ impl Hud {
         }
         let ids = starts(world.registry);
         let top = self.naming_rows(pass, area);
+        let strings = &self.strings;
 
         let list = Rect::new(area.x, top, area.w, 2 * ROW + 2);
         let region = self.region.clone();
@@ -410,8 +436,12 @@ impl Hud {
             let note = strings.with("ui.new_game.demo", build);
             notes.push((note, theme::TEXT_SOFT));
         }
+        // Below a sandbox's switches there may be no room left for them.
         for (note, color) in notes {
             for line in pass.font().wrap(&note, area.w - 6) {
+                if y + 9 > area.bottom() {
+                    break;
+                }
                 pass.text(area.x + 3, y, &line, color);
                 y += 10;
             }
@@ -439,7 +469,8 @@ impl Hud {
                 "company" => pass.text_field(id, field, &mut naming.company, MAX_NAME_CHARS, &tip),
                 "site" => pass.text_field(id, field, &mut naming.site, MAX_NAME_CHARS, &tip),
                 _ => {
-                    let typing = pass.text_field(id, field, &mut naming.seed_text, SEED_DIGITS, &tip);
+                    let typing =
+                        pass.text_field(id, field, &mut naming.seed_text, SEED_DIGITS, &tip);
                     naming.seed_text.retain(|c| c.is_ascii_digit());
                     if !typing && naming.seed_text.parse::<u64>().is_err() {
                         naming.seed_text = naming.seed.to_string();
@@ -459,7 +490,13 @@ impl Hud {
             }
             let button = Rect::new(field.right() + 3, y, roll_w, 13);
             let roll_tip = strings.get(&format!("ui.new_game.roll_{what}.help"));
-            if pass.button(WidgetId("new_game.roll", i as u32), button, &roll, false, &roll_tip) {
+            if pass.button(
+                WidgetId("new_game.roll", i as u32),
+                button,
+                &roll,
+                false,
+                &roll_tip,
+            ) {
                 match what {
                     "company" => {
                         naming.company.clear();
@@ -472,7 +509,7 @@ impl Hud {
                     _ => naming.roll_seed(),
                 }
             }
-            y += 15;
+            y += 14;
         }
         y + 2
     }

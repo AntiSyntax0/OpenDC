@@ -344,7 +344,7 @@ fn a_utility_box_leads_to_its_connection_which_can_be_moved() {
 
 /// Where the list of starts begins in the new game window: under the boxes
 /// for the names and the seed.
-const STARTS_TOP: i32 = 16 + 49;
+const STARTS_TOP: i32 = 16 + 46;
 
 #[test]
 fn choosing_a_start_asks_for_a_new_game() {
@@ -380,8 +380,8 @@ fn the_new_game_names_and_seed_are_typed_or_rolled() {
     Screen::NewGame.open(&mut h.ui);
     h.pass(Event::Idle, TOOLTIP_DELAY_MS);
     let window = h.ui.window_rect(Screen::NewGame.id()).unwrap();
-    let field = |row: i32| (window.x + 120, window.y + 16 + 2 + row * 15 + 6);
-    let roll = |row: i32| (window.right() - 20, window.y + 16 + 2 + row * 15 + 6);
+    let field = |row: i32| (window.x + 120, window.y + 16 + 2 + row * 14 + 6);
+    let roll = |row: i32| (window.right() - 20, window.y + 16 + 2 + row * 14 + 6);
     // Each name is suggested in two words from the language file.
     let first = h.hud.naming.company_name();
     assert_eq!(first.split(' ').count(), 2, "{first}");

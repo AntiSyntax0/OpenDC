@@ -1465,7 +1465,11 @@ fn check_start_setup(check: &mut Checker<'_>, s: &crate::defs::Start) {
     let coolers: u16 = s
         .fitted
         .iter()
-        .filter(|f| f.parts.iter().any(|p| registry.cooling_unit.contains_key(p)))
+        .filter(|f| {
+            f.parts
+                .iter()
+                .any(|p| registry.cooling_unit.contains_key(p))
+        })
         .map(|f| f.count)
         .sum();
     for fault in &s.faults {
@@ -1473,7 +1477,10 @@ fn check_start_setup(check: &mut Checker<'_>, s: &crate::defs::Start) {
             crate::defs::FaultKind::WornCooling => coolers,
             _ => servers,
         };
-        check.require(fault.index < of, "a fault's 'index' is beyond what is fitted");
+        check.require(
+            fault.index < of,
+            "a fault's 'index' is beyond what is fitted",
+        );
     }
     for client in &s.clients {
         let offered = s.pools.iter().any(|p| p.plans.contains(&client.plan))

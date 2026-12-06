@@ -90,7 +90,12 @@ impl Clock {
             start: start.clone(),
             region: region.clone(),
             place,
-            company_name: if company.is_empty() { "OpenDC" } else { company }.into(),
+            company_name: if company.is_empty() {
+                "OpenDC"
+            } else {
+                company
+            }
+            .into(),
             failure_percent,
             late_percent,
             terms,
