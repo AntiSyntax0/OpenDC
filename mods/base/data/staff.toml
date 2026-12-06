@@ -11,7 +11,7 @@ about = "A second desk by day, 08:00 to 22:00, as quick as the first."
 job = "support"
 power = 100
 hire_fee = 300
-monthly = 450
+monthly = 680
 
 [[staff]]
 id = "senior_support"
@@ -20,7 +20,7 @@ about = "A desk by day that works much faster."
 job = "support"
 power = 175
 hire_fee = 600
-monthly = 800
+monthly = 1200
 
 [[staff]]
 id = "night_support"
@@ -29,7 +29,7 @@ about = "Answers tickets from 22:00 to 08:00, when nobody else does."
 job = "night_support"
 power = 100
 hire_fee = 350
-monthly = 550
+monthly = 820
 
 [[staff]]
 id = "technician"
@@ -38,7 +38,7 @@ about = "Helps on site: installs, cabling, repairs and drive swaps go 50% faster
 job = "technician"
 power = 50
 hire_fee = 400
-monthly = 700
+monthly = 1050
 
 [[staff]]
 id = "senior_technician"
@@ -47,7 +47,7 @@ about = "Helps on site: installs, cabling, repairs and drive swaps go twice as f
 job = "technician"
 power = 100
 hire_fee = 800
-monthly = 1200
+monthly = 1800
 
 [[staff]]
 id = "logistics"
@@ -56,7 +56,7 @@ about = "Deliveries come 25% sooner, and a spare is ordered for each dead drive 
 job = "logistics"
 power = 25
 hire_fee = 300
-monthly = 400
+monthly = 600
 
 [[staff]]
 id = "sales"
@@ -65,7 +65,7 @@ about = "Brings 20% more shoppers. Worth it only if you have room to sell."
 job = "sales"
 power = 20
 hire_fee = 500
-monthly = 650
+monthly = 980
 
 [[staff]]
 id = "researcher"
@@ -74,7 +74,7 @@ about = "Works in the lab, at a desk, on the projects that are under way."
 job = "researcher"
 power = 100
 hire_fee = 600
-monthly = 900
+monthly = 1350
 
 [[staff]]
 id = "senior_researcher"
@@ -83,7 +83,7 @@ about = "Works in the lab at nearly twice the pace of a junior."
 job = "researcher"
 power = 180
 hire_fee = 1500
-monthly = 1900
+monthly = 2850
 
 [[staff]]
 id = "recruiter"
@@ -92,4 +92,4 @@ about = "Finds more candidates to hire: eight a week instead of three."
 job = "recruiter"
 power = 100
 hire_fee = 400
-monthly = 650
+monthly = 980

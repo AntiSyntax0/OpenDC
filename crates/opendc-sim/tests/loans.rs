@@ -30,8 +30,18 @@ fn a_loan_is_repaid_by_the_day_with_interest() {
         }),
         E::LoanTaken
     );
-    world.run(31 * DAY);
+    let days = world
+        .registry
+        .loan
+        .get(&offer("starter"))
+        .unwrap()
+        .spec
+        .days;
+    world.run((u64::from(days) + 1) * DAY);
     assert!(world.game().business().bank_loans().is_empty());
+    // Every payment was made on its day.
+    let news: Vec<Event> = world.game().business().news().map(|n| n.event).collect();
+    assert!(!news.contains(&Event::LoanMissed), "{news:?}");
     // Paid back with some interest on top.
     let after = world.game().company().cash;
     assert!(after < cash.plus(Money::from_units(20_000)));

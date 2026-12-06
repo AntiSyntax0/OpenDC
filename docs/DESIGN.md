@@ -2119,13 +2119,14 @@ Asked on 2026-12-03:
   device placed between the router and the switches; it is not set up with
   rules, so there is no rule list yet.
 - **Attacks:** one at a time, aimed at an active client with a machine. Each
-  day there is a chance of 0.3% plus 0.1% for each ten points of reputation, up to
-  3%. It floods with (200 + 10 for each point of reputation) Mb/s, from half to
+  day there is a chance of 0.3% plus 0.1% for each hundred points of reputation, up to
+  3%. It floods with (200 + 1 for each point of reputation) Mb/s (both cut in
+  the 1.0 balance pass), from half to
   one and a half times that, for one to three days. The game's dice are not
   used for security events: they come from the seed, the day and what they are
   for, so older games and tests are not disturbed.
-- **What an attack does:** if filtering is on for the client (a fee of 5.00 a
-  day each, paid daily) and the filtering on their way is at least the flood,
+- **What an attack does:** if filtering is on for the client (a fee of 0.30 a
+  day each since the balance pass, paid daily) and the filtering on their way is at least the flood,
   nothing happens. Otherwise the client is off the network for the length of the
   attack and, unless their address is null routed, every client is slowed (half
   their service). A null route spares the others and costs the client their
@@ -3208,3 +3209,104 @@ All numbers are placeholders for the balance pass.
   are numbered afresh there.
 - **Not tried:** feel on real hardware; the sprites of the tower cases were only
   looked at in headless screenshots.
+
+### Balance pass (1.0): as built (Claude's choices)
+
+The owner asked for a simulated pass to a standard curve: Easy profitable in
+about two game-months, Normal in four to six, Hard tight and needing the loan,
+Sandbox untouched, and the game still open-ended.
+
+- **Method:** `crates/opendc-sim/tests/balance.rs`, an ignored test (run it with
+  `cargo test -q -p opendc-sim --test balance -- --ignored --nocapture`). Scripted
+  companies play through Commands only: cautious (few servers, grows at 80%
+  full, never borrows except to stay out of debt), expanding (grows at 65%,
+  borrows up to half the credit line, takes the first bank loan when short) and
+  reckless (big opening, more plans, colocation, hires sales and support at
+  once, ads, the whole credit line and every bank loan). Each plays every
+  difficulty on both starts (`starter_room`, `empty_land`; on bare land it
+  builds the same room first) for 12 months, seed 1. All three keep drives in
+  RAID with spares, at Technician with Hardware and Chores at Engineer, so
+  cables, circuits and cooling lines run themselves. Per run it prints cash,
+  worth (cash less the credit line and bank debt), clients, servers and the
+  month's result by month, outages, overheating, the longest spell in debt,
+  cut-offs, the credit used and the bank loans taken. `BALANCE_MONTHS`,
+  `BALANCE_ONLY`, `BALANCE_SEEDS`, `BALANCE_THREADS` and `BALANCE_TRACE` change
+  the run. A full run takes about 8 minutes in a debug build.
+- **What "profitable" means here (my choice):** "profit from" is the first
+  month from which every month's Finance result (sales less running costs,
+  without purchases of gear) is a profit. "Worth rising from" is the month
+  after the company's worth was lowest, so the month the business pays for
+  both its running and its growth. Payback (worth back above where it began)
+  is printed too.
+- **Before:** running costs were so small (a 1 Gb/s line for 90 a month, power
+  for 40, a support desk for 450) that every company was in profit from the
+  first or second month on most runs, and the difficulties barely differed. Reputation was wiped about monthly by attacks far bigger than the
+  first router could filter (below), which drove clients away in waves.
+- **After:** Easy is in profit from month 2 and stops shrinking from month 4–5;
+  Normal from month 2–3, its worth rising from month 5–7; Hard from month 5–8
+  or not within the year, the expanding company needs the credit line, and the
+  reckless ones sink. Normal's monthly profit comes about a month earlier than
+  the owner's 4–6; its worth turns in that window. I stopped there: pushing
+  fees or wages further (tried: internet +600 more a month, wages ×2, Easy
+  market 150) made Easy's expanding company lose money all year and Hard's
+  cautious one shrink to nothing, which is off the curve the other way.
+
+| run | profit from (before → after) | worth at m12 (before → after) | worth rising from | lowest worth | credit used | bank loans |
+|---|---|---|---|---|---|---|
+| starter_room/easy/cautious | 1 → 2 | 25367 → 48235 | 4 | 17508 | 0 | - |
+| starter_room/easy/expanding | 1 → 2 | 6409 → 15445 | 5 | 570 | 4000 | - |
+| starter_room/easy/reckless | 9 → 9 | 18474 → 17450 | 9 | 14738 | 100000 | growth x2, starter x5 |
+| starter_room/normal/cautious | 1 → 3 | 20558 → 25421 | 6 | 6145 | 0 | - |
+| starter_room/normal/expanding | - → 2 | -6384 → -20422 | 7 | -25781 | 33000 | - |
+| starter_room/normal/reckless | - → - | 8803 → -14692 | - | -14692 | 100000 | starter x5 |
+| starter_room/hard/cautious | - → 6 | 13991 → 7934 | 10 | 6912 | 0 | - |
+| starter_room/hard/expanding | - → 5 | 1045 → -14667 | 12 | -15018 | 21000 | - |
+| starter_room/hard/reckless | - → - | 229 → -35076 | - | -35076 | 100000 | starter x5 |
+| empty_land/easy/cautious | 2 → 2 | 9631 → 20694 | 5 | -6521 | 0 | - |
+| empty_land/easy/expanding | 1 → 2 | -21832 → -9656 | 5 | -26883 | 33113 | - |
+| empty_land/easy/reckless | - → - | -29724 → -22982 | - | -22982 | 400000 | growth x2, starter x5 |
+| empty_land/normal/cautious | 12 → 2 | -3540 → 5202 | 5 | -10680 | 0 | - |
+| empty_land/normal/expanding | 2 → 3 | -29252 → -35293 | 7 | -48063 | 54557 | - |
+| empty_land/normal/reckless | - → - | -41532 → -51559 | - | -51559 | 400000 | starter x5 |
+| empty_land/hard/cautious | - → 8 | -4681 → -11710 | 11 | -12690 | 0 | - |
+| empty_land/hard/expanding | 7 → - | -12884 → -42096 | - | -42096 | 40334 | starter x1 |
+| empty_land/hard/reckless | - → - | -68406 → -80543 | - | -80543 | 400000 | starter x5 |
+
+  "Before" is the original data with the harness as first built (no RAID, no
+  credit drawn to cover debt); "after" is the final data and harness. Reckless
+  companies lose money on every difficulty: that is intended.
+- **Values changed, with reasons:**
+  - `market.toml` and `plans.toml`: every rate, plan price and upgrade price
+    ×1.4 (rounded): margins were too thin to pay any real running costs.
+  - `contracts.toml`: batch `base_cents` and `work_cents` ×1.4, to stay in step
+    with the going rates (AI contracts included).
+  - `utilities.toml`: monthly fees, power ×6 + 150, internet ×5 + 600, water ×3
+    (for example `brightwater_17` 40 → 390, `hedgerow_1g` 90 → 1050). Lines were
+    nearly free; these are the fixed costs a young company has to grow into.
+  - `staff.toml`: every `monthly` wage ×1.5 (support 450 → 680, technician
+    700 → 1050): wages were small beside the raised prices.
+  - `loans.toml`: repayment `days` starter 30 → 90, growth 90 → 180, expansion
+    180 → 365, flagship 180 → 730. A starter loan repaid in 30 days cost more
+    each day than a young company earns, so it could not help anyone.
+  - Difficulty (`terms.rs`): Easy market 115 → 140 and parts 85 → 60; Hard
+    market 87 → 80 and parts 115 → 125. Normal and Sandbox stay at 100/100.
+    The old spread made Easy and Hard play almost alike.
+  - Security (sim, a rule judged broken): an attack's size is now 200 Mb/s plus
+    1 (was 10) for each point of reputation, and its daily chance 0.3% plus
+    0.1% for each 100 points (was each 10), up to 3%. A well-liked first-level
+    company met 7 Gb/s attacks about monthly against a 2 Gb/s first router, and
+    every client was slowed. The filtering fee went from 5.00 to 0.30 a client
+    a day: 5.00 a day was several times a small plan's monthly price.
+  - Starts: no line of `starts.toml` was changed.
+- **Tests changed:** `levels.rs` (the new multipliers: 60%/125% part prices,
+  14,000/10,000/8,000 market worth), `staff.rs` and `crews.rs` (the new support
+  and technician wages), `loans.rs` (runs the starter loan's own number of days
+  instead of 31, and now also checks no payment was missed). `GOLDEN_HASH` is
+  unchanged: the golden game has its own data and Normal terms.
+- **Not tuned:** segments, research, rivals, disasters, part prices other than
+  through the difficulty, the managed firewall's price and other add-ons, and
+  furniture upkeep. They looked plausible beside the new rates, and the bots
+  do not exercise most of them (no research, AI cards or lobby).
+- **Not tried:** real players, feel on real hardware, audio, more than one seed
+  in the tables above, and runs longer than a year. The bots are simple: a
+  person who prices plans or picks hardware well will do better.

@@ -14,7 +14,8 @@ is meant to be moddable.
 > borrow from the bank and compete with rivals, on as many sites around the world
 > as you like. There is no goal and no game over: play as long as you like.
 > Three difficulties and three levels of complexity, a tutorial and a glossary,
-> mods, and twelve languages (all but English machine translated). See the
+> mods, and twelve languages (all but English machine translated). Prices and
+> the difficulties were set by a balance pass played by scripted companies. See the
 > [roadmap](docs/ROADMAP.md) and [design](docs/DESIGN.md).
 
 OpenDC is not affiliated with [atlarge-research/opendc](https://github.com/atlarge-research/opendc),

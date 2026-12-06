@@ -1,46 +1,46 @@
 # The going monthly rates, in hundredths of a currency unit. Clients compare a
 # plan's price with what these say it is worth. A service has its own rates.
-# These numbers are placeholders until the balance pass.
+# These numbers were set by the 1.0 balance pass (see DESIGN.md).
 
 [[market]]
 id = "dedicated"
 name = "Dedicated servers"
 product = "dedicated"
-base_cents = 6500
-core_cents = 900
-memory_gb_cents = 180
-nvme_100gb_cents = 550
-ssd_100gb_cents = 400
-hdd_100gb_cents = 60
-port_100mbps_cents = 80
-traffic_tb_cents = 200
-commit_100mbps_cents = 2000
-ai_100_cents = 3800
+base_cents = 9100
+core_cents = 1250
+memory_gb_cents = 250
+nvme_100gb_cents = 770
+ssd_100gb_cents = 560
+hdd_100gb_cents = 84
+port_100mbps_cents = 110
+traffic_tb_cents = 280
+commit_100mbps_cents = 2800
+ai_100_cents = 5300
 
 [[market]]
 id = "vps"
 name = "Virtual servers"
 product = "vps"
-base_cents = 400
-core_cents = 450
-memory_gb_cents = 260
-nvme_100gb_cents = 900
-ssd_100gb_cents = 600
-hdd_100gb_cents = 150
-port_100mbps_cents = 30
-traffic_tb_cents = 200
-commit_100mbps_cents = 900
+base_cents = 560
+core_cents = 630
+memory_gb_cents = 360
+nvme_100gb_cents = 1250
+ssd_100gb_cents = 840
+hdd_100gb_cents = 210
+port_100mbps_cents = 42
+traffic_tb_cents = 280
+commit_100mbps_cents = 1250
 
 [[market]]
 id = "colo"
 name = "Colocation"
 product = "colo"
-base_cents = 1500
-unit_cents = 3500
-watts_100_cents = 1400
-port_100mbps_cents = 120
-traffic_tb_cents = 250
-commit_100mbps_cents = 2500
+base_cents = 2100
+unit_cents = 4900
+watts_100_cents = 1950
+port_100mbps_cents = 170
+traffic_tb_cents = 350
+commit_100mbps_cents = 3500
 
 [[service_type]]
 id = "web"
@@ -49,8 +49,8 @@ description = "Websites and mail sharing a web server."
 role = "web"
 thread_milli = 120
 memory_mb = 384
-base_cents = 600
-per_100gb_cents = 3000
+base_cents = 840
+per_100gb_cents = 4200
 
 [[service_type]]
 id = "backup"
@@ -59,8 +59,8 @@ description = "Disk space that clients send their backups to."
 role = "storage"
 thread_milli = 20
 memory_mb = 64
-base_cents = 400
-per_100gb_cents = 220
+base_cents = 560
+per_100gb_cents = 310
 
 [[service_type]]
 id = "game"
@@ -69,8 +69,8 @@ description = "A hosted world for a group of players."
 role = "game"
 thread_milli = 900
 memory_mb = 3072
-base_cents = 900
-per_100gb_cents = 3000
+base_cents = 1250
+per_100gb_cents = 4200
 
 [[service_type]]
 id = "email"
@@ -79,8 +79,8 @@ description = "Mailboxes for a domain."
 role = "mail"
 thread_milli = 40
 memory_mb = 256
-base_cents = 300
-per_100gb_cents = 1500
+base_cents = 420
+per_100gb_cents = 2100
 
 [[service_type]]
 id = "object"
@@ -89,8 +89,8 @@ description = "Space that programs store things in over the network."
 role = "cloud"
 thread_milli = 15
 memory_mb = 64
-base_cents = 300
-per_100gb_cents = 280
+base_cents = 420
+per_100gb_cents = 390
 
 [[service_type]]
 id = "database"
@@ -99,8 +99,8 @@ description = "A database that you keep running and patched."
 role = "database"
 thread_milli = 600
 memory_mb = 4096
-base_cents = 2500
-per_100gb_cents = 4000
+base_cents = 3500
+per_100gb_cents = 5600
 
 [[service_type]]
 id = "containers"
@@ -109,5 +109,5 @@ description = "Clients' programs in containers, on a pool that runs a container 
 role = "cloud"
 thread_milli = 500
 memory_mb = 2048
-base_cents = 1800
-per_100gb_cents = 2500
+base_cents = 2500
+per_100gb_cents = 3500

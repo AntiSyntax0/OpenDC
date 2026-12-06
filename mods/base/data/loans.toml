@@ -2,7 +2,8 @@
 # time, repaid by the day (the amount over `days`, plus a year's interest at
 # `rate_bps` on what is left). Five missed days in a row is a default: the
 # bank takes what is left with a penalty, and lends nothing for 90 days. The
-# numbers are placeholders until the balance pass.
+# terms were set by the 1.0 balance pass: long enough that a loan helps a
+# company that is still growing into its costs.
 
 [[loan]]
 id = "starter"
@@ -11,7 +12,7 @@ description = "A small short loan for a company nobody knows."
 about = "Small, short and expensive."
 amount = 20000
 rate_bps = 1200
-days = 30
+days = 90
 min_level = 1
 
 [[loan]]
@@ -21,7 +22,7 @@ description = "A larger loan over a quarter."
 about = "For a company that is getting known."
 amount = 80000
 rate_bps = 900
-days = 90
+days = 180
 min_level = 2
 
 [[loan]]
@@ -31,7 +32,7 @@ description = "A big loan over half a year."
 about = "For a name the bank trusts."
 amount = 250000
 rate_bps = 700
-days = 180
+days = 365
 min_level = 3
 
 [[loan]]
@@ -41,5 +42,5 @@ description = "The bank's largest and cheapest loan."
 about = "For the best known company in town."
 amount = 800000
 rate_bps = 500
-days = 180
+days = 730
 min_level = 5
