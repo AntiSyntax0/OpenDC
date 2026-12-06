@@ -537,13 +537,7 @@ impl App {
             return Vec::new();
         }
         let game = self.clock.game();
-        crate::hud::room_tags_of(
-            &self.shown,
-            game,
-            &self.camera,
-            viewport,
-            self.ui_scale(),
-        )
+        crate::hud::room_tags_of(&self.shown, game, &self.camera, viewport, self.ui_scale())
     }
 
     /// Where on the screen each plan is labeled, in interface pixels.
@@ -2341,9 +2335,7 @@ pub fn run(mut options: Options) -> Result<()> {
     let tool = crate::chosen_tool(&outcome.registry, &options)?;
     let mut hud = Hud::new(&outcome, &unreadable);
     let shown = hud.set_language(&outcome.registry, kept.language.as_deref());
-    if crate::open_design(&mut hud, &shown, &options)?
-        && !options.open.contains(&Screen::Servers)
-    {
+    if crate::open_design(&mut hud, &shown, &options)? && !options.open.contains(&Screen::Servers) {
         options.open.push(Screen::Servers);
     }
     hud.shown_link = options.show_cable;

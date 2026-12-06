@@ -3054,3 +3054,41 @@ All numbers are placeholders for the balance pass.
   until the player submits it there. If no browser opens, the window says so.
 - **Not tried:** the browser opening on Windows and macOS (it uses `explorer`
   and `open`, as Show Folder does). Linux uses `xdg-open`.
+
+### Languages: as built (Claude's choices)
+
+- **Data text through language keys:** every entry's name and description can
+  be given as `data.<mod>.<kind>.<id>.name` and `.description`. When the
+  language is set, the interface gets its own copy of the registry with those
+  texts swapped in (`Registry::shown_in`); the simulation keeps the original,
+  so games, saves and the data fingerprint do not change with the language.
+  Names that a game stores as text (a news item's client and plan, a gear or
+  order name) go through `Strings::data_name`, a map from the English name to
+  the shown one. Changing the language rebuilds both once; nothing is looked
+  up per frame. My choice: one copy rather than a lookup at each place a name
+  is drawn, so no window can be missed.
+- **The keys are optional,** and English has none: a language without a key
+  shows the entry's own text. Mods can ship keys for their entries.
+- **Machine translation** (by me, offline) of every data name and description
+  and every interface key a language lacked, into all eleven languages. My
+  choices: brand and model names (drives, processors, switches, operating
+  systems and so on) are left to fall back; the landmass outlines are never
+  shown by name, so they are not translated; the painted-walls example mod is
+  left to ship its own keys. Latin American Spanish is made from the European
+  Spanish text with the word swaps the existing files show (computadora,
+  presiona, video, concreto and so on). Terms follow
+  what each file already used (UPS, firewall). Short initialisms in the
+  glossary (PUE, RAID, VLAN) stay as they are.
+- **Letters:** `fallback_font.bin` was rebuilt with
+  `make_fallback_font.py` for the Chinese, Japanese and Korean characters the
+  new text uses (2534 to 3181 characters). The glyphs already there are
+  unchanged except 11 (such as 刻, 吹 and ·) that the Chinese text now uses
+  too, so the script takes them from the Chinese variant.
+- **The mark:** the language picker in Settings > Locale shows every language
+  but English with "(machine translated)" in that language.
+- **Checks:** `tools/dev/check_lang.py` now checks data keys against the
+  entries, `{}` counts, duplicate keys and glossary links, and runs in
+  `tools/dev/check.sh` (under two seconds, Python 3.11 or newer).
+- **Not tried:** a review by a native speaker of any language, and how long
+  translated names fit in every window (looked at: the catalog, servers and
+  Settings in Japanese and Russian at 960x540 only).

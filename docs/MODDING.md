@@ -622,8 +622,28 @@ fixed choice with `ui.value.<choice>`.
 The tutorial's text is under `ui.tutorial.`. It names some base parts and
 buttons, so a mod that removes those may want to change it.
 
-Entry names and descriptions are written in English inside the entries.
-Translating them, and choosing a language, will come later.
+Entry names and descriptions are written in English inside the entries. A
+language file can translate them with keys of the form
+`data.<mod id>.<kind>.<entry id>.name` and `.description`, where the kind is the
+list the entry is in (`cpu`, `drive`, `rack`, `place` and so on):
+
+```toml
+"data.base.rack.open_12.name" = "Châssis ouvert Gridiron 12U"
+"data.base.rack.open_12.description" = "Un petit châssis ouvert pour les premières machines."
+```
+
+These keys are optional. Without one, the game shows the text the entry has,
+so names of brands and models can be left alone. A mod can ship keys for its
+own entries in its own `lang/` files, in English or any other language; a key
+for an entry that no mod adds is reported by the checker. Only the interface
+sees the translation: saves and the simulation keep the entry's own text.
+
+`tools/dev/lang_data.py list CODE` prints what a language lacks (data texts,
+then interface keys), numbered, and `lang_data.py merge CODE FILE` adds a file
+of `number<TAB>text` lines. `tools/dev/check_lang.py` checks every language
+file: the keys are in English or name an entry, each text has as many `{}` as
+English, no key is there twice, and every `[[term]]` link names a glossary
+entry. In a glossary link `[[term|words]]`, translate only the words.
 
 ## Blueprints
 

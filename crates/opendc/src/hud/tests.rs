@@ -2945,7 +2945,11 @@ fn every_language_but_english_is_marked_machine_translated() {
         .filter(|code| *code != "en")
         .collect();
     assert_eq!(marked, others);
-    assert!(choices.iter().all(|c| c.2 != matches!(c.0, None | Some("en"))));
+    assert!(
+        choices
+            .iter()
+            .all(|c| c.2 != matches!(c.0, None | Some("en")))
+    );
     // The locale tab draws the mark with its text, in English and French.
     for code in ["en", "fr"] {
         let _ = h.hud.set_language(&h.registry, Some(code));
