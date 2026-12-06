@@ -1,11 +1,12 @@
 //! Choosing how to begin.
 
-use opendc_data::{Id, Registry};
-use opendc_sim::{Complexity, Difficulty, Levels, Money, Terms};
+use opendc_data::{Id, Registry, fnv1a64};
+use opendc_sim::{Complexity, Difficulty, Levels, MAX_NAME_CHARS, Money, Terms};
 use opendc_ui::{Pass, Rect, WidgetId, theme};
 
 use super::{Action, Hud, Screen, World};
 use crate::catalog::money;
+use crate::strings::Strings;
 
 const STARTS: WidgetId = WidgetId("new_game.starts", 0);
 const ROW: i32 = 52;
@@ -23,6 +24,8 @@ pub struct Setup {
     /// failures, late payments and the need for routers. Other difficulties
     /// pay them no heed.
     pub switches: [bool; 5],
+    /// What decides the new game's luck.
+    pub seed: u64,
 }
 
 impl Default for Setup {
@@ -32,6 +35,7 @@ impl Default for Setup {
             complexity: Complexity::Engineer,
             levels: None,
             switches: [true, true, false, false, true],
+            seed: 1,
         }
     }
 }
@@ -61,6 +65,124 @@ impl Setup {
     }
 }
 
+/// The most digits a seed is typed with.
+const SEED_DIGITS: usize = 20;
+/// Seeds that are rolled have this many digits, to be easy to note down.
+const ROLLED_SEED: (u64, u64) = (100_000_000, 900_000_000);
+
+/// The names and the seed on the new game screen. A name left empty is the
+/// suggestion shown for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Naming {
+    pub company: String,
+    pub site: String,
+    company_hint: String,
+    site_hint: String,
+    /// The seed rolled, and what is in its box.
+    seed: u64,
+    pub seed_text: String,
+    /// Rolls so far, so that each one differs.
+    rolls: u64,
+    /// The time the window first asked, which makes each visit's rolls new.
+    salt: u64,
+}
+
+impl Naming {
+    /// Names and a seed that always come out the same, for tests.
+    #[cfg(test)]
+    pub fn fixed(salt: u64) -> Self {
+        Self {
+            salt: salt.max(1),
+            ..Self::default()
+        }
+    }
+
+    fn next(&mut self) -> u64 {
+        if self.salt == 0 {
+            self.salt = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.as_nanos() as u64)
+                .max(1);
+        }
+        self.rolls += 1;
+        let mut bytes = self.salt.to_le_bytes().to_vec();
+        bytes.extend(self.rolls.to_le_bytes());
+        fnv1a64(&bytes)
+    }
+
+    /// Fills in the suggestions and the seed, the first time they are
+    /// needed.
+    fn ready(&mut self, strings: &Strings) {
+        if self.company_hint.is_empty() {
+            self.company_hint = self.suggest(strings, "company");
+        }
+        if self.site_hint.is_empty() {
+            self.site_hint = self.suggest(strings, "site");
+        }
+        if self.seed == 0 {
+            self.roll_seed();
+        }
+    }
+
+    /// A name of two words, each from its list in the language file.
+    fn suggest(&mut self, strings: &Strings, what: &str) -> String {
+        let roll = self.next();
+        let pick = |list: String, at: u64| -> String {
+            let words: Vec<&str> = list
+                .split(',')
+                .map(str::trim)
+                .filter(|w| !w.is_empty())
+                .collect();
+            words
+                .get((at % words.len().max(1) as u64) as usize)
+                .map_or_else(String::new, |w| (*w).to_owned())
+        };
+        let first = pick(
+            strings.get(&format!("ui.new_game.words.{what}_first")),
+            roll,
+        );
+        let second = pick(
+            strings.get(&format!("ui.new_game.words.{what}_second")),
+            roll >> 32,
+        );
+        strings
+            .get("ui.new_game.name_pattern")
+            .replacen("{}", &first, 1)
+            .replacen("{}", &second, 1)
+    }
+
+    fn roll_seed(&mut self) {
+        let (least, more) = ROLLED_SEED;
+        self.seed = least + self.next() % more;
+        self.seed_text = self.seed.to_string();
+    }
+
+    /// The company's name as it will be.
+    pub fn company_name(&self) -> String {
+        let typed = self.company.trim();
+        if typed.is_empty() {
+            self.company_hint.clone()
+        } else {
+            typed.to_owned()
+        }
+    }
+
+    /// The first site's name as it will be.
+    pub fn site_name(&self) -> String {
+        let typed = self.site.trim();
+        if typed.is_empty() {
+            self.site_hint.clone()
+        } else {
+            typed.to_owned()
+        }
+    }
+
+    /// The seed the game will use: what is typed, or else the one rolled.
+    pub fn seed(&self) -> u64 {
+        self.seed_text.trim().parse().unwrap_or(self.seed)
+    }
+}
+
 pub fn difficulty_key(difficulty: Difficulty) -> &'static str {
     match difficulty {
         Difficulty::Easy => "easy",
@@ -83,7 +205,23 @@ pub fn usual_region() -> Id {
     "base:region/na".parse().expect("a valid ID")
 }
 
-/// The ways to begin, those that need the least borrowing first.
+/// The city a start puts the first site in, on these mains if it can, by
+/// name.
+fn start_city(
+    registry: &Registry,
+    start: &opendc_data::defs::Start,
+    region: &Id,
+) -> Option<String> {
+    let on_mains = start.places.iter().find(|p| {
+        registry
+            .place
+            .get(*p)
+            .is_some_and(|e| e.spec.standard == *region)
+    });
+    let place = on_mains.or_else(|| start.places.first())?;
+    registry.place.get(place).map(|e| e.name.clone())
+}
+
 /// The start the tutorial is written for: the back room.
 const TUTORIAL_START: &str = "base:start/starter_room";
 
@@ -95,9 +233,12 @@ pub fn tutorial_start(ids: &[Id]) -> Option<&Id> {
         .or_else(|| ids.first())
 }
 
+/// The ways to begin: the tutorial's first, then those that need the least
+/// borrowing.
 pub fn starts(registry: &Registry) -> Vec<Id> {
     let mut found: Vec<_> = registry.start.iter().collect();
-    found.sort_by_key(|(id, e)| (e.spec.loan, (*id).clone()));
+    // The tutorial's start leads.
+    found.sort_by_key(|(id, e)| (id.to_string() != TUTORIAL_START, e.spec.loan, (*id).clone()));
     found.into_iter().map(|(id, _)| id.clone()).collect()
 }
 
@@ -116,8 +257,11 @@ impl Hud {
             return;
         }
         let ids = starts(world.registry);
+        let top = self.naming_rows(pass, area);
+        let strings = &self.strings;
 
-        let list = Rect::new(area.x, area.y, area.w, 2 * ROW + 2);
+        let list = Rect::new(area.x, top, area.w, 2 * ROW + 2);
+        let region = self.region.clone();
         let clicked = pass.list(STARTS, list, ROW, ids.len(), None, |pass, i, row, over| {
             let entry = &world.registry.start[&ids[i]];
             let face = if over { theme::FACE_HOVER } else { theme::FACE };
@@ -135,13 +279,25 @@ impl Hud {
                 .replacen("{}", &money(total), 1)
                 .replacen("{}", &money(borrowed), 1);
             pass.text(row.x + 6, row.y + 39, &funds, theme::MONEY);
+            // A start with a city of its own is there, whatever was picked.
+            if let Some(city) = start_city(world.registry, &entry.spec, &region) {
+                let text = strings.with("ui.new_game.start_place", &city);
+                let room = row.w - 18 - pass.font().width(&funds);
+                let text = pass.font().fit(&text, room);
+                let x = row.right() - 6 - pass.font().width(&text);
+                pass.text(x, row.y + 39, &text, theme::HEADING);
+            }
         });
         if let Some(index) = clicked {
             actions.push(Action::NewGame {
                 start: ids[index].clone(),
                 region: self.region.clone(),
                 place: self.place.clone(),
-                setup: self.setup,
+                setup: Setup {
+                    seed: self.naming.seed(),
+                    ..self.setup
+                },
+                names: (self.naming.company_name(), self.naming.site_name()),
             });
         }
         let strings = &self.strings;
@@ -262,6 +418,7 @@ impl Hud {
                 start: start.clone(),
                 region: self.region.clone(),
                 place: self.place.clone(),
+                names: (self.naming.company_name(), self.naming.site_name()),
             });
         }
         if !self.demo {
@@ -279,12 +436,82 @@ impl Hud {
             let note = strings.with("ui.new_game.demo", build);
             notes.push((note, theme::TEXT_SOFT));
         }
+        // Below a sandbox's switches there may be no room left for them.
         for (note, color) in notes {
             for line in pass.font().wrap(&note, area.w - 6) {
+                if y + 9 > area.bottom() {
+                    break;
+                }
                 pass.text(area.x + 3, y, &line, color);
                 y += 10;
             }
         }
+    }
+
+    /// The boxes for the company's name, the first site's name and the seed,
+    /// each with a button that rolls another. Returns where the rest begins.
+    fn naming_rows(&mut self, pass: &mut Pass<'_>, area: Rect) -> i32 {
+        let strings = &self.strings;
+        let naming = &mut self.naming;
+        naming.ready(strings);
+        let roll = strings.get("ui.new_game.roll");
+        let field_x = area.x + 58;
+        let roll_w = 34;
+        let field_w = area.right() - field_x - roll_w - 5;
+        let mut y = area.y + 2;
+        for (i, what) in ["company", "site", "seed"].into_iter().enumerate() {
+            let label = strings.get(&format!("ui.new_game.{what}"));
+            pass.text(area.x + 3, y + 3, &label, theme::TEXT);
+            let tip = strings.get(&format!("ui.new_game.{what}.help"));
+            let field = Rect::new(field_x, y, field_w, 13);
+            let id = WidgetId("new_game.name", i as u32);
+            let typing = match what {
+                "company" => pass.text_field(id, field, &mut naming.company, MAX_NAME_CHARS, &tip),
+                "site" => pass.text_field(id, field, &mut naming.site, MAX_NAME_CHARS, &tip),
+                _ => {
+                    let typing =
+                        pass.text_field(id, field, &mut naming.seed_text, SEED_DIGITS, &tip);
+                    naming.seed_text.retain(|c| c.is_ascii_digit());
+                    if !typing && naming.seed_text.parse::<u64>().is_err() {
+                        naming.seed_text = naming.seed.to_string();
+                    }
+                    typing
+                }
+            };
+            // An empty box shows what it will be, in a softer color.
+            let hint = match what {
+                "company" if naming.company.is_empty() => Some(&naming.company_hint),
+                "site" if naming.site.is_empty() => Some(&naming.site_hint),
+                _ => None,
+            };
+            if let Some(hint) = hint.filter(|_| !typing) {
+                let shown = pass.font().fit(hint, field.w - 8);
+                pass.text(field.x + 4, field.y + 3, &shown, theme::TEXT_SOFT);
+            }
+            let button = Rect::new(field.right() + 3, y, roll_w, 13);
+            let roll_tip = strings.get(&format!("ui.new_game.roll_{what}.help"));
+            if pass.button(
+                WidgetId("new_game.roll", i as u32),
+                button,
+                &roll,
+                false,
+                &roll_tip,
+            ) {
+                match what {
+                    "company" => {
+                        naming.company.clear();
+                        naming.company_hint = naming.suggest(strings, "company");
+                    }
+                    "site" => {
+                        naming.site.clear();
+                        naming.site_hint = naming.suggest(strings, "site");
+                    }
+                    _ => naming.roll_seed(),
+                }
+            }
+            y += 14;
+        }
+        y + 2
     }
 
     /// The new game window turned to the level of each area.

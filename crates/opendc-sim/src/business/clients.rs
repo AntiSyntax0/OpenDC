@@ -688,6 +688,23 @@ impl Business {
         }
     }
 
+    /// Puts a client that a way of beginning has signed straight into
+    /// service: their setup was paid for long ago.
+    pub(crate) fn serve_from_start(&mut self, number: u32) -> bool {
+        let day = self.day;
+        let Some(client) = self.clients.get_mut(&number) else {
+            return false;
+        };
+        if client.state != ClientState::Setup {
+            return false;
+        }
+        client.state = ClientState::Active;
+        client.state_day = day;
+        client.waiting = None;
+        client.renews_day = day + u32::from(client.months) * DAYS_PER_MONTH;
+        true
+    }
+
     fn start_service(&mut self, ground: &mut Ground<'_>, number: u32) {
         let day = self.day;
         let Some(client) = self.clients.get_mut(&number) else {

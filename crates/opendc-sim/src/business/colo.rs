@@ -327,7 +327,7 @@ impl Business {
     }
 
     /// Racks, powers and connects whatever of the clients' gear has arrived.
-    pub(super) fn arrange_colo(&mut self, ground: &mut Ground<'_>) {
+    pub(crate) fn arrange_colo(&mut self, ground: &mut Ground<'_>) {
         let numbers: Vec<u32> = self
             .clients
             .values()

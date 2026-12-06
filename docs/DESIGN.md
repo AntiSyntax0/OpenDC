@@ -3092,3 +3092,67 @@ All numbers are placeholders for the balance pass.
 - **Not tried:** a review by a native speaker of any language, and how long
   translated names fit in every window (looked at: the catalog, servers and
   Settings in Japanese and Russian at 960x540 only).
+
+### New Game and four more starts: as built (Claude's choices)
+
+- **Names:** the New Game window has boxes for the company's name and the first
+  site's, each showing a suggestion of two words drawn from lists in the language
+  file (`ui.new_game.words.*`, joined by `ui.new_game.name_pattern`), and a Roll
+  button for another. An empty box means the suggestion. The site's name is set
+  with the ordinary Style command right after the game begins.
+- **Seed:** a third box shows the seed the game will use: a random nine-digit
+  number each time the window is opened afresh (after a game begins, the next
+  visit rolls new names and a new seed). Only digits can be typed; an empty or
+  unreadable box goes back to the rolled seed. The seed goes into `NewGame.seed`
+  exactly as the fixed seed 1 did before, so the same seed, start and choices
+  give the same game. Games begun from the command line (`--start`) and in tests
+  keep seed 1. The tutorial uses the seed shown.
+- **Start order:** the back room comes first (the tutorial's start), then the
+  rest by loan.
+- **Cold-climate site** (`north_shed`): a 12 by 9 shed on a large plot in
+  Winnipeg on North American mains or Reykjavik on European ones, with their
+  climate, prices and disasters. Deliveries take 160% of the usual wait, a week
+  has half the usual job candidates (never fewer than one), and the cooling gift
+  is a large wall fan at the technician and engineer levels. 40,000 to spend, no
+  loan.
+- **Urban rooftop** (`rooftop`): an 8 by 7 top floor that is the whole plot, in
+  New York or London with their prices (power 150%), land around it at 900 a
+  tile before the city's markup, 30% more would-be clients (being close to them),
+  a small store and 55,000 to spend.
+- **Bought-out rival** (`rival`): an old shop with two cabinets of six
+  refurbished hosts and two web servers, switches, a router, two through-wall
+  units and a panel, all aged 1100 days (drives with years of hours and writes,
+  dusty servers, cooling units well worn), two pools selling VPS and web
+  hosting, eleven clients already in service, and five faults on their way: a
+  failing power supply, a flapping network cable, a drive with bad sectors,
+  memory errors nobody has seen, and a cooling unit overdue for a service. Bought
+  with a 60,000 loan; 15,000 of its own.
+- **Colocation building** (`colo`): a hall of three walled suites off a corridor
+  (sites can now have `rooms`), five cabinets for rent in two suites with a strip
+  each, a network rack, a panel and a wall unit for each occupied suite. Six
+  small tenants on 1U plans and two on quarter racks are in service with their own
+  hardware racked and online; the third suite is empty. Bought with a 120,000
+  loan; 30,000 of its own.
+- **How a start has things:** new optional fields on `start` (see MODDING.md):
+  `places`, `delivery_percent`, `candidate_percent`, `leads_percent`,
+  `age_days`, `trays`, `fitted`, `pools`, `colo_plans`, `clients`, `faults`.
+  When the game is made, they are put in with ordinary commands (trays,
+  Install, pools, plans, colocation racks), paid for by nobody, then cabled by
+  the technician level's own planner whatever the levels, and finished at once as
+  a plan finishes things. Clients are signed through the market's own weighing,
+  in the smallest size the plan holds, and put straight into service without a
+  setup fee. It all draws on a random stream of its own, so the seed decides it
+  and nothing else in the game shifts; the back room, greenfield and the golden
+  test are untouched. A start that cannot be set up does not begin.
+- **Start places:** a start with places uses the one on the chosen mains, and its
+  land, power and network prices. A city picked on the map is set aside for such
+  a start; the start's row in the window names its city.
+- **Saved fields** (for the layout bump): `Shop.delivery_percent`,
+  `Business.candidate_percent`, `Business.leads_percent`, each defaulting to 100.
+  They change the golden hash (the state's layout, not its rules).
+- **Window:** the three boxes sit above the list of starts; the window stays
+  within the smallest screen, and the "Click a way to begin" line is left out
+  when a sandbox's switches take its room.
+- **Not tried:** how the new starts feel to play, their balance (left to the
+  balance pass), audio, real hardware. Checked by tests at every difficulty and
+  level on both mains, and by headless screenshots.

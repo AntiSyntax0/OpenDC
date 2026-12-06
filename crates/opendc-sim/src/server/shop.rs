@@ -170,6 +170,9 @@ pub struct Shop {
     /// Orders go by rush delivery: half the wait, for half as much again.
     #[serde(default)]
     rush: bool,
+    /// How long deliveries to this site take, in percent of the usual wait.
+    #[serde(default = "list_price")]
+    delivery_percent: u16,
 }
 
 impl Shop {
@@ -180,6 +183,7 @@ impl Shop {
         shop.orders.clear();
         shop.sales.clear();
         shop.sale = None;
+        shop.delivery_percent = list_price();
         shop
     }
 }
@@ -200,6 +204,7 @@ impl Default for Shop {
             net_designs: Vec::new(),
             sale: None,
             rush: false,
+            delivery_percent: list_price(),
         }
     }
 }
@@ -589,6 +594,7 @@ impl Shop {
 
     /// A wait for a delivery, as short as logistics can make it.
     pub fn hurried(&self, minutes: u64) -> u64 {
+        let minutes = minutes * u64::from(self.delivery_percent) / 100;
         let minutes = minutes * u64::from(100 - self.haste.min(90)) / 100;
         if self.rush { minutes / 2 } else { minutes }
     }
@@ -611,6 +617,15 @@ impl Shop {
         } else {
             price
         }
+    }
+
+    /// How long deliveries take here, in percent of the usual wait.
+    pub fn delivery_percent(&self) -> u16 {
+        self.delivery_percent
+    }
+
+    pub(crate) fn set_delivery_percent(&mut self, percent: u16) {
+        self.delivery_percent = percent;
     }
 
     pub(crate) fn set_haste(&mut self, percent: u8) {

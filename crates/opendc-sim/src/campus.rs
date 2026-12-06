@@ -336,7 +336,12 @@ impl Campus {
                     },
                 );
             }
-            let plain = building.area.perimeter().map(|e| (e, &building.wall));
+            let rooms = building.rooms.iter().flat_map(|r| r.perimeter());
+            let plain = building
+                .area
+                .perimeter()
+                .chain(rooms)
+                .map(|e| (e, &building.wall));
             let doors = building.doors.iter().map(|&e| (e, &building.door));
             for (edge, kind) in plain.chain(doors) {
                 let door = registry.wall.get(kind).is_some_and(|w| w.spec.door);
