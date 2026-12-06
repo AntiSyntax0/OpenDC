@@ -525,6 +525,8 @@ pub struct Info {
 
 /// The game that the windows look into.
 pub struct World<'a> {
+    /// The content as shown, with names and descriptions in the player's
+    /// language ([`Hud::set_language`]).
     pub registry: &'a Registry,
     /// The game on show: while planning, the site as it would be.
     pub game: &'a GameState,
@@ -660,14 +662,20 @@ fn currencies(registry: &Registry) -> Vec<(String, String)> {
 
 impl Hud {
     /// Changes the language of the text, which is the computer's when none is
-    /// given. What the language files do not have is shown in English.
-    pub fn set_language(&mut self, registry: &Registry, language: Option<&str>) {
+    /// given. What the language files do not have is shown in English. Gives
+    /// back the content as the interface shows it, with the names and
+    /// descriptions in that language ([`Registry::shown_in`]), for the
+    /// [`World`] it is given from now on.
+    #[must_use]
+    pub fn set_language(&mut self, registry: &Registry, language: Option<&str>) -> Registry {
         let code = language.unwrap_or_else(|| crate::locale::language_of_this_computer());
+        let shown = registry.shown_in(code);
         self.strings = Strings::new(registry, code);
-        self.categories = catalog::build(registry, &self.strings);
+        self.show_afresh(&shown);
         self.chosen = vec![0; self.categories.len()];
         self.category = 0;
-        self.build_items = build::items(registry, &self.strings);
+        self.currencies = currencies(&shown);
+        shown
     }
 
     pub fn new(outcome: &LoadOutcome, unreadable: &[String]) -> Self {

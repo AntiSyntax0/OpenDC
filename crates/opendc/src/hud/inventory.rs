@@ -89,7 +89,7 @@ pub struct InventoryState {
 pub fn order_name(strings: &Strings, registry: &Registry, order: &Order) -> String {
     let count = order.count().to_string();
     if !order.name.is_empty() {
-        return format!("{count} \u{d7} {}", order.name);
+        return format!("{count} \u{d7} {}", strings.data_name(&order.name));
     }
     match order.lines.as_slice() {
         [line] => match &line.goods {
@@ -136,7 +136,7 @@ fn stock_name(registry: &Registry, part: &Id, length_m: u16) -> String {
 }
 
 /// What an order holds, a line for each thing.
-pub fn order_lines(registry: &Registry, order: &Order) -> Vec<String> {
+pub fn order_lines(strings: &Strings, registry: &Registry, order: &Order) -> Vec<String> {
     order
         .lines
         .iter()
@@ -144,7 +144,7 @@ pub fn order_lines(registry: &Registry, order: &Order) -> Vec<String> {
             let name = match &line.goods {
                 Goods::Part { part, length_m } => stock_name(registry, part, *length_m),
                 Goods::Chassis(design) => name_of(registry, &design.build.chassis).to_owned(),
-                Goods::Server(_) | Goods::Client(_) => order.name.clone(),
+                Goods::Server(_) | Goods::Client(_) => strings.data_name(&order.name).to_owned(),
             };
             format!("{} \u{d7} {name}", line.count)
         })
@@ -341,7 +341,7 @@ impl Hud {
                         .find(|o| o.number == *number)
                         .map_or_else(Default::default, |order| {
                             let name = order_name(strings, registry, order);
-                            (name, order_lines(registry, order).join(" "))
+                            (name, order_lines(strings, registry, order).join(" "))
                         }),
                     Entry::Sale(number) => {
                         find_sale(game, *number).map_or_else(Default::default, |sale| {
@@ -562,7 +562,7 @@ impl Hud {
                 let paid = strings.with("ui.inventory.paid", &money(order.paid()));
                 wrapped(pass, details, &paid, theme::MONEY, &mut rows);
                 rows.push((String::new(), theme::TEXT));
-                for line in order_lines(registry, order) {
+                for line in order_lines(strings, registry, order) {
                     wrapped(pass, details, &line, theme::TEXT, &mut rows);
                 }
             }

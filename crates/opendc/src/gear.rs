@@ -50,7 +50,9 @@ pub fn cage_color(port: PortType) -> Rgba {
 pub fn label(strings: &Strings, gear: &Gear) -> String {
     let number = gear.number.to_string();
     let key = match &gear.kind {
-        Kind::Server { .. } | Kind::Client(_) => return format!("{} {number}", gear.name),
+        Kind::Server { .. } | Kind::Client(_) => {
+            return format!("{} {number}", strings.data_name(&gear.name));
+        }
         Kind::Rack(_) if !gear.name.is_empty() => return gear.name.clone(),
         Kind::Rack(_) => "ui.gear.rack",
         Kind::Switch(_) | Kind::Chassis(_) if gear.name == ROUTER => "ui.gear.router",

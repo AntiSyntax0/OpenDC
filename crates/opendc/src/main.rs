@@ -239,8 +239,10 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     // Only the blueprints that mods come with.
     let library = blueprints::Blueprints::new(None, registry);
     hud.show_blueprints(library.entries(), &library.broken);
+    // English, as on a computer with no language set, unless one is asked for.
+    let in_language = hud.set_language(registry, Some(options.language.as_deref().unwrap_or("en")));
     let world = hud::World {
-        registry,
+        registry: &in_language,
         game: shown,
         real,
     };
@@ -303,9 +305,6 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     let mut frame = scene::build_frame(&art.sprites, campus, &camera, options.size, view);
 
     let scale = hud::scale(options.ui_scale, 1.0, options.size);
-    if let Some(code) = &options.language {
-        hud.set_language(registry, Some(code));
-    }
     if let Some(tab) = options.tab {
         hud.settings.show(tab);
     }
@@ -343,7 +342,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
     if options.why.is_some() {
         hud::Screen::Why.open(&mut ui);
     }
-    if open_design(&mut hud, registry, options)? {
+    if open_design(&mut hud, &in_language, options)? {
         hud::Screen::Servers.open(&mut ui);
     }
     // A dragged tool shows its price where the drag ends.
@@ -365,7 +364,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         keys: Default::default(),
         menu: options.menu,
         can_continue: true,
-        language: None,
+        language: options.language.clone(),
         pause_on_join: false,
         turn_with: settings::TurnWith::default(),
         plan_tags: plan_tags
@@ -393,7 +392,7 @@ fn screenshot(options: &Options, path: &Path) -> Result<()> {
         fps: None,
         screen_sizes: Vec::new(),
         room_names: settings::RoomNames::default(),
-        room_tags: hud::room_tags_of(registry, real, &camera, options.size, scale),
+        room_tags: hud::room_tags_of(&in_language, real, &camera, options.size, scale),
         rack_names: None,
         scale_percent: (scale * 100.0).round() as u16,
         scale_trial: Some(10),

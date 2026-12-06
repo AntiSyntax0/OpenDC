@@ -2897,3 +2897,63 @@ fn feedback_opens_a_filled_in_issue() {
     h.pass(Event::Idle, TOOLTIP_DELAY_MS);
     assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
 }
+
+#[test]
+fn data_names_follow_the_language_and_fall_back_to_the_data() {
+    let mut h = Harness::new();
+    let r104: Id = "base:chassis/r104".parse().unwrap();
+    let r212: Id = "base:chassis/r212".parse().unwrap();
+    let english = h.registry.chassis[&r104].clone();
+    let other = h.registry.chassis[&r212].clone();
+    // A language of a mod's own, with one entry's name and nothing more.
+    let key = opendc_data::Registry::text_key(&r104, "name");
+    assert_eq!(key, "data.base.chassis.r104.name");
+    let mut zz = h.registry.lang["en"].clone();
+    zz.insert(key, "Kast R104".to_owned());
+    h.registry.lang.insert("zz".to_owned(), zz);
+    let fingerprint = h.registry.fingerprint();
+
+    let shown = h.hud.set_language(&h.registry, Some("zz"));
+    assert_eq!(shown.chassis[&r104].name, "Kast R104");
+    assert_eq!(shown.chassis[&r104].description, english.description);
+    assert_eq!(shown.chassis[&r212].name, other.name);
+    assert_eq!(shown.name_of(&r104), Some("Kast R104"));
+    // The catalog shows it, and a name the simulation wrote down is shown
+    // in the language too.
+    assert_eq!(h.hud.parts[&r104].name, "Kast R104");
+    assert_eq!(h.hud.strings.data_name(&english.name), "Kast R104");
+    assert_eq!(h.hud.strings.data_name("Someone's own"), "Someone's own");
+    // What the game is played with is untouched.
+    assert_eq!(h.registry.chassis[&r104].name, english.name);
+    assert_eq!(h.registry.fingerprint(), fingerprint);
+
+    // In English, the data's own text.
+    let shown = h.hud.set_language(&h.registry, Some("en"));
+    assert_eq!(shown.chassis[&r104].name, english.name);
+    assert_eq!(h.hud.parts[&r104].name, english.name);
+    assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+}
+
+#[test]
+fn every_language_but_english_is_marked_machine_translated() {
+    let mut h = Harness::new();
+    let choices = super::settings::language_choices(&h.hud.strings);
+    let marked: Vec<_> = choices.iter().filter(|c| c.2).filter_map(|c| c.0).collect();
+    let others: Vec<_> = crate::locale::LANGUAGES
+        .iter()
+        .map(|(code, _)| *code)
+        .filter(|code| *code != "en")
+        .collect();
+    assert_eq!(marked, others);
+    assert!(choices.iter().all(|c| c.2 != matches!(c.0, None | Some("en"))));
+    // The locale tab draws the mark with its text, in English and French.
+    for code in ["en", "fr"] {
+        let _ = h.hud.set_language(&h.registry, Some(code));
+        h.hud.settings.show(super::settings::Tab::Locale);
+        Screen::Settings.open(&mut h.ui);
+        h.pass(Event::Idle, 0);
+        assert_eq!(h.hud.strings.take_missing(), Vec::<String>::new());
+    }
+    let mark = h.hud.strings.get("ui.settings.machine_translated");
+    assert_ne!(mark, "ui.settings.machine_translated");
+}

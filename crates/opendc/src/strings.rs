@@ -21,6 +21,9 @@ pub fn standing(strings: &Strings, total: u32) -> String {
 #[derive(Default)]
 pub struct Strings {
     text: BTreeMap<String, String>,
+    /// Names from the data in this language, by their English names, for
+    /// names the simulation wrote down as the data has them (in news).
+    named: BTreeMap<String, String>,
     /// Keys that were asked for and not found, to catch gaps in tests.
     missing: RefCell<BTreeSet<String>>,
 }
@@ -34,10 +37,26 @@ impl Strings {
                 text.extend(table.clone());
             }
         }
+        let named = registry
+            .texts()
+            .into_iter()
+            .filter_map(|(id, name, _)| {
+                let shown = text.get(&Registry::text_key(id, "name"))?;
+                (shown != name && !shown.trim().is_empty())
+                    .then(|| (name.to_owned(), shown.clone()))
+            })
+            .collect();
         Self {
             text,
+            named,
             missing: RefCell::default(),
         }
+    }
+
+    /// A name that the simulation took from the data, as this language has
+    /// it. Other text is given back as it is.
+    pub fn data_name<'a>(&'a self, name: &'a str) -> &'a str {
+        self.named.get(name).map_or(name, String::as_str)
     }
 
     fn find(&self, key: &str) -> Option<String> {
@@ -129,6 +148,7 @@ mod tests {
                 .iter()
                 .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
                 .collect(),
+            named: BTreeMap::new(),
             missing: RefCell::default(),
         }
     }

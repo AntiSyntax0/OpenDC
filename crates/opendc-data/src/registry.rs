@@ -234,6 +234,53 @@ macro_rules! registry {
                     $(.or_else(|| self.$part.get(id).map(|e| e.name.as_str())))*
             }
 
+            /// A copy of the content for the interface to show, with each
+            /// name and description in `language` where the language files
+            /// have it (see [`Registry::text_key`]), then in English ones, and
+            /// otherwise as the data has it. The decoded images, which only
+            /// the art needs, are left out. The simulation keeps working with
+            /// the content as it is, so that games are the same in every
+            /// language.
+            pub fn shown_in(&self, language: &str) -> Self {
+                let tables: Vec<&BTreeMap<String, String>> = [language, "en"]
+                    .iter()
+                    .filter_map(|code| self.lang.get(*code))
+                    .filter(|table| {
+                        table
+                            .range("data.".to_owned()..)
+                            .next()
+                            .is_some_and(|(key, _)| key.starts_with("data."))
+                    })
+                    .collect();
+                let text = |id: &Id, field: &str| -> Option<String> {
+                    let key = Self::text_key(id, field);
+                    tables
+                        .iter()
+                        .find_map(|table| table.get(&key))
+                        .filter(|text| !text.trim().is_empty())
+                        .cloned()
+                };
+                Self {
+                    $($plain: shown(&self.$plain, &text),)*
+                    $($part: shown(&self.$part, &text),)*
+                    currency: shown(&self.currency, &text),
+                    lang: self.lang.clone(),
+                    image: BTreeMap::new(),
+                    sprite: self.sprite.clone(),
+                    mods: self.mods.clone(),
+                    blueprint_files: self.blueprint_files.clone(),
+                }
+            }
+
+            /// Every entry with a name and description, by ID.
+            pub fn texts(&self) -> Vec<(&Id, &str, &str)> {
+                let mut all = Vec::new();
+                $(all.extend(self.$plain.iter().map(|(id, e)| (id, e.name.as_str(), e.description.as_str())));)*
+                $(all.extend(self.$part.iter().map(|(id, e)| (id, e.name.as_str(), e.description.as_str())));)*
+                all.extend(self.currency.iter().map(|(id, e)| (id, e.name.as_str(), e.description.as_str())));
+                all
+            }
+
             /// Number of entries of each kind.
             pub fn counts(&self) -> Vec<(&'static str, usize)> {
                 vec![
@@ -312,7 +359,40 @@ registry! {
     }
 }
 
+/// The entries of one kind, with the names and descriptions that `text` has
+/// for them.
+fn shown<T: Clone>(
+    entries: &BTreeMap<Id, Entry<T>>,
+    text: &impl Fn(&Id, &str) -> Option<String>,
+) -> BTreeMap<Id, Entry<T>> {
+    entries
+        .iter()
+        .map(|(id, entry)| {
+            let mut entry = entry.clone();
+            if let Some(name) = text(id, "name") {
+                entry.name = name;
+            }
+            if let Some(description) = text(id, "description") {
+                entry.description = description;
+            }
+            (id.clone(), entry)
+        })
+        .collect()
+}
+
 impl Registry {
+    /// The language key that gives an entry's `name` or `description` in
+    /// another language: `data.<mod>.<kind>.<name>.<field>`, so
+    /// `data.base.chassis.q104.name` for `base:chassis/q104`.
+    pub fn text_key(id: &Id, field: &str) -> String {
+        format!(
+            "data.{}.{}.{}.{field}",
+            id.namespace(),
+            id.kind(),
+            id.name()
+        )
+    }
+
     /// Identifies this content, so saves and replays can tell whether they are
     /// being loaded with the same data. Art and language files do not count.
     pub fn fingerprint(&self) -> u64 {

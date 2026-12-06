@@ -277,6 +277,8 @@ struct App {
     /// Where a box for picking racks was started on the map.
     pick_drag: Option<(f32, f32)>,
     registry: Registry,
+    /// The content as the interface shows it, in the player's language.
+    shown: Registry,
     /// Music and effects.
     sound: audio::Desk,
     /// Whether an order has been heard since the interface was last used, in
@@ -536,7 +538,7 @@ impl App {
         }
         let game = self.clock.game();
         crate::hud::room_tags_of(
-            &self.registry,
+            &self.shown,
             game,
             &self.camera,
             viewport,
@@ -665,7 +667,7 @@ impl App {
                 let down = self.down_the_screen();
                 let (game, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
                 let world = World {
-                    registry: &self.registry,
+                    registry: &self.shown,
                     game,
                     real,
                 };
@@ -703,7 +705,7 @@ impl App {
         };
         let (game, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
         let world = World {
-            registry: &self.registry,
+            registry: &self.shown,
             game,
             real,
         };
@@ -923,7 +925,7 @@ impl App {
     fn meet_cooling(&mut self) {
         self.clock
             .set_speed(&self.registry, Speed::Paused, Instant::now());
-        self.hud.cooling.arrived = hud::cooling::arrived_unit(&self.registry, self.clock.game());
+        self.hud.cooling.arrived = hud::cooling::arrived_unit(&self.shown, self.clock.game());
         Screen::Cooling.open(&mut self.ui);
     }
 
@@ -1245,7 +1247,7 @@ impl App {
             .map(|(error, _)| error);
         let (site, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
         let shown = self.hud.shown_text(&World {
-            registry: &self.registry,
+            registry: &self.shown,
             game: site,
             real,
         });
@@ -1312,7 +1314,7 @@ impl App {
         };
         let (game, real) = blueprints::games(&self.bench, &self.planner, &self.clock);
         let world = World {
-            registry: &self.registry,
+            registry: &self.shown,
             game,
             real,
         };
@@ -1515,7 +1517,8 @@ impl App {
             Action::SetRemove(remove) => self.remove = remove,
             Action::SetLanguage(code) => {
                 self.prefs.kept.language = code;
-                self.hud
+                self.shown = self
+                    .hud
                     .set_language(&self.registry, self.prefs.kept.language.as_deref());
                 self.keep_settings();
             }
@@ -1633,7 +1636,7 @@ impl App {
             && life.actors.iter().any(|a| a.look != Look::Stake);
         let mut marks = preview.as_ref().map_or_else(Vec::new, |p| p.marks.clone());
         let world = World {
-            registry: &self.registry,
+            registry: &self.shown,
             game,
             real,
         };
@@ -1663,11 +1666,11 @@ impl App {
             marks = under;
         }
         if self.ui.is_open(Screen::Cooling.id()) {
-            marks.extend(self.hud.cooling.room_marks(&self.registry, world.game));
+            marks.extend(self.hud.cooling.room_marks(&self.shown, world.game));
         }
         marks.extend(self.hud.route_marks(&world, self.tool == Some(Tool::Via)));
         let finance = self.ui.is_open(Screen::Finance.id());
-        marks.extend(self.hud.lobby_marks(&self.registry, world.game, finance));
+        marks.extend(self.hud.lobby_marks(&self.shown, world.game, finance));
         if self.ui.is_open(Screen::Cabling.id()) {
             marks.extend(self.hud.pick_marks(&world));
         }
@@ -2337,8 +2340,8 @@ pub fn run(mut options: Options) -> Result<()> {
     let clock = crate::new_clock(&outcome.registry, &options, options.time.unwrap_or(8 * 60))?;
     let tool = crate::chosen_tool(&outcome.registry, &options)?;
     let mut hud = Hud::new(&outcome, &unreadable);
-    hud.set_language(&outcome.registry, kept.language.as_deref());
-    if crate::open_design(&mut hud, &outcome.registry, &options)?
+    let shown = hud.set_language(&outcome.registry, kept.language.as_deref());
+    if crate::open_design(&mut hud, &shown, &options)?
         && !options.open.contains(&Screen::Servers)
     {
         options.open.push(Screen::Servers);
@@ -2392,6 +2395,7 @@ pub fn run(mut options: Options) -> Result<()> {
         ui: Ui::new(hud::TOOLBAR_HEIGHT, hud::STATUS_HEIGHT),
         hud,
         registry: outcome.registry,
+        shown,
         sound,
         ordered: false,
         updates: prefs::Updates::new(),

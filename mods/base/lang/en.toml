@@ -3821,3 +3821,6 @@
 "ui.feedback.body.levels" = "Levels"
 "ui.feedback.body.mods" = "Mods"
 "ui.feedback.body.sites" = "Sites"
+
+# 1.0 languages: the mark on machine-translated languages in Settings.
+"ui.settings.machine_translated" = "machine translated"

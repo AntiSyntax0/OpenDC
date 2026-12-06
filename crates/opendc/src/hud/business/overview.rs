@@ -166,13 +166,15 @@ pub(in crate::hud) fn news_line(strings: &Strings, news: &News) -> (String, Rgba
     let client = if named {
         strings.get(&format!("ui.hazard.{}", news.client))
     } else {
-        news.client.clone()
+        strings.data_name(&news.client).to_owned()
     };
+    // Names the simulation took from the data are shown in this language.
+    let plan = strings.data_name(&news.plan);
     // What is not about a client has only the one thing to name.
     let text = if client.is_empty() {
-        strings.with(&key, &news.plan)
+        strings.with(&key, plan)
     } else {
-        fill(strings, &key, &[&client, &news.plan])
+        fill(strings, &key, &[&client, plan])
     };
     (format!("{}  {text}", news.date), color)
 }
